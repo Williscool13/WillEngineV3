@@ -194,6 +194,7 @@ struct EngineFrameStatus
     bool bRenderingDisabled{false};
     bool bAssetGenerationPending{false};
     bool bEmissiveLightsPipelineReady{false};
+    float gameWorkMs{0.0f};
 };
 
 struct FrameEvents

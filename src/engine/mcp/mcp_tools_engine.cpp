@@ -88,6 +88,18 @@ static ToolResult GetFrameTimings(EngineContext* ctx, EngineState*, Call& call)
     call.BeginObject("render");
     call.SetFloat("fps", t.renderFps);
     call.SetFloat("wallFrameMs", s.wallFrameMs);
+    call.SetFloat("workFrameMs", s.workFrameMs);
+    call.SetFloat("gpuWaitMs", s.gpuWaitMs);
+    call.SetFloat("presentWaitMs", s.presentWaitMs);
+    call.SetFloat("gameWorkMs", ctx->frameStatus.gameWorkMs);
+    Core::TimeFrame limiterFrame{};
+    limiterFrame.renderWallMs = s.wallFrameMs;
+    limiterFrame.renderWorkMs = s.workFrameMs;
+    limiterFrame.gpuFrameMs = s.gpuSpanMs;
+    limiterFrame.gpuWaitMs = s.gpuWaitMs;
+    limiterFrame.presentWaitMs = s.presentWaitMs;
+    limiterFrame.gameWorkMs = ctx->frameStatus.gameWorkMs;
+    call.SetString("limitedBy", Core::FrameLimiter(limiterFrame));
     call.SetFloat("gpuSpanMs", s.gpuSpanMs);
     call.SetFloat("gpuTotalMs", s.gpuProfile.totalMs);
     call.End();

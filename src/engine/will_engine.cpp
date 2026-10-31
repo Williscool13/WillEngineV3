@@ -1497,6 +1497,9 @@ void WillEngine::Run()
 
     SDL_Event e;
     auto nextFrameTime = std::chrono::steady_clock::now();
+    auto lastHandoffTime = nextFrameTime;
+    float gameWaitMs = 0.0f;
+    float smoothedGameWorkMs = 0.0f;
     while (true) {
         ZoneScopedN("EngineFrame");
 
@@ -1523,6 +1526,7 @@ void WillEngine::Run()
         bool bHaveRenderSlot = false;
         {
             ZoneScopedN("FramePacing");
+            const auto waitStart = std::chrono::steady_clock::now();
             const int32_t frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
             if (frameLimit > 0) {
                 const auto interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / static_cast<double>(frameLimit)));
@@ -1548,6 +1552,7 @@ void WillEngine::Run()
             if (waitSeconds > 0.0f) {
                 bHaveRenderSlot = engineRenderSynchronization->gameFrames.AcquireFor(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(waitSeconds)));
             }
+            gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         }
         while (SDL_PollEvent(&e) != 0) {
             ImGui_ImplSDL3_ProcessEvent(&e);
@@ -1945,7 +1950,21 @@ void WillEngine::Run()
                     handoffTimeFrame = timeManager->GetTime();
                     const Render::RendererStatistics renderStats = renderThread->GetRendererStatistics();
                     handoffTimeFrame.renderWallMs = renderStats.wallFrameMs;
+                    handoffTimeFrame.renderWorkMs = renderStats.workFrameMs;
                     handoffTimeFrame.gpuFrameMs = renderStats.gpuSpanMs;
+                    handoffTimeFrame.gpuWaitMs = renderStats.gpuWaitMs;
+                    handoffTimeFrame.presentWaitMs = renderStats.presentWaitMs;
+
+                    const auto handoffTime = std::chrono::steady_clock::now();
+                    const float sinceHandoffMs = std::chrono::duration<float, std::milli>(handoffTime - lastHandoffTime).count();
+                    if (sinceHandoffMs < 1000.0f) {
+                        const float gameWorkMs = std::max(sinceHandoffMs - gameWaitMs, 0.0f);
+                        smoothedGameWorkMs = smoothedGameWorkMs <= 0.0f ? gameWorkMs : smoothedGameWorkMs + (gameWorkMs - smoothedGameWorkMs) * 0.02f;
+                    }
+                    lastHandoffTime = handoffTime;
+                    gameWaitMs = 0.0f;
+                    handoffTimeFrame.gameWorkMs = smoothedGameWorkMs;
+                    engineContext->frameStatus.gameWorkMs = smoothedGameWorkMs;
                     PrepareImgui(currentImguiSnapshot);
                 }
 

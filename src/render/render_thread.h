@@ -255,6 +255,12 @@ private:
     float framerateScale{1.0f};
     std::chrono::steady_clock::time_point lastWallFrameTime{};
     float smoothedWallFrameMs{0.0f};
+    float smoothedWorkFrameMs{0.0f};
+    float smoothedGpuWaitMs{0.0f};
+    float smoothedPresentWaitMs{0.0f};
+    float frameIdleMs{0.0f};
+    float frameGpuWaitMs{0.0f};
+    float framePresentWaitMs{0.0f};
     float smoothedGpuSpanMs{0.0f};
     uint32_t rtGroundTruthDIAccumCount{0};
     // Extent the kept local shadow atlas was last declared with

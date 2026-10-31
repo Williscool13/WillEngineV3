@@ -123,6 +123,11 @@ struct RendererStatistics
 
     // Render-thread wall interval between frames
     float wallFrameMs{};
+    // wallFrameMs without waits on the game thread, the GPU and the swapchain
+    float workFrameMs{};
+    float gpuWaitMs{};
+    // Swapchain acquire and present
+    float presentWaitMs{};
     // gpuProfile.spanMs
     float gpuSpanMs{};
 };

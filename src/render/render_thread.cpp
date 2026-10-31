@@ -161,7 +161,9 @@ void RenderThread::ThreadMain()
         // Wait for frame
         bool bHasFrame; {
             ZoneScopedN("Idle - WaitForFrame");
+            const auto waitStart = std::chrono::steady_clock::now();
             bHasFrame = engineRenderSynchronization->renderFrames.AcquireFor(std::chrono::milliseconds(1));
+            frameIdleMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         }
 
         if (bShouldExit.load()) {
@@ -268,15 +270,27 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
         const float wallMs = std::chrono::duration<float, std::milli>(wallNow - lastWallFrameTime).count();
         if (wallMs < 1000.0f) {
             smoothedWallFrameMs = smoothedWallFrameMs <= 0.0f ? wallMs : smoothedWallFrameMs + (wallMs - smoothedWallFrameMs) * 0.02f;
+            const float workMs = std::max(wallMs - frameIdleMs - frameGpuWaitMs - framePresentWaitMs, 0.0f);
+            smoothedWorkFrameMs += (workMs - smoothedWorkFrameMs) * 0.02f;
+            smoothedGpuWaitMs += (frameGpuWaitMs - smoothedGpuWaitMs) * 0.02f;
+            smoothedPresentWaitMs += (framePresentWaitMs - smoothedPresentWaitMs) * 0.02f;
         }
     }
     lastWallFrameTime = wallNow;
+    frameIdleMs = 0.0f;
+    frameGpuWaitMs = 0.0f;
+    framePresentWaitMs = 0.0f;
     statisticsManager.scratch.wallFrameMs = smoothedWallFrameMs;
+    statisticsManager.scratch.workFrameMs = smoothedWorkFrameMs;
+    statisticsManager.scratch.gpuWaitMs = smoothedGpuWaitMs;
+    statisticsManager.scratch.presentWaitMs = smoothedPresentWaitMs;
 
     //
     {
         ZoneScopedN("WaitForFence");
+        const auto waitStart = std::chrono::steady_clock::now();
         VK_CHECK(vkWaitForFences(context->device, 1, &renderSync.renderFence, true, UINT64_MAX));
+        frameGpuWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         VK_CHECK(vkResetFences(context->device, 1, &renderSync.renderFence));
     }
 
@@ -401,7 +415,9 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
             //
             {
                 ZoneScopedN("AcquireSwapchainImage");
+                const auto waitStart = std::chrono::steady_clock::now();
                 const VkResult e = vkAcquireNextImageKHR(context->device, swapchain->handle, UINT64_MAX, renderSync.swapchainSemaphore, nullptr, &swapchainImageIndex);
+                framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
                 if (e == VK_ERROR_OUT_OF_DATE_KHR || e == VK_SUBOPTIMAL_KHR) {
                     SPDLOG_TRACE("[RenderThread::Render] Swapchain acquire failed ({})", string_VkResult(e));
                     VkSemaphoreSubmitInfo swapchainSemaphoreWaitInfo = VkHelpers::SemaphoreSubmitInfo(renderSync.swapchainSemaphore, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
@@ -436,7 +452,9 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 ZoneScopedN("QueuePresent");
                 VkPresentInfoKHR presentInfo = VkHelpers::PresentInfo(&swapchain->handle, nullptr, &swapchainImageIndex);
                 presentInfo.pWaitSemaphores = &swapchain->presentSemaphores[swapchainImageIndex];
+                const auto waitStart = std::chrono::steady_clock::now();
                 const VkResult presentResult = vkQueuePresentKHR(context->graphicsQueue, &presentInfo);
+                framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
 
                 if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR) {
                     SPDLOG_TRACE("[RenderThread::Render] Swapchain presentation failed ({})", string_VkResult(presentResult));

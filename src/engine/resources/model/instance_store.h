@@ -108,7 +108,7 @@ public:
     }
 
     /** out needs room for two. Safe in parallel on different slots. */
-    void SetCollecting(uint32_t slot, const Vec4& sphere, Vec4* out, uint32_t& count)
+    void SetConcurrent(uint32_t slot, const Vec4& sphere, Vec4* out, uint32_t& count)
     {
         if (bounds[slot].w > 0.0f) { out[count++] = bounds[slot]; }
         bounds[slot] = sphere;

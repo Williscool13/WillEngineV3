@@ -172,7 +172,7 @@ void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
                     if (inst.emissiveMeshSlot != Engine::TriLightStore::INVALID_MESH_SLOT) { triLightStore.MarkDirtyConcurrent(inst.emissiveMeshSlot); }
                     const glm::mat4 model = renderTransform.modelMatrix * inst.modelSpaceTransform;
                     const float scale = glm::sqrt(glm::max(glm::dot(glm::vec3(model[0]), glm::vec3(model[0])), glm::max(glm::dot(glm::vec3(model[1]), glm::vec3(model[1])), glm::dot(glm::vec3(model[2]), glm::vec3(model[2])))));
-                    worldBounds.SetCollecting(slot, glm::vec4(glm::vec3(model * glm::vec4(glm::vec3(inst.localBounds), 1.0f)), inst.localBounds.w * scale), spheres, sphereCount);
+                    worldBounds.SetConcurrent(slot, glm::vec4(glm::vec3(model * glm::vec4(glm::vec3(inst.localBounds), 1.0f)), inst.localBounds.w * scale), spheres, sphereCount);
                     if (inst.modelSlot == lastSlot) { continue; }
                     lastSlot = inst.modelSlot;
                     modelStore.SetModelConcurrent(inst.modelSlot, {model, renderTransform.previousMatrix * inst.modelSpaceTransform});
