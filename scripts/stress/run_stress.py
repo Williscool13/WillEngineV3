@@ -146,7 +146,7 @@ class Engine:
         info = subprocess.STARTUPINFO()
         info.dwFlags = subprocess.STARTF_USESHOWWINDOW
         info.wShowWindow = 4  # SW_SHOWNOACTIVATE
-        command = ["conhost.exe", str(self.build / "will-engine.exe"), "--unattended" if needs == "render" else "--headless"]
+        command = ["conhost.exe", str(self.build / "will-engine.exe"), "--always-parallel", "--unattended" if needs == "render" else "--headless"]
         subprocess.Popen(command, cwd=self.build, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=info)
 
         deadline = time.time() + 20

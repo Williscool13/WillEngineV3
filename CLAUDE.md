@@ -2,7 +2,7 @@
 
 ## Validation
 
-`python scripts/stress/run_stress.py quick` is the per-change check: unit tests, container stresses, one headless boot with a few scenes and Play, about 35 s in the debug build excluding the build itself. It fails on a crash, hang, shutdown hang, AccessCheck hit or any error line not in its `KNOWN_ERRORS` list, and prints wave counts per phase, flagging a change. `soak` is the long run. `--list` shows every stress; entries take `*N` and `:10m`. AccessCheck only exists in debug, the default config.
+`python scripts/stress/run_stress.py quick` is the per-change check: unit tests, container stresses, one headless boot with a few scenes and Play, about 35 s in the debug build excluding the build itself. It fails on a crash, hang, shutdown hang, AccessCheck hit or any error line not in its `KNOWN_ERRORS` list, and prints wave counts per phase, flagging a change. `soak` is the long run. `--list` shows every stress; entries take `*N` and `:10m`. AccessCheck only exists in debug, the default config. Engine runs pass `--always-parallel`: a normal run inlines any wave that cost under 100 us last time, and systems that never overlap cannot show a race.
 
 `--headless` (or `run_stress.py --serve`) boots the editor with no game window and no rendering: the render graph never runs, while pipelines, asset loads, descriptors and BLAS builds use the real device. The MCP tools work except `capture_screenshot` and `pick_pixel`. `--serve --render` renders in a window on the second monitor instead. Stresses declare which they need; only `scene_churn` renders, so GPU faults only surface there.
 

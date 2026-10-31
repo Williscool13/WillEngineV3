@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <type_traits>
 
@@ -31,6 +32,8 @@ inline constexpr uint32_t MAX_SYSTEM_NODES = 128;
 inline constexpr uint32_t MAX_NODES_PER_PHASE = 64;
 inline constexpr uint32_t MAX_ACCESS_IDS_PER_PHASE = 128;
 inline constexpr uint32_t ACCESS_MASK_WORDS = MAX_ACCESS_IDS_PER_PHASE / 64;
+inline constexpr uint32_t MAX_SYSTEM_COSTS = MAX_SYSTEM_NODES * 4;
+inline constexpr int64_t INLINE_WAVE_NANOSECONDS = 100'000;
 
 enum class SystemPhase : uint8_t
 {
@@ -76,7 +79,7 @@ struct SystemNode
 };
 
 /**
- * Per-frame system schedule rebuilt every tick.
+ * Per-frame system schedule rebuilt every tick. A wave with more than one system dispatches to the scheduler unless it was cheap last time; SetAlwaysParallel dispatches them all.
  */
 class SystemGraph
 {
@@ -84,6 +87,8 @@ public:
     void SetScheduler(enki::TaskScheduler* scheduler_) { scheduler = scheduler_; }
 
     void SetRegistry(Registry* storage_) { storage = storage_; }
+
+    void SetAlwaysParallel(bool bAlwaysParallel_) { bAlwaysParallel = bAlwaysParallel_; }
 
     void SetAllocator(Core::TlsfAllocator* allocator)
     {
@@ -108,6 +113,7 @@ public:
         }
         nodes.Clear();
         cursor = 0;
+        if (costs.Size() + MAX_SYSTEM_NODES > MAX_SYSTEM_COSTS) { costs.Clear(); }
         bDumpActive = bDumpPending && dumpSink != nullptr;
         bDumpPending = false;
         if (bDumpActive) {
@@ -159,11 +165,13 @@ public:
         NodeMasks masks[MAX_NODES_PER_PHASE];
         uint64_t predMasks[MAX_NODES_PER_PHASE];
         uint64_t afterMasks[MAX_NODES_PER_PHASE];
+        uint32_t costSlots[MAX_NODES_PER_PHASE];
         StringID ids[MAX_ACCESS_IDS_PER_PHASE];
         uint32_t idCount = 0;
 
         for (uint32_t i = 0; i < count; ++i) {
             const AccessSet& access = nodes[begin + i].access;
+            costSlots[i] = CostSlot(nodes[begin + i].Id());
             if (!access.bExclusive) {
                 for (const StringID id : access.reads) { masks[i].read.Set(InternAccessBit(ids, idCount, id)); }
                 for (const StringID id : access.writes) { masks[i].write.Set(InternAccessBit(ids, idCount, id)); }
@@ -209,38 +217,39 @@ public:
             ZoneScopedN("Wave");
             ZoneValue(waveIndex);
             ZoneValue(waveCount);
-            if (waveCount == 1 || scheduler == nullptr) {
+            const bool bConcurrent = waveCount > 1 && scheduler != nullptr;
+#if WILL_ACCESS_CHECK
+            uint32_t poolsBeforeWave = 0;
+            if (bConcurrent && storage != nullptr) { storage->ForEachPool([&](std::string_view) { ++poolsBeforeWave; }); }
+#endif
+            if (!bConcurrent || (!bAlwaysParallel && WaveCost(wave, waveCount, begin, costSlots) < INLINE_WAVE_NANOSECONDS)) {
                 for (uint32_t t = 0; t < waveCount; ++t) {
-                    RunNode(nodes[wave[t]], ctx, state, CommandsFor(begin, wave[t]));
+                    RunNode(nodes[wave[t]], ctx, state, CommandsFor(begin, wave[t]), costSlots[wave[t] - begin]);
                 }
             }
             else {
                 for (uint32_t t = 0; t < waveCount; ++t) {
                     assert(!nodes[wave[t]].access.bExclusive && "Exclusive node in a multi-node wave");
                 }
-#if WILL_ACCESS_CHECK
-                uint32_t poolsBeforeWave = 0;
-                if (storage != nullptr) { storage->ForEachPool([&](std::string_view) { ++poolsBeforeWave; }); }
-#endif
                 enki::TaskSet waveTask(waveCount, [&](enki::TaskSetPartition range, uint32_t) {
                     for (uint32_t t = range.start; t < range.end; ++t) {
-                        RunNode(nodes[wave[t]], ctx, state, CommandsFor(begin, wave[t]));
+                        RunNode(nodes[wave[t]], ctx, state, CommandsFor(begin, wave[t]), costSlots[wave[t] - begin]);
                     }
                 });
                 scheduler->AddTaskSetToPipe(&waveTask);
                 scheduler->WaitforTask(&waveTask);
-#if WILL_ACCESS_CHECK
-                if (storage != nullptr) {
-                    uint32_t poolIndex = 0;
-                    storage->ForEachPool([&](std::string_view poolName) {
-                        if (poolIndex++ >= poolsBeforeWave) { SPDLOG_ERROR("Component pool '{}' was created during a parallel wave", poolName); }
-                    });
-                    if (poolIndex != poolsBeforeWave) {
-                        for (uint32_t t = 0; t < waveCount; ++t) { SPDLOG_ERROR("  in wave with {}", nodes[wave[t]].name); }
-                    }
-                }
-#endif
             }
+#if WILL_ACCESS_CHECK
+            if (bConcurrent && storage != nullptr) {
+                uint32_t poolIndex = 0;
+                storage->ForEachPool([&](std::string_view poolName) {
+                    if (poolIndex++ >= poolsBeforeWave) { SPDLOG_ERROR("Component pool '{}' was created during a parallel wave", poolName); }
+                });
+                if (poolIndex != poolsBeforeWave) {
+                    for (uint32_t t = 0; t < waveCount; ++t) { SPDLOG_ERROR("  in wave with {}", nodes[wave[t]].name); }
+                }
+            }
+#endif
 
 #if WILL_ACCESS_CHECK
             CheckDeferredWriteCollisions(wave, waveCount, begin);
@@ -267,6 +276,12 @@ public:
     }
 
 private:
+    struct SystemCost
+    {
+        const void* id{};
+        int64_t nanoseconds{};
+    };
+
     struct AccessMask
     {
         uint64_t words[ACCESS_MASK_WORDS]{};
@@ -356,11 +371,35 @@ private:
         return nodes[node].access.bExclusive ? nullptr : &commandBuffers[node - begin];
     }
 
-    void RunNode(const SystemNode& node, EngineContext* ctx, EngineState* state, DeferredCommands* commands)
+    void RunNode(const SystemNode& node, EngineContext* ctx, EngineState* state, DeferredCommands* commands, uint32_t costSlot)
     {
         ZoneTransientN(zone, node.name, true);
         SystemRegistry registry{*storage, node.access, commands, node.name};
+        const auto start = std::chrono::steady_clock::now();
         node.fn(ctx, state, registry);
+        costs[costSlot].nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
+    }
+
+    /** Systems register in the same order each tick, so the search starts just past the last hit. */
+    uint32_t CostSlot(const void* id)
+    {
+        const auto count = static_cast<uint32_t>(costs.Size());
+        for (uint32_t probe = 0; probe < count; ++probe) {
+            const uint32_t slot = (costCursor + probe) % count;
+            if (costs[slot].id == id) {
+                costCursor = slot + 1;
+                return slot;
+            }
+        }
+        costs.PushBack({.id = id});
+        return count;
+    }
+
+    [[nodiscard]] int64_t WaveCost(const uint32_t* wave, uint32_t waveCount, uint32_t begin, const uint32_t* costSlots) const
+    {
+        int64_t total = 0;
+        for (uint32_t t = 0; t < waveCount; ++t) { total += costs[costSlots[wave[t] - begin]].nanoseconds; }
+        return total;
     }
 
     static const char* PhaseName(SystemPhase phase)
@@ -509,12 +548,18 @@ private:
     }
 
     enki::TaskScheduler* scheduler{};
+
     void (*dumpSink)(EngineState*, const char*){};
+
     void (*dotSink)(const char*, const char*, size_t){};
+
     uint32_t dotPreviousTail{~0u};
     bool bDumpPending{};
     bool bDumpActive{};
+    bool bAlwaysParallel{};
     Core::InlineVector<SystemNode, MAX_SYSTEM_NODES> nodes{};
+    Core::InlineVector<SystemCost, MAX_SYSTEM_COSTS> costs{};
+    uint32_t costCursor{};
     DeferredCommands commandBuffers[MAX_NODES_PER_PHASE];
     Registry* storage{nullptr};
 #if WILL_ACCESS_CHECK

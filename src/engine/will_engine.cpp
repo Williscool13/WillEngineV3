@@ -341,6 +341,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         scheduler = new(memoryManager.PersistentAllocRaw(sizeof(enki::TaskScheduler), Core::AllocTag::TaskScheduler)) enki::TaskScheduler();
         scheduler->Initialize(config);
         systemGraph.SetScheduler(scheduler);
+        systemGraph.SetAlwaysParallel(Args::GetBool(*launchArgs, ARG_ALWAYS_PARALLEL));
     }
 
 
