@@ -191,6 +191,7 @@ struct ProbeAssembleStaging
 struct EngineFrameStatus
 {
     bool bScreenshotInFlight{false};
+    bool bRenderingDisabled{false};
     bool bAssetGenerationPending{false};
     bool bEmissiveLightsPipelineReady{false};
 };

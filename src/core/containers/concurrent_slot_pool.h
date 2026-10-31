@@ -70,12 +70,13 @@ public:
     HandleT Add()
     {
         for (;;) {
+            const bool bAllPublished = publishedSlots.load(std::memory_order_acquire) >= Capacity;
             const HandleT handle = allocator.Add();
             if (handle.IsValid()) {
                 slots[handle.index].generation = handle.generation;
                 return handle;
             }
-            if (!Grow()) { return HandleT::INVALID; }
+            if (bAllPublished || !Grow()) { return HandleT::INVALID; }
         }
     }
 
@@ -130,13 +131,12 @@ public:
     static constexpr uint32_t GetCapacity() { return Capacity; }
 
 private:
-    /** Claims the next step of slots, commits and constructs them, then frees them. @return false at Capacity */
+    /** Claims the next step of slots, commits and constructs them, then frees them. @return false if the commit failed */
     bool Grow()
     {
         uint32_t begin = committedSlots.load(std::memory_order_acquire);
         if (begin >= Capacity) {
             // Fully claimed is not full: a claimed step is unavailable until its owner frees it into the allocator.
-            if (publishedSlots.load(std::memory_order_acquire) >= Capacity) { return false; }
             std::this_thread::yield();
             return true;
         }

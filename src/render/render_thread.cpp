@@ -216,7 +216,12 @@ void RenderThread::ThreadMain()
 
                 // Wait for the frame N - 3 to finish using resources
                 RenderSynchronization& currentRenderSynchronization = frameSynchronization[currentFrameInFlight];
-                RenderFrame(currentFrameInFlight, currentRenderSynchronization, frameBuffer, imguiSnapshot);
+                if (bRenderingDisabled) {
+                    SubmitAcquisitions(currentRenderSynchronization, frameBuffer);
+                }
+                else {
+                    RenderFrame(currentFrameInFlight, currentRenderSynchronization, frameBuffer, imguiSnapshot);
+                }
 
                 frameNumber++;
                 Core::gRenderFrame.store(frameNumber, std::memory_order_relaxed);
@@ -234,6 +239,24 @@ void RenderThread::ThreadMain()
     }
 
     vkDeviceWaitIdle(context->device);
+}
+
+void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer)
+{
+    ZoneScoped;
+    VK_CHECK(vkWaitForFences(context->device, 1, &renderSync.renderFence, true, UINT64_MAX));
+    VK_CHECK(vkResetFences(context->device, 1, &renderSync.renderFence));
+
+    VK_CHECK(vkResetCommandBuffer(renderSync.commandBuffer, 0));
+    VkCommandBufferBeginInfo beginInfo = VkHelpers::CommandBufferBeginInfo();
+    VK_CHECK(vkBeginCommandBuffer(renderSync.commandBuffer, &beginInfo));
+    ProcessAcquisitions(renderSync.commandBuffer, frameBuffer.imageAcquireOperations);
+    VK_CHECK(vkEndCommandBuffer(renderSync.commandBuffer));
+
+    VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.commandBuffer);
+    VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, nullptr, nullptr);
+    VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, renderSync.renderFence));
+    statisticsManager.Publish();
 }
 
 void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)

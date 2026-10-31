@@ -9,6 +9,7 @@ add_executable(engine-tests
         render/local_shadow_tests.cpp
         engine/wimage_tests.cpp
         engine/text_format_tests.cpp
+        stress/concurrency_stress_tests.cpp
 )
 
 target_link_libraries(engine-tests PRIVATE

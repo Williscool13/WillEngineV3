@@ -421,6 +421,10 @@ static constexpr int64_t MAX_SCREENSHOT_BURST_FRAMES = 120;
 
 static ToolResult CaptureScreenshot(EngineContext* ctx, EngineState* state, Call& call)
 {
+    if (ctx->frameStatus.bRenderingDisabled) {
+        call.SetError("Running with --headless: nothing renders, so there is nothing to capture");
+        return ToolResult::Error;
+    }
     if (ctx->frameStatus.bScreenshotInFlight || state->requests.bWantsScreenshot || state->requests.screenshotBurstRemaining > 0) {
         call.SetError("A screenshot is already in flight; poll get_engine_status.screenshotInFlight until it clears");
         return ToolResult::Error;
@@ -576,6 +580,11 @@ static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
 static ToolResult PickPixel(EngineContext* ctx, EngineState* state, Call& call)
 {
     PickPixelState& pick = state->debug.pick;
+
+    if (ctx->frameStatus.bRenderingDisabled) {
+        call.SetError("Running with --headless: nothing renders, so there is no pixel to pick");
+        return ToolResult::Error;
+    }
 
     if (call.HasArg("u") || call.HasArg("v")) {
         const double u = call.GetFloat("u", -1.0);

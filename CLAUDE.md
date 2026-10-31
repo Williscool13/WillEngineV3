@@ -1,5 +1,13 @@
 # WillEngineV3
 
+## Validation
+
+`python scripts/stress/run_stress.py quick` is the per-change check: unit tests, container stresses, one headless boot with a few scenes and Play, about 35 s in the debug build excluding the build itself. It fails on a crash, hang, shutdown hang, AccessCheck hit or any error line not in its `KNOWN_ERRORS` list, and prints wave counts per phase, flagging a change. `soak` is the long run. `--list` shows every stress; entries take `*N` and `:10m`. AccessCheck only exists in debug, the default config.
+
+`--headless` (or `run_stress.py --serve`) boots the editor with no game window and no rendering: the render graph never runs, while pipelines, asset loads, descriptors and BLAS builds use the real device. The MCP tools work except `capture_screenshot` and `pick_pixel`. `--serve --render` renders in a window on the second monitor instead. Stresses declare which they need; only `scene_churn` renders, so GPU faults only surface there.
+
+Stress cases carry the hidden `[.stress]` tag in `engine-tests`. When adding one, break the code it guards and confirm it fails.
+
 ## Live engine access (MCP)
 
 Editor builds run an MCP server on `http://127.0.0.1:8787/mcp` (`--mcp-port=<n>` to change it; `--help` lists every launch argument in `engine.log`). It is registered as `will-engine` in `.mcp.json`. When the editor is running, use these tools before asking the user to check something by hand.

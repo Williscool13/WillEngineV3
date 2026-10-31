@@ -115,7 +115,11 @@ public:
 
     void ProcessAcquisitions(VkCommandBuffer cmd, Core::Span<Core::ImageAcquireOperation> imageAcquireOperations);
 
+    void SubmitAcquisitions(RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer);
+
 public:
+    void DisableRendering() { bRenderingDisabled = true; }
+
     VulkanContext* GetVulkanContext() const { return context; }
     ResourceManager* GetResourceManager() const { return resourceManager; }
     PipelineManager* GetPipelineManager() const { return pipelineManager; }
@@ -147,6 +151,8 @@ public:
     void ReleaseShadowBake() { shadowBakeReadback.Release(); }
 
 private:
+    bool bRenderingDisabled{false};
+
     void UploadFrameUniforms(const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, float renderDeltaTime, SceneResources& scene) const;
 
     void UploadModelUniforms(Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;

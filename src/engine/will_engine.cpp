@@ -385,6 +385,12 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         }
         SDL_Rect rect;
         SDL_GetDisplayUsableBounds(targetDisplay, &rect);
+        const bool bHeadless = Args::GetBool(*launchArgs, ARG_HEADLESS);
+        if (bHeadless) {
+            extraFlags = SDL_WINDOW_HIDDEN;
+            rect.w = 1280;
+            rect.h = 720;
+        }
 
         window = SDL_CreateWindow(
             "Will Engine",
@@ -394,7 +400,9 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         if (bUnattendedWindow) {
             SDL_SetWindowPosition(window, rect.x, rect.y);
         }
-        SDL_ShowWindow(window);
+        if (!bHeadless) {
+            SDL_ShowWindow(window);
+        }
         w = rect.w;
         h = rect.h;
 #ifdef _WIN32
@@ -418,6 +426,15 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         ImGui::SetAllocatorFunctions(ImGuiAlloc, ImGuiFree, &memoryManager);
         engineRenderSynchronization = new(memoryManager.PersistentAllocRaw(sizeof(Core::FrameSync), Core::AllocTag::FrameSync)) Core::FrameSync(memoryManager);
         renderThread = new(memoryManager.PersistentAllocRaw(sizeof(Render::RenderThread), Core::AllocTag::RenderThread)) Render::RenderThread(memoryManager, engineRenderSynchronization, scheduler, window, w, h);
+        if (Args::GetBool(*launchArgs, ARG_HEADLESS)) {
+            renderThread->DisableRendering();
+            engineContext->frameStatus.bRenderingDisabled = true;
+        }
+        // Scripted runs read the editor layout but must not save theirs over it.
+        if (bUnattendedWindow || Args::GetBool(*launchArgs, ARG_HEADLESS)) {
+            ImGui::LoadIniSettingsFromDisk(ImGui::GetIO().IniFilename);
+            ImGui::GetIO().IniFilename = nullptr;
+        }
     }
 
     //
