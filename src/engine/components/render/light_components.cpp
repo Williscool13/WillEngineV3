@@ -79,7 +79,7 @@ static void ClaimShadowId(Engine::EngineContext* ctx, Engine::EngineState* state
         return false;
     };
     while (shadowId == 0 || isTaken(shadowId)) {
-        shadowId = state->rng();
+        shadowId = Random::NextU64();
     }
 }
 

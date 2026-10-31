@@ -84,7 +84,6 @@ struct ExprContext
 {
     float x;
     int index;
-    Core::Random& rng;
 };
 
 static bool ParseSum(const char*& p, const ExprContext& c, float& out);
@@ -108,7 +107,6 @@ static bool ParsePrimary(const char*& p, const ExprContext& c, float& out)
     }
     const float x = c.x;
     const int index = c.index;
-    Core::Random& rng = c.rng;
     if (*p == 'x' || *p == 'X') {
         out = x;
         ++p;
@@ -123,7 +121,7 @@ static bool ParsePrimary(const char*& p, const ExprContext& c, float& out)
         ++p;
         float a, b;
         if (!ParseRandomArgs(p, a, b)) { return false; }
-        out = rng.Range(a, b);
+        out = Random::Range(a, b);
         return true;
     }
     char* end = nullptr;
@@ -169,9 +167,9 @@ static bool ParseSum(const char*& p, const ExprContext& c, float& out)
     return ParsePrimary(p, c, out) && ParseProductTail(p, c, out) && ParseSumTail(p, c, out);
 }
 
-bool EvaluateFloatField(const char* expr, float currentValue, int index, Core::Random& rng, float& out)
+bool EvaluateFloatField(const char* expr, float currentValue, int index, float& out)
 {
-    const ExprContext c{currentValue, index, rng};
+    const ExprContext c{currentValue, index};
     const char* p = expr;
     SkipWs(p);
     if (*p == '\0') { return false; }
@@ -220,7 +218,7 @@ bool ContainsNameToken(const char* s)
     return false;
 }
 
-void ExpandNameTemplate(Core::InlineString<128>& dst, const char* templ, int index, Core::Random& rng)
+void ExpandNameTemplate(Core::InlineString<128>& dst, const char* templ, int index)
 {
     dst.Clear();
     const char* p = templ;
@@ -229,7 +227,7 @@ void ExpandNameTemplate(Core::InlineString<128>& dst, const char* templ, int ind
         bool bRandom;
         float a, b;
         if (MatchNameToken(p, end, bRandom, a, b)) {
-            dst.Append(bRandom ? rng.Range(static_cast<int32_t>(a), static_cast<int32_t>(b)) : index);
+            dst.Append(bRandom ? Random::Range(static_cast<int32_t>(a), static_cast<int32_t>(b)) : index);
             p = end;
             continue;
         }

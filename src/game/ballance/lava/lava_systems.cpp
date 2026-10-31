@@ -54,7 +54,7 @@ static void ApplyStartDissolving(Engine::EngineContext* ctx, Engine::EngineState
         shrinkPivot = glm::inverse(world.rotation) * (registry.Service<Physics::PhysicsWorld>().GetWorldBounds(body->bodyID).Center() - world.translation) / world.scale;
     }
 
-    glm::vec3 axis = state->rng.UnitVector();
+    glm::vec3 axis = Random::UnitVector();
     axis.y = 0.0f;
     const float axisLength = glm::length(axis);
     registry.Add<Component::DissolvingRuntime>(entity,Component::DissolvingRuntime{
@@ -64,7 +64,7 @@ static void ApplyStartDissolving(Engine::EngineContext* ctx, Engine::EngineState
         .sink = sink,
         .tiltAxis = axisLength > 1e-4f ? glm::inverse(transform.rotation) * (axis / axisLength) : glm::vec3(1.0f, 0.0f, 0.0f),
         .shrinkPivot = shrinkPivot,
-        .tiltRadians = glm::radians(start.tiltDegrees) * state->rng.Range(0.3f, 1.0f),
+        .tiltRadians = glm::radians(start.tiltDegrees) * Random::Range(0.3f, 1.0f),
         .duration = start.duration,
         .shrinkStart = std::clamp(start.shrinkStart, 0.0f, 0.99f),
     });

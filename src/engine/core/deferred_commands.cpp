@@ -52,6 +52,30 @@ void* DeferredCommands::Push(ApplyFn fn, entt::entity entity, size_t payloadSize
     return header + 1;
 }
 
+void DeferredCommands::Splice(DeferredCommands& from)
+{
+    uint32_t kept = 0;
+    const auto fromCount = static_cast<uint32_t>(from.chunks.Size());
+    for (uint32_t i = 0; i < fromCount; ++i) {
+        const Chunk chunk = from.chunks[i];
+        if (i > from.current || chunk.used == 0) {
+            from.chunks[kept++] = chunk;
+            continue;
+        }
+        const uint32_t slot = chunks.IsEmpty() ? 0 : current + 1;
+        if (slot < chunks.Size()) {
+            from.chunks[kept++] = chunks[slot];
+            chunks[slot] = chunk;
+        }
+        else {
+            chunks.PushBack(chunk);
+        }
+        current = slot;
+    }
+    from.chunks.Resize(kept);
+    from.current = 0;
+}
+
 void DeferredCommands::ApplyChanges(Registry& registry)
 {
     for (uint32_t c = 0; c < chunks.Size() && c <= current; ++c) {

@@ -275,7 +275,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const int thin = extent.x <= extent.y && extent.x <= extent.z ? 0 : (extent.y <= extent.z ? 1 : 2);
         glm::vec3 thinAxis(0.0f);
         thinAxis[thin] = 1.0f;
-        const glm::vec3 spin = LimitAlignment(state->rng.UnitVector() * (scatterSpin * state->rng.Range(0.5f, 1.0f)), rotation * thinAxis, MAX_THIN_AXIS_SPIN_ALIGNMENT);
+        const glm::vec3 spin = LimitAlignment(Random::UnitVector() * (scatterSpin * Random::Range(0.5f, 1.0f)), rotation * thinAxis, MAX_THIN_AXIS_SPIN_ALIGNMENT);
 
         const glm::vec3 offset = position - centerOfMass;
         const float offsetLength = glm::length(offset);

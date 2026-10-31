@@ -895,7 +895,7 @@ void SaveEntityAsPrefab(Engine::EngineContext* ctx, Engine::EngineState* state, 
     Core::Vector<std::byte> body(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     Engine::TextWriter w(body);
     const uint32_t componentCount = WritePrefabBody(state, entity, w, registry);
-    const uint64_t prefabId = state->rng();
+    const uint64_t prefabId = Random::NextU64();
     if (!WritePrefabFile(ctx, path, prefabId, prefabName, body, componentCount)) { return; }
 
     registry.Set<Component::PrefabInstanceComponent>(entity, StringID{prefabId});

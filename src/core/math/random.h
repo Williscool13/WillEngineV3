@@ -15,16 +15,16 @@
 
 namespace Core
 {
-/** xoshiro256** seeded through SplitMix64. Satisfies UniformRandomBitGenerator, so it works with std::ranges::shuffle. */
-class Random
+/** xoshiro256** seeded through SplitMix64. Satisfies UniformRandomBitGenerator, so it works with std::ranges::shuffle. Construct one directly for a reproducible sequence. */
+class RandomGenerator
 {
 public:
     using result_type = uint64_t;
 
     /** Seeded from std::random_device. */
-    Random();
+    RandomGenerator();
 
-    explicit Random(uint64_t seed)
+    explicit RandomGenerator(uint64_t seed)
     {
         for (uint64_t& s : state) {
             seed += 0x9E3779B97F4A7C15ull;
@@ -76,9 +76,6 @@ public:
 
     bool Chance(float probability) { return Float() < probability; }
 
-    uint64_t GetState(int i) const { return state[i]; }
-    void SetState(int i, uint64_t v) { state[i] = v; }
-
     /** Uniform on the unit sphere. */
     glm::vec3 UnitVector()
     {
@@ -96,6 +93,39 @@ private:
 
     uint64_t state[4];
 };
+
+/** Non-reproducible randomness, safe from any thread: each thread has its own generator, seeded on first use. */
+class Random
+{
+public:
+    static uint64_t NextU64() { return Generator().NextU64(); }
+    static uint32_t NextU32() { return Generator().NextU32(); }
+
+    /** [0, 1) */
+    static float Float() { return Generator().Float(); }
+
+    /** [min, max); min when the range is empty. */
+    static float Range(float min, float max) { return Generator().Range(min, max); }
+
+    /** [min, max); min when the range is empty. */
+    static int32_t Range(int32_t min, int32_t max) { return Generator().Range(min, max); }
+
+    static bool Chance(float probability) { return Generator().Chance(probability); }
+
+    /** Uniform on the unit sphere. */
+    static glm::vec3 UnitVector() { return Generator().UnitVector(); }
+
+    /** Uniform inside the unit ball. */
+    static glm::vec3 InsideUnitSphere() { return Generator().InsideUnitSphere(); }
+
+    static RandomGenerator& Generator()
+    {
+        thread_local RandomGenerator generator;
+        return generator;
+    }
+};
 } // Core
+
+using Core::Random;
 
 #endif //WILL_ENGINE_RANDOM_H

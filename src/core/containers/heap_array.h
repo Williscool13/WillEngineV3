@@ -34,7 +34,7 @@ public:
     {
         assert(alloc_ != nullptr && "HeapArray: no allocator");
         assert(size_ > 0 && "HeapArray: size must be > 0");
-        data_ = static_cast<T*>(alloc_->Alloc(size_ * sizeof(T), tag_));
+        data_ = Allocate();
         assert(data_ != nullptr && "OOM: HeapArray allocation failed");
         Detail::ValueConstructRange(data_, size_);
     }
@@ -45,7 +45,7 @@ public:
         : alloc_(other.alloc_), tag_(other.tag_), size_(other.size_)
     {
         if (other.data_) {
-            data_ = static_cast<T*>(alloc_->Alloc(size_ * sizeof(T), tag_));
+            data_ = Allocate();
             assert(data_ != nullptr && "HeapArray: allocation failed");
             Detail::CopyConstructRange(data_, other.data_, size_);
         }
@@ -59,7 +59,7 @@ public:
         tag_   = other.tag_;
         size_  = other.size_;
         if (other.data_) {
-            data_ = static_cast<T*>(alloc_->Alloc(size_ * sizeof(T), tag_));
+            data_ = Allocate();
             assert(data_ != nullptr && "HeapArray: allocation failed");
             Detail::CopyConstructRange(data_, other.data_, size_);
         }
@@ -91,7 +91,8 @@ public:
     {
         if (data_) {
             Detail::DestroyRange(data_, size_);
-            alloc_->Free(data_);
+            if constexpr (OVER_ALIGNED) { alloc_->AlignedFree(data_); }
+            else { alloc_->Free(data_); }
             data_ = nullptr;
             size_ = 0;
         }
@@ -118,6 +119,14 @@ public:
     const T* end()   const { return data_ + size_; }
 
 private:
+    static constexpr bool OVER_ALIGNED = alignof(T) > alignof(std::max_align_t);
+
+    T* Allocate()
+    {
+        if constexpr (OVER_ALIGNED) { return static_cast<T*>(alloc_->AlignedAlloc(size_ * sizeof(T), alignof(T), tag_)); }
+        else { return static_cast<T*>(alloc_->Alloc(size_ * sizeof(T), tag_)); }
+    }
+
     TlsfAllocator* alloc_{};
     AllocTag       tag_{AllocTag::Unknown};
     T*             data_{};

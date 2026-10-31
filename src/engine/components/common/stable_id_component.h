@@ -34,9 +34,9 @@ struct StableIdComponent
     StringID id;
     uint64_t sortOrder{0};
 
-    static StringID Generate(Core::Random& rng)
+    static StringID Generate()
     {
-        return StringID(rng());
+        return StringID(Random::NextU64());
     }
 
     WILL_REFLECT(StableIdComponent, WILL_FIELD(id), WILL_FIELD(sortOrder))

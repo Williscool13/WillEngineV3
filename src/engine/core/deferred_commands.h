@@ -66,6 +66,9 @@ public:
         new(Push(fn, entity, sizeof(Payload))) Payload(std::forward<T>(payload));
     }
 
+    /** Appends from's records after this buffer's without moving them, leaving from empty; from takes this buffer's spare chunks in exchange. */
+    void Splice(DeferredCommands& from);
+
     void ApplyChanges(Registry& registry);
 
     /** Empties the buffer. */

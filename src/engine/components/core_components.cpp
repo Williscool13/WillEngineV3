@@ -121,7 +121,7 @@ Engine::ComponentEditorResult Component::TransformComponent::DrawEditor(Engine::
                 ImGui::PopID();
                 if (bDone) {
                     float v;
-                    if (!ImGui::IsKeyPressed(ImGuiKey_Escape) && MultiEdit::EvaluateFloatField(gTransformExprBuf, *val, 0, state->rng, v) && v != *val) {
+                    if (!ImGui::IsKeyPressed(ImGuiKey_Escape) && MultiEdit::EvaluateFloatField(gTransformExprBuf, *val, 0, v) && v != *val) {
                         *val = v;
                         changed = true;
                         bReleased = true;

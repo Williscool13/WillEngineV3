@@ -280,11 +280,6 @@ private:
     Render::GPUDispatcher* gpuDispatcher;
     enki::TaskScheduler* scheduler{};
 
-    Core::Random modelIdRng{};
-    Core::Random textureIdRng{};
-    Core::Random environmentMapIdRng{};
-    Core::Random fontIdRng{};
-
     Core::Array<StaticModelGenerateSlot, MODEL_GENERATION_JOB_COUNT> modelGenerateTasks;
     Core::LockFreeHandleAllocator<StaticModelGenerateSlot, MODEL_GENERATION_JOB_COUNT> modelGenerateAllocator;
 

@@ -63,7 +63,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             entt::entity f = registry.Create();
             registry.Add<Component::SceneRuntime>(f, state->scene.currentSceneId);
             Component::SceneFolderComponent folder{};
-            folder.folderId = StringID{state->rng()};
+            folder.folderId = StringID{Random::NextU64()};
             folder.name = Core::ShortString("New Folder");
             registry.Add<Component::SceneFolderComponent>(f, std::move(folder));
             MarkSceneModified(state, state->scene.currentSceneId);
@@ -835,7 +835,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             entt::entity f = registry.Create();
             registry.Add<Component::SceneRuntime>(f, state->scene.currentSceneId);
             Component::SceneFolderComponent folder{};
-            folder.folderId = StringID{state->rng()};
+            folder.folderId = StringID{Random::NextU64()};
             folder.parentFolder = newSubfolderParent;
             folder.name = Core::ShortString("New Subfolder");
             registry.Add<Component::SceneFolderComponent>(f, std::move(folder));
@@ -961,7 +961,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                     reassignSlots();
                 }
                 if (ImGui::MenuItem("Random")) {
-                    std::ranges::shuffle(target, state->rng);
+                    std::ranges::shuffle(target, Random::Generator());
                     reassignSlots();
                 }
                 ImGui::EndPopup();

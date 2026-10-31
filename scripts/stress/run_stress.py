@@ -35,14 +35,15 @@ STRESSES = {
     "slot_pool": {"host": "tests", "needs": "none", "budget": 3, "filter": "[slot_pool]"},
     "id_map": {"host": "tests", "needs": "none", "budget": 3, "filter": "[id_map]"},
     "asset_pool": {"host": "tests", "needs": "none", "budget": 3, "filter": "[asset_pool]"},
+    "parallel_for": {"host": "tests", "needs": "none", "budget": 3, "filter": "[parallel_for]"},
     "smoke": {"host": "engine", "needs": "device", "budget": 0},
     "load_churn": {"host": "engine", "needs": "device", "budget": 120},
     "scene_churn": {"host": "engine", "needs": "render", "budget": 480},
 }
 
 PRESETS = {
-    "quick": ["unit", "handle_allocator", "slot_pool", "id_map", "asset_pool", "smoke"],
-    "soak": ["unit", "handle_allocator:60s", "slot_pool:60s", "id_map:60s", "asset_pool:60s", "smoke", "load_churn:10m", "scene_churn:30m"],
+    "quick": ["unit", "handle_allocator", "slot_pool", "id_map", "asset_pool", "parallel_for", "smoke"],
+    "soak": ["unit", "handle_allocator:60s", "slot_pool:60s", "id_map:60s", "asset_pool:60s", "parallel_for:60s", "smoke", "load_churn:10m", "scene_churn:30m"],
 }
 
 SMOKE_SCENES = ["sponza_light_swarm", "lighting_lab", "ballance"]

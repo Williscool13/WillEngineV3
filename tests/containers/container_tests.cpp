@@ -283,6 +283,20 @@ TEST_CASE_METHOD(ContainerFixture, "HeapArray: construction value-initializes al
     CHECK(t[15].value == 0);
 }
 
+TEST_CASE_METHOD(ContainerFixture, "HeapArray: honours an over-aligned type", "[containers][heap-array]")
+{
+    struct alignas(64) CacheLine
+    {
+        uint32_t value;
+    };
+
+    for (size_t size = 1; size < 32; ++size) {
+        Core::HeapArray<uint8_t> offset(&alloc, Core::AllocTag::Unknown, size);
+        Core::HeapArray<CacheLine> a(&alloc, Core::AllocTag::Unknown, 4);
+        CHECK(reinterpret_cast<uintptr_t>(a.Data()) % alignof(CacheLine) == 0);
+    }
+}
+
 TEST_CASE_METHOD(ContainerFixture, "HeapArray: copy construct/assign deep-copy and balance lifetimes", "[containers][heap-array]")
 {
     Core::HeapArray<Tracked> a(&alloc, Core::AllocTag::Unknown, 8);

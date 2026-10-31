@@ -314,10 +314,10 @@ void UpdateCrateFeeders(Engine::EngineContext* ctx, Engine::EngineState* state, 
         if (run.timer < interval) { continue; }
         run.timer = glm::min(run.timer - interval, interval);
 
-        const float angle = state->rng.Range(0.0f, glm::two_pi<float>());
-        const float radius = glm::sqrt(state->rng.Range(feeder.minRadius * feeder.minRadius, feeder.maxRadius * feeder.maxRadius));
+        const float angle = Random::Range(0.0f, glm::two_pi<float>());
+        const float radius = glm::sqrt(Random::Range(feeder.minRadius * feeder.minRadius, feeder.maxRadius * feeder.maxRadius));
         const Vec3 position = registry.Get<Component::WorldTransformRuntime>(entity).translation + Vec3(glm::cos(angle) * radius, 0.0f, glm::sin(angle) * radius);
-        const glm::quat rotation = glm::angleAxis(state->rng.Range(0.0f, glm::two_pi<float>()), state->rng.UnitVector());
+        const glm::quat rotation = glm::angleAxis(Random::Range(0.0f, glm::two_pi<float>()), Random::UnitVector());
         registry.RunExclusive<&ApplySpawnCrate>(CrateSpawn{.prefabId = feeder.prefabId, .position = position, .rotation = rotation});
         ++intact;
     }

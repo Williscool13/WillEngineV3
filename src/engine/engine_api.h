@@ -331,7 +331,6 @@ struct EngineState
      * Note: Do not use directly, timeFrame will be replaced with this in the render frame function.
      */
     Core::TimeFrame renderTimeFrame{};
-    Core::Random rng{};
 
     CommandQueue commandQueue{};
     Registry registry;

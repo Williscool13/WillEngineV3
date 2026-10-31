@@ -29,7 +29,7 @@ struct RuntimeSceneStatus
     bool IsOutdated() const { return bUnreadable || missing + changed > 0; }
 };
 
-/** While running. Authored entities: pose and runtime state; destroyed ones by id. Spawned entities: in full. Plus rng and run clock. */
+/** While running. Authored entities: pose and runtime state; destroyed ones by id. Spawned entities: in full. Plus the run clock. */
 bool SaveRuntimeScene(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID sceneId);
 
 bool DeleteRuntimeScene(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID sceneId);

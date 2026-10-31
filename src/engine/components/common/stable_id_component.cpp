@@ -19,7 +19,7 @@ void StableIdComponent::OnConstruct(Engine::EngineContext* ctx, Engine::EngineSt
     auto& comp = registry.GetMut<StableIdComponent>(entity);
 
     while (comp.id.id == 0 || state->stableIdToEntityMap.Contains(comp.id)) {
-        comp.id = Generate(state->rng);
+        comp.id = Generate();
     }
     state->stableIdToEntityMap[comp.id] = entity;
 }

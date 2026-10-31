@@ -14,7 +14,7 @@ static uint64_t EntropySeed()
     return (static_cast<uint64_t>(device()) << 32) | device();
 }
 
-Random::Random()
-    : Random(EntropySeed())
+RandomGenerator::RandomGenerator()
+    : RandomGenerator(EntropySeed())
 {}
 } // Core

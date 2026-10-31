@@ -594,6 +594,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         systemGraph.SetDumpSink(&SystemGraphDumpSink);
         systemGraph.SetDotSink(&SystemGraphDotSink);
         systemGraph.SetAllocator(&memoryManager.General());
+        systemGraph.SetWaveArena(&engineContext->gameplayArena.Get());
         engineContext->memoryManager = &memoryManager;
         engineContext->gameplayArena = Core::VirtualArena(memoryManager.Virtual(), 8ull * 1024 * 1024, Core::AllocTag::ECS, "gameplay");
         engineContext->editorArena = Core::VirtualArena(memoryManager.Virtual(), 16ull * 1024 * 1024, Core::AllocTag::Editor, "editor");

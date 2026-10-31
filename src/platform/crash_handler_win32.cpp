@@ -6,6 +6,10 @@
 #include "crash_context.h"
 #include "file_utils.h"
 
+#include <crtdbg.h>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
 #include <dbghelp.h>
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
@@ -46,6 +50,32 @@ static size_t BufAppendf(char* buf, size_t cap, size_t pos, const char* fmt, ...
     return pos;
 }
 
+#ifdef _DEBUG
+static int BreakOnCrtReport(int type, char* message, int* result)
+{
+    if (type == _CRT_WARN) { return FALSE; }
+    fputs(message, stderr);
+    *result = 1;
+    return TRUE;
+}
+#endif
+
+static void BreakOnAbort(int)
+{
+    __debugbreak();
+}
+
+/** Asserts and abort reach ExceptionFilter as a breakpoint instead of waiting on the runtime's Abort/Retry/Ignore dialog. */
+static void DisableRuntimeDialogs()
+{
+    _set_error_mode(_OUT_TO_STDERR);
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    std::signal(SIGABRT, BreakOnAbort);
+#ifdef _DEBUG
+    _CrtSetReportHook2(_CRT_RPTHOOK_INSTALL, BreakOnCrtReport);
+#endif
+}
+
 CrashHandler::CrashHandler(const char* dumpDirectory)
     : baseDumpDir(dumpDirectory)
 {
@@ -57,6 +87,7 @@ CrashHandler::CrashHandler(const char* dumpDirectory)
     CreateDirectories(baseDumpDir.c_str());
 
     SetUnhandledExceptionFilter(ExceptionFilter);
+    DisableRuntimeDialogs();
 
     fmt::println("Initialized crash handler: {}", baseDumpDir.c_str());
 }

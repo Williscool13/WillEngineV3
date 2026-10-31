@@ -112,7 +112,7 @@ void LocalDDGIVolumeComponent::OnConstruct(Engine::EngineContext* ctx, Engine::E
 {
     auto& comp = registry.GetMut<LocalDDGIVolumeComponent>(entity);
     if (comp.volumeId == 0) {
-        comp.volumeId = state->rng();
+        comp.volumeId = Random::NextU64();
     }
 }
 

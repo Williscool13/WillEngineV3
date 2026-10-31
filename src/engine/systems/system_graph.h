@@ -6,9 +6,12 @@
 #define WILL_ENGINE_SYSTEM_GRAPH_H
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
+#include <new>
 #include <type_traits>
 
 #include <enkiTS/src/TaskScheduler.h>
@@ -19,6 +22,8 @@
 #include "core/containers/inline_string.h"
 #include "core/containers/inline_vector.h"
 #include "core/containers/vector.h"
+#include "core/memory/arena.h"
+#include "core/memory/tlsf_allocator.h"
 #include "engine/core/access_set.h"
 #include "engine/core/deferred_commands.h"
 #include "engine/core/system_registry.h"
@@ -34,6 +39,8 @@ inline constexpr uint32_t MAX_ACCESS_IDS_PER_PHASE = 128;
 inline constexpr uint32_t ACCESS_MASK_WORDS = MAX_ACCESS_IDS_PER_PHASE / 64;
 inline constexpr uint32_t MAX_SYSTEM_COSTS = MAX_SYSTEM_NODES * 4;
 inline constexpr int64_t INLINE_WAVE_NANOSECONDS = 100'000;
+inline constexpr uint32_t RANGES_PER_THREAD = 4;
+inline constexpr uint32_t RANGE_BUFFER_COUNT = 4096;
 
 enum class SystemPhase : uint8_t
 {
@@ -84,7 +91,21 @@ struct SystemNode
 class SystemGraph
 {
 public:
+    SystemGraph() = default;
+    SystemGraph(const SystemGraph&) = delete;
+    SystemGraph& operator=(const SystemGraph&) = delete;
+
+    ~SystemGraph()
+    {
+        if (rangeBuffers == nullptr) { return; }
+        for (uint32_t i = 0; i < RANGE_BUFFER_COUNT; ++i) { rangeBuffers[i].~DeferredCommands(); }
+        rangeAllocator->AlignedFree(rangeBuffers);
+    }
+
     void SetScheduler(enki::TaskScheduler* scheduler_) { scheduler = scheduler_; }
+
+    /** Scratch for one wave: everything allocated from it is gone once the wave's commands have applied. Anything that must live longer needs its own arena. */
+    void SetWaveArena(Core::Arena* waveArena_) { waveArena = waveArena_; }
 
     void SetRegistry(Registry* storage_) { storage = storage_; }
 
@@ -93,6 +114,9 @@ public:
     void SetAllocator(Core::TlsfAllocator* allocator)
     {
         for (DeferredCommands& commands : commandBuffers) { commands.Init(allocator); }
+        rangeAllocator = allocator;
+        rangeBuffers = static_cast<DeferredCommands*>(allocator->AlignedAlloc(sizeof(DeferredCommands) * RANGE_BUFFER_COUNT, alignof(DeferredCommands), Core::AllocTag::ECS));
+        for (uint32_t i = 0; i < RANGE_BUFFER_COUNT; ++i) { new(&rangeBuffers[i]) DeferredCommands(); rangeBuffers[i].Init(allocator); }
 #if WILL_ACCESS_CHECK
         waveSets = Core::Vector<WaveSet>(allocator, Core::AllocTag::ECS);
 #endif
@@ -104,6 +128,38 @@ public:
     void SetDotSink(void (*sink)(const char* name, const char* dot, size_t size)) { dotSink = sink; }
 
     void RequestDump() { bDumpPending = true; }
+
+    /** How many ranges ParallelFor splits count items into; 1 means run inline. */
+    [[nodiscard]] uint32_t RangeCount(uint32_t count, uint32_t minRange) const
+    {
+        if (scheduler == nullptr) { return 1; }
+        const uint32_t perRange = bAlwaysParallel ? 1 : std::max(minRange, 1u);
+        return std::min(count / perRange, scheduler->GetNumTaskThreads() * RANGES_PER_THREAD);
+    }
+
+    /** Buffers are not reused until the wave ends. Null when too few are left, and the caller runs inline. */
+    [[nodiscard]] DeferredCommands* ClaimRangeBuffers(uint32_t count)
+    {
+        const uint32_t first = rangeCursor.fetch_add(count, std::memory_order_relaxed);
+        if (first + count > RANGE_BUFFER_COUNT) {
+#if WILL_ACCESS_CHECK
+            if (!bRangeBuffersExhausted.exchange(true, std::memory_order_relaxed)) { SPDLOG_WARN("ParallelFor ran out of range buffers in one wave and fell back to inline; RANGE_BUFFER_COUNT is too small"); }
+#endif
+            return nullptr;
+        }
+        return rangeBuffers + first;
+    }
+
+    /** Called between waves, with nothing running. */
+    void EndWave()
+    {
+        rangeCursor.store(0, std::memory_order_relaxed);
+        if (waveArena == nullptr || waveArena->GetUsed() == 0) { return; }
+#if WILL_ACCESS_CHECK
+        std::memset(waveArena->Data(), 0xCD, waveArena->GetUsed());
+#endif
+        waveArena->Reset();
+    }
 
     void BeginFrame()
     {
@@ -237,7 +293,7 @@ public:
                     }
                 });
                 scheduler->AddTaskSetToPipe(&waveTask);
-                scheduler->WaitforTask(&waveTask);
+                scheduler->WaitforTask(&waveTask, enki::TASK_PRIORITY_HIGH);
             }
 #if WILL_ACCESS_CHECK
             if (bConcurrent && storage != nullptr) {
@@ -265,6 +321,7 @@ public:
                 ZoneScopedN("ApplyDeferredCommands");
                 ApplyDeferredCommands(*storage, waveCommands, waveCommandCount);
             }
+            EndWave();
 
             for (uint32_t t = 0; t < waveCount; ++t) {
                 finished |= 1ull << (wave[t] - begin);
@@ -561,6 +618,13 @@ private:
     Core::InlineVector<SystemCost, MAX_SYSTEM_COSTS> costs{};
     uint32_t costCursor{};
     DeferredCommands commandBuffers[MAX_NODES_PER_PHASE];
+    DeferredCommands* rangeBuffers{nullptr};
+    Core::TlsfAllocator* rangeAllocator{nullptr};
+    std::atomic<uint32_t> rangeCursor{0};
+    Core::Arena* waveArena{nullptr};
+#if WILL_ACCESS_CHECK
+    std::atomic<bool> bRangeBuffersExhausted{false};
+#endif
     Registry* storage{nullptr};
 #if WILL_ACCESS_CHECK
     Core::Vector<WaveSet> waveSets;

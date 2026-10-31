@@ -10,6 +10,7 @@ add_executable(engine-tests
         engine/wimage_tests.cpp
         engine/text_format_tests.cpp
         stress/concurrency_stress_tests.cpp
+        stress/parallel_for_stress_tests.cpp
 )
 
 target_link_libraries(engine-tests PRIVATE

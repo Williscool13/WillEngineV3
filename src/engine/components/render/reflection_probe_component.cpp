@@ -275,7 +275,7 @@ void ReflectionProbeComponent::OnConstruct(Engine::EngineContext* ctx, Engine::E
 
     registry.Set<ReflectionProbeRuntime>(entity);
     if (comp.probeId == 0) {
-        comp.probeId = state->rng();
+        comp.probeId = Random::NextU64();
     }
     registry.PushCommand({.type = CommandType::ProbeConstruct, .entity = entity});
 }

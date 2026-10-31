@@ -433,7 +433,7 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
         if (bInUse) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "A scene with this name already exists"); }
         if (bFull) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%u scenes are loaded; unload one first", MAX_LOADED_SCENES); }
         if (ConfirmButtons("Create", !bNameEmpty && !bInUse && !bFull, bEnter)) {
-            const StringID newId{state->rng()};
+            const StringID newId{Random::NextU64()};
             registry.ServiceMut<Engine::AssetManager>().RegisterScene(newId, gScenesPanel.folder / Core::InlineString<160>::Format("%s.wscene", name).c_str());
             state->editor.loadedScenes.PushBack({newId});
             state->editor.modifiedScenes.PushBack(newId);

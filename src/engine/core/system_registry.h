@@ -64,6 +64,14 @@ class TriLightStore;
 class AnalyticLightStore;
 struct LocalShadowSelection;
 
+/** The items [begin, end) of one ParallelFor range; index is the range's position, in the order its commands apply. */
+struct ParallelRange
+{
+    uint32_t begin;
+    uint32_t end;
+    uint32_t index;
+};
+
 /**
  * Exclusive access applies immediately and is unchecked. Non-exclusive access defers Set/Remove/Destroy/PushCommand to the end of the wave
  * and checks every touch against the declaration: Get needs any declaration, GetMut needs Writes, Set/Remove need Writes or DeferredWrites.
@@ -91,6 +99,7 @@ public:
 
     void Destroy(entt::entity entity)
     {
+        CheckNotInRanges();
         if (commands != nullptr) {
             commands->Destroy(entity);
             return;
@@ -203,6 +212,7 @@ public:
     template<typename T, typename... Args>
     void Set(entt::entity entity, Args&&... args)
     {
+        CheckNotInRanges();
         if (commands != nullptr) {
             CheckDeferredWrite<T>();
             commands->Set<T>(entity, std::forward<Args>(args)...);
@@ -221,6 +231,7 @@ public:
     template<typename T, typename... Other>
     void Remove(entt::entity entity)
     {
+        CheckNotInRanges();
         if (commands != nullptr) {
             CheckDeferredWrite<T>();
             (CheckDeferredWrite<Other>(), ...);
@@ -253,6 +264,7 @@ public:
     template<auto Fn, typename Payload>
     void RunExclusive(Payload&& payload)
     {
+        CheckNotInRanges();
         if (commands != nullptr) {
             commands->Record(&ApplyRunExclusive<Fn, std::remove_cvref_t<Payload>>, entt::null, std::forward<Payload>(payload));
             return;
@@ -260,7 +272,48 @@ public:
         Fn(Context(), State(), *this, payload);
     }
 
+    /**
+     * Calls fn(ctx, state, registry, const ParallelRange&) over [0, count) and returns once every range has finished. Each range gets its own registry, with the caller's access and its own
+     * command buffer, so everything the registry offers works inside one; commands apply after the wave, in range order. Use only the registry fn is given, and allocate at most once per range.
+     * Declared systems only. Runs inline when count is under 2 * minRange, so set minRange to the items worth a dispatch, which costs about 30 us.
+     */
+    template<typename Fn>
+    void ParallelFor(uint32_t count, uint32_t minRange, Fn&& fn)
+    {
+        using Body = std::remove_reference_t<Fn>;
+        RunRanges(count, minRange, [](void* body, SystemRegistry& range, const ParallelRange& items) {
+            (*static_cast<Body*>(body))(range.Context(), range.State(), range, items);
+        }, &fn);
+    }
+
+    /** ParallelFor over a view's entities, as fn(ctx, state, registry, entity). Gathers them first, so the view must not be structurally changed until it returns. */
+    template<typename View, typename Fn, typename Ctx = EngineContext>
+    void ParallelForEach(const View& view, uint32_t minRange, Fn&& fn)
+    {
+        uint32_t capacity = 0;
+        if constexpr (requires { view.size_hint(); }) { capacity = static_cast<uint32_t>(view.size_hint()); }
+        else { capacity = static_cast<uint32_t>(view.size()); }
+        if (capacity == 0) { return; }
+        auto* entities = static_cast<Ctx*>(Context())->gameplayArena.Get().template AllocArray<entt::entity>(capacity);
+        uint32_t count = 0;
+        for (const entt::entity entity : view) { entities[count++] = entity; }
+        ParallelFor(count, minRange, [&](auto* ctx, auto* state, SystemRegistry& range, const ParallelRange& items) {
+            for (uint32_t i = items.begin; i < items.end; ++i) { fn(ctx, state, range, entities[i]); }
+        });
+    }
+
 private:
+    using RangeThunk = void(*)(void* body, SystemRegistry& range, const ParallelRange& items);
+
+    void RunRanges(uint32_t count, uint32_t minRange, RangeThunk thunk, void* body);
+
+    void CheckNotInRanges() const
+    {
+#if WILL_ACCESS_CHECK
+        if (bRangesRunning) { CheckStructuralAccess(name, "recording on the outer registry inside ParallelFor"); }
+#endif
+    }
+
     [[nodiscard]] EngineState* State() const { return registry.State(); }
     [[nodiscard]] EngineContext* Context() const { return registry.Context(); }
 
@@ -376,6 +429,9 @@ private:
     const AccessSet& access;
     DeferredCommands* commands;
     const char* name;
+#if WILL_ACCESS_CHECK
+    bool bRangesRunning{false};
+#endif
 };
 
 template<RegistryHook Fn>

@@ -224,13 +224,9 @@ private:
     int32_t pendingMaterialRetireLogCount{0};
     std::chrono::steady_clock::time_point materialRetireLastActivity{};
 
-    Core::Random mutableIdRng{};
-
     Core::FixedMap<TextMaterialID, TextMaterial> textMaterials;
     CatalogTable<TextMaterialID, CachedMaterialFile> textMaterialCatalog;
     uint32_t scanGeneration{0};
-
-    Core::Random textMaterialIdRng{};
 };
 }
 

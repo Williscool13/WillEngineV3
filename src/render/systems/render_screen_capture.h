@@ -27,6 +27,8 @@ struct RenderScreenCapture
         RenderScreenCapture* capture{};
         uint32_t slot{0};
 
+        ScreenshotTask() { m_Priority = enki::TASK_PRIORITY_LOW; }
+
         void ExecuteRange(enki::TaskSetPartition, uint32_t) override;
     };
 

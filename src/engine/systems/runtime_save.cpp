@@ -39,16 +39,10 @@ static Core::InlineMap<StringID, CachedRuntimeSceneStatus, 16> gRuntimeSceneStat
 static void WriteClock(const EngineState* state, TextWriter& w)
 {
     w.Key("runSeconds", state->timeFrame->totalTime - state->runStartTime);
-    for (int i = 0; i < 4; ++i) {
-        w.Key(Core::InlineString<8>::Format("rng%d", i).c_str(), state->rng.GetState(i));
-    }
 }
 
 static void ReadClock(EngineState* state, const TextReader& r)
 {
-    for (int i = 0; i < 4; ++i) {
-        state->rng.SetState(i, r.U64(Core::InlineString<8>::Format("rng%d", i).c_str()));
-    }
     state->runStartTime = state->timeFrame->totalTime - r.Float("runSeconds");
 }
 

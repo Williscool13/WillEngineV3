@@ -514,11 +514,11 @@ void MaterialManager::CreateMaterial(std::string_view name, std::string_view sub
 
     Material mat{};
     mat.name = Core::InlineString<128>(name);
-    mat.id = MaterialID{mutableIdRng()};
+    mat.id = MaterialID{Random::NextU64()};
     mat.props = GetDefaultMaterialProperties();
     mat.fragmentShader = GetDefaultMaterialFragmentShader();
     mat.lightingShader = GetDefaultMaterialLightingShader();
-    mat.props.colorFactor = {mutableIdRng.Float(), mutableIdRng.Float(), mutableIdRng.Float(), 1.0f}; // todo
+    mat.props.colorFactor = {Random::Float(), Random::Float(), Random::Float(), 1.0f}; // todo
     mat.sourcePath = matPath;
 
     WMaterialHeader header{};
@@ -653,7 +653,7 @@ void MaterialManager::CreateTextMaterial(std::string_view name)
     const Core::Path matPath = matDir / fileName.c_str();
 
     TextMaterial mat{};
-    mat.id = TextMaterialID{textMaterialIdRng()};
+    mat.id = TextMaterialID{Random::NextU64()};
     mat.name = Core::InlineString<128>(name);
     mat.sourcePath = matPath;
 

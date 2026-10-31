@@ -18,7 +18,7 @@ void CheckpointComponent::OnConstruct(Engine::EngineContext* ctx, Engine::Engine
 {
     auto& comp = registry.GetMut<CheckpointComponent>(entity);
     if (comp.checkpointId.id == 0) {
-        comp.checkpointId = StringID(state->rng());
+        comp.checkpointId = StringID(Random::NextU64());
     }
 }
 
@@ -39,7 +39,7 @@ Engine::ComponentEditorResult CheckpointComponent::DrawEditor(Engine::EngineCont
         ImGui::TextUnformatted(edit.IsMixed(&CheckpointComponent::checkpointId) ? "ID: --" : idLabel.c_str());
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 50.f);
         if (ImGui::SmallButton("Regenerate")) {
-            edit.Modify<CheckpointComponent>([state](CheckpointComponent& c) { c.checkpointId = StringID(state->rng()); });
+            edit.Modify<CheckpointComponent>([](CheckpointComponent& c) { c.checkpointId = StringID(Random::NextU64()); });
         }
         Engine::EditWidgets::DragInt(edit, "Priority", &CheckpointComponent::priority);
         Engine::EditWidgets::DragFloat3(edit, "Spawn Offset", &CheckpointComponent::spawnOffset, 0.1f);

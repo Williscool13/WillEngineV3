@@ -451,7 +451,7 @@ void ReflectionProbeBakeUpgrade(Engine::EngineContext* ctx, Engine::EngineState*
             }
         }
         if (bCollision) {
-            uint64_t fresh = state->rng();
+            uint64_t fresh = Random::NextU64();
             bool bUnique = false;
             while (!bUnique) {
                 bUnique = fresh != 0;
@@ -461,7 +461,7 @@ void ReflectionProbeBakeUpgrade(Engine::EngineContext* ctx, Engine::EngineState*
                         break;
                     }
                 }
-                if (!bUnique) { fresh = state->rng(); }
+                if (!bUnique) { fresh = Random::NextU64(); }
             }
             probe.probeId = fresh;
             if (runtime.contentHandle.IsValid()) {

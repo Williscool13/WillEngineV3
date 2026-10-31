@@ -205,10 +205,10 @@ static void InstantiateEntities(Engine::EngineContext* ctx, Engine::EngineState*
     for (size_t i = 0; i < created.Size(); ++i) {
         const entt::entity entity = created[i];
         if (auto* volume = registry.TryGetMut<Component::LocalDDGIVolumeComponent>(entity)) {
-            volume->volumeId = state->rng();
+            volume->volumeId = Random::NextU64();
         }
         if (auto* probe = registry.TryGetMut<Component::ReflectionProbeComponent>(entity)) {
-            probe->probeId = state->rng();
+            probe->probeId = Random::NextU64();
         }
 
         bool bRoot = true;
@@ -402,7 +402,7 @@ void DrawMultiSelectEditor(Engine::EngineContext* ctx, Engine::EngineState* stat
                 Engine::EditContext edit(ctx, state, registry, Core::Span<const entt::entity>(entities.Data(), entities.Size()));
                 edit.Modify<Component::NameComponent>([&](Component::NameComponent& nc, uint32_t index) {
                     if (hasToken) {
-                        MultiEdit::ExpandNameTemplate(nc.name, buf, static_cast<int>(index), state->rng);
+                        MultiEdit::ExpandNameTemplate(nc.name, buf, static_cast<int>(index));
                     }
                     else {
                         nc.name = Core::InlineString<128>(buf);
@@ -486,7 +486,7 @@ void DrawMultiSelectEditor(Engine::EngineContext* ctx, Engine::EngineState* stat
             else if (r.action == MultiEdit::FieldAction::Commit) {
                 edit.Modify<Component::TransformComponent>([&](Component::TransformComponent& tf, uint32_t index) {
                     float v;
-                    if (MultiEdit::EvaluateFloatField(r.expr, get(tf, axis), static_cast<int>(index), state->rng, v)) {
+                    if (MultiEdit::EvaluateFloatField(r.expr, get(tf, axis), static_cast<int>(index), v)) {
                         set(tf, axis, v);
                     }
                 });
