@@ -2,6 +2,7 @@
 """
 Builds the instance stress scene: scenes/sandbox/instance_stress.wscene
 Run from repo root:  python scripts/build_instance_stress.py
+With --rotating, writes scenes/sandbox/instance_stress_rotating.wscene instead: every box spins, so every transform and instance is dirty every frame.
 
 A 47x47x47 lattice of BoxTextured4k instances with the central 13x13x13 block carved out,
 leaving 101,626 boxes around a hollow core. Every box is the same model, so the whole scene
@@ -37,8 +38,12 @@ from wscene_authoring import (
 import asset_index
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCENE_PATH = os.path.join(REPO, "scenes", "sandbox", "instance_stress.wscene")
-SCENE_ID = name_id("instance_stress")
+ROTATING = "--rotating" in sys.argv
+SCENE_NAME = "instance_stress_rotating" if ROTATING else "instance_stress"
+SCENE_PATH = os.path.join(REPO, "scenes", "sandbox", SCENE_NAME + ".wscene")
+SCENE_ID = name_id(SCENE_NAME)
+ROTATE = wa.component_key("RotateInPlaceComponent")
+MOVABLE = 1
 
 # 47 and 13 are both odd so the void centres exactly on the lattice centre cell (index 23).
 GRID = 47
@@ -85,6 +90,9 @@ def main():
                 z = (iz - CENTRE) * SPACING
                 e = base_entity("box_{}_{}_{}".format(ix, iy, iz), (x, y, z))
                 add_static_mesh(e, box_model)
+                if ROTATING:
+                    e[wa.TRANSFORM]["mobility"] = MOVABLE
+                    e[ROTATE] = {"axis": [0.0, 1.0, 0.0], "speedDegrees": 45.0, "bWorldSpace": False}
                 entities.append(e)
 
     assert len(entities) == BOX_COUNT, (len(entities), BOX_COUNT)

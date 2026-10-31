@@ -104,7 +104,7 @@ public:
 
     void SetScheduler(enki::TaskScheduler* scheduler_) { scheduler = scheduler_; }
 
-    /** Scratch for one wave: everything allocated from it is gone once the wave's commands have applied. Anything that must live longer needs its own arena. */
+    /** Reset after each wave's commands apply. */
     void SetWaveArena(Core::Arena* waveArena_) { waveArena = waveArena_; }
 
     void SetRegistry(Registry* storage_) { storage = storage_; }
@@ -129,7 +129,6 @@ public:
 
     void RequestDump() { bDumpPending = true; }
 
-    /** How many ranges ParallelFor splits count items into; 1 means run inline. */
     [[nodiscard]] uint32_t RangeCount(uint32_t count, uint32_t minRange) const
     {
         if (scheduler == nullptr) { return 1; }
@@ -137,7 +136,7 @@ public:
         return std::min(count / perRange, scheduler->GetNumTaskThreads() * RANGES_PER_THREAD);
     }
 
-    /** Buffers are not reused until the wave ends. Null when too few are left, and the caller runs inline. */
+    /** Null when too few are left. */
     [[nodiscard]] DeferredCommands* ClaimRangeBuffers(uint32_t count)
     {
         const uint32_t first = rangeCursor.fetch_add(count, std::memory_order_relaxed);
@@ -150,7 +149,6 @@ public:
         return rangeBuffers + first;
     }
 
-    /** Called between waves, with nothing running. */
     void EndWave()
     {
         rangeCursor.store(0, std::memory_order_relaxed);

@@ -109,9 +109,7 @@ void CollectPreUpdate(EngineContext* ctx, EngineState* state, SystemGraph& graph
 
 static void PostUpdateCleanup(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
-    for (const entt::entity entity : registry.View<Component::DirtyTransformRequest>()) {
-        registry.Remove<Component::DirtyTransformRequest>(entity);
-    }
+    registry.ClearDeferred<Component::DirtyTransformRequest>();
     registry.ServiceMut<Physics::PhysicsWorld>().ClearCollisionEvents();
     registry.ServiceMut<Physics::PhysicsWorld>().ClearActivationEvents();
     registry.ServiceMut<Engine::MaterialManager>().ProcessRetirements();

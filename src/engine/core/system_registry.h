@@ -11,6 +11,7 @@
 
 #include <entt/entt.hpp>
 
+#include "core/containers/span.h"
 #include "engine/components/component_identity.h"
 #include "engine/core/access_check.h"
 #include "engine/core/access_set.h"
@@ -272,11 +273,15 @@ public:
         Fn(Context(), State(), *this, payload);
     }
 
-    /**
-     * Calls fn(ctx, state, registry, const ParallelRange&) over [0, count) and returns once every range has finished. Each range gets its own registry, with the caller's access and its own
-     * command buffer, so everything the registry offers works inside one; commands apply after the wave, in range order. Use only the registry fn is given, and allocate at most once per range.
-     * Declared systems only. Runs inline when count is under 2 * minRange, so set minRange to the items worth a dispatch, which costs about 30 us.
-     */
+    /** Removes T from every entity when the wave's commands apply. */
+    template<typename T>
+    void ClearDeferred()
+    {
+        CheckDeferredWrite<T>();
+        RunExclusive<&ApplyClear<T>>(ClearPayload{});
+    }
+
+    /** fn(ctx, state, registry, const ParallelRange&). Blocks until done. Use only the registry fn is given, and allocate at most once per range. Runs inline under 2 * minRange. */
     template<typename Fn>
     void ParallelFor(uint32_t count, uint32_t minRange, Fn&& fn)
     {
@@ -286,23 +291,40 @@ public:
         }, &fn);
     }
 
-    /** ParallelFor over a view's entities, as fn(ctx, state, registry, entity). Gathers them first, so the view must not be structurally changed until it returns. */
-    template<typename View, typename Fn, typename Ctx = EngineContext>
+    /** Size for per-range output indexed by ParallelRange::index. */
+    [[nodiscard]] uint32_t RangeCount(uint32_t count, uint32_t minRange) const;
+
+    /** The view's smallest pool; each entity must still pass view.contains. */
+    template<typename View>
+    [[nodiscard]] static Core::Span<const entt::entity> ViewCandidates(const View& view)
+    {
+        const auto* pool = view.handle();
+        if (pool == nullptr) { return {}; }
+        return {pool->data(), pool->size()};
+    }
+
+    /** fn(ctx, state, registry, entity). minRange counts ViewCandidates, not matches. */
+    template<typename View, typename Fn>
     void ParallelForEach(const View& view, uint32_t minRange, Fn&& fn)
     {
-        uint32_t capacity = 0;
-        if constexpr (requires { view.size_hint(); }) { capacity = static_cast<uint32_t>(view.size_hint()); }
-        else { capacity = static_cast<uint32_t>(view.size()); }
-        if (capacity == 0) { return; }
-        auto* entities = static_cast<Ctx*>(Context())->gameplayArena.Get().template AllocArray<entt::entity>(capacity);
-        uint32_t count = 0;
-        for (const entt::entity entity : view) { entities[count++] = entity; }
-        ParallelFor(count, minRange, [&](auto* ctx, auto* state, SystemRegistry& range, const ParallelRange& items) {
-            for (uint32_t i = items.begin; i < items.end; ++i) { fn(ctx, state, range, entities[i]); }
+        const Core::Span<const entt::entity> candidates = ViewCandidates(view);
+        ParallelFor(static_cast<uint32_t>(candidates.Size()), minRange, [&](auto* ctx, auto* state, SystemRegistry& range, const ParallelRange& items) {
+            for (uint32_t i = items.begin; i < items.end; ++i) {
+                if (view.contains(candidates[i])) { fn(ctx, state, range, candidates[i]); }
+            }
         });
     }
 
 private:
+    struct ClearPayload
+    {};
+
+    template<typename T>
+    static void ApplyClear(EngineContext*, EngineState*, SystemRegistry& registry, const ClearPayload&)
+    {
+        registry.Clear<T>();
+    }
+
     using RangeThunk = void(*)(void* body, SystemRegistry& range, const ParallelRange& items);
 
     void RunRanges(uint32_t count, uint32_t minRange, RangeThunk thunk, void* body);

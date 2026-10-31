@@ -70,13 +70,17 @@ static void InterpolatedPose(const Component::DynamicPhysicsBodyRuntime& physics
 void ResolveRenderTransforms(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    for (auto [entity, world, render] : registry.View<Component::WorldTransformRuntime, Engine::Mut<Component::RenderWorldTransformRuntime>, Component::RenderTransformDirtyRequest>().each()) {
+    constexpr uint32_t COPY_MIN_RANGE = 2048;
+    auto dirtyView = registry.View<Component::WorldTransformRuntime, Engine::Mut<Component::RenderWorldTransformRuntime>, Component::RenderTransformDirtyRequest>();
+    registry.ParallelForEach(dirtyView, COPY_MIN_RANGE, [&](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& registry, entt::entity entity) {
+        const auto& world = dirtyView.get<Component::WorldTransformRuntime>(entity);
+        auto& render = dirtyView.get<Component::RenderWorldTransformRuntime>(entity);
         render.translation = world.translation;
         render.rotation = world.rotation;
         render.scale = world.scale;
-        registry.Remove<Component::RenderTransformDirtyRequest>(entity);
         registry.Set<Component::MultiframeDirtyRequest>(entity);
-    }
+    });
+    registry.ClearDeferred<Component::RenderTransformDirtyRequest>();
 
     // Parents before children, so a child composes from its parent's pose from this pass
     const float alpha = state->physics.interpolationAlpha;
@@ -114,67 +118,70 @@ void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
 {
     ZoneScoped;
 
+    constexpr uint32_t MATRIX_MIN_RANGE = 2048;
     auto dirtyView = registry.View<Component::RenderWorldTransformRuntime, Engine::Mut<Component::RenderTransformRuntime>, Component::MultiframeDirtyRequest>();
-    constexpr size_t TASK_THRESHOLD = 1000;
-    size_t dirtyViewCount = dirtyView.size_hint();
-    if (dirtyViewCount < TASK_THRESHOLD) {
-        ZoneScopedN("Serial");
-        for (auto [entity, world, renderTransform, dirtyRender] : dirtyView.each()) {
-            renderTransform.previousMatrix = renderTransform.modelMatrix;
-            renderTransform.modelMatrix = glm::translate(GetMatrix(world), renderTransform.renderOffset) * glm::mat4_cast(renderTransform.renderRotation);
-        }
-    }
-    else {
-        ZoneScopedN("Parallel");
-        constexpr size_t TASK_BATCH = 8192;
-        auto entities = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), std::min(dirtyViewCount, TASK_BATCH));
-
-        auto dispatch = [&]() {
-            if (entities.IsEmpty()) { return; }
-            enki::TaskSet task(entities.Size(), [&](enki::TaskSetPartition range, uint32_t) {
-                for (uint32_t i = range.start; i < range.end; ++i) {
-                    auto entity = entities[i];
-                    auto& world = dirtyView.get<Component::RenderWorldTransformRuntime>(entity);
-                    auto& renderTransform = dirtyView.get<Component::RenderTransformRuntime>(entity);
-
-                    renderTransform.previousMatrix = renderTransform.modelMatrix;
-                    renderTransform.modelMatrix = glm::translate(GetMatrix(world), renderTransform.renderOffset) * glm::mat4_cast(renderTransform.renderRotation);
-                }
-            });
-            ctx->scheduler->AddTaskSetToPipe(&task);
-            ctx->scheduler->WaitforTask(&task);
-            entities.Clear();
-        };
-
-        for (entt::entity e : dirtyView) {
-            entities.PushBack(e);
-            if (entities.Size() == entities.GetCapacity()) { dispatch(); }
-        }
-        dispatch();
-    }
+    registry.ParallelForEach(dirtyView, MATRIX_MIN_RANGE, [&](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry&, entt::entity entity) {
+        const auto& world = dirtyView.get<Component::RenderWorldTransformRuntime>(entity);
+        auto& renderTransform = dirtyView.get<Component::RenderTransformRuntime>(entity);
+        renderTransform.previousMatrix = renderTransform.modelMatrix;
+        renderTransform.modelMatrix = glm::translate(GetMatrix(world), renderTransform.renderOffset) * glm::mat4_cast(renderTransform.renderRotation);
+    });
 
     // Dirty entities write their node matrices into their stable model slots
     {
+        struct RangeChanges
+        {
+            Vec4* spheres;
+            uint32_t count;
+        };
+
+        constexpr uint32_t MESH_MIN_RANGE = 1024;
         const Engine::InstanceRecords& records = registry.Service<Engine::InstanceRecords>();
         Engine::InstanceWorldBounds& worldBounds = registry.ServiceMut<Engine::InstanceWorldBounds>();
         Engine::InstanceBoundsChanges& boundsChanges = registry.ServiceMut<Engine::InstanceBoundsChanges>();
         Engine::ModelStore& modelStore = registry.ServiceMut<Engine::ModelStore>();
         Engine::TriLightStore& triLightStore = registry.ServiceMut<Engine::TriLightStore>();
-        for (auto [entity, runtime, renderTransform, dirty] : registry.View<Component::MeshRuntime, Component::RenderTransformRuntime, Component::MultiframeDirtyRequest>().each()) {
-            if (!runtime.range.IsValid()) { continue; }
-            uint32_t lastSlot = ~0u;
-            for (uint32_t i = 0; i < runtime.range.count; ++i) {
-                const uint32_t slot = runtime.range.offset + i;
-                const Engine::InstanceSource& inst = records[slot];
-                if (inst.emissiveMeshSlot != Engine::TriLightStore::INVALID_MESH_SLOT) { triLightStore.MarkDirty(inst.emissiveMeshSlot); }
-                const glm::mat4 model = renderTransform.modelMatrix * inst.modelSpaceTransform;
-                const float scale = glm::sqrt(glm::max(glm::dot(glm::vec3(model[0]), glm::vec3(model[0])), glm::max(glm::dot(glm::vec3(model[1]), glm::vec3(model[1])), glm::dot(glm::vec3(model[2]), glm::vec3(model[2])))));
-                worldBounds.Set(slot, glm::vec4(glm::vec3(model * glm::vec4(glm::vec3(inst.localBounds), 1.0f)), inst.localBounds.w * scale), boundsChanges);
-                if (inst.modelSlot == lastSlot) { continue; }
-                lastSlot = inst.modelSlot;
-                modelStore.SetModel(inst.modelSlot, {model, renderTransform.previousMatrix * inst.modelSpaceTransform});
+        auto meshView = registry.View<Component::MeshRuntime, Component::RenderTransformRuntime, Component::MultiframeDirtyRequest>();
+        const Core::Span<const entt::entity> meshes = Engine::SystemRegistry::ViewCandidates(meshView);
+        const auto meshCount = static_cast<uint32_t>(meshes.Size());
+        Core::Arena& arena = ctx->gameplayArena.Get();
+        const uint32_t rangeCount = registry.RangeCount(meshCount, MESH_MIN_RANGE);
+        auto* rangeChanges = arena.AllocArray<RangeChanges>(rangeCount);
+        for (uint32_t r = 0; r < rangeCount; ++r) { rangeChanges[r] = {}; }
+
+        registry.ParallelFor(meshCount, MESH_MIN_RANGE, [&](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry&, const Engine::ParallelRange& items) {
+            size_t capacity = 0;
+            for (uint32_t e = items.begin; e < items.end; ++e) {
+                if (!meshView.contains(meshes[e])) { continue; }
+                const auto& runtime = meshView.get<Component::MeshRuntime>(meshes[e]);
+                if (runtime.range.IsValid()) { capacity += runtime.range.count * 2; }
             }
-        }
+            if (capacity == 0) { return; }
+
+            auto* spheres = static_cast<Vec4*>(arena.AllocRaw(capacity * sizeof(Vec4), 64));
+            uint32_t sphereCount = 0;
+            for (uint32_t e = items.begin; e < items.end; ++e) {
+                if (!meshView.contains(meshes[e])) { continue; }
+                const auto& runtime = meshView.get<Component::MeshRuntime>(meshes[e]);
+                if (!runtime.range.IsValid()) { continue; }
+                const auto& renderTransform = meshView.get<Component::RenderTransformRuntime>(meshes[e]);
+                uint32_t lastSlot = ~0u;
+                for (uint32_t i = 0; i < runtime.range.count; ++i) {
+                    const uint32_t slot = runtime.range.offset + i;
+                    const Engine::InstanceSource& inst = records[slot];
+                    if (inst.emissiveMeshSlot != Engine::TriLightStore::INVALID_MESH_SLOT) { triLightStore.MarkDirtyConcurrent(inst.emissiveMeshSlot); }
+                    const glm::mat4 model = renderTransform.modelMatrix * inst.modelSpaceTransform;
+                    const float scale = glm::sqrt(glm::max(glm::dot(glm::vec3(model[0]), glm::vec3(model[0])), glm::max(glm::dot(glm::vec3(model[1]), glm::vec3(model[1])), glm::dot(glm::vec3(model[2]), glm::vec3(model[2])))));
+                    worldBounds.SetCollecting(slot, glm::vec4(glm::vec3(model * glm::vec4(glm::vec3(inst.localBounds), 1.0f)), inst.localBounds.w * scale), spheres, sphereCount);
+                    if (inst.modelSlot == lastSlot) { continue; }
+                    lastSlot = inst.modelSlot;
+                    modelStore.SetModelConcurrent(inst.modelSlot, {model, renderTransform.previousMatrix * inst.modelSpaceTransform});
+                }
+            }
+            rangeChanges[items.index] = {spheres, sphereCount};
+        });
+
+        for (uint32_t r = 0; r < rangeCount; ++r) { boundsChanges.Append(rangeChanges[r].spheres, rangeChanges[r].count); }
     }
 
     // Area light emissive quads

@@ -4,6 +4,8 @@
 
 #include "system_registry.h"
 
+#include <algorithm>
+
 #include <enkiTS/src/TaskScheduler.h>
 
 #include "engine/engine_api.h"
@@ -48,6 +50,12 @@ struct RangeTask final : enki::ITaskSet
         }
     }
 };
+
+uint32_t SystemRegistry::RangeCount(uint32_t count, uint32_t minRange) const
+{
+    if (access.bExclusive) { return 1; }
+    return std::max(Context()->systemGraph->RangeCount(count, minRange), 1u);
+}
 
 void SystemRegistry::RunRanges(uint32_t count, uint32_t minRange, RangeThunk thunk, void* body)
 {

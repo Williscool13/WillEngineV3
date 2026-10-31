@@ -107,10 +107,14 @@ void UpdateRotateInPlace(EngineContext* ctx, EngineState* state, SystemRegistry&
     ZoneScoped;
     const float dt = state->timeFrame->deltaTime;
 
-    for (const auto& [entity, rotator, transform] : registry.View<Component::RotateInPlaceComponent, Engine::Mut<Component::TransformComponent>>().each()) {
+    constexpr uint32_t ROTATE_MIN_RANGE = 2048;
+    auto view = registry.View<Component::RotateInPlaceComponent, Engine::Mut<Component::TransformComponent>>();
+    registry.ParallelForEach(view, ROTATE_MIN_RANGE, [&](EngineContext*, EngineState*, SystemRegistry& registry, entt::entity entity) {
+        const auto& rotator = view.get<Component::RotateInPlaceComponent>(entity);
+        auto& transform = view.get<Component::TransformComponent>(entity);
         const float axisLen = glm::length(rotator.axis);
         if (axisLen < DIVISION_EPSILON || rotator.speedDegrees == 0.0f) {
-            continue;
+            return;
         }
 
         const glm::vec3 axis = rotator.axis / axisLen;
@@ -124,6 +128,6 @@ void UpdateRotateInPlace(EngineContext* ctx, EngineState* state, SystemRegistry&
         }
 
         registry.Set<Component::DirtyTransformRequest>(entity);
-    }
+    });
 }
 } // Engine

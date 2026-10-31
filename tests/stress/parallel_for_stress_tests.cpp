@@ -14,6 +14,7 @@
 #include <enkiTS/src/TaskScheduler.h>
 #include <fmt/format.h>
 
+#include "core/memory/dirty_bits.h"
 #include "core/memory/tlsf_allocator.h"
 #include "core/memory/virtual_memory_manager.h"
 #include "engine/include/engine_context.h"
@@ -44,6 +45,52 @@ struct ApplyOrder
 static void RecordApply(Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry&, const ApplyOrder& payload)
 {
     payload.seen->push_back(payload.item);
+}
+
+TEST_CASE("stress: concurrent dirty marks are never lost", "[.stress][parallel_for]")
+{
+    gRangeFailures = 0;
+
+    constexpr size_t TLSF_BYTES = 16ull * 1024 * 1024;
+    const auto tlsfPool = std::make_unique<char[]>(TLSF_BYTES);
+    Core::TlsfAllocator allocator;
+    allocator.Init(tlsfPool.get(), TLSF_BYTES, true, "dirty-bits");
+
+    enki::TaskScheduler scheduler;
+    enki::TaskSchedulerConfig config;
+    config.numTaskThreadsToCreate = 15;
+    scheduler.Initialize(config);
+
+    constexpr uint32_t SLOTS = 1 << 18;
+    constexpr uint32_t SETS = 3;
+    Core::DirtyBits bits;
+    bits.Init(SLOTS, SETS, &allocator, Core::AllocTag::Unknown);
+
+    const char* seconds = std::getenv("WILL_STRESS_SECONDS");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(seconds != nullptr ? std::atoi(seconds) : 3);
+    uint64_t rounds = 0;
+    while (std::chrono::steady_clock::now() < deadline && gRangeFailures.load() == 0) {
+        enki::TaskSet task(16, [&](enki::TaskSetPartition partition, uint32_t) {
+            for (uint32_t t = partition.start; t < partition.end; ++t) {
+                for (uint32_t slot = t; slot < SLOTS; slot += 16) { bits.MarkConcurrent(slot); }
+            }
+        });
+        task.m_MinRange = 1;
+        scheduler.AddTaskSetToPipe(&task);
+        scheduler.WaitforTask(&task);
+
+        for (uint32_t set = 0; set < SETS; ++set) {
+            uint32_t marked = 0;
+            bits.Drain(set, SLOTS, [&](uint32_t, uint32_t count) { marked += count; });
+            RANGE_CHECK(marked == SLOTS, "set {} kept {} of {} marks in round {}", set, marked, SLOTS, rounds);
+        }
+        ++rounds;
+    }
+
+    scheduler.WaitforAllAndShutdown();
+    INFO("rounds " << rounds);
+    CHECK(rounds > 0);
+    CHECK(gRangeFailures.load() == 0);
 }
 
 TEST_CASE("stress: ParallelFor covers every item once and applies commands in range order", "[.stress][parallel_for]")
@@ -157,7 +204,6 @@ TEST_CASE("stress: ParallelFor covers every item once and applies commands in ra
             exclusive.Destroy(entities[i]);
         }
 
-        // Skipping this runs the pool dry over a few rounds, which must only make ParallelFor inline.
         if (!bKeepBuffersClaimed) {
             auto* scratch = ctx->gameplayArena.Get().AllocArray<uint8_t>(64);
             scratch[0] = 1;

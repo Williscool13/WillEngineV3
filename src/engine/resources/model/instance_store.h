@@ -6,6 +6,7 @@
 #define WILL_ENGINE_INSTANCE_STORE_H
 
 #include <cstdint>
+#include <cstring>
 
 #include "core/containers/span.h"
 #include "core/containers/vector.h"
@@ -72,6 +73,14 @@ public:
 
     void Push(const Vec4& sphere) { changes.PushBack(sphere); }
 
+    void Append(const Vec4* spheres, size_t count)
+    {
+        if (count == 0) { return; }
+        const size_t size = changes.Size();
+        changes.Resize(size + count);
+        std::memcpy(changes.Data() + size, spheres, count * sizeof(Vec4));
+    }
+
     [[nodiscard]] Core::Span<const Vec4> Get() const { return {changes.Data(), changes.Size()}; }
 
     void Clear() { changes.Clear(); }
@@ -96,6 +105,14 @@ public:
         PushChange(slot, changes);
         bounds[slot] = sphere;
         PushChange(slot, changes);
+    }
+
+    /** out needs room for two. Safe in parallel on different slots. */
+    void SetCollecting(uint32_t slot, const Vec4& sphere, Vec4* out, uint32_t& count)
+    {
+        if (bounds[slot].w > 0.0f) { out[count++] = bounds[slot]; }
+        bounds[slot] = sphere;
+        if (sphere.w > 0.0f) { out[count++] = sphere; }
     }
 
 private:

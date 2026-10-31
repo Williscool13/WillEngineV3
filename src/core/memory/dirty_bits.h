@@ -5,6 +5,7 @@
 #ifndef WILL_ENGINE_DIRTY_BITS_H
 #define WILL_ENGINE_DIRTY_BITS_H
 
+#include <atomic>
 #include <bit>
 #include <cstdint>
 
@@ -20,7 +21,8 @@ struct DirtyRun
 
 /**
  * Per-slot dirty tracking for a store whose payload fans out to several host buffer slots.
- * Mark() sets the bit in every set; Drain() consumes and clears one set, so a single mark uploads once per host slot without the caller tracking which slots are behind. Not thread-safe.
+ * Mark() sets the bit in every set; Drain() consumes and clears one set, so a single mark uploads once per host slot without the caller tracking which slots are behind.
+ * Only MarkConcurrent() is thread-safe, and only against itself.
  */
 class DirtyBits
 {
@@ -40,6 +42,16 @@ public:
         const uint64_t bit = 1ull << (slot % BITS_PER_WORD);
         for (uint32_t s = 0; s < setCount_; ++s) {
             words_[static_cast<size_t>(s) * wordsPerSet_ + word] |= bit;
+        }
+    }
+
+    void MarkConcurrent(uint32_t slot)
+    {
+        if (slot >= capacity_) { return; }
+        const uint32_t word = slot / BITS_PER_WORD;
+        const uint64_t bit = 1ull << (slot % BITS_PER_WORD);
+        for (uint32_t s = 0; s < setCount_; ++s) {
+            std::atomic_ref(words_[static_cast<size_t>(s) * wordsPerSet_ + word]).fetch_or(bit, std::memory_order_relaxed);
         }
     }
 

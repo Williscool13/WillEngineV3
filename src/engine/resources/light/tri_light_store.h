@@ -51,6 +51,8 @@ public:
 
     void MarkDirty(uint32_t meshSlot) { dirty_.Mark(meshSlot); }
 
+    void MarkDirtyConcurrent(uint32_t meshSlot) { dirty_.MarkConcurrent(meshSlot); }
+
     void MarkAllDirty() { dirty_.MarkRange(0, GetMeshWatermark()); }
 
     /** Switching on re-marks everything; the slots hold stale data from before. */

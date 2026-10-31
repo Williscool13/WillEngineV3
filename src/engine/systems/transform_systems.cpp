@@ -127,13 +127,16 @@ void ResolveWorldTransforms(EngineContext* ctx, EngineState* state, SystemRegist
     };
 
     // Roots (no parent), non-physics
-    for (auto [entity, local, world] : registry.View<Component::TransformComponent, Mut<Component::WorldTransformRuntime>, Component::DirtyTransformRequest>(
-             entt::exclude<Component::HierarchyComponent, Component::DynamicPhysicsBodyRuntime>).each()) {
+    constexpr uint32_t ROOT_MIN_RANGE = 2048;
+    auto rootView = registry.View<Component::TransformComponent, Mut<Component::WorldTransformRuntime>, Component::DirtyTransformRequest>(entt::exclude<Component::HierarchyComponent, Component::DynamicPhysicsBodyRuntime>);
+    registry.ParallelForEach(rootView, ROOT_MIN_RANGE, [&](EngineContext*, EngineState*, SystemRegistry& registry, entt::entity entity) {
+        const auto& local = rootView.get<Component::TransformComponent>(entity);
+        auto& world = rootView.get<Component::WorldTransformRuntime>(entity);
         world.translation = local.translation;
         world.rotation = local.rotation;
         world.scale = local.scale;
         registry.Set<Component::RenderTransformDirtyRequest>(entity);
-    }
+    });
 
     // Roots, physics (simulated Jolt pose)
     for (auto [entity, physics, local, world, render] : physicsRoots.each()) {

@@ -40,6 +40,12 @@ public:
         dirty_.Mark(slot);
     }
 
+    void SetModelConcurrent(uint32_t slot, const Model& model)
+    {
+        models_[slot] = model;
+        dirty_.MarkConcurrent(slot);
+    }
+
     const Model& GetModel(uint32_t slot) const { return models_[slot]; }
 
     const Model* Models() const { return models_.Data(); }
