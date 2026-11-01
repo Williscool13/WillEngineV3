@@ -12,11 +12,10 @@
 #include "hb_impl.h"
 #include "bc7enc_rdo/bc_allocator.h"
 #include "render/gpu_dispatcher.h"
-#include "engine/resources/environment_map/environment_map_format.h"
-#include "engine/resources/model/model_format.h"
-#include "engine/resources/texture/texture_format.h"
-#include "engine/include/engine_context.h"
-#include "engine/resources/font/font_format.h"
+#include "asset-load/resources/environment_map/environment_map_format.h"
+#include "asset-load/resources/model/model_format.h"
+#include "asset-load/resources/texture/texture_format.h"
+#include "asset-load/resources/font/font_format.h"
 #include "platform/file_utils.h"
 #include "platform/thread_utils.h"
 #include "render/pipelines/pipeline_manager.h"
@@ -38,13 +37,11 @@ static void Bc7encFree(void* ptr)
 }
 
 AssetGenerator::AssetGenerator(Core::MemoryManager& memoryManager,
-                               Engine::EngineContext* ctx,
                                Render::VulkanContext* vulkanContext,
                                Render::RenderThread* renderThread,
                                Render::GPUDispatcher* gpuDispatcher,
                                enki::TaskScheduler* scheduler)
     : memoryManager(&memoryManager),
-      ctx(ctx),
       vk(vulkanContext),
       renderThread(renderThread),
       gpuDispatcher(gpuDispatcher),

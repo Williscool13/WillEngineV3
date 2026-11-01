@@ -28,8 +28,8 @@
 #include "engine/components/render/text_component.h"
 #include "engine/components/render/text3d_component.h"
 #include "engine/include/engine_context.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "physics/physics_world.h"
 
 namespace Engine
@@ -64,13 +64,13 @@ static void RegisterBodyVelocityState(ComponentRegistry& componentRegistry)
         .typeId = typeId,
         .name = "PhysicsBodyVelocity",
         .has = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e) -> bool { return reg.Has<Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime>(e); },
-        .serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, TextWriter& w) {
+        .serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Core::TextWriter& w) {
             const Physics::PhysicsWorld* physicsWorld = &reg.Service<Physics::PhysicsWorld>();
             const Physics::BodyHandle body = reg.Get<Component::PhysicsBodyRuntime>(e).bodyID;
             w.Key("linearVelocity", physicsWorld->GetLinearVelocity(body));
             w.Key("angularVelocity", physicsWorld->GetAngularVelocity(body));
         },
-        .deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const TextReader& r) {
+        .deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader& r) {
             reg.Set<Component::SetVelocityRequest>(e, Component::SetVelocityRequest{.linearVelocity = r.Vec3("linearVelocity"), .angularVelocity = r.Vec3("angularVelocity")});
         },
         .origin = Origin::Engine,

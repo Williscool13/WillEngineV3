@@ -8,8 +8,8 @@
 #include "platform/paths.h"
 #include "platform/file_utils.h"
 #include "engine/input/input_rebinding.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 namespace Engine
 {
@@ -18,7 +18,7 @@ static Core::Path GetInputConfigPath()
     return Platform::GetConfigPath() / "input.wconfig";
 }
 
-static void InputConfigToText(const InputConfig& config, TextWriter& w)
+static void InputConfigToText(const InputConfig& config, Core::TextWriter& w)
 {
     w.Count("overrides", static_cast<uint32_t>(config.overrides.Size()));
     for (size_t i = 0; i < config.overrides.Size(); ++i) {
@@ -38,10 +38,10 @@ static void InputConfigToText(const InputConfig& config, TextWriter& w)
     }
 }
 
-static InputConfig InputConfigFromText(const TextReader& r)
+static InputConfig InputConfigFromText(const Core::TextReader& r)
 {
     InputConfig config{};
-    r.ForEachRecord("overrides", [&](const TextReader& e) {
+    r.ForEachRecord("overrides", [&](const Core::TextReader& e) {
         if (config.overrides.IsFull()) { return; }
         const auto type = static_cast<BindingSourceType>(e.UInt("type"));
         const uint32_t value = e.UInt("value");
@@ -68,13 +68,13 @@ static InputConfig ReadInputConfig()
     Platform::ScopedFileMapping map(path);
     if (!map.data) { return InputConfig{}; }
 
-    return InputConfigFromText(TextReader(map.data, map.size));
+    return InputConfigFromText(Core::TextReader(map.data, map.size));
 }
 
 static bool WriteInputConfig(const InputConfig& config, Core::TlsfAllocator* alloc)
 {
     Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
-    TextWriter w(body);
+    Core::TextWriter w(body);
     InputConfigToText(config, w);
     return Platform::WriteFile(GetInputConfigPath(), body.Data(), body.Size());
 }
@@ -108,14 +108,14 @@ bool LoadInputProfile(const char* name, InputConfig& out)
     Platform::ScopedFileMapping map(InputProfilePath(name));
     if (!map.data) { return false; }
 
-    out = InputConfigFromText(TextReader(map.data, map.size));
+    out = InputConfigFromText(Core::TextReader(map.data, map.size));
     return true;
 }
 
 bool SaveInputProfile(const char* name, const InputConfig& config, Core::TlsfAllocator* alloc)
 {
     Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
-    TextWriter w(body);
+    Core::TextWriter w(body);
     InputConfigToText(config, w);
     return Platform::WriteFile(InputProfilePath(name), body.Data(), body.Size());
 }

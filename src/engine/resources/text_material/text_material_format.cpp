@@ -7,18 +7,18 @@
 #include <charconv>
 #include <cstring>
 
-#include "engine/serialization/text_parse.h"
+#include "core/serialization/text_parse.h"
 #include "platform/file_utils.h"
 
 namespace Engine
 {
 bool WriteWTextMaterialHeader(Core::Vector<std::byte>& out, const WTextMaterialHeader& header)
 {
-    AppendText(out, "wstextmat\n");
-    AppendTextF(out, "version %u %u\n", header.major, header.minor);
-    AppendTextF(out, "id %llu\n", header.textMaterialId);
-    AppendTextF(out, "name %s\n", header.name);
-    AppendText(out, "end_header\n");
+    Core::AppendText(out, "wstextmat\n");
+    Core::AppendTextF(out, "version %u %u\n", header.major, header.minor);
+    Core::AppendTextF(out, "id %llu\n", header.textMaterialId);
+    Core::AppendTextF(out, "name %s\n", header.name);
+    Core::AppendText(out, "end_header\n");
     return true;
 }
 
@@ -26,7 +26,7 @@ std::optional<WTextMaterialHeader> ReadWTextMaterialHeader(const void* data, uin
 {
     constexpr size_t LINE_BUF = 512;
     char line[LINE_BUF];
-    MemLineReader in(data, size);
+    Core::MemLineReader in(data, size);
 
     if (!in.GetLine(line, LINE_BUF)) { return std::nullopt; }
     if (strcmp(line, "wstextmat") != 0) { return std::nullopt; }

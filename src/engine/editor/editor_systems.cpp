@@ -38,8 +38,8 @@
 #include "engine/engine_api.h"
 #include "engine/material_manager.h"
 #include "engine/asset_manager.h"
-#include "engine/core/model_id.h"
-#include "engine/resources/texture/texture.h"
+#include "asset-load/ids/model_id.h"
+#include "asset-load/resources/texture/texture.h"
 #include "engine/components/fwd_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/editor_components.h"
@@ -52,8 +52,8 @@
 #include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render/text3d_component.h"
 #include "engine/components/render/text_component.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 namespace Engine
 {
@@ -145,7 +145,7 @@ static size_t CollectSubtrees(Engine::EngineState* state, Core::Span<const entt:
 
 static void WriteEntities(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Core::Span<const entt::entity> entities, Core::Vector<std::byte>& out)
 {
-    Engine::TextWriter w(out);
+    Core::TextWriter w(out);
     w.Key("wentities", ENTITY_CLIPBOARD_VERSION);
     w.Count("entities", static_cast<uint32_t>(entities.Size()));
     for (entt::entity entity : entities) {
@@ -161,7 +161,7 @@ static void WriteEntities(Engine::EngineContext* ctx, Engine::EngineState* state
 }
 
 /** Creates the written entities in the active scene with fresh ids, keeping their hierarchy, then selects the top-level ones. */
-static void InstantiateEntities(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::TextReader& reader)
+static void InstantiateEntities(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Core::TextReader& reader)
 {
     const StringID sceneId = state->scene.currentSceneId;
     if (!sceneId.IsValid() || reader.U64("wentities") != ENTITY_CLIPBOARD_VERSION) { return; }
@@ -169,9 +169,9 @@ static void InstantiateEntities(Engine::EngineContext* ctx, Engine::EngineState*
 
     Core::ArenaVector<entt::entity> created{&ctx->editorArena.Get(), 64};
     Core::ArenaVector<uint64_t> sourceIds{&ctx->editorArena.Get(), 64};
-    reader.ForEachRecord("entities", [&](const Engine::TextReader& entityReader) {
+    reader.ForEachRecord("entities", [&](const Core::TextReader& entityReader) {
         const entt::entity entity = registry.Create();
-        entityReader.ForEachBlock([&](std::string_view opener, const Engine::TextReader& compReader) {
+        entityReader.ForEachBlock([&](std::string_view opener, const Core::TextReader& compReader) {
             uint64_t typeId = 0;
             std::from_chars(opener.data(), opener.data() + opener.size(), typeId);
             if (const size_t* index = state->componentRegistry.registryMapping.Find(StringID{typeId})) {
@@ -250,7 +250,7 @@ void DuplicateEntities(Engine::EngineContext* ctx, Engine::EngineState* state, E
     if (CollectSubtrees(state, sources, subtree, registry) == 0) { return; }
     Core::Vector<std::byte> text(&ctx->memoryManager->General(), Core::AllocTag::Editor);
     WriteEntities(ctx, state, registry, subtree, text);
-    InstantiateEntities(ctx, state, registry, Engine::TextReader(text.Data(), text.Size()));
+    InstantiateEntities(ctx, state, registry, Core::TextReader(text.Data(), text.Size()));
 }
 
 void CopyEntitiesToClipboard(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Core::Span<const entt::entity> sources)
@@ -268,7 +268,7 @@ void PasteEntitiesFromClipboard(Engine::EngineContext* ctx, Engine::EngineState*
 {
     Core::Vector<char> text(&ctx->memoryManager->General(), Core::AllocTag::Editor);
     if (!ctx->getClipboardTextFn(text, ENTITY_CLIPBOARD_FORMAT)) { return; }
-    InstantiateEntities(ctx, state, registry, Engine::TextReader(text.Data(), text.Size()));
+    InstantiateEntities(ctx, state, registry, Core::TextReader(text.Data(), text.Size()));
 }
 
 bool CanPasteEntities(Engine::EngineContext* ctx)
@@ -1792,8 +1792,8 @@ static void DrawUndoSnapshot(Engine::EngineState* state, const Engine::Component
         return;
     }
     Core::Vector<std::byte> expanded(state->allocator, Core::AllocTag::EngineState);
-    Engine::TextWriter w(expanded, true);
-    entry->fillDefaults(Engine::TextReader(text, size), w);
+    Core::TextWriter w(expanded, true);
+    entry->fillDefaults(Core::TextReader(text, size), w);
     const char* out = reinterpret_cast<const char*>(expanded.Data());
     ImGui::TextUnformatted(out, out + expanded.Size());
 }

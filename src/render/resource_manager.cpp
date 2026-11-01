@@ -191,7 +191,7 @@ ResourceManager::ResourceManager(VulkanContext* context)
     proceduralTextureGenerateResources.SetSampler(linearSampler, 0);
 
 #if WILL_EDITOR
-    environmentMapGenerateResources = Editor::EnvironmentMapGenerateResources(context);
+    environmentMapGenerateResources = EnvironmentMapGenerateResources(context);
     brdfLutGenerateResources = Render::BindlessResourcesStorage<1>(context);
     smaaLookupGenerateResources = Render::BindlessResourcesStorage<1>(context);
     smaaSearchGenerateResources = Render::BindlessResourcesStorage<1>(context);

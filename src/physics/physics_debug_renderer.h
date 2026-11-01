@@ -11,10 +11,8 @@
 #include <Jolt/Renderer/DebugRenderer.h>
 #include <glm/glm.hpp>
 
-namespace Core
-{
-struct ViewFamilyDebugDraws;
-}
+#include "core/containers/arena_vector.h"
+#include "core/types/debug_line.h"
 
 namespace Physics
 {
@@ -24,7 +22,7 @@ public:
     DebugRenderer();
     ~DebugRenderer() override;
 
-    void SetDebugDraws(Core::ViewFamilyDebugDraws* debugDraws_, const glm::vec3& cameraPos_);
+    void SetDebugLines(Core::ArenaVector<Core::DebugLine>* debugLines_, const glm::vec3& cameraPos_);
 
     void SetForceLowestLOD(bool bForce) { forceLowestLOD = bForce; }
 
@@ -60,7 +58,7 @@ public:
     };
 
 private:
-    Core::ViewFamilyDebugDraws* debugDraws = nullptr;
+    Core::ArenaVector<Core::DebugLine>* debugLines = nullptr;
     JPH::RVec3 cameraPos;
     bool cameraPosSet = false;
     bool forceLowestLOD = false;

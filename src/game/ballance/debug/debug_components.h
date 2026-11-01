@@ -4,7 +4,7 @@
 #ifndef WILL_ENGINE_BALLANCE_DEBUG_COMPONENTS_H
 #define WILL_ENGINE_BALLANCE_DEBUG_COMPONENTS_H
 
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "game/ballance/fwd_components.h"
 
 namespace Ballance::Component

@@ -7,7 +7,7 @@
 #include <charconv>
 #include <cstring>
 
-#include "engine/serialization/text_parse.h"
+#include "core/serialization/text_parse.h"
 #include "platform/file_utils.h"
 
 namespace Engine
@@ -21,13 +21,13 @@ static void CopyHeaderString(char* dst, const char* src)
 
 bool WriteWPlayHeader(Core::Vector<std::byte>& out, const WPlayHeader& header)
 {
-    AppendText(out, "wplay\n");
-    AppendTextF(out, "version %u %u\n", header.major, header.minor);
-    AppendTextF(out, "name %s\n", header.name);
-    AppendTextF(out, "scene_id %llu\n", static_cast<unsigned long long>(header.sceneId));
-    AppendTextF(out, "content_version %llu\n", static_cast<unsigned long long>(header.contentVersion));
-    AppendTextF(out, "event_count %u\n", header.eventCount);
-    AppendText(out, "end_header\n");
+    Core::AppendText(out, "wplay\n");
+    Core::AppendTextF(out, "version %u %u\n", header.major, header.minor);
+    Core::AppendTextF(out, "name %s\n", header.name);
+    Core::AppendTextF(out, "scene_id %llu\n", static_cast<unsigned long long>(header.sceneId));
+    Core::AppendTextF(out, "content_version %llu\n", static_cast<unsigned long long>(header.contentVersion));
+    Core::AppendTextF(out, "event_count %u\n", header.eventCount);
+    Core::AppendText(out, "end_header\n");
     return true;
 }
 
@@ -35,7 +35,7 @@ std::optional<WPlayHeader> ReadWPlayHeader(const void* data, uint64_t size)
 {
     constexpr size_t LINE_BUF = 256;
     char line[LINE_BUF];
-    MemLineReader in(data, size);
+    Core::MemLineReader in(data, size);
 
     if (!in.GetLine(line, LINE_BUF)) { return std::nullopt; }
     if (strcmp(line, "wplay") != 0) { return std::nullopt; }

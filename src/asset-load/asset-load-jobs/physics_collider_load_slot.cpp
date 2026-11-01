@@ -17,11 +17,11 @@
 #include "core/containers/vector.h"
 #include "core/memory/memory_manager.h"
 #include "utils/compression/compression.h"
-#include "engine/resources/model/model_format.h"
-#include "engine/resources/physics/collider_generation.h"
-#include "engine/resources/physics/physics_collider_asset.h"
-#include "engine/serialization/serialization.h"
-#include "engine/spline/spline_frames.h"
+#include "asset-load/resources/model/model_format.h"
+#include "asset-load/resources/physics/collider_generation.h"
+#include "asset-load/resources/physics/physics_collider_asset.h"
+#include "asset-load/resources/serialization.h"
+#include "core/math/spline_frames.h"
 #include "platform/file_utils.h"
 #include "procedural_geometry.h"
 #include "text3d_geometry.h"
@@ -226,13 +226,13 @@ bool PhysicsColliderLoadSlot::Build()
     if (c->splineParams != nullptr) {
         const Engine::SplineParams& sp = *c->splineParams;
 
-        Core::Vector<Engine::SplineFrame> frames(&memoryManager->AssetsScratch(), Core::AllocTag::Physics);
-        if (!Engine::SampleSplineFrames(sp.spline, sp.segmentsPerSpan, sp.rollAngle, frames)) { return false; }
+        Core::Vector<Core::SplineFrame> frames(&memoryManager->AssetsScratch(), Core::AllocTag::Physics);
+        if (!Core::SampleSplineFrames(sp.spline, sp.segmentsPerSpan, sp.rollAngle, frames)) { return false; }
 
         if (c->bSplineHollow) {
             Core::Vector<Vec3> positions(&memoryManager->AssetsScratch(), Core::AllocTag::Physics);
             Core::Vector<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::Physics);
-            Engine::BuildHollowSplineColliderMesh(sp, Core::Span<const Engine::SplineFrame>(frames.Data(), frames.Size()), sp.TubeWall(), &memoryManager->AssetsScratch(), positions, indices);
+            Engine::BuildHollowSplineColliderMesh(sp, Core::Span<const Core::SplineFrame>(frames.Data(), frames.Size()), sp.TubeWall(), &memoryManager->AssetsScratch(), positions, indices);
             if (positions.IsEmpty() || indices.IsEmpty()) { return false; }
 
             c->kind = Engine::PhysicsColliderKind::TriangleMesh;
@@ -245,7 +245,7 @@ bool PhysicsColliderLoadSlot::Build()
         }
 
         Core::Vector<Engine::SplineColliderPrimitive> prims(&memoryManager->AssetsScratch(), Core::AllocTag::Physics);
-        Engine::BuildSplineColliderPrimitives(sp, Core::Span<const Engine::SplineFrame>(frames.Data(), frames.Size()), prims);
+        Engine::BuildSplineColliderPrimitives(sp, Core::Span<const Core::SplineFrame>(frames.Data(), frames.Size()), prims);
         if (prims.IsEmpty()) { return false; }
 
         c->kind = Engine::PhysicsColliderKind::Compound;

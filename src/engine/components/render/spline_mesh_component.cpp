@@ -20,7 +20,7 @@
 #include "core/containers/inline_string.h"
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_shape_helpers.h"
-#include "engine/spline/spline.h"
+#include "core/math/spline.h"
 #include "engine/editor/editor_materials.h"
 #include "engine/editor/editor_gizmo_helpers.h"
 #include "engine/components/component_types.h"
@@ -143,8 +143,8 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
 
         int splineModeInt = static_cast<int>(component.spline.mode);
         ImGui::SetNextItemWidth(140.0f);
-        if (ImGui::Combo("Spline Mode##sm", &splineModeInt, Engine::SplineModeNames, static_cast<int>(Engine::SplineMode::COUNT))) {
-            component.spline.mode = static_cast<Engine::SplineMode>(splineModeInt);
+        if (ImGui::Combo("Spline Mode##sm", &splineModeInt, Core::SplineModeNames, static_cast<int>(Core::SplineMode::COUNT))) {
+            component.spline.mode = static_cast<Core::SplineMode>(splineModeInt);
             dirty = true;
         }
 
@@ -412,7 +412,7 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
 
         ImGui::BeginDisabled(component.spline.points.IsFull());
         if (bShowPoints && ImGui::Button("Add Point")) {
-            const Engine::SplinePoint last = component.spline.points.Back();
+            const Core::SplinePoint last = component.spline.points.Back();
             const glm::vec3 prev = component.spline.points.Size() >= 2
                                        ? component.spline.points[component.spline.points.Size() - 2].pos
                                        : last.pos - glm::vec3(0, 0, 1);

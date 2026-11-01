@@ -13,7 +13,7 @@
 #include "utils/logging/log.h"
 #include "engine/components/render/light_components.h"
 #include "engine/editor/probe_bake_system.h"
-#include "engine/resources/wimage_format.h"
+#include "asset-load/resources/wimage_format.h"
 #include "engine/systems/render_systems.h"
 #include "core/containers/inline_string.h"
 #include "platform/file_utils.h"

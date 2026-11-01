@@ -465,3 +465,5 @@ add_custom_command(TARGET will-engine POST_BUILD
 if (NOT WILL_ENGINE_GAME_STATIC)
     include(cmake/engine_runtime.cmake)
 endif ()
+
+include(cmake/layer_link_check.cmake)

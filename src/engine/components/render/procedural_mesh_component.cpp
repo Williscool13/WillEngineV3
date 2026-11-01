@@ -67,10 +67,10 @@ bool Component::ProceduralMeshComponent::CanAdd(const Engine::EngineContext* ctx
  * Samples the staircase helix into a control-point spline at the given radius, railHeight above the (continuous) nosing line.
  * Points are in stair-local space; capped at Spline::MaxPoints (subsamples evenly only past that many steps).
  */
-static Engine::Spline BuildSpiralRailingSpline(const Engine::SpiralStaircaseParams& p, float radius, float railHeight)
+static Core::Spline BuildSpiralRailingSpline(const Engine::SpiralStaircaseParams& p, float radius, float railHeight)
 {
-    Engine::Spline spline;
-    spline.mode = Engine::SplineMode::CatmullRom;
+    Core::Spline spline;
+    spline.mode = Core::SplineMode::CatmullRom;
     spline.bClosed = false;
 
     const int steps = std::max(1, p.stepCount);
@@ -82,7 +82,7 @@ static Engine::Spline BuildSpiralRailingSpline(const Engine::SpiralStaircasePara
     // Sample by angular resolution (~1 control point per 6 deg of sweep) so the Catmull-Rom hugs the helix, at least one per step, capped at the spline budget.
     const float totalDeg = glm::degrees(totalAngle);
     const int desired = std::max(steps + 1, static_cast<int>(totalDeg / 6.0f) + 1);
-    const int count = std::min(desired, static_cast<int>(Engine::Spline::MaxPoints));
+    const int count = std::min(desired, static_cast<int>(Core::Spline::MaxPoints));
     for (int k = 0; k < count; k++) {
         const float f = (count <= 1) ? 0.0f : static_cast<float>(k) / static_cast<float>(count - 1);
         const float a = f * totalAngle;

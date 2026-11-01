@@ -10,7 +10,7 @@
 #include "utils/compression/compression.h"
 #include "utils/logging/log.h"
 #include "core/memory/memory_manager.h"
-#include "engine/resources/texture/texture.h"
+#include "asset-load/resources/texture/texture.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
 #include "render/vulkan/vk_context.h"

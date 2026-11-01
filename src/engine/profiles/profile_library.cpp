@@ -9,8 +9,8 @@
 #include "platform/file_utils.h"
 #include "engine/engine_api.h"
 #include "engine/serialization/config_serialization.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine::Profiles
@@ -44,7 +44,7 @@ static bool WriteProfileText(const char* subdir, const char* name, const Core::V
     return Platform::WriteFile(ProfilePath(subdir, name), body.Data(), body.Size());
 }
 
-static void ApplyLightingBundle(const TextReader& r, LightingProfileBundle& bundle)
+static void ApplyLightingBundle(const Core::TextReader& r, LightingProfileBundle& bundle)
 {
     bundle.lightingMode = static_cast<Core::LightingMode>(r.UInt("lightingMode", static_cast<uint32_t>(bundle.lightingMode)));
     ConfigSerialization::Deserialize(r.Block("restir"), bundle.restir);
@@ -61,7 +61,7 @@ static void ApplyLightingBundle(const TextReader& r, LightingProfileBundle& bund
     bundle.lightingOverride = StringID(r.U64("lightingShaderOverride", 0));
 }
 
-static void BuildLightingBundle(const LightingProfileBundle& bundle, TextWriter& w)
+static void BuildLightingBundle(const LightingProfileBundle& bundle, Core::TextWriter& w)
 {
     w.Key("lightingMode", static_cast<uint32_t>(bundle.lightingMode));
     w.BeginBlock("restir");
@@ -139,14 +139,14 @@ bool LoadLightingProfile(const char* name, LightingProfileBundle& bundle)
     if (!map.data) {
         return false;
     }
-    ApplyLightingBundle(TextReader(map.data, map.size), bundle);
+    ApplyLightingBundle(Core::TextReader(map.data, map.size), bundle);
     return true;
 }
 
 bool SaveLightingProfile(const char* name, const LightingProfileBundle& bundle, Core::TlsfAllocator* alloc)
 {
     Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
-    TextWriter w(body);
+    Core::TextWriter w(body);
     BuildLightingBundle(bundle, w);
     return WriteProfileText("lighting", name, body);
 }
@@ -167,7 +167,7 @@ bool LoadPostProcessProfile(const char* name, Core::PostProcessConfiguration& pp
     if (!map.data) {
         return false;
     }
-    const TextReader r(map.data, map.size);
+    const Core::TextReader r(map.data, map.size);
     ConfigSerialization::Deserialize(r.Block("postProcess"), pp);
     return true;
 }
@@ -175,7 +175,7 @@ bool LoadPostProcessProfile(const char* name, Core::PostProcessConfiguration& pp
 bool SavePostProcessProfile(const char* name, const Core::PostProcessConfiguration& pp, Core::TlsfAllocator* alloc)
 {
     Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
-    TextWriter w(body);
+    Core::TextWriter w(body);
     w.BeginBlock("postProcess");
     ConfigSerialization::Serialize(pp, w);
     w.EndBlock();

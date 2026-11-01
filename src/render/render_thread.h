@@ -10,8 +10,8 @@
 
 #include "core/containers/vector.h"
 #include "render/frame_resources.h"
-#include "asset-load/async_asset_load_manager.h"
 #include "core/containers/array.h"
+#include "core/containers/span.h"
 #include "render/interface/render_interface.h"
 #include "render/renderer_statistics.h"
 #include "render/render-graph/render_graph_resources.h"
@@ -30,11 +30,6 @@
 
 #include "render/passes/ddgi_passes.h"
 #include "core/types/extent.h"
-
-namespace AssetLoad
-{
-class GpuAssetUploadThread;
-}
 
 namespace Render
 {
@@ -94,7 +89,7 @@ public:
 
     ~RenderThread();
 
-    void InitializePipelineManager(AssetLoad::AsyncAssetLoadManager* _asyncAssetLoadManager, GPUDispatcher* _gpuDispatcher);
+    void InitializePipelineManager(GPUDispatcher* _gpuDispatcher);
 
     void Start();
 

@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_BUILTIN_ASSETS_H
 #define WILL_ENGINE_BUILTIN_ASSETS_H
 
-#include "asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 
 namespace Engine
 {

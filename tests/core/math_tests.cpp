@@ -197,7 +197,7 @@ TEST_CASE("CompressVertex position round-trips within quantization step", "[math
         v.normal = glm::normalize(rng.NextVec3(1.0f) + glm::vec3{0.01f, 0.0f, 0.0f});
         v.tangent = glm::vec4{glm::normalize(rng.NextVec3(1.0f) + glm::vec3{0.0f, 0.01f, 0.0f}), 1.0f};
 
-        const Engine::Vertex packed = CompressVertex(v, bounds);
+        const Engine::Vertex packed = AssetLoad::CompressVertex(v, bounds);
         const Vec3 decoded = AssetLoad::DequantizeVertexPosition(packed, bounds.aabb.min, bounds.aabbExtents);
         // Half a unorm16 step per axis
         CHECK(std::fabs(decoded.x - v.position.x) <= bounds.aabbExtents.x / 65535.0f);
@@ -224,7 +224,7 @@ TEST_CASE("CompressVertex color and tangent sign pack exactly", "[math][vertex]"
     v.tangent = {1.0f, 0.0f, 0.0f, -1.0f};
     v.color = {1.0f, 0.0f, 0.5f, 1.0f};
 
-    const Engine::Vertex packed = CompressVertex(v, bounds);
+    const Engine::Vertex packed = AssetLoad::CompressVertex(v, bounds);
     CHECK((packed.color & 0xFF) == 255);
     CHECK((packed.color >> 8 & 0xFF) == 0);
     CHECK((packed.color >> 16 & 0xFF) == 127);
@@ -232,7 +232,7 @@ TEST_CASE("CompressVertex color and tangent sign pack exactly", "[math][vertex]"
     CHECK((packed.tangentOct >> 30 & 0x1) == 0);
 
     v.tangent.w = 1.0f;
-    CHECK((CompressVertex(v, bounds).tangentOct >> 30 & 0x1) == 1);
+    CHECK((AssetLoad::CompressVertex(v, bounds).tangentOct >> 30 & 0x1) == 1);
 }
 
 // ================================================================================

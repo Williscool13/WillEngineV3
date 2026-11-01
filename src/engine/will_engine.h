@@ -9,7 +9,7 @@
 #include <SDL3/SDL.h>
 #include <enkiTS/src/TaskScheduler.h>
 
-#include "engine/include/frame_sync.h"
+#include "render/interface/frame_sync.h"
 #include "engine/include/game_interface.h"
 #include "engine/editor/game_build.h"
 #include "engine/launch/launch_args.h"

@@ -10,9 +10,9 @@
 #include "core/types/transform.h"
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
-#include "engine/asset_manager_types.h"
-#include "engine/core/environment_map_id.h"
-#include "engine/reflection/reflection.h"
+#include "asset-load/asset_manager_types.h"
+#include "asset-load/ids/environment_map_id.h"
+#include "core/reflection/reflection.h"
 
 
 namespace Engine

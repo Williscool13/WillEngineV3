@@ -25,7 +25,7 @@
 #include "core/memory/concurrent_queue_traits.h"
 #include "core/memory/lock_free_handle_allocator.h"
 #include "core/threading/semaphore.h"
-#include "engine/resources/sampler/sampler.h"
+#include "asset-load/resources/sampler/sampler.h"
 
 namespace Render
 {
@@ -65,11 +65,6 @@ public:
     void RequestAudioLoad(Audio::WillAudio* audioEntry);
 
     bool TryDequeueAudioComplete(AudioLoadComplete& outResult);
-
-    // Pipeline loading
-    void RequestPipelineLoad(Render::PipelineData* pipelineData);
-
-    bool TryDequeuePipelineComplete(PipelineLoadComplete& outResult);
 
     // Model loading
     void RequestModelLoad(Engine::StaticModel* model);
@@ -195,8 +190,6 @@ private:
     // Pipeline loading
     Core::LockFreeHandleAllocator<PipelineLoadSlot, PIPELINE_JOB_COUNT> pipelineLoadAllocator;
     Core::Array<PipelineLoadSlot, PIPELINE_JOB_COUNT> pipelineLoadSlots;
-    Core::ConcurrentQueue<PipelineLoadRequest> pipelineRequestQueue;
-    Core::ConcurrentQueue<PipelineLoadComplete> pipelineLoadCompleteQueue;
 
     // Model Loading
     Core::LockFreeHandleAllocator<StaticModelLoadSlot, MODEL_JOB_COUNT> modelLoadAllocator;

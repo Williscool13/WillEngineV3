@@ -10,7 +10,7 @@
 #include "engine/core/registry.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 
 namespace Engine::Component

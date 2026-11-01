@@ -11,8 +11,8 @@
 #include "engine/components/scene_components.h"
 #include "engine/editor/editor_systems.h"
 #include "engine/systems/scene_system.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 namespace Engine
 {
@@ -31,7 +31,7 @@ static const ComponentEntry* FindEntry(const EngineState* state, StringID typeId
 static uint32_t AppendSnapshot(const EngineContext* ctx, const EngineState* state, const Engine::SystemRegistry& registry, const ComponentEntry& entry, entt::entity e, Core::Vector<std::byte>& data, uint32_t& outSize)
 {
     const auto offset = static_cast<uint32_t>(data.Size());
-    TextWriter writer(data);
+    Core::TextWriter writer(data);
     entry.serialize(ctx, state, registry, e, writer);
     outSize = static_cast<uint32_t>(data.Size()) - offset;
     return offset;
@@ -110,7 +110,7 @@ void UndoStack::Apply(EngineContext* ctx, EngineState* state, SystemRegistry& re
         if (e == entt::null || !entry->has(ctx, state, registry, e)) { continue; }
         const uint32_t offset = bBefore ? u.beforeOffset : u.afterOffset;
         const uint32_t size = bBefore ? u.beforeSize : u.afterSize;
-        entry->restore(ctx, state, registry, e, TextReader(record.data.Data() + offset, size));
+        entry->restore(ctx, state, registry, e, Core::TextReader(record.data.Data() + offset, size));
         if (auto* sc = registry.TryGet<Component::SceneRuntime>(e)) {
             MarkSceneModified(state, sc->sceneId);
         }

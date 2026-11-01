@@ -14,14 +14,10 @@ add_library(editor STATIC
         asset-generation/texture_generate_slot.h
         asset-generation/environment_map_generate_slot.cpp
         asset-generation/environment_map_generate_slot.h
-        asset-generation/environment_map_generate_resources.cpp
-        asset-generation/environment_map_generate_resources.h
         asset-generation/font_generate_slot.cpp
         asset-generation/font_generate_slot.h
         asset-generation/miscellaneous_asset_generate.cpp
         asset-generation/miscellaneous_asset_generate.h
-        renderer/debug_readback_buffer.cpp
-        renderer/debug_readback_buffer.h
 )
 
 target_include_directories(editor PUBLIC
@@ -32,6 +28,7 @@ target_include_directories(editor PUBLIC
 target_link_libraries(editor PUBLIC
         core
         render
+        asset-load
         enkiTS
         meshoptimizer
         bc7enc_rdo

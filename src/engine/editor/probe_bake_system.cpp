@@ -13,7 +13,7 @@
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "engine/core/probe_id.h"
+#include "asset-load/ids/probe_id.h"
 #include "utils/logging/log.h"
 #include "platform/paths.h"
 #include "platform/file_utils.h"

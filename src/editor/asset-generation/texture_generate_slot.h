@@ -16,8 +16,8 @@
 #include "core/containers/inline_path.h"
 #include "core/memory/handle.h"
 #include "core/memory/linear_allocator.h"
-#include "engine/core/texture_id.h"
-#include "engine/resources/texture/texture_format.h"
+#include "asset-load/ids/texture_id.h"
+#include "asset-load/resources/texture/texture_format.h"
 #include "render/descriptors/procedural_texture_generate_resources.h"
 #include "render/vulkan/vk_resources.h"
 

@@ -18,16 +18,16 @@
 #include "engine/component_registry.h"
 #include "engine/editor/edit_context.h"
 #include "engine/editor/edit_widgets.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "engine/reflection/reflection_serialize.h"
 
 namespace Engine
 {
-template<Reflected C>
+template<Core::Reflected C>
 void DrawReflectedFields(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, EditContext& edit)
 {
-    ForEachField<C>([&](const auto& f) {
-        using M = FieldMemberType<decltype(f)>;
+    Core::ForEachField<C>([&](const auto& f) {
+        using M = Core::FieldMemberType<decltype(f)>;
         const float speed = f.attrs.speed > 0.0f ? f.attrs.speed : 0.01f;
         if constexpr (std::is_same_v<M, float>) {
             EditWidgets::DragFloat(edit, f.name, f.member, speed, f.attrs.min, f.attrs.max);
@@ -76,7 +76,7 @@ void DrawReflectedFields(Engine::EngineContext* ctx, Engine::EngineState* state,
     });
 }
 
-template<Reflected C>
+template<Core::Reflected C>
 ComponentEditorResult DrawReflectedComponentEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, EditContext& edit, const char* name)
 {
     const bool bOpen = ImGui::CollapsingHeader(name, ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);

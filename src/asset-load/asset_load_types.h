@@ -17,8 +17,8 @@
 #include "render/vulkan/vk_resources.h"
 #include "core/memory/linear_allocator.h"
 #include "core/types/math.h"
-#include "engine/resources/material/material.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/resources/material/material.h"
+#include "asset-load/resources/model/model_types.h"
 
 
 namespace Engine
@@ -167,17 +167,6 @@ struct AudioLoadRequest
 struct AudioLoadComplete
 {
     Audio::WillAudio* audioEntry;
-    bool bSuccess;
-};
-
-struct PipelineLoadRequest
-{
-    Render::PipelineData* entry;
-};
-
-struct PipelineLoadComplete
-{
-    Render::PipelineData* pipelineData;
     bool bSuccess;
 };
 

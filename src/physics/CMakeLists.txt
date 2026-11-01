@@ -34,7 +34,7 @@ target_include_directories(physics PRIVATE
 
 target_link_libraries(physics PUBLIC
         core
-        render # for debug rendering
+        spdlog::spdlog
         fmt::fmt
         enkiTS
 )

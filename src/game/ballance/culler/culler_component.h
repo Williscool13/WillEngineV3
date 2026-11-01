@@ -8,7 +8,7 @@
 #include <cstdint>
 
 #include "engine/component_registry.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "game/ballance/fwd_components.h"
 
 namespace Ballance::Component

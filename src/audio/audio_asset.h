@@ -4,7 +4,7 @@
 
 #ifndef WILL_ENGINE_AUDIO_ASSET_H
 #define WILL_ENGINE_AUDIO_ASSET_H
-#include "engine/asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 #include "core/containers/inline_string.h"
 #include "core/containers/inline_path.h"
 #include "SDL3_mixer/SDL_mixer.h"

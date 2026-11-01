@@ -13,11 +13,11 @@
 
 #include "core/string_id.h"
 #include "core/memory/tlsf_allocator.h"
-#include "engine/resources/environment_map/probe_format.h"
-#include "engine/resources/font/font_format.h"
-#include "engine/resources/material/material.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "asset-load/resources/environment_map/probe_format.h"
+#include "asset-load/resources/font/font_format.h"
+#include "asset-load/resources/material/material.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 struct TextFormatFixture
 {
@@ -36,12 +36,12 @@ struct TextFormatFixture
         return {reinterpret_cast<const char*>(buf.Data()), buf.Size()};
     }
 
-    static Engine::TextReader Reader(const Core::Vector<std::byte>& buf)
+    static Core::TextReader Reader(const Core::Vector<std::byte>& buf)
     {
         return {buf.Data(), buf.Size()};
     }
 
-    static Engine::TextReader Reader(std::string_view text)
+    static Core::TextReader Reader(std::string_view text)
     {
         return {text.data(), text.data() + text.size()};
     }
@@ -50,7 +50,7 @@ struct TextFormatFixture
 TEST_CASE_METHOD(TextFormatFixture, "TextWriter: canonical field encodings", "[textformat]")
 {
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter w(buf);
+    Core::TextWriter w(buf);
 
     w.Key("mass", 5.0f);
     w.Key("translation", glm::vec3(-20.0f, 6.0f, -20.0f));
@@ -74,7 +74,7 @@ TEST_CASE_METHOD(TextFormatFixture, "TextWriter: canonical field encodings", "[t
 TEST_CASE_METHOD(TextFormatFixture, "TextReader: round-trip preserves every value and re-serializes byte-identical", "[textformat]")
 {
     Core::Vector<std::byte> a(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter wa(a);
+    Core::TextWriter wa(a);
     wa.Key("mass", 3.14159265f);
     wa.Key("count", 42u);
     wa.Key("id", static_cast<uint64_t>(12304496605836952073ull));
@@ -85,15 +85,15 @@ TEST_CASE_METHOD(TextFormatFixture, "TextReader: round-trip preserves every valu
     wa.Key("enabled", false);
     wa.KeyStr("label", "hello");
 
-    const Engine::TextReader r = Reader(a);
-    CHECK(Engine::FloatBits(r.Float("mass")) == Engine::FloatBits(3.14159265f));
+    const Core::TextReader r = Reader(a);
+    CHECK(Core::FloatBits(r.Float("mass")) == Core::FloatBits(3.14159265f));
     CHECK(r.UInt("count") == 42u);
     CHECK(r.U64("id") == 12304496605836952073ull);
     const glm::vec3 off = r.Vec3("offset");
-    CHECK(Engine::FloatBits(off.y) == Engine::FloatBits(-0.2f));
+    CHECK(Core::FloatBits(off.y) == Core::FloatBits(-0.2f));
     const glm::quat q = r.Quat("rot");
-    CHECK(Engine::FloatBits(q.w) == Engine::FloatBits(0.7071068f));
-    CHECK(Engine::FloatBits(q.y) == Engine::FloatBits(0.7071068f));
+    CHECK(Core::FloatBits(q.w) == Core::FloatBits(0.7071068f));
+    CHECK(Core::FloatBits(q.y) == Core::FloatBits(0.7071068f));
     CHECK(r.IVec4("indices") == glm::ivec4(-1, 0, 7, 255));
     CHECK_FALSE(r.Bool("enabled", true));
     Core::InlineString<64> label;
@@ -101,7 +101,7 @@ TEST_CASE_METHOD(TextFormatFixture, "TextReader: round-trip preserves every valu
     CHECK(label == "hello");
 
     Core::Vector<std::byte> b(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter wb(b);
+    Core::TextWriter wb(b);
     wb.Key("mass", r.Float("mass"));
     wb.Key("count", r.UInt("count"));
     wb.Key("id", r.U64("id"));
@@ -127,16 +127,16 @@ TEST_CASE_METHOD(TextFormatFixture, "Hex floats: pathological bit patterns round
     };
     for (const uint32_t bits : PATTERNS) {
         Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-        Engine::TextWriter w(buf);
+        Core::TextWriter w(buf);
         w.Key("v", std::bit_cast<float>(bits));
-        CHECK(Engine::FloatBits(Reader(buf).Float("v")) == bits);
+        CHECK(Core::FloatBits(Reader(buf).Float("v")) == bits);
     }
 }
 
 TEST_CASE_METHOD(TextFormatFixture, "Omit-default: absent keys restore defaults, all-default emits nothing", "[textformat]")
 {
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter w(buf);
+    Core::TextWriter w(buf);
     w.KeyOpt("scale", glm::vec3(1.0f), glm::vec3(1.0f));
     w.KeyOpt("mass", 1.0f, 1.0f);
     w.KeyOpt("enabled", true, true);
@@ -145,10 +145,10 @@ TEST_CASE_METHOD(TextFormatFixture, "Omit-default: absent keys restore defaults,
     w.KeyOpt("mass", 2.5f, 1.0f);
     CHECK(View(buf) == "mass|0x40200000\n");
 
-    const Engine::TextReader r = Reader(buf);
+    const Core::TextReader r = Reader(buf);
     CHECK_FALSE(r.Has("scale"));
     CHECK(r.Vec3("scale", glm::vec3(1.0f)) == glm::vec3(1.0f));
-    CHECK(Engine::FloatBits(r.Float("mass", 1.0f)) == Engine::FloatBits(2.5f));
+    CHECK(Core::FloatBits(r.Float("mass", 1.0f)) == Core::FloatBits(2.5f));
     CHECK(r.Bool("enabled", true));
 }
 
@@ -161,11 +161,11 @@ TEST_CASE_METHOD(TextFormatFixture, "Strings: escaping, embedded pipes, and line
     original.Append("|pipe\\slash\nnewline\rcr", 22);
 
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter w(buf);
+    Core::TextWriter w(buf);
     w.KeyStr("text", original.View());
     w.Key("after", 7u);
 
-    const Engine::TextReader r = Reader(buf);
+    const Core::TextReader r = Reader(buf);
     Core::InlineString<512> decoded;
     REQUIRE(r.Str("text", decoded));
     CHECK(decoded == original);
@@ -173,7 +173,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Strings: escaping, embedded pipes, and line
 
     Core::InlineString<16> empty("nonempty");
     Core::Vector<std::byte> buf2(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter w2(buf2);
+    Core::TextWriter w2(buf2);
     w2.KeyStr("text", "");
     REQUIRE(Reader(buf2).Str("text", empty));
     CHECK(empty.IsEmpty());
@@ -182,7 +182,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Strings: escaping, embedded pipes, and line
 TEST_CASE_METHOD(TextFormatFixture, "Blocks: nesting, arrays, and top-level key isolation", "[textformat]")
 {
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter w(buf);
+    Core::TextWriter w(buf);
     w.Key("motionType", 1u);
     w.Count("shapes", 2);
     w.BeginBlock("shape");
@@ -198,26 +198,26 @@ TEST_CASE_METHOD(TextFormatFixture, "Blocks: nesting, arrays, and top-level key 
     w.EndBlock();
     w.Key("mass", 9.0f);
 
-    const Engine::TextReader r = Reader(buf);
+    const Core::TextReader r = Reader(buf);
     CHECK(r.UInt("motionType") == 1u);
-    CHECK(Engine::FloatBits(r.Float("mass")) == Engine::FloatBits(9.0f));
+    CHECK(Core::FloatBits(r.Float("mass")) == Core::FloatBits(9.0f));
     // "radius" and "type" live inside records, never at this level
     CHECK_FALSE(r.Has("radius"));
     CHECK_FALSE(r.Has("type"));
     CHECK(r.RecordCount("shapes") == 2u);
 
     int32_t seen = 0;
-    r.ForEachRecord("shapes", [&](const Engine::TextReader& shape) {
+    r.ForEachRecord("shapes", [&](const Core::TextReader& shape) {
         if (seen == 0) {
             CHECK(shape.UInt("type") == 0u);
             CHECK(shape.Vec3("halfExtents") == glm::vec3(0.5f));
             REQUIRE(shape.HasBlock("splineParams"));
-            CHECK(Engine::FloatBits(shape.Block("splineParams").Float("radius")) == Engine::FloatBits(0.4f));
+            CHECK(Core::FloatBits(shape.Block("splineParams").Float("radius")) == Core::FloatBits(0.4f));
             CHECK_FALSE(shape.Has("radius"));
         }
         else {
             CHECK(shape.UInt("type") == 1u);
-            CHECK(Engine::FloatBits(shape.Float("radius")) == Engine::FloatBits(0.5f));
+            CHECK(Core::FloatBits(shape.Float("radius")) == Core::FloatBits(0.5f));
         }
         ++seen;
     });
@@ -236,7 +236,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Compat: unknown fields and unknown blocks a
         ";\n"
         ";\n"
         "after|6\n";
-    const Engine::TextReader r = Reader(TEXT);
+    const Core::TextReader r = Reader(TEXT);
     CHECK(r.UInt("known") == 5u);
     CHECK(r.UInt("after") == 6u);
     CHECK_FALSE(r.HasBlock("deeper"));
@@ -246,7 +246,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Compat: unknown fields and unknown blocks a
 TEST_CASE_METHOD(TextFormatFixture, "ForEachBlock: scene-style entity/component iteration", "[textformat]")
 {
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter w(buf);
+    Core::TextWriter w(buf);
     w.BeginBlock("entity");
     w.BeginBlock(static_cast<uint64_t>(1884906092559237059ull));
     w.Key("translation", glm::vec3(5.0f, 1.0f, -3.0f));
@@ -259,11 +259,11 @@ TEST_CASE_METHOD(TextFormatFixture, "ForEachBlock: scene-style entity/component 
     w.EndBlock();
 
     int32_t entityCount = 0;
-    Reader(buf).ForEachBlock([&](std::string_view opener, const Engine::TextReader& entity) {
+    Reader(buf).ForEachBlock([&](std::string_view opener, const Core::TextReader& entity) {
         CHECK(opener == "entity");
         if (entityCount == 0) {
             int32_t componentCount = 0;
-            entity.ForEachBlock([&](std::string_view typeId, const Engine::TextReader& comp) {
+            entity.ForEachBlock([&](std::string_view typeId, const Core::TextReader& comp) {
                 uint64_t id = 0;
                 std::from_chars(typeId.data(), typeId.data() + typeId.size(), id);
                 if (id == 1884906092559237059ull) {
@@ -297,7 +297,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re
     mat.samplerDesc[2].maxAnisotropy = 8.0f;
 
     Core::Vector<std::byte> a(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter wa(a);
+    Core::TextWriter wa(a);
     Engine::SerializeMaterial(mat, wa);
 
     const Engine::Material back = Engine::DeserializeMaterial(Reader(a), Core::Path());
@@ -307,16 +307,16 @@ TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re
     CHECK(back.lightingShader == mat.lightingShader);
     CHECK(back.props.colorFactor == mat.props.colorFactor);
     CHECK(back.props.textureImageIndices == mat.props.textureImageIndices);
-    CHECK(Engine::FloatBits(back.props.emissiveFactor.w) == Engine::FloatBits(500.0f));
+    CHECK(Core::FloatBits(back.props.emissiveFactor.w) == Core::FloatBits(500.0f));
     CHECK(back.textureRefs[2] == mat.textureRefs[2]);
     CHECK(back.textureRefs[0] == Engine::TextureID{});
     CHECK(back.samplerDesc[2].addressModeU == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-    CHECK(Engine::FloatBits(back.samplerDesc[2].maxAnisotropy) == Engine::FloatBits(8.0f));
+    CHECK(Core::FloatBits(back.samplerDesc[2].maxAnisotropy) == Core::FloatBits(8.0f));
     CHECK(back.samplerDesc[0].magFilter == VK_FILTER_LINEAR);
-    CHECK(Engine::FloatBits(back.samplerDesc[0].maxLod) == Engine::FloatBits(VK_LOD_CLAMP_NONE));
+    CHECK(Core::FloatBits(back.samplerDesc[0].maxLod) == Core::FloatBits(VK_LOD_CLAMP_NONE));
 
     Core::Vector<std::byte> b(&alloc, Core::AllocTag::Unknown);
-    Engine::TextWriter wb(b);
+    Core::TextWriter wb(b);
     Engine::SerializeMaterial(back, wb);
     CHECK(View(a) == View(b));
 }
@@ -346,10 +346,10 @@ TEST_CASE_METHOD(TextFormatFixture, "Font header: hex-float metrics round-trip b
 
     const auto read = Engine::ReadWFontHeader(buf.Data(), buf.Size());
     REQUIRE(read.has_value());
-    CHECK(Engine::FloatBits(read->emSize) == Engine::FloatBits(h.emSize));
-    CHECK(Engine::FloatBits(read->ascender) == Engine::FloatBits(h.ascender));
-    CHECK(Engine::FloatBits(read->descender) == Engine::FloatBits(h.descender));
-    CHECK(Engine::FloatBits(read->lineHeight) == Engine::FloatBits(h.lineHeight));
+    CHECK(Core::FloatBits(read->emSize) == Core::FloatBits(h.emSize));
+    CHECK(Core::FloatBits(read->ascender) == Core::FloatBits(h.ascender));
+    CHECK(Core::FloatBits(read->descender) == Core::FloatBits(h.descender));
+    CHECK(Core::FloatBits(read->lineHeight) == Core::FloatBits(h.lineHeight));
     CHECK(read->glyphCount == 95u);
     CHECK(read->slugTexelCount == 12345u);
     CHECK(read->slugDataSize == 4096u);
@@ -359,7 +359,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Font header: hex-float metrics round-trip b
     CHECK(read->sdfCellPx == 48u);
     CHECK(read->sdfCols == 10u);
     CHECK(read->sdfRows == 10u);
-    CHECK(Engine::FloatBits(read->sdfSpread) == Engine::FloatBits(0.25f));
+    CHECK(Core::FloatBits(read->sdfSpread) == Core::FloatBits(0.25f));
     CHECK(read->sdfDataSize == 2048u);
     CHECK(read->sdfUncompressedSize == 230400u);
     CHECK(read->sdfDataOffset == read->slugDataOffset + read->slugDataSize);
@@ -391,11 +391,11 @@ TEST_CASE_METHOD(TextFormatFixture, "Probe header: hex-float snapshot round-trip
     const auto read = Engine::ReadWProbeHeader(buf.Data(), buf.Size());
     REQUIRE(read.has_value());
     for (int32_t i = 0; i < 3; ++i) {
-        CHECK(Engine::FloatBits(read->snapshot.translation[i]) == Engine::FloatBits(h.snapshot.translation[i]));
-        CHECK(Engine::FloatBits(read->snapshot.scale[i]) == Engine::FloatBits(h.snapshot.scale[i]));
-        CHECK(Engine::FloatBits(read->snapshot.captureOffset[i]) == Engine::FloatBits(h.snapshot.captureOffset[i]));
+        CHECK(Core::FloatBits(read->snapshot.translation[i]) == Core::FloatBits(h.snapshot.translation[i]));
+        CHECK(Core::FloatBits(read->snapshot.scale[i]) == Core::FloatBits(h.snapshot.scale[i]));
+        CHECK(Core::FloatBits(read->snapshot.captureOffset[i]) == Core::FloatBits(h.snapshot.captureOffset[i]));
     }
     for (int32_t i = 0; i < 4; ++i) {
-        CHECK(Engine::FloatBits(read->snapshot.rotation[i]) == Engine::FloatBits(h.snapshot.rotation[i]));
+        CHECK(Core::FloatBits(read->snapshot.rotation[i]) == Core::FloatBits(h.snapshot.rotation[i]));
     }
 }

@@ -35,6 +35,48 @@ add_library(asset-load STATIC
         asset-load-jobs/text3d_geometry.h
         asset-load-jobs/procedural_geometry.cpp
         asset-load-jobs/procedural_geometry.h
+
+        asset_manager_types.h
+        ids/environment_map_id.h
+        ids/font_id.h
+        ids/material_id.h
+        ids/model_id.h
+        ids/physics_collider_id.h
+        ids/probe_id.h
+        ids/sampler_id.h
+        ids/text_material_id.h
+        ids/texture_array_id.h
+        ids/texture_id.h
+        resources/serialization.h
+        resources/wimage_format.cpp
+        resources/wimage_format.h
+        resources/environment_map/cubemap.h
+        resources/environment_map/environment_map_format.cpp
+        resources/environment_map/environment_map_format.h
+        resources/environment_map/probe_format.cpp
+        resources/environment_map/probe_format.h
+        resources/font/font.h
+        resources/font/font_format.cpp
+        resources/font/font_format.h
+        resources/font/text3d_layout.cpp
+        resources/font/text3d_layout.h
+        resources/material/material.cpp
+        resources/material/material.h
+        resources/model/model_format.cpp
+        resources/model/model_format.h
+        resources/model/model_types.cpp
+        resources/model/model_types.h
+        resources/model/static_model.h
+        resources/physics/collider_generation.cpp
+        resources/physics/collider_generation.h
+        resources/physics/physics_collider_asset.h
+        resources/sampler/sampler.h
+        resources/text_material/text_material.cpp
+        resources/text_material/text_material.h
+        resources/texture/texture.h
+        resources/texture/texture_array.h
+        resources/texture/texture_format.cpp
+        resources/texture/texture_format.h
 )
 
 target_include_directories(asset-load PUBLIC

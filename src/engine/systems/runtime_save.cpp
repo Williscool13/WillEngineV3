@@ -18,8 +18,8 @@
 #include "engine/include/engine_context.h"
 #include "utils/logging/log.h"
 #include "engine/resources/scene/scene_format.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "engine/systems/command_queue.h"
 #include "engine/systems/scene_system.h"
 #include "platform/file_utils.h"
@@ -36,12 +36,12 @@ struct CachedRuntimeSceneStatus
 
 static Core::InlineMap<StringID, CachedRuntimeSceneStatus, 16> gRuntimeSceneStatus;
 
-static void WriteClock(const EngineState* state, TextWriter& w)
+static void WriteClock(const EngineState* state, Core::TextWriter& w)
 {
     w.Key("runSeconds", state->timeFrame->totalTime - state->runStartTime);
 }
 
-static void ReadClock(EngineState* state, const TextReader& r)
+static void ReadClock(EngineState* state, const Core::TextReader& r)
 {
     state->runStartTime = state->timeFrame->totalTime - r.Float("runSeconds");
 }
@@ -58,7 +58,7 @@ static bool HasRuntimeState(const EngineContext* ctx, const EngineState* state, 
 static uint64_t AuthoredHash(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, entt::entity e, Core::Vector<std::byte>& scratch)
 {
     scratch.Clear();
-    TextWriter w(scratch);
+    Core::TextWriter w(scratch);
     for (const ComponentEntry& entry : state->componentRegistry.registry) {
         if (entry.typeId == TypeSID<Component::NameComponent>() || entry.typeId == TypeSID<Component::TransformComponent>() || !entry.has(ctx, state, registry, e)) { continue; }
         w.BeginBlock(entry.typeId.id);
@@ -80,11 +80,11 @@ static Core::ArenaVector<uint64_t> DestroyedAuthoredEntities(EngineContext* ctx,
 {
 #if WILL_EDITOR
     for (const Scene& snapshot : state->editor.pieSnapshot) {
-        const TextReader reader(snapshot.content.Data(), snapshot.content.Size());
+        const Core::TextReader reader(snapshot.content.Data(), snapshot.content.Size());
         if (StringID{reader.U64("scene_id")} != sceneId) { continue; }
         Core::ArenaVector<uint64_t> destroyed{&ctx->gameplayArena.Get(), snapshot.entityCount};
         const Core::ShortString stableKey = Core::ShortString::Format("%llu", static_cast<unsigned long long>(TypeSID<Component::StableIdComponent>().id));
-        reader.ForEachRecord("entities", [&](const TextReader& entityReader) {
+        reader.ForEachRecord("entities", [&](const Core::TextReader& entityReader) {
             const uint64_t stableId = entityReader.Block(stableKey.c_str()).U64("id");
             if (stableId != 0 && FindEntity(state, StringID{stableId}, registry) == entt::null) {
                 destroyed.PushBack(stableId);
@@ -96,7 +96,7 @@ static Core::ArenaVector<uint64_t> DestroyedAuthoredEntities(EngineContext* ctx,
     return Core::ArenaVector<uint64_t>{&ctx->gameplayArena.Get(), 0};
 }
 
-static void WriteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, StringID sceneId, TextWriter& w)
+static void WriteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, StringID sceneId, Core::TextWriter& w)
 {
     Core::Vector<std::byte> scratch(&ctx->memoryManager->General(), Core::AllocTag::AssetManager);
     auto view = registry.View<Component::SceneRuntime, Component::StableIdComponent>(entt::exclude<Component::DoNotSerializeTag, Component::DoNotRuntimeSaveTag>);
@@ -141,9 +141,9 @@ static void WriteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
 }
 
 /** The caller resolves prefabs and hierarchy after. */
-static void ApplyRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, const TextReader& r)
+static void ApplyRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, const Core::TextReader& r)
 {
-    r.ForEachRecord("overrides", [&](const TextReader& entityReader) {
+    r.ForEachRecord("overrides", [&](const Core::TextReader& entityReader) {
         const entt::entity e = FindEntity(state, StringID{entityReader.U64("stable_id")}, registry);
         if (e == entt::null) { return; }
         if (auto* transform = registry.TryGetMut<Component::TransformComponent>(e); transform && entityReader.Has("translation")) {
@@ -152,7 +152,7 @@ static void ApplyRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
             transform->scale = entityReader.Vec3("scale", glm::vec3(1.0f));
             registry.Set<Component::DirtyTransformRequest>(e);
         }
-        entityReader.ForEachBlock([&](std::string_view opener, const TextReader& block) {
+        entityReader.ForEachBlock([&](std::string_view opener, const Core::TextReader& block) {
             uint64_t typeId = 0;
             std::from_chars(opener.data(), opener.data() + opener.size(), typeId);
             if (const size_t* index = state->componentRegistry.runtimeStateMapping.Find(StringID{typeId})) {
@@ -160,7 +160,7 @@ static void ApplyRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
             }
         });
     });
-    r.ForEachRecord("destroyed", [&](const TextReader& entityReader) {
+    r.ForEachRecord("destroyed", [&](const Core::TextReader& entityReader) {
         if (const entt::entity e = FindEntity(state, StringID{entityReader.U64("stable_id")}, registry); e != entt::null) {
             registry.PushCommand({.type = CommandType::DestroyEntity, .entity = e});
         }
@@ -171,14 +171,14 @@ static void ApplyRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
 static RuntimeSceneStatus ComputeRuntimeSceneStatus(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, StringID sceneId, const Platform::ScopedFileMapping& map)
 {
     RuntimeSceneStatus status{.bExists = true};
-    const TextReader reader(map.data, map.size);
+    const Core::TextReader reader(map.data, map.size);
     if (!map.data || reader.UInt("wruntimescene") != RUNTIME_SCENE_VERSION || StringID{reader.U64("scene_id")} != sceneId) {
         status.bUnreadable = true;
         return status;
     }
 
     Core::Vector<std::byte> scratch(&ctx->memoryManager->General(), Core::AllocTag::AssetManager);
-    reader.ForEachRecord("overrides", [&](const TextReader& r) {
+    reader.ForEachRecord("overrides", [&](const Core::TextReader& r) {
         const entt::entity e = FindEntity(state, StringID{r.U64("stable_id")}, registry);
         if (e == entt::null) {
             ++status.missing;
@@ -206,7 +206,7 @@ bool SaveRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegi
     }
 
     Core::Vector<std::byte> out(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
-    TextWriter w(out);
+    Core::TextWriter w(out);
     w.Key("wruntimescene", RUNTIME_SCENE_VERSION);
     w.Key("scene_id", sceneId.id);
     WriteClock(state, w);
@@ -269,7 +269,7 @@ void ApplyRuntimeScenes(EngineContext* ctx, EngineState* state, Engine::SystemRe
                      status.firstChanged.c_str());
         }
 
-        const TextReader reader(map.data, map.size);
+        const Core::TextReader reader(map.data, map.size);
         ApplyRuntimeScene(ctx, state, registry, reader);
         ReadClock(state, reader);
         bApplied = true;

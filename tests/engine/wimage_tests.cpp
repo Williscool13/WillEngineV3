@@ -9,7 +9,7 @@
 #include <cstring>
 #include <memory>
 
-#include "engine/resources/wimage_format.h"
+#include "asset-load/resources/wimage_format.h"
 
 struct Blob
 {

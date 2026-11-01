@@ -11,7 +11,7 @@
 #include "core/containers/inline_path.h"
 #include "core/memory/handle.h"
 #include "core/memory/memory_manager.h"
-#include "engine/core/font_id.h"
+#include "asset-load/ids/font_id.h"
 
 namespace Editor
 {

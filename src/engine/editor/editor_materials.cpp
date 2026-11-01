@@ -21,7 +21,7 @@
 #include "engine/editor/editor_widgets.h"
 #include "engine/material_manager.h"
 #include "engine/asset_manager.h"
-#include "engine/resources/texture/texture.h"
+#include "asset-load/resources/texture/texture.h"
 #include "engine/components/render/module_mesh_component.h"
 #include "engine/components/render/procedural_mesh_component.h"
 #include "engine/components/render/spline_mesh_component.h"

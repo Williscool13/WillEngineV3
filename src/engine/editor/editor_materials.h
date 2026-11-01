@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_EDITOR_MATERIALS_H
 #define WILL_ENGINE_EDITOR_MATERIALS_H
 
-#include "engine/core/material_id.h"
+#include "asset-load/ids/material_id.h"
 
 namespace Engine
 {

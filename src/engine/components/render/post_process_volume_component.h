@@ -13,7 +13,7 @@
 #include "core/containers/inline_vector.h"
 #include "core/containers/span.h"
 #include "engine/engine_api.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 namespace Core
 {

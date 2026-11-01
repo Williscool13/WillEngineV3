@@ -4,14 +4,14 @@
 
 #include "config_serialization.h"
 
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "render/interface/render_interface.h"
 #include "render/shaders/reflection_interop.h"
 
 namespace Engine::ConfigSerialization
 {
-static void SerializeRelax(const Core::RELAXParams& rx, TextWriter& w)
+static void SerializeRelax(const Core::RELAXParams& rx, Core::TextWriter& w)
 {
     w.Key("denoisingRange", rx.denoisingRange);
     w.Key("disocclusionThreshold", rx.disocclusionThreshold);
@@ -51,7 +51,7 @@ static void SerializeRelax(const Core::RELAXParams& rx, TextWriter& w)
     w.Key("chromaLumaPower", rx.chromaLumaPower);
 }
 
-static void DeserializeRelax(const TextReader& r, Core::RELAXParams& p)
+static void DeserializeRelax(const Core::TextReader& r, Core::RELAXParams& p)
 {
     p.denoisingRange = r.Float("denoisingRange", p.denoisingRange);
     p.disocclusionThreshold = r.Float("disocclusionThreshold", p.disocclusionThreshold);
@@ -91,7 +91,7 @@ static void DeserializeRelax(const TextReader& r, Core::RELAXParams& p)
     p.chromaLumaPower = r.Float("chromaLumaPower", p.chromaLumaPower);
 }
 
-static void SerializeReblur(const Core::ReBLURParams& rb, TextWriter& w)
+static void SerializeReblur(const Core::ReBLURParams& rb, Core::TextWriter& w)
 {
     w.Key("denoisingRange", rb.denoisingRange);
     w.Key("disocclusionThreshold", rb.disocclusionThreshold);
@@ -133,7 +133,7 @@ static void SerializeReblur(const Core::ReBLURParams& rb, TextWriter& w)
     w.Key("chromaLumaPower", rb.chromaLumaPower);
 }
 
-static void DeserializeReblur(const TextReader& r, Core::ReBLURParams& p)
+static void DeserializeReblur(const Core::TextReader& r, Core::ReBLURParams& p)
 {
     p.denoisingRange = r.Float("denoisingRange", p.denoisingRange);
     p.disocclusionThreshold = r.Float("disocclusionThreshold", p.disocclusionThreshold);
@@ -175,7 +175,7 @@ static void DeserializeReblur(const TextReader& r, Core::ReBLURParams& p)
     p.chromaLumaPower = r.Float("chromaLumaPower", p.chromaLumaPower);
 }
 
-void Serialize(const Core::ReSTIRParams& p, TextWriter& w)
+void Serialize(const Core::ReSTIRParams& p, Core::TextWriter& w)
 {
     w.Key("bEnableAntilag", p.bEnableAntilag);
     w.Key("antilagStrength", p.antilagStrength);
@@ -223,7 +223,7 @@ void Serialize(const Core::ReSTIRParams& p, TextWriter& w)
     w.EndBlock();
 }
 
-void Deserialize(const TextReader& r, Core::ReSTIRParams& p)
+void Deserialize(const Core::TextReader& r, Core::ReSTIRParams& p)
 {
     p.bEnableAntilag = r.Bool("bEnableAntilag", p.bEnableAntilag);
     p.antilagStrength = r.Float("antilagStrength", p.antilagStrength);
@@ -249,12 +249,12 @@ void Deserialize(const TextReader& r, Core::ReSTIRParams& p)
     p.confidenceBlurRadius = r.UInt("confidenceBlurRadius", p.confidenceBlurRadius);
     p.denoiserMode = static_cast<Core::ReSTIRParams::DenoiserMode>(r.Int("denoiserMode", static_cast<int32_t>(p.denoiserMode)));
     p.remodulateOutput = static_cast<Core::ReSTIRParams::RemodulateOutput>(r.Int("remodulateOutput", static_cast<int32_t>(p.remodulateOutput)));
-    const TextReader atrous = r.Block("atrous");
+    const Core::TextReader atrous = r.Block("atrous");
     p.atrous.iterations = atrous.Int("iterations", p.atrous.iterations);
     p.atrous.sigmaLuminance = atrous.Float("sigmaLuminance", p.atrous.sigmaLuminance);
     p.atrous.sigmaNormal = atrous.Float("sigmaNormal", p.atrous.sigmaNormal);
     p.atrous.sigmaDepth = atrous.Float("sigmaDepth", p.atrous.sigmaDepth);
-    const TextReader svgf = r.Block("svgf");
+    const Core::TextReader svgf = r.Block("svgf");
     p.svgf.alphaMin = svgf.Float("alphaMin", p.svgf.alphaMin);
     p.svgf.gradientThreshold = svgf.Float("gradientThreshold", p.svgf.gradientThreshold);
     p.svgf.sigmaLuminance = svgf.Float("sigmaLuminance", p.svgf.sigmaLuminance);
@@ -265,7 +265,7 @@ void Deserialize(const TextReader& r, Core::ReSTIRParams& p)
     DeserializeReblur(r.Block("reblur"), p.reblur);
 }
 
-void Serialize(const Core::DDGIParams& p, TextWriter& w)
+void Serialize(const Core::DDGIParams& p, Core::TextWriter& w)
 {
     w.Key("bEnabled", p.bEnabled);
     w.Key("probeCountX", p.probeCountX);
@@ -306,7 +306,7 @@ void Serialize(const Core::DDGIParams& p, TextWriter& w)
     w.Key("minFrontfaceDistance", p.minFrontfaceDistance);
 }
 
-void Deserialize(const TextReader& r, Core::DDGIParams& p)
+void Deserialize(const Core::TextReader& r, Core::DDGIParams& p)
 {
     p.bEnabled = r.Bool("bEnabled", p.bEnabled);
     p.probeCountX = r.Int("probeCountX", p.probeCountX);
@@ -347,7 +347,7 @@ void Deserialize(const TextReader& r, Core::DDGIParams& p)
     p.minFrontfaceDistance = r.Float("minFrontfaceDistance", p.minFrontfaceDistance);
 }
 
-void Serialize(const Core::ReflectionConfiguration& p, TextWriter& w)
+void Serialize(const Core::ReflectionConfiguration& p, Core::TextWriter& w)
 {
     w.Key("bEnabled", p.bEnabled);
     w.Key("bMergedDenoise", p.bMergedDenoise);
@@ -365,7 +365,7 @@ void Serialize(const Core::ReflectionConfiguration& p, TextWriter& w)
     w.Key("hitTextureLod", p.hitTextureLod);
 }
 
-void Deserialize(const TextReader& r, Core::ReflectionConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::ReflectionConfiguration& p)
 {
     p.bEnabled = r.Bool("bEnabled", p.bEnabled);
     p.bMergedDenoise = r.Bool("bMergedDenoise", p.bMergedDenoise);
@@ -384,21 +384,21 @@ void Deserialize(const TextReader& r, Core::ReflectionConfiguration& p)
     p.hitTextureLod = r.Float("hitTextureLod", p.hitTextureLod);
 }
 
-void Serialize(const Core::ReflectionProbeConfiguration& p, TextWriter& w)
+void Serialize(const Core::ReflectionProbeConfiguration& p, Core::TextWriter& w)
 {
     w.Key("bEnabled", p.bEnabled);
     w.Key("intensity", p.intensity);
     w.Key("bBruteForcePick", p.bBruteForcePick);
 }
 
-void Deserialize(const TextReader& r, Core::ReflectionProbeConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::ReflectionProbeConfiguration& p)
 {
     p.bEnabled = r.Bool("bEnabled", p.bEnabled);
     p.intensity = r.Float("intensity", p.intensity);
     p.bBruteForcePick = r.Bool("bBruteForcePick", p.bBruteForcePick);
 }
 
-void Serialize(const Core::GTAOConfiguration& p, TextWriter& w)
+void Serialize(const Core::GTAOConfiguration& p, Core::TextWriter& w)
 {
     w.Key("bEnabled", p.bEnabled);
     w.Key("effectRadius", p.effectRadius);
@@ -416,7 +416,7 @@ void Serialize(const Core::GTAOConfiguration& p, TextWriter& w)
     w.Key("temporalClampScale", p.temporalClampScale);
 }
 
-void Deserialize(const TextReader& r, Core::GTAOConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::GTAOConfiguration& p)
 {
     p.bEnabled = r.Bool("bEnabled", p.bEnabled);
     p.effectRadius = r.Float("effectRadius", p.effectRadius);
@@ -434,7 +434,7 @@ void Deserialize(const TextReader& r, Core::GTAOConfiguration& p)
     p.temporalClampScale = r.Float("temporalClampScale", p.temporalClampScale);
 }
 
-void Serialize(const Core::CSMParams& p, TextWriter& w)
+void Serialize(const Core::CSMParams& p, Core::TextWriter& w)
 {
     w.Key("bPCSS", p.bPCSS);
     w.Key("bRayTraceBeyond", p.bRayTraceBeyond);
@@ -453,7 +453,7 @@ void Serialize(const Core::CSMParams& p, TextWriter& w)
     w.Key("bContactIgnoreEdges", p.bContactIgnoreEdges);
 }
 
-void Deserialize(const TextReader& r, Core::CSMParams& p)
+void Deserialize(const Core::TextReader& r, Core::CSMParams& p)
 {
     p.bPCSS = r.Bool("bPCSS", p.bPCSS);
     p.bRayTraceBeyond = r.Bool("bRayTraceBeyond", p.bRayTraceBeyond);
@@ -472,7 +472,7 @@ void Deserialize(const TextReader& r, Core::CSMParams& p)
     p.bContactIgnoreEdges = r.Bool("bContactIgnoreEdges", p.bContactIgnoreEdges);
 }
 
-void Serialize(const Core::LocalShadowParams& p, TextWriter& w)
+void Serialize(const Core::LocalShadowParams& p, Core::TextWriter& w)
 {
     w.Key("bEnabled", p.bEnabled);
     w.Key("bPCSS", p.bPCSS);
@@ -483,7 +483,7 @@ void Serialize(const Core::LocalShadowParams& p, TextWriter& w)
     w.Key("normalOffset", p.normalOffset);
 }
 
-void Deserialize(const TextReader& r, Core::LocalShadowParams& p)
+void Deserialize(const Core::TextReader& r, Core::LocalShadowParams& p)
 {
     p.bEnabled = r.Bool("bEnabled", p.bEnabled);
     p.bPCSS = r.Bool("bPCSS", p.bPCSS);
@@ -494,7 +494,7 @@ void Deserialize(const TextReader& r, Core::LocalShadowParams& p)
     p.normalOffset = r.Float("normalOffset", p.normalOffset);
 }
 
-void Serialize(const Core::SMAAConfiguration& p, TextWriter& w)
+void Serialize(const Core::SMAAConfiguration& p, Core::TextWriter& w)
 {
     w.Key("edgeDetectionMode", static_cast<int32_t>(p.edgeDetectionMode));
     w.Key("threshold", p.threshold);
@@ -503,7 +503,7 @@ void Serialize(const Core::SMAAConfiguration& p, TextWriter& w)
     w.Key("maxSearchStepsDiag", p.maxSearchStepsDiag);
 }
 
-void Deserialize(const TextReader& r, Core::SMAAConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::SMAAConfiguration& p)
 {
     p.edgeDetectionMode = static_cast<Core::SMAAEdgeDetectionMode>(r.Int("edgeDetectionMode", static_cast<int32_t>(p.edgeDetectionMode)));
     p.threshold = r.Float("threshold", p.threshold);
@@ -512,7 +512,7 @@ void Deserialize(const TextReader& r, Core::SMAAConfiguration& p)
     p.maxSearchStepsDiag = r.Int("maxSearchStepsDiag", p.maxSearchStepsDiag);
 }
 
-void Serialize(const Core::TAAConfiguration& p, TextWriter& w)
+void Serialize(const Core::TAAConfiguration& p, Core::TextWriter& w)
 {
     w.Key("baseBlendAlpha", p.baseBlendAlpha);
     w.Key("disocclusionThreshold", p.disocclusionThreshold);
@@ -524,7 +524,7 @@ void Serialize(const Core::TAAConfiguration& p, TextWriter& w)
     w.Key("grazingTurnoverStrength", p.grazingTurnoverStrength);
 }
 
-void Deserialize(const TextReader& r, Core::TAAConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::TAAConfiguration& p)
 {
     p.baseBlendAlpha = r.Float("baseBlendAlpha", p.baseBlendAlpha);
     p.disocclusionThreshold = r.Float("disocclusionThreshold", p.disocclusionThreshold);
@@ -536,7 +536,7 @@ void Deserialize(const TextReader& r, Core::TAAConfiguration& p)
     p.grazingTurnoverStrength = r.Float("grazingTurnoverStrength", p.grazingTurnoverStrength);
 }
 
-void Serialize(const Core::DonutTAAConfiguration& p, TextWriter& w)
+void Serialize(const Core::DonutTAAConfiguration& p, Core::TextWriter& w)
 {
     w.Key("clampingFactor", p.clampingFactor);
     w.Key("newFrameWeight", p.newFrameWeight);
@@ -544,7 +544,7 @@ void Serialize(const Core::DonutTAAConfiguration& p, TextWriter& w)
     w.Key("bUseCatmullRom", p.bUseCatmullRom);
 }
 
-void Deserialize(const TextReader& r, Core::DonutTAAConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::DonutTAAConfiguration& p)
 {
     p.clampingFactor = r.Float("clampingFactor", p.clampingFactor);
     p.newFrameWeight = r.Float("newFrameWeight", p.newFrameWeight);
@@ -552,7 +552,7 @@ void Deserialize(const TextReader& r, Core::DonutTAAConfiguration& p)
     p.bUseCatmullRom = r.Bool("bUseCatmullRom", p.bUseCatmullRom);
 }
 
-void Serialize(const Core::Fsr2Configuration& p, TextWriter& w)
+void Serialize(const Core::Fsr2Configuration& p, Core::TextWriter& w)
 {
     w.Key("bSharpen", p.bSharpen);
     w.Key("sharpness", p.sharpness);
@@ -565,7 +565,7 @@ void Serialize(const Core::Fsr2Configuration& p, TextWriter& w)
     w.Key("bFlickerDebug", p.bFlickerDebug);
 }
 
-void Deserialize(const TextReader& r, Core::Fsr2Configuration& p)
+void Deserialize(const Core::TextReader& r, Core::Fsr2Configuration& p)
 {
     p.bSharpen = r.Bool("bSharpen", p.bSharpen);
     p.sharpness = r.Float("sharpness", p.sharpness);
@@ -578,7 +578,7 @@ void Deserialize(const TextReader& r, Core::Fsr2Configuration& p)
     p.bFlickerDebug = r.Bool("bFlickerDebug", p.bFlickerDebug);
 }
 
-void Serialize(const Core::AntiAliasingConfiguration& p, TextWriter& w)
+void Serialize(const Core::AntiAliasingConfiguration& p, Core::TextWriter& w)
 {
     w.Key("mode", static_cast<int32_t>(p.mode));
     w.BeginBlock("smaa");
@@ -595,7 +595,7 @@ void Serialize(const Core::AntiAliasingConfiguration& p, TextWriter& w)
     w.EndBlock();
 }
 
-void Deserialize(const TextReader& r, Core::AntiAliasingConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::AntiAliasingConfiguration& p)
 {
     p.mode = static_cast<Core::AntiAliasingMode>(r.Int("mode", static_cast<int32_t>(p.mode)));
     Deserialize(r.Block("smaa"), p.smaa);
@@ -604,7 +604,7 @@ void Deserialize(const TextReader& r, Core::AntiAliasingConfiguration& p)
     Deserialize(r.Block("fsr2"), p.fsr2);
 }
 
-void Serialize(const Core::PostProcessConfiguration& p, TextWriter& w)
+void Serialize(const Core::PostProcessConfiguration& p, Core::TextWriter& w)
 {
     w.Key("exposureMode", static_cast<int32_t>(p.exposureMode));
     w.Key("exposureTargetLuminance", p.exposureTargetLuminance);
@@ -679,7 +679,7 @@ void Serialize(const Core::PostProcessConfiguration& p, TextWriter& w)
     w.Key("ditherStrength", p.ditherStrength);
 }
 
-void Deserialize(const TextReader& r, Core::PostProcessConfiguration& p)
+void Deserialize(const Core::TextReader& r, Core::PostProcessConfiguration& p)
 {
     p.exposureMode = static_cast<Core::ExposureMode>(r.Int("exposureMode", static_cast<int32_t>(p.exposureMode)));
     p.exposureTargetLuminance = r.Float("exposureTargetLuminance", p.exposureTargetLuminance);

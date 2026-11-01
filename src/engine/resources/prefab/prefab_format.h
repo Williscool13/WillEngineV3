@@ -10,7 +10,7 @@
 
 #include "core/containers/inline_path.h"
 #include "core/containers/vector.h"
-#include "engine/serialization/text_reader.h"
+#include "core/serialization/text_reader.h"
 
 namespace Engine
 {
@@ -44,7 +44,7 @@ struct WPrefabData
     Core::Vector<std::byte> body;
 
     /** Reader over the text body: one top-level block per component, opener = decimal typeId. */
-    TextReader Body() const { return {body.Data(), body.Size()}; }
+    Core::TextReader Body() const { return {body.Data(), body.Size()}; }
 };
 
 std::optional<WPrefabData> ReadWPrefab(const char* path, Core::TlsfAllocator* alloc);

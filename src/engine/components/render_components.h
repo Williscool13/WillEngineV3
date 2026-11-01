@@ -13,11 +13,11 @@
 #include "engine/core/registry.h"
 #include "engine/components/common/stable_id_component.h"
 #include "engine/material_manager.h"
-#include "engine/asset_manager_types.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/asset_manager_types.h"
+#include "asset-load/resources/model/model_types.h"
 #include "engine/resources/model/instance_store.h"
 #include "engine/resources/model/model_store.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine

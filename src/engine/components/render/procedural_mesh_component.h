@@ -10,7 +10,7 @@
 
 #include "engine/core/registry.h"
 #include "engine/material_manager.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/resources/model/model_types.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 #include "engine/components/render_components.h"

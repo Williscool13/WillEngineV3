@@ -8,7 +8,7 @@
 
 #include "engine/material_manager.h"
 #include "engine/resources/light/tri_light_store.h"
-#include "engine/resources/model/static_model.h"
+#include "asset-load/resources/model/static_model.h"
 #include "render/shaders/lights_interop.h"
 #include "render/interface/render_interface.h"
 #include "utils/logging/log.h"

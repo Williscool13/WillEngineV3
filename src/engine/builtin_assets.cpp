@@ -5,7 +5,7 @@
 #include "builtin_assets.h"
 
 #include "asset_manager.h"
-#include "resources/model/model_types.h"
+#include "asset-load/resources/model/model_types.h"
 
 namespace Engine
 {

@@ -8,19 +8,19 @@
 #include <cstring>
 
 #include "core/containers/inline_string.h"
-#include "engine/serialization/text_parse.h"
+#include "core/serialization/text_parse.h"
 #include "platform/file_utils.h"
 
 namespace Engine
 {
 bool WriteWSceneHeader(Core::Vector<std::byte>& out, const WSceneHeader& header)
 {
-    AppendText(out, "wscene\n");
-    AppendTextF(out, "version %u %u\n", header.major, header.minor);
-    AppendTextF(out, "id %llu\n", header.sceneId);
-    AppendTextF(out, "content_version %llu\n", header.contentVersion);
-    AppendTextF(out, "entity_count %u\n", header.entityCount);
-    AppendText(out, "end_header\n");
+    Core::AppendText(out, "wscene\n");
+    Core::AppendTextF(out, "version %u %u\n", header.major, header.minor);
+    Core::AppendTextF(out, "id %llu\n", header.sceneId);
+    Core::AppendTextF(out, "content_version %llu\n", header.contentVersion);
+    Core::AppendTextF(out, "entity_count %u\n", header.entityCount);
+    Core::AppendText(out, "end_header\n");
     return true;
 }
 
@@ -28,7 +28,7 @@ std::optional<WSceneHeader> ReadWSceneHeader(const void* data, uint64_t size)
 {
     constexpr size_t LINE_BUF = 256;
     char line[LINE_BUF];
-    MemLineReader in(data, size);
+    Core::MemLineReader in(data, size);
 
     if (!in.GetLine(line, LINE_BUF)) { return std::nullopt; }
     if (strcmp(line, "wscene") != 0) { return std::nullopt; }

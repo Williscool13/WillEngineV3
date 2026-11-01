@@ -7,7 +7,7 @@
 
 #include "core/containers/vector.h"
 #include "core/memory/tlsf_allocator.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/resources/model/model_types.h"
 
 namespace Engine
 {

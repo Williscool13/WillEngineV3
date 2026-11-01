@@ -40,7 +40,7 @@
 #include "render/vulkan/vk_config.h"
 
 #if WILL_EDITOR
-#include "editor/renderer/debug_readback_buffer.h"
+#include "render/debug_readback_buffer.h"
 #include "render/shaders/instancing_interop.h"
 #endif
 

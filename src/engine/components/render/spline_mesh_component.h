@@ -10,9 +10,9 @@
 
 #include "procedural_mesh_component.h"
 #include "engine/core/registry.h"
-#include "engine/asset_manager_types.h"
-#include "engine/core/material_id.h"
-#include "engine/spline/spline.h"
+#include "asset-load/asset_manager_types.h"
+#include "asset-load/ids/material_id.h"
+#include "core/math/spline.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 
@@ -23,7 +23,7 @@ struct SplineMeshComponent
 {
     static constexpr const char* COMPONENT_NAME = "SplineMeshComponent";
 
-    Engine::Spline spline;
+    Core::Spline spline;
     float radius{0.5f};
     float rollAngle{0.0f};
     int32_t sides{8};

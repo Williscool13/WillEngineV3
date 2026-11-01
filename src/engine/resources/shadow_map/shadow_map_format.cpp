@@ -8,7 +8,7 @@
 #include <charconv>
 #include <cstring>
 
-#include "engine/serialization/text_parse.h"
+#include "core/serialization/text_parse.h"
 #include "platform/file_utils.h"
 
 namespace Engine
@@ -29,21 +29,21 @@ static void ParseFloats(const char* s, const char* end, float* out, int32_t coun
 bool WriteWShadowMapHeader(Core::Vector<std::byte>& out, const WShadowMapHeader& header)
 {
     const ShadowBakeKey& key = header.key;
-    AppendText(out, "wshadowmap\n");
-    AppendTextF(out, "version %u %u\n", header.major, header.minor);
-    AppendTextF(out, "shadow_id %llu\n", header.shadowId);
-    AppendTextF(out, "content_version %llu\n", header.contentVersion);
-    AppendTextF(out, "resolution %u\n", header.resolution);
-    AppendTextF(out, "faces %u\n", key.faceCount);
-    AppendTextF(out, "eye 0x%08x 0x%08x 0x%08x\n", FloatBits(key.eye[0]), FloatBits(key.eye[1]), FloatBits(key.eye[2]));
-    AppendTextF(out, "forward 0x%08x 0x%08x 0x%08x\n", FloatBits(key.forward[0]), FloatBits(key.forward[1]), FloatBits(key.forward[2]));
-    AppendTextF(out, "tan_half 0x%08x\n", FloatBits(key.tanHalf));
-    AppendTextF(out, "near 0x%08x\n", FloatBits(key.nearPlane));
-    AppendTextF(out, "far 0x%08x\n", FloatBits(key.farPlane));
-    AppendTextF(out, "data_size %llu\n", header.dataSize);
-    AppendTextF(out, "uncompressed_size %llu\n", header.uncompressedSize);
-    AppendTextF(out, "compression %u\n", static_cast<uint32_t>(header.compressionType));
-    AppendText(out, "end_header\n");
+    Core::AppendText(out, "wshadowmap\n");
+    Core::AppendTextF(out, "version %u %u\n", header.major, header.minor);
+    Core::AppendTextF(out, "shadow_id %llu\n", header.shadowId);
+    Core::AppendTextF(out, "content_version %llu\n", header.contentVersion);
+    Core::AppendTextF(out, "resolution %u\n", header.resolution);
+    Core::AppendTextF(out, "faces %u\n", key.faceCount);
+    Core::AppendTextF(out, "eye 0x%08x 0x%08x 0x%08x\n", Core::FloatBits(key.eye[0]), Core::FloatBits(key.eye[1]), Core::FloatBits(key.eye[2]));
+    Core::AppendTextF(out, "forward 0x%08x 0x%08x 0x%08x\n", Core::FloatBits(key.forward[0]), Core::FloatBits(key.forward[1]), Core::FloatBits(key.forward[2]));
+    Core::AppendTextF(out, "tan_half 0x%08x\n", Core::FloatBits(key.tanHalf));
+    Core::AppendTextF(out, "near 0x%08x\n", Core::FloatBits(key.nearPlane));
+    Core::AppendTextF(out, "far 0x%08x\n", Core::FloatBits(key.farPlane));
+    Core::AppendTextF(out, "data_size %llu\n", header.dataSize);
+    Core::AppendTextF(out, "uncompressed_size %llu\n", header.uncompressedSize);
+    Core::AppendTextF(out, "compression %u\n", static_cast<uint32_t>(header.compressionType));
+    Core::AppendText(out, "end_header\n");
     return true;
 }
 
@@ -54,7 +54,7 @@ std::optional<WShadowMapHeader> ReadWShadowMapHeader(const Core::Path& path)
 
     constexpr size_t LINE_BUF = 256;
     char line[LINE_BUF];
-    MemLineReader in(map.data, map.size);
+    Core::MemLineReader in(map.data, map.size);
     if (!in.GetLine(line, LINE_BUF) || strcmp(line, "wshadowmap") != 0) { return std::nullopt; }
 
     WShadowMapHeader header{};

@@ -20,9 +20,9 @@
 #include "engine/resources/scene/scene.h"
 #include "engine/resources/prefab/prefab_format.h"
 #include "engine/resources/scene/scene_format.h"
-#include "engine/serialization/text_parse.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_parse.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/common/stable_id_component.h"
@@ -47,7 +47,7 @@ Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, 
     Core::TlsfAllocator* alloc = &ctx->memoryManager->General();
 
     Engine::Scene outScene(alloc);
-    Engine::TextWriter w(outScene.content);
+    Core::TextWriter w(outScene.content);
 
     w.Key("scene_id", sceneId.id);
 
@@ -103,13 +103,13 @@ Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, 
             }
 
             fragment.Clear();
-            Engine::TextWriter fw(fragment);
+            Core::TextWriter fw(fragment);
             entry.serialize(ctx, state, registry, entity, fw);
             const std::string_view fragView(reinterpret_cast<const char*>(fragment.Data()), fragment.Size());
 
             if (prefabRef && entry.typeId != prefabTypeId) {
                 auto s = Core::ShortString::Format("%llu", entry.typeId.id);
-                const Engine::TextReader prefabFrag = prefabRef->Body().Block(s.c_str());
+                const Core::TextReader prefabFrag = prefabRef->Body().Block(s.c_str());
                 if (prefabFrag.IsValid() && prefabFrag.Span() == fragView) {
                     continue;
                 }
@@ -158,7 +158,7 @@ static void LogDeserializeBreakdown(const Engine::ComponentRegistry& componentRe
     }
 }
 
-StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::TextReader& scene)
+StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Core::TextReader& scene)
 {
     ZoneScoped;
     auto sceneId = StringID(scene.U64("scene_id"));
@@ -168,13 +168,13 @@ StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engin
     uint32_t entityCount = 0;
     uint64_t createNanos = 0;
 
-    scene.ForEachRecord("entities", [&](const Engine::TextReader& entityReader) {
+    scene.ForEachRecord("entities", [&](const Core::TextReader& entityReader) {
         const auto createStart = std::chrono::steady_clock::now();
         auto entity = registry.Create();
         createNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - createStart).count();
         ++entityCount;
 
-        entityReader.ForEachBlock([&](std::string_view opener, const Engine::TextReader& compReader) {
+        entityReader.ForEachBlock([&](std::string_view opener, const Core::TextReader& compReader) {
             uint64_t typeId = 0;
             std::from_chars(opener.data(), opener.data() + opener.size(), typeId);
             const size_t* index = state->componentRegistry.registryMapping.Find(StringID{typeId});
@@ -217,7 +217,7 @@ void DeserializeAll(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
 {
     ZoneScoped;
     for (Engine::Scene& scene : snapshots) {
-        StringID loadedId = LoadScene(ctx, state, registry, Engine::TextReader(scene.content.Data(), scene.content.Size()));
+        StringID loadedId = LoadScene(ctx, state, registry, Core::TextReader(scene.content.Data(), scene.content.Size()));
         {
             ZoneScopedN("SortOrder");
             uint64_t maxSortOrder = 0;
@@ -306,7 +306,7 @@ void SaveSceneToFile(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         auto camEntity = camView.front();
         if (camEntity != entt::null) {
             const auto& transform = registry.Get<Component::TransformComponent>(camEntity);
-            Engine::TextWriter camWriter(s.content);
+            Core::TextWriter camWriter(s.content);
             camWriter.BeginBlock("editor_camera");
             camWriter.Key("translation", transform.translation);
             camWriter.Key("rotation", transform.rotation);
@@ -368,7 +368,7 @@ LoadSceneResult LoadSceneFromFile(Engine::EngineContext* ctx, Engine::EngineStat
         return {false, sceneId, sceneName};
     }
 
-    const Engine::TextReader sceneReader(map.data + header->dataOffset, map.size - header->dataOffset);
+    const Core::TextReader sceneReader(map.data + header->dataOffset, map.size - header->dataOffset);
     StringID loadedId = LoadScene(ctx, state, registry, sceneReader);
     assert(loadedId == sceneId && "Scene ID in file does not match registry key, file was likely saved with a mismatched ID");
     uint64_t maxSortOrder = 0; {
@@ -396,7 +396,7 @@ LoadSceneResult LoadSceneFromFile(Engine::EngineContext* ctx, Engine::EngineStat
     ResolvePrefabLoads(ctx, state, registry);
     ResolveHierarchyLinks(state, registry);
 
-    const Engine::TextReader camReader = sceneReader.Block("editor_camera");
+    const Core::TextReader camReader = sceneReader.Block("editor_camera");
     if (camReader.IsValid()) {
         auto camView = registry.View<Component::EditorCameraTag, Component::TransformComponent>();
         auto camEntity = camView.front();
@@ -818,14 +818,14 @@ static Engine::ComponentEntry* FindPrefabComponentEntry(Engine::ComponentRegistr
 
 static void ApplyPrefabBody(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::WPrefabData& prefab, entt::entity entity, bool bOnlyMissing)
 {
-    prefab.Body().ForEachBlock([&](std::string_view opener, const Engine::TextReader& compReader) {
+    prefab.Body().ForEachBlock([&](std::string_view opener, const Core::TextReader& compReader) {
         Engine::ComponentEntry* entry = FindPrefabComponentEntry(state->componentRegistry, opener);
         if (!entry || (bOnlyMissing && entry->has(ctx, state, registry, entity))) { return; }
         entry->deserialize(ctx, state, registry, entity, compReader);
     });
 }
 
-static uint32_t WritePrefabBody(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, Engine::TextWriter& w)
+static uint32_t WritePrefabBody(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w)
 {
     auto* transform = registry.TryGetMut<Component::TransformComponent>(entity);
     const glm::vec3 translation = transform ? transform->translation : glm::vec3(0.0f);
@@ -893,7 +893,7 @@ void SaveEntityAsPrefab(Engine::EngineContext* ctx, Engine::EngineState* state, 
     }
 
     Core::Vector<std::byte> body(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
-    Engine::TextWriter w(body);
+    Core::TextWriter w(body);
     const uint32_t componentCount = WritePrefabBody(ctx, state, registry, entity, w);
     const uint64_t prefabId = Random::NextU64();
     if (!WritePrefabFile(ctx, path, prefabId, prefabName, body, componentCount)) { return; }
@@ -1005,13 +1005,13 @@ void StopPrefabEdit(Engine::EngineState* state, Engine::SystemRegistry& registry
 }
 
 /** Pushes the old -> new prefab change into one instance; components it overrode, added or removed are left alone. */
-static bool PropagatePrefabChange(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Engine::TextReader& oldBody, const Engine::TextReader& newBody, Core::Vector<std::byte>& fragment)
+static bool PropagatePrefabChange(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& oldBody, const Core::TextReader& newBody, Core::Vector<std::byte>& fragment)
 {
     bool bChanged = false;
-    newBody.ForEachBlock([&](std::string_view opener, const Engine::TextReader& after) {
+    newBody.ForEachBlock([&](std::string_view opener, const Core::TextReader& after) {
         Engine::ComponentEntry* entry = FindPrefabComponentEntry(state->componentRegistry, opener);
         if (!entry) { return; }
-        const Engine::TextReader before = oldBody.Block(Core::ShortString(opener).c_str());
+        const Core::TextReader before = oldBody.Block(Core::ShortString(opener).c_str());
         if (entry->has(ctx, state, registry, entity)) {
             if (before.IsValid() && entry->propagate && entry->propagate(ctx, state, registry, entity, before, after)) {
                 if (entry->typeId == TypeSID<Component::TransformComponent>()) {
@@ -1025,11 +1025,11 @@ static bool PropagatePrefabChange(Engine::EngineContext* ctx, Engine::EngineStat
             bChanged = true;
         }
     });
-    oldBody.ForEachBlock([&](std::string_view opener, const Engine::TextReader& before) {
+    oldBody.ForEachBlock([&](std::string_view opener, const Core::TextReader& before) {
         Engine::ComponentEntry* entry = FindPrefabComponentEntry(state->componentRegistry, opener);
         if (!entry || newBody.Block(Core::ShortString(opener).c_str()).IsValid() || !entry->has(ctx, state, registry, entity)) { return; }
         fragment.Clear();
-        Engine::TextWriter fw(fragment);
+        Core::TextWriter fw(fragment);
         entry->serialize(ctx, state, registry, entity, fw);
         if (std::string_view(reinterpret_cast<const char*>(fragment.Data()), fragment.Size()) == before.Span()) {
             entry->remove(ctx, state, registry, entity);
@@ -1058,11 +1058,11 @@ void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     }
 
     Core::Vector<std::byte> body(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
-    Engine::TextWriter w(body);
+    Core::TextWriter w(body);
     const uint32_t componentCount = WritePrefabBody(ctx, state, registry, state->editor.editingPrefabEntity, w);
     if (!WritePrefabFile(ctx, path, prefabId.id, prefabName.c_str(), body, componentCount)) { return; }
 
-    const Engine::TextReader newBody(body.Data(), body.Size());
+    const Core::TextReader newBody(body.Data(), body.Size());
     Core::Vector<std::byte> fragment(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     uint32_t updated = 0;
     auto view = registry.View<Component::PrefabInstanceComponent>();

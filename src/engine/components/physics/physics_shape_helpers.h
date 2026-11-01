@@ -8,7 +8,7 @@
 #include <glm/glm.hpp>
 
 #include "physics_body_desc.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/resources/model/model_types.h"
 
 namespace Engine { struct ModelBounds; }
 

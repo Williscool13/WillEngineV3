@@ -11,9 +11,9 @@
 #include <enkiTS/src/TaskScheduler.h>
 
 #include "asset-load/asset_load_types.h"
-#include "engine/resources/wimage_format.h"
+#include "asset-load/resources/wimage_format.h"
 #include "core/containers/inline_function.h"
-#include "engine/asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 
 
 namespace Core

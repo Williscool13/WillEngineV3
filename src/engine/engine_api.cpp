@@ -6,7 +6,7 @@
 
 #include "asset_manager.h"
 #include "engine/include/engine_context.h"
-#include "resources/texture/texture.h"
+#include "asset-load/resources/texture/texture.h"
 
 namespace Engine
 {

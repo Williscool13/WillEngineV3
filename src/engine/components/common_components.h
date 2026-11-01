@@ -12,7 +12,7 @@
 #include "core/string_id.h"
 #include "core/containers/inline_string.h"
 #include "engine/component_registry.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 
 namespace Engine::Component

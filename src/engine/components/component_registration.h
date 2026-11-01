@@ -21,7 +21,7 @@ template<DataComponent T> requires NamedComponent<T>
 void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin origin, bool hidden, bool hideInInspector)
 {
     static_assert(ReflectedSerializable<T>, "data components must be reflected, with FieldTraits for every field type");
-    if constexpr (requires { &T::Sanitize; }) { static_assert(HasSanitize<T>, "Sanitize has the wrong signature"); }
+    if constexpr (requires { &T::Sanitize; }) { static_assert(Core::HasSanitize<T>, "Sanitize has the wrong signature"); }
     CheckComponentHooks<T>();
     auto typeId = TypeSID<T>();
     auto index = componentRegistry.registry.Size();
@@ -29,10 +29,10 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
     componentRegistry.registry.PushBack({
         typeId,
         ComponentName<T>(),
-        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Engine::TextWriter& w) {
+        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Core::TextWriter& w) {
             SerializeFields(reg.Get<T>(e), w);
         },
-        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) {
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader& r) {
             T comp{};
             DeserializeFields(comp, r);
             reg.Set<T>(e, std::move(comp));
@@ -70,23 +70,23 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
         hideInInspector
     });
 
-    componentRegistry.registry[index].restore = [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) {
+    componentRegistry.registry[index].restore = [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader& r) {
         T fresh{};
         DeserializeFields(fresh, r);
         T& live = reg.GetMut<T>(e);
-        ForEachField<T>([&live, &fresh](const auto& f) { AssignValue(live.*f.member, fresh.*f.member); });
+        Core::ForEachField<T>([&live, &fresh](const auto& f) { AssignValue(live.*f.member, fresh.*f.member); });
         if constexpr (HasOnEditCommit<T>) {
             T::OnEditCommit(ctx, state, reg, e);
         }
     };
 
-    componentRegistry.registry[index].fillDefaults = [](const Engine::TextReader& r, Engine::TextWriter& w) {
+    componentRegistry.registry[index].fillDefaults = [](const Core::TextReader& r, Core::TextWriter& w) {
         T comp{};
         DeserializeFields(comp, r);
         SerializeFields(comp, w);
     };
 
-    componentRegistry.registry[index].propagate = [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& before, const Engine::TextReader& after) -> bool {
+    componentRegistry.registry[index].propagate = [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader& before, const Core::TextReader& after) -> bool {
         T b{};
         T a{};
         DeserializeFields(b, before);
@@ -96,7 +96,7 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
         T updated = live;
         PropagateDiff(updated, b, a);
         if (DeepEqual(updated, live)) { return false; }
-        ForEachField<T>([&live, &updated](const auto& f) { AssignValue(live.*f.member, updated.*f.member); });
+        Core::ForEachField<T>([&live, &updated](const auto& f) { AssignValue(live.*f.member, updated.*f.member); });
         if constexpr (HasOnEditCommit<T>) {
             T::OnEditCommit(ctx, state, reg, e);
         }
@@ -131,8 +131,8 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
     componentRegistry.registry.PushBack({
         typeId,
         ComponentName<T>(),
-        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Engine::TextWriter&) {},
-        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader&) {
+        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Core::TextWriter&) {},
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader&) {
             (void) reg.GetOrAdd<T>(e);
         },
         [](const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& reg, entt::entity e) -> bool {
@@ -184,13 +184,13 @@ void RegisterRuntimeState(Engine::ComponentRegistry& componentRegistry, Origin o
         .origin = origin,
     };
     if constexpr (TagComponent<T>) {
-        entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Engine::TextWriter&) {};
-        entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader&) { (void) reg.GetOrAdd<T>(e); };
+        entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Core::TextWriter&) {};
+        entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader&) { (void) reg.GetOrAdd<T>(e); };
     }
     else {
         static_assert(ReflectedSerializable<T>, "runtime state must reflect its state fields, with FieldTraits for every field type");
-        entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Engine::TextWriter& w) { SerializeFields(reg.Get<T>(e), w); };
-        entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) { DeserializeFields(reg.GetOrAdd<T>(e), r); };
+        entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Core::TextWriter& w) { SerializeFields(reg.Get<T>(e), w); };
+        entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader& r) { DeserializeFields(reg.GetOrAdd<T>(e), r); };
     }
     componentRegistry.runtimeStateMapping[typeId] = componentRegistry.runtimeState.Size();
     componentRegistry.runtimeState.PushBack(entry);

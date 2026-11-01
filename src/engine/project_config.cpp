@@ -8,8 +8,8 @@
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "engine/serialization/config_serialization.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 namespace Engine
 {
@@ -28,7 +28,7 @@ ProjectConfig ReadProjectConfig()
         return config;
     }
 
-    const TextReader r(map.data, map.size);
+    const Core::TextReader r(map.data, map.size);
 
     config.defaultScene = StringID(r.U64("defaultScene"));
     config.bUseRuntimeScenes = r.Bool("bUseRuntimeScenes", config.bUseRuntimeScenes);
@@ -59,7 +59,7 @@ ProjectConfig ReadProjectConfig()
     config.gameCameraLockAspect = r.Bool("gameCameraLockAspect", config.gameCameraLockAspect);
     config.gameCameraAspect = r.Vec2("gameCameraAspect", config.gameCameraAspect);
 
-    const TextReader b = r.Block("probeBake");
+    const Core::TextReader b = r.Block("probeBake");
     config.probeBake.settleFrames = b.Int("settleFrames", config.probeBake.settleFrames);
     config.probeBake.captureSize = b.Int("captureSize", config.probeBake.captureSize);
     config.probeBake.bAutoConverge = b.Bool("bAutoConverge", config.probeBake.bAutoConverge);
@@ -68,7 +68,7 @@ ProjectConfig ReadProjectConfig()
     config.probeBake.groundTruthSpp = b.Int("groundTruthSpp", config.probeBake.groundTruthSpp);
 
     size_t presetIndex = 0;
-    r.ForEachRecord("cameraPresets", [&](const TextReader& e) {
+    r.ForEachRecord("cameraPresets", [&](const Core::TextReader& e) {
         if (presetIndex >= MAX_CAMERA_PRESETS) { return; }
         CameraPreset& p = config.cameraPresets[presetIndex++];
         p.bSet = e.Bool("set", p.bSet);
@@ -77,7 +77,7 @@ ProjectConfig ReadProjectConfig()
     });
 
     size_t slotIndex = 0;
-    r.ForEachRecord("sceneSlots", [&](const TextReader& e) {
+    r.ForEachRecord("sceneSlots", [&](const Core::TextReader& e) {
         if (slotIndex >= MAX_SCENE_SLOTS) { return; }
         SceneSlot& s = config.sceneSlots[slotIndex++];
         s.sceneId = StringID(e.U64("id"));
@@ -89,7 +89,7 @@ ProjectConfig ReadProjectConfig()
 bool WriteProjectConfig(const ProjectConfig& config, Core::TlsfAllocator* alloc)
 {
     Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
-    TextWriter w(body);
+    Core::TextWriter w(body);
 
     w.Key("defaultScene", config.defaultScene.id);
     w.Key("bUseRuntimeScenes", config.bUseRuntimeScenes);

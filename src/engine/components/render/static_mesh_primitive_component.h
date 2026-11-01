@@ -8,7 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "engine/core/registry.h"
-#include "engine/core/model_id.h"
+#include "asset-load/ids/model_id.h"
 #include "engine/material_manager.h"
 #include "engine/component_registry.h"
 #include "engine/components/render_components.h"

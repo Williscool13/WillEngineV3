@@ -13,7 +13,7 @@
 #include "engine/editor/probe_bake_system.h"
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "engine/core/probe_id.h"
+#include "asset-load/ids/probe_id.h"
 #include "engine/input/engine_actions.h"
 #include "render/interface/render_interface.h"
 

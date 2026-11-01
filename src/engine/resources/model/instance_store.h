@@ -15,7 +15,7 @@
 #include "core/memory/range_allocator.h"
 #include "core/types/math.h"
 #include "engine/core/access_set.h"
-#include "engine/core/material_id.h"
+#include "asset-load/ids/material_id.h"
 #include "render/shaders/flags_interop.h"
 #include "render/shaders/model_interop.h"
 
@@ -174,7 +174,7 @@ class InstanceStore
 {
 public:
     static constexpr const char* COMPONENT_NAME = "InstanceStore";
-    using ACCESS_PARTS = AccessParts<InstanceRecords, InstanceWorldBounds, InstanceBoundsChanges, InstanceDirty>;
+    using ACCESS_PARTS = Core::AccessParts<InstanceRecords, InstanceWorldBounds, InstanceBoundsChanges, InstanceDirty>;
 
     using Range = Core::RangeAllocator::Range;
     static constexpr Instance DEAD_INSTANCE{.primitiveIndex = DEAD_SLOT_PRIMITIVE_INDEX};

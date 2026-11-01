@@ -7,7 +7,6 @@
 #include "physics_debug_renderer.h"
 
 #include "physics_helpers.h"
-#include "render/interface/render_interface.h"
 
 namespace Physics
 {
@@ -18,18 +17,18 @@ DebugRenderer::DebugRenderer()
 
 DebugRenderer::~DebugRenderer() = default;
 
-void DebugRenderer::SetDebugDraws(Core::ViewFamilyDebugDraws* debugDraws_, const glm::vec3& cameraPos_)
+void DebugRenderer::SetDebugLines(Core::ArenaVector<Core::DebugLine>* debugLines_, const glm::vec3& cameraPos_)
 {
-    debugDraws = debugDraws_;
+    debugLines = debugLines_;
     cameraPos = JPH::RVec3(cameraPos_.x, cameraPos_.y, cameraPos_.z);
     cameraPosSet = true;
 }
 
 void DebugRenderer::DrawLine(JPH::RVec3Arg inFrom, JPH::RVec3Arg inTo, const JPH::ColorArg inColor)
 {
-    if (!debugDraws) return;
+    if (!debugLines) return;
 
-    DEBUG_ADD_LINE(debugDraws->debugLines, {
+    DEBUG_ADD_LINE((*debugLines), {
         .start = PhysicsHelpers::ToGLM(inFrom),
         .end = PhysicsHelpers::ToGLM(inTo),
         .color = PhysicsHelpers::ToGLM(inColor)
@@ -39,7 +38,7 @@ void DebugRenderer::DrawLine(JPH::RVec3Arg inFrom, JPH::RVec3Arg inTo, const JPH
 void DebugRenderer::DrawTriangle(JPH::RVec3Arg inV1, JPH::RVec3Arg inV2, JPH::RVec3Arg inV3,
                                  JPH::ColorArg inColor, ECastShadow inCastShadow)
 {
-    if (!debugDraws) return;
+    if (!debugLines) return;
 
     glm::vec3 v1 = PhysicsHelpers::ToGLM(inV1);
     glm::vec3 v2 = PhysicsHelpers::ToGLM(inV2);
@@ -47,9 +46,9 @@ void DebugRenderer::DrawTriangle(JPH::RVec3Arg inV1, JPH::RVec3Arg inV2, JPH::RV
     glm::vec4 color = PhysicsHelpers::ToGLM(inColor);
 
 
-    DEBUG_ADD_LINE(debugDraws->debugLines,{.start = v1, .end = v2, .color = color});
-    DEBUG_ADD_LINE(debugDraws->debugLines,{.start = v2, .end = v3, .color = color});
-    DEBUG_ADD_LINE(debugDraws->debugLines,{.start = v3, .end = v1, .color = color});
+    DEBUG_ADD_LINE((*debugLines),{.start = v1, .end = v2, .color = color});
+    DEBUG_ADD_LINE((*debugLines),{.start = v2, .end = v3, .color = color});
+    DEBUG_ADD_LINE((*debugLines),{.start = v3, .end = v1, .color = color});
 }
 
 JPH::DebugRenderer::Batch DebugRenderer::CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount)

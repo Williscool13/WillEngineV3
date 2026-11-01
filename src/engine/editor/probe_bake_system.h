@@ -10,7 +10,7 @@
 
 #include "core/containers/heap_array.h"
 #include "core/containers/inline_vector.h"
-#include "engine/resources/environment_map/probe_format.h"
+#include "asset-load/resources/environment_map/probe_format.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine

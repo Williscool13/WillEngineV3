@@ -10,10 +10,10 @@
 #include <glm/detail/type_quat.hpp>
 
 #include "core/containers/inline_vector.h"
-#include "engine/core/model_id.h"
-#include "engine/core/font_id.h"
-#include "engine/asset_manager_types.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/ids/model_id.h"
+#include "asset-load/ids/font_id.h"
+#include "asset-load/asset_manager_types.h"
+#include "asset-load/resources/model/model_types.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 

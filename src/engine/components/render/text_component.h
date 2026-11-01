@@ -9,12 +9,12 @@
 
 #include "core/containers/inline_string.h"
 #include "engine/core/registry.h"
-#include "engine/asset_manager_types.h"
-#include "engine/core/font_id.h"
-#include "engine/core/text_material_id.h"
+#include "asset-load/asset_manager_types.h"
+#include "asset-load/ids/font_id.h"
+#include "asset-load/ids/text_material_id.h"
 #include "engine/engine_api.h"
 #include "engine/resources/model/model_store.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 
 namespace Engine::Component

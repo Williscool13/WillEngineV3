@@ -7,7 +7,7 @@
 #include <cmath>
 #include <tracy/Tracy.hpp>
 
-#include "engine/resources/texture/texture.h"
+#include "asset-load/resources/texture/texture.h"
 #include "render/descriptors/procedural_texture_generate_resources.h"
 #include "render/pipelines/pipeline_manager.h"
 #include "render/resource_manager.h"

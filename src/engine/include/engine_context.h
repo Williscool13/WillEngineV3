@@ -18,7 +18,7 @@
 #include "core/containers/vector.h"
 #include "core/memory/virtual_arena.h"
 #include "core/time/time_frame.h"
-#include "engine/resources/environment_map/probe_format.h"
+#include "asset-load/resources/environment_map/probe_format.h"
 #include "render/pipelines/pipeline_manager.h"
 
 namespace Render

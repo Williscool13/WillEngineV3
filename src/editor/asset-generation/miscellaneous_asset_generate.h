@@ -11,7 +11,7 @@
 #include "core/containers/inline_function.h"
 #include "core/containers/inline_path.h"
 #include "core/memory/memory_manager.h"
-#include "engine/core/texture_id.h"
+#include "asset-load/ids/texture_id.h"
 
 namespace Render
 {

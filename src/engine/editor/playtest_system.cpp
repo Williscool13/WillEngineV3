@@ -17,8 +17,8 @@
 #include "engine/asset_manager.h"
 #include "utils/logging/log.h"
 #include "engine/resources/scene/play_format.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "engine/components/core_components.h"
@@ -80,8 +80,8 @@ static bool LoadPlayFile(const char* path, Core::Vector<PlaytestSystem::Event>& 
     }
     outName = Core::InlineString<128>(header->name);
 
-    const Engine::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
-    r.ForEachRecord("events", [&](const Engine::TextReader& e) {
+    const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
+    r.ForEachRecord("events", [&](const Core::TextReader& e) {
         if (outEvents.Size() >= PlaytestSystem::MAX_EVENTS) {
             LOG_WARN(Engine, "Run: '{}' truncated to {} events", path, outEvents.Size());
             return;
@@ -548,7 +548,7 @@ Core::InlineString<512> CameraRecorder::Stop(Engine::EngineContext* ctx, Engine:
 
     Core::Vector<std::byte> out(&ctx->memoryManager->AssetsScratch());
     WriteWPlayHeader(out, header);
-    Engine::TextWriter w(out);
+    Core::TextWriter w(out);
     w.Count("events", header.eventCount);
     w.BeginBlock("e");
     w.Key("fps", fps);

@@ -17,10 +17,10 @@
 #include "core/containers/array.h"
 #include "core/containers/inline_string.h"
 #include "engine/core/entity_ref.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "engine/reflection/reflection_diff.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 namespace Engine
 {
@@ -30,28 +30,28 @@ struct FieldTraits
     static constexpr bool SUPPORTED = false;
 };
 
-template<Reflected T>
+template<Core::Reflected T>
 consteval bool AllFieldsSerializable()
 {
     bool bAll = true;
-    ForEachField<T>([&bAll](const auto& f) { bAll = bAll && FieldTraits<FieldMemberType<decltype(f)>>::SUPPORTED; });
+    Core::ForEachField<T>([&bAll](const auto& f) { bAll = bAll && FieldTraits<Core::FieldMemberType<decltype(f)>>::SUPPORTED; });
     return bAll;
 }
 
 template<typename T>
-concept ReflectedSerializable = Reflected<T> && AllFieldsSerializable<T>();
+concept ReflectedSerializable = Core::Reflected<T> && AllFieldsSerializable<T>();
 
 template<ReflectedSerializable T>
-void SerializeFields(const T& v, TextWriter& w);
+void SerializeFields(const T& v, Core::TextWriter& w);
 
 template<ReflectedSerializable T>
-void DeserializeFields(T& v, const TextReader& r);
+void DeserializeFields(T& v, const Core::TextReader& r);
 
 /** Container elements: reflected structs, or any type with FieldTraits. */
 template<typename E>
 consteval bool ElementSerializable()
 {
-    if constexpr (Reflected<E>) {
+    if constexpr (Core::Reflected<E>) {
         return AllFieldsSerializable<E>();
     }
     else {
@@ -70,26 +70,26 @@ struct DirectFieldTraits
 {
     static constexpr bool SUPPORTED = true;
 
-    static void Write(TextWriter& w, const char* key, const V& v) { w.Key(key, v); }
+    static void Write(Core::TextWriter& w, const char* key, const V& v) { w.Key(key, v); }
     static bool Equal(const V& a, const V& b) { return a == b; }
 };
 
 template<>
 struct FieldTraits<float> : DirectFieldTraits<float>
 {
-    static void Read(const TextReader& r, const char* key, float& v) { v = r.Float(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, float& v) { v = r.Float(key, v); }
 };
 
 template<>
 struct FieldTraits<int32_t> : DirectFieldTraits<int32_t>
 {
-    static void Read(const TextReader& r, const char* key, int32_t& v) { v = r.Int(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, int32_t& v) { v = r.Int(key, v); }
 };
 
 template<>
 struct FieldTraits<uint32_t> : DirectFieldTraits<uint32_t>
 {
-    static void Read(const TextReader& r, const char* key, uint32_t& v) { v = r.UInt(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, uint32_t& v) { v = r.UInt(key, v); }
 };
 
 template<>
@@ -97,45 +97,45 @@ struct FieldTraits<uint16_t>
 {
     static constexpr bool SUPPORTED = true;
 
-    static void Write(TextWriter& w, const char* key, const uint16_t& v) { w.Key(key, static_cast<uint32_t>(v)); }
-    static void Read(const TextReader& r, const char* key, uint16_t& v) { v = static_cast<uint16_t>(r.UInt(key, v)); }
+    static void Write(Core::TextWriter& w, const char* key, const uint16_t& v) { w.Key(key, static_cast<uint32_t>(v)); }
+    static void Read(const Core::TextReader& r, const char* key, uint16_t& v) { v = static_cast<uint16_t>(r.UInt(key, v)); }
     static bool Equal(const uint16_t& a, const uint16_t& b) { return a == b; }
 };
 
 template<>
 struct FieldTraits<uint64_t> : DirectFieldTraits<uint64_t>
 {
-    static void Read(const TextReader& r, const char* key, uint64_t& v) { v = r.U64(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, uint64_t& v) { v = r.U64(key, v); }
 };
 
 template<>
 struct FieldTraits<bool> : DirectFieldTraits<bool>
 {
-    static void Read(const TextReader& r, const char* key, bool& v) { v = r.Bool(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, bool& v) { v = r.Bool(key, v); }
 };
 
 template<>
 struct FieldTraits<glm::vec2> : DirectFieldTraits<glm::vec2>
 {
-    static void Read(const TextReader& r, const char* key, glm::vec2& v) { v = r.Vec2(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, glm::vec2& v) { v = r.Vec2(key, v); }
 };
 
 template<>
 struct FieldTraits<glm::vec3> : DirectFieldTraits<glm::vec3>
 {
-    static void Read(const TextReader& r, const char* key, glm::vec3& v) { v = r.Vec3(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, glm::vec3& v) { v = r.Vec3(key, v); }
 };
 
 template<>
 struct FieldTraits<glm::vec4> : DirectFieldTraits<glm::vec4>
 {
-    static void Read(const TextReader& r, const char* key, glm::vec4& v) { v = r.Vec4(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, glm::vec4& v) { v = r.Vec4(key, v); }
 };
 
 template<>
 struct FieldTraits<glm::quat> : DirectFieldTraits<glm::quat>
 {
-    static void Read(const TextReader& r, const char* key, glm::quat& v) { v = r.Quat(key, v); }
+    static void Read(const Core::TextReader& r, const char* key, glm::quat& v) { v = r.Quat(key, v); }
 };
 
 template<typename V> requires std::is_enum_v<V>
@@ -143,8 +143,8 @@ struct FieldTraits<V>
 {
     static constexpr bool SUPPORTED = true;
 
-    static void Write(TextWriter& w, const char* key, const V& v) { w.Key(key, static_cast<uint32_t>(v)); }
-    static void Read(const TextReader& r, const char* key, V& v) { v = static_cast<V>(r.UInt(key, static_cast<uint32_t>(v))); }
+    static void Write(Core::TextWriter& w, const char* key, const V& v) { w.Key(key, static_cast<uint32_t>(v)); }
+    static void Read(const Core::TextReader& r, const char* key, V& v) { v = static_cast<V>(r.UInt(key, static_cast<uint32_t>(v))); }
     static bool Equal(const V& a, const V& b) { return a == b; }
 };
 
@@ -153,8 +153,8 @@ struct FieldTraits<V>
 {
     static constexpr bool SUPPORTED = true;
 
-    static void Write(TextWriter& w, const char* key, const V& v) { w.Key(key, static_cast<uint64_t>(v.id)); }
-    static void Read(const TextReader& r, const char* key, V& v) { v = V(r.U64(key, v.id)); }
+    static void Write(Core::TextWriter& w, const char* key, const V& v) { w.Key(key, static_cast<uint64_t>(v.id)); }
+    static void Read(const Core::TextReader& r, const char* key, V& v) { v = V(r.U64(key, v.id)); }
     static bool Equal(const V& a, const V& b) { return a.id == b.id; }
 };
 
@@ -164,8 +164,8 @@ struct FieldTraits<EntityRef>
 {
     static constexpr bool SUPPORTED = true;
 
-    static void Write(TextWriter& w, const char* key, const EntityRef& v) { w.Key(key, v.stableId.id); }
-    static void Read(const TextReader& r, const char* key, EntityRef& v) { v = EntityRef{StringID(r.U64(key, v.stableId.id))}; }
+    static void Write(Core::TextWriter& w, const char* key, const EntityRef& v) { w.Key(key, v.stableId.id); }
+    static void Read(const Core::TextReader& r, const char* key, EntityRef& v) { v = EntityRef{StringID(r.U64(key, v.stableId.id))}; }
     static bool Equal(const EntityRef& a, const EntityRef& b) { return a == b; }
 };
 
@@ -174,8 +174,8 @@ struct FieldTraits<Core::InlineString<N>>
 {
     static constexpr bool SUPPORTED = true;
 
-    static void Write(TextWriter& w, const char* key, const Core::InlineString<N>& v) { w.KeyStr(key, v.View()); }
-    static void Read(const TextReader& r, const char* key, Core::InlineString<N>& v) { r.Str(key, v); }
+    static void Write(Core::TextWriter& w, const char* key, const Core::InlineString<N>& v) { w.KeyStr(key, v.View()); }
+    static void Read(const Core::TextReader& r, const char* key, Core::InlineString<N>& v) { r.Str(key, v); }
     static bool Equal(const Core::InlineString<N>& a, const Core::InlineString<N>& b) { return a == b; }
 };
 
@@ -193,9 +193,9 @@ struct FieldTraits<float[N]>
         return out;
     }
 
-    static void Write(TextWriter& w, const char* key, const float (&v)[N]) { w.Key(key, ToVec(v)); }
+    static void Write(Core::TextWriter& w, const char* key, const float (&v)[N]) { w.Key(key, ToVec(v)); }
 
-    static void Read(const TextReader& r, const char* key, float (&v)[N])
+    static void Read(const Core::TextReader& r, const char* key, float (&v)[N])
     {
         Vec out = ToVec(v);
         FieldTraits<Vec>::Read(r, key, out);
@@ -217,10 +217,10 @@ inline constexpr const char* ELEMENT_BLOCK = "item";
 inline constexpr const char* ELEMENT_VALUE_KEY = "v";
 
 template<typename E>
-void WriteElement(TextWriter& w, const E& e)
+void WriteElement(Core::TextWriter& w, const E& e)
 {
     w.BeginBlock(ELEMENT_BLOCK);
-    if constexpr (Reflected<E>) {
+    if constexpr (Core::Reflected<E>) {
         SerializeFields(e, w);
     }
     else {
@@ -230,9 +230,9 @@ void WriteElement(TextWriter& w, const E& e)
 }
 
 template<typename E>
-void ReadElement(const TextReader& r, E& e)
+void ReadElement(const Core::TextReader& r, E& e)
 {
-    if constexpr (Reflected<E>) {
+    if constexpr (Core::Reflected<E>) {
         DeserializeFields(e, r);
     }
     else {
@@ -241,21 +241,21 @@ void ReadElement(const TextReader& r, E& e)
 }
 
 /** Reflected struct: its fields in a block named by the key. */
-template<typename V> requires Reflected<V> && (!IdLike<V>)
+template<typename V> requires Core::Reflected<V> && (!IdLike<V>)
 struct FieldTraits<V>
 {
     static constexpr bool SUPPORTED = AllFieldsSerializable<V>();
 
-    static void Write(TextWriter& w, const char* key, const V& v)
+    static void Write(Core::TextWriter& w, const char* key, const V& v)
     {
         w.BeginBlock(key);
         SerializeFields(v, w);
         w.EndBlock();
     }
 
-    static void Read(const TextReader& r, const char* key, V& v)
+    static void Read(const Core::TextReader& r, const char* key, V& v)
     {
-        const TextReader block = r.Block(key);
+        const Core::TextReader block = r.Block(key);
         if (block.IsValid()) { DeserializeFields(v, block); }
     }
 
@@ -268,7 +268,7 @@ consteval bool AlternativeSerializable()
     if constexpr (std::is_same_v<A, std::monostate>) {
         return true;
     }
-    else if constexpr (Reflected<A>) {
+    else if constexpr (Core::Reflected<A>) {
         return AllFieldsSerializable<A>();
     }
     else {
@@ -292,22 +292,22 @@ struct FieldTraits<std::variant<A...>>
 
     static constexpr bool SUPPORTED = (AlternativeSerializable<A>() && ...);
 
-    static void Write(TextWriter& w, const char* key, const V& v)
+    static void Write(Core::TextWriter& w, const char* key, const V& v)
     {
         w.Key(key, static_cast<uint32_t>(v.index()));
         std::visit([&w](const auto& alt) {
-            if constexpr (Reflected<std::decay_t<decltype(alt)>>) {
+            if constexpr (Core::Reflected<std::decay_t<decltype(alt)>>) {
                 SerializeFields(alt, w);
             }
         }, v);
     }
 
-    static void Read(const TextReader& r, const char* key, V& v)
+    static void Read(const Core::TextReader& r, const char* key, V& v)
     {
         if (!r.Has(key)) { return; }
         EmplaceVariantIndex(v, r.UInt(key));
         std::visit([&r](auto& alt) {
-            if constexpr (Reflected<std::decay_t<decltype(alt)>>) {
+            if constexpr (Core::Reflected<std::decay_t<decltype(alt)>>) {
                 DeserializeFields(alt, r);
             }
         }, v);
@@ -339,7 +339,7 @@ struct FieldTraits<V>
 
     static constexpr bool SUPPORTED = ElementSerializable<E>();
 
-    static void Write(TextWriter& w, const char* key, const V& v)
+    static void Write(Core::TextWriter& w, const char* key, const V& v)
     {
         w.Count(key, static_cast<uint32_t>(v.Size()));
         for (size_t i = 0; i < v.Size(); ++i) {
@@ -347,11 +347,11 @@ struct FieldTraits<V>
         }
     }
 
-    static void Read(const TextReader& r, const char* key, V& v)
+    static void Read(const Core::TextReader& r, const char* key, V& v)
     {
         if (!r.Has(key)) { return; }
         v.Clear();
-        r.ForEachRecord(key, [&v](const TextReader& block) {
+        r.ForEachRecord(key, [&v](const Core::TextReader& block) {
             if constexpr (requires { v.IsFull(); }) {
                 if (v.IsFull()) { return; }
             }
@@ -370,7 +370,7 @@ struct FixedArrayFieldTraits
 {
     static constexpr bool SUPPORTED = ElementSerializable<E>();
 
-    static void Write(TextWriter& w, const char* key, const V& v)
+    static void Write(Core::TextWriter& w, const char* key, const V& v)
     {
         static const E DEF{};
         size_t count = N;
@@ -381,11 +381,11 @@ struct FixedArrayFieldTraits
         }
     }
 
-    static void Read(const TextReader& r, const char* key, V& v)
+    static void Read(const Core::TextReader& r, const char* key, V& v)
     {
         if (!r.Has(key)) { return; }
         size_t count = 0;
-        r.ForEachRecord(key, [&v, &count](const TextReader& block) {
+        r.ForEachRecord(key, [&v, &count](const Core::TextReader& block) {
             if (count >= N) { return; }
             E e{};
             ReadElement(block, e);
@@ -407,24 +407,24 @@ struct FieldTraits<Core::Array<E, N>> : FixedArrayFieldTraits<Core::Array<E, N>,
 
 /** Fields equal to T{} are omitted. */
 template<ReflectedSerializable T>
-void SerializeFields(const T& v, TextWriter& w)
+void SerializeFields(const T& v, Core::TextWriter& w)
 {
     static const T DEF{};
-    ForEachField<T>([&v, &w](const auto& f) {
-        using M = FieldMemberType<decltype(f)>;
+    Core::ForEachField<T>([&v, &w](const auto& f) {
+        using M = Core::FieldMemberType<decltype(f)>;
         if (!w.WritesDefaults() && FieldTraits<M>::Equal(v.*f.member, DEF.*f.member)) { return; }
         FieldTraits<M>::Write(w, f.Key(), v.*f.member);
     });
 }
 
 template<ReflectedSerializable T>
-void DeserializeFields(T& v, const TextReader& r)
+void DeserializeFields(T& v, const Core::TextReader& r)
 {
-    ForEachField<T>([&v, &r](const auto& f) {
-        using M = FieldMemberType<decltype(f)>;
+    Core::ForEachField<T>([&v, &r](const auto& f) {
+        using M = Core::FieldMemberType<decltype(f)>;
         FieldTraits<M>::Read(r, f.Key(), v.*f.member);
     });
-    if constexpr (HasSanitize<T>) {
+    if constexpr (Core::HasSanitize<T>) {
         T::Sanitize(v);
     }
 }

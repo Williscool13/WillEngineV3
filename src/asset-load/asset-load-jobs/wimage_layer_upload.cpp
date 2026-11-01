@@ -9,7 +9,7 @@
 #include <cstring>
 
 #include "asset-load/asset_load_types.h"
-#include "engine/resources/wimage_format.h"
+#include "asset-load/resources/wimage_format.h"
 #include "render/vulkan/vk_helpers.h"
 #include "tracy/Tracy.hpp"
 

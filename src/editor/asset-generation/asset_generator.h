@@ -9,10 +9,10 @@
 #include "core/math/random.h"
 #include "core/memory/concurrent_queue_traits.h"
 #include "core/threading/semaphore.h"
-#include "engine/core/environment_map_id.h"
-#include "engine/core/model_id.h"
-#include "engine/core/texture_id.h"
-#include "engine/resources/environment_map/probe_format.h"
+#include "asset-load/ids/environment_map_id.h"
+#include "asset-load/ids/model_id.h"
+#include "asset-load/ids/texture_id.h"
+#include "asset-load/resources/environment_map/probe_format.h"
 
 #include "asset_generation_types.h"
 #include "environment_map_generate_slot.h"
@@ -23,12 +23,7 @@
 #include "core/containers/array.h"
 #include "core/memory/lock_free_handle_allocator.h"
 #include "core/memory/memory_manager.h"
-#include "engine/core/font_id.h"
-
-namespace Engine
-{
-struct EngineContext;
-}
+#include "asset-load/ids/font_id.h"
 
 namespace Render
 {
@@ -150,7 +145,6 @@ class AssetGenerator
 public:
     AssetGenerator(
         Core::MemoryManager& memoryManager,
-        Engine::EngineContext* ctx,
         Render::VulkanContext* vulkanContext,
         Render::RenderThread* renderThread,
         Render::GPUDispatcher* gpuDispatcher,
@@ -274,7 +268,6 @@ private:
     void ComputeQueueGPUDispatch(VkCommandBuffer cmd, VkFence fence, std::binary_semaphore* submittedSignal) const;
 
     Core::MemoryManager* memoryManager{};
-    Engine::EngineContext* ctx;
     Render::VulkanContext* vk;
     Render::RenderThread* renderThread;
     Render::GPUDispatcher* gpuDispatcher;

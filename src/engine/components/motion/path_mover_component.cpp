@@ -70,7 +70,7 @@ float ApplyEasing(EasingType type, float t)
     }
 }
 
-void EvaluatePath(const Engine::Spline& spline, const Core::InlineVector<PathPointSettings, Engine::Spline::MaxPoints>& settings, int32_t source, int32_t target, float t,
+void EvaluatePath(const Core::Spline& spline, const Core::InlineVector<PathPointSettings, Core::Spline::MaxPoints>& settings, int32_t source, int32_t target, float t,
                   glm::vec3& outPos, glm::quat& outRot)
 {
     if (spline.points.Size() < 2) {
@@ -133,8 +133,8 @@ Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineConte
 
         int splineModeInt = static_cast<int>(component.spline.mode);
         ImGui::SetNextItemWidth(140.0f);
-        if (ImGui::Combo("Spline Mode##pm", &splineModeInt, Engine::SplineModeNames, static_cast<int>(Engine::SplineMode::COUNT))) {
-            component.spline.mode = static_cast<Engine::SplineMode>(splineModeInt);
+        if (ImGui::Combo("Spline Mode##pm", &splineModeInt, Core::SplineModeNames, static_cast<int>(Core::SplineMode::COUNT))) {
+            component.spline.mode = static_cast<Core::SplineMode>(splineModeInt);
         }
 
         ImGui::SeparatorText("Start");

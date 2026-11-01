@@ -4,6 +4,7 @@
 
 #include "render/render-view/render_view_helpers.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/containers/arena_fixed_map.h"

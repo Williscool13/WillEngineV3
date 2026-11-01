@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <variant>
 
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 namespace Engine
 {
@@ -30,9 +30,9 @@ concept IndexedContainer = requires(const V& v) {
 template<typename V>
 bool DeepEqual(const V& a, const V& b)
 {
-    if constexpr (Reflected<V>) {
+    if constexpr (Core::Reflected<V>) {
         bool bEqual = true;
-        ForEachField<V>([&](const auto& f) { bEqual = bEqual && DeepEqual(a.*f.member, b.*f.member); });
+        Core::ForEachField<V>([&](const auto& f) { bEqual = bEqual && DeepEqual(a.*f.member, b.*f.member); });
         return bEqual;
     }
     else if constexpr (IsVariant<V>::value) {
@@ -68,8 +68,8 @@ bool DeepEqual(const V& a, const V& b)
 template<typename V>
 void ApplyDiff(V& target, const V& before, const V& after)
 {
-    if constexpr (Reflected<V>) {
-        ForEachField<V>([&](const auto& f) { ApplyDiff(target.*f.member, before.*f.member, after.*f.member); });
+    if constexpr (Core::Reflected<V>) {
+        Core::ForEachField<V>([&](const auto& f) { ApplyDiff(target.*f.member, before.*f.member, after.*f.member); });
     }
     else if constexpr (IsVariant<V>::value) {
         if (before.index() != after.index()) {
@@ -97,8 +97,8 @@ void ApplyDiff(V& target, const V& before, const V& after)
 template<typename V>
 void PropagateDiff(V& target, const V& before, const V& after)
 {
-    if constexpr (Reflected<V>) {
-        ForEachField<V>([&](const auto& f) { PropagateDiff(target.*f.member, before.*f.member, after.*f.member); });
+    if constexpr (Core::Reflected<V>) {
+        Core::ForEachField<V>([&](const auto& f) { PropagateDiff(target.*f.member, before.*f.member, after.*f.member); });
     }
     else if constexpr (IsVariant<V>::value) {
         if (before.index() != after.index() || target.index() != before.index()) {

@@ -13,7 +13,7 @@
 #include "engine/include/engine_context.h"
 #include "engine/engine_api.h"
 #include "engine/asset_manager.h"
-#include "engine/core/model_id.h"
+#include "asset-load/ids/model_id.h"
 #include "core/containers/arena_fixed_vector.h"
 #include "engine/components/common_components.h"
 #include "engine/components/core_components.h"

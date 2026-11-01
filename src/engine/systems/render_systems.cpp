@@ -354,7 +354,7 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
                     props = MaterialProperties{};
                     continue;
                 }
-                const Engine::RenderMaterial material = materialStore->GetRenderMaterial(entry.id);
+                const Core::RenderMaterial material = materialStore->GetRenderMaterial(entry.id);
                 props = material.props;
                 props.shadingBucketIndex = slot;
                 const StringID lightingShader = pipelineManager->ResolveLightingShaderForMode(material.lightingShader, lightingMode);

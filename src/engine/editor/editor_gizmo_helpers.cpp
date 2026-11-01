@@ -9,7 +9,7 @@
 #include "engine/asset_manager.h"
 #include "engine/components/render_components.h"
 #include "engine/include/engine_context.h"
-#include "engine/resources/model/static_model.h"
+#include "asset-load/resources/model/static_model.h"
 
 namespace Editor
 {

@@ -12,7 +12,7 @@
 
 #include "asset-load/asset_load_types.h"
 #include "core/containers/inline_function.h"
-#include "engine/resources/wimage_format.h"
+#include "asset-load/resources/wimage_format.h"
 
 namespace Core
 {

@@ -50,6 +50,16 @@ add_library(core STATIC
         math/math_helpers.h
         math/random.cpp
         math/random.h
+        math/spline.cpp
+        math/spline.h
+        math/spline_frames.cpp
+        math/spline_frames.h
+        reflection/reflection.h
+        serialization/text_parse.h
+        serialization/text_reader.h
+        serialization/text_writer.h
+        types/access_parts.h
+        types/debug_line.h
         memory/lock_free_handle_allocator.h
         string_id.cpp
         string_id.h

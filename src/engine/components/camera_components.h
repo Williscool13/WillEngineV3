@@ -6,7 +6,7 @@
 #define WILL_ENGINE_CAMERACOMPONENT_H
 
 #include "render/interface/render_interface.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 namespace Engine::Component
 {

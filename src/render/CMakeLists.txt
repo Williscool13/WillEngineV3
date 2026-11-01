@@ -65,8 +65,13 @@ add_library(render STATIC
         pipelines/pipeline_data.h
         shaders/text_interop.h
 
+        interface/frame_sync.cpp
+        interface/frame_sync.h
+        interface/material_id.h
         interface/render_interface.cpp
         interface/render_interface.h
+        interface/render_material.h
+        interface/text_material_id.h
         systems/render_screen_capture.cpp
         systems/render_screen_capture.h
         systems/shadow_bake_readback.cpp
@@ -130,7 +135,6 @@ target_include_directories(render PRIVATE
 
 target_link_libraries(render PUBLIC
         core
-        asset-load
         platform
         utils
         SDL3::SDL3
@@ -149,8 +153,11 @@ target_link_libraries(render PUBLIC
 )
 
 if(WILL_ENGINE_BUILD_EDITOR)
-    target_link_libraries(render PUBLIC
-            editor
+    target_sources(render PRIVATE
+            debug_readback_buffer.cpp
+            debug_readback_buffer.h
+            descriptors/environment_map_generate_resources.cpp
+            descriptors/environment_map_generate_resources.h
     )
 endif()
 

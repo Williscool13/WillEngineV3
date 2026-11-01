@@ -4,7 +4,7 @@
 
 #include "material_manager.h"
 
-#include "resources/text_material/text_material.h"
+#include "asset-load/resources/text_material/text_material.h"
 #include "resources/text_material/text_material_format.h"
 
 #include <chrono>
@@ -13,9 +13,9 @@
 
 #include "core/containers/vector.h"
 #include "core/hash/xxh3.h"
-#include "engine/serialization/text_parse.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_parse.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "resources/material/material_format.h"
 #include "engine/include/engine_context.h"
 #include "render/interface/render_interface.h"
@@ -31,7 +31,7 @@ static bool SaveMaterialFile(Core::TlsfAllocator* scratch, const Core::Path& pat
 {
     Core::Vector<std::byte> out(scratch, Core::AllocTag::AssetManager);
     WriteWMaterialHeader(out, header);
-    TextWriter w(out);
+    Core::TextWriter w(out);
     SerializeMaterial(mat, w);
     return Platform::WriteFile(path, out.Data(), out.Size());
 }
@@ -40,7 +40,7 @@ static bool SaveTextMaterialFile(Core::TlsfAllocator* scratch, const Core::Path&
 {
     Core::Vector<std::byte> out(scratch, Core::AllocTag::AssetManager);
     WriteWTextMaterialHeader(out, header);
-    TextWriter w(out);
+    Core::TextWriter w(out);
     SerializeTextMaterial(mat, w);
     return Platform::WriteFile(path, out.Data(), out.Size());
 }
@@ -417,7 +417,7 @@ MaterialProperties MaterialManager::GetProperties(MaterialID id) const
     return mat->props;
 }
 
-RenderMaterial MaterialManager::GetRenderMaterial(MaterialID id) const
+Core::RenderMaterial MaterialManager::GetRenderMaterial(MaterialID id) const
 {
     const Material* mat = materials.Find(id);
     if (mat == nullptr) {
@@ -588,7 +588,7 @@ void MaterialManager::ScanMaterialFile(const Core::Path& path, uint32_t generati
     if (bExisted && prevVersion == contentVersion) { return; }
     
     // TEMPORARY: permanently loads every definition at scan. Moves behind an acquire in the material revamp, leaving Scan catalog-only.
-    const TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
+    const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
     Material mat = DeserializeMaterial(r, path);
     mat.id = id;
 
@@ -628,7 +628,7 @@ void MaterialManager::ScanTextMaterialFile(const Core::Path& path, uint32_t gene
     if (bExisted && prevVersion == contentVersion) { return; }
 
     // TEMPORARY: permanently loads every definition at scan. Moves behind an acquire in the material revamp, leaving Scan catalog-only.
-    const TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
+    const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
     TextMaterial mat = DeserializeTextMaterial(r, path);
     mat.id = id;
 

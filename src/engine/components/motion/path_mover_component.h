@@ -9,11 +9,11 @@
 #include <glm/detail/type_quat.hpp>
 #include <entt/entt.hpp>
 
-#include "engine/spline/spline.h"
+#include "core/math/spline.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 #include "core/containers/inline_vector.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 
 namespace Engine::Component
@@ -87,8 +87,8 @@ struct PathMoverComponent
     static constexpr const char* COMPONENT_NAME = "PathMoverComponent";
     static constexpr bool MOVES_ENTITY = true;
 
-    Engine::Spline spline;
-    Core::InlineVector<PathPointSettings, Engine::Spline::MaxPoints> pointSettings;
+    Core::Spline spline;
+    Core::InlineVector<PathPointSettings, Core::Spline::MaxPoints> pointSettings;
     PathLoopMode loopMode{PathLoopMode::PingPong};
     /** Where on the path the entity's authored pose sits: the segment it leaves, how far along it, and seconds it waits there first. */
     int32_t startSegment{0};
@@ -131,7 +131,7 @@ struct PathMoverRuntime
 
 float ApplyEasing(EasingType type, float t);
 
-void EvaluatePath(const Engine::Spline& spline, const Core::InlineVector<PathPointSettings, Engine::Spline::MaxPoints>& settings, int32_t source, int32_t target, float t,
+void EvaluatePath(const Core::Spline& spline, const Core::InlineVector<PathPointSettings, Core::Spline::MaxPoints>& settings, int32_t source, int32_t target, float t,
                   glm::vec3& outPos, glm::quat& outRot);
 }
 

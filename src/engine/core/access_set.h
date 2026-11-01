@@ -10,6 +10,7 @@
 
 #include "core/string_id.h"
 #include "core/containers/inline_vector.h"
+#include "core/types/access_parts.h"
 #include "engine/components/component_identity.h"
 
 namespace Engine
@@ -35,16 +36,11 @@ struct AccessSet
 
 inline const AccessSet AccessSet::EXCLUSIVE{.bExclusive = true};
 
-/** A type's `using ACCESS_PARTS = AccessParts<...>`: accessing it is accessing all of these. Declare a part instead to overlap with systems touching the others. */
-template<typename... T>
-struct AccessParts
-{};
-
 template<typename T>
 void PushAccess(Core::InlineVector<StringID, MAX_ACCESS_ENTRIES>& list);
 
 template<typename... T>
-void PushAccessParts(Core::InlineVector<StringID, MAX_ACCESS_ENTRIES>& list, AccessParts<T...>)
+void PushAccessParts(Core::InlineVector<StringID, MAX_ACCESS_ENTRIES>& list, Core::AccessParts<T...>)
 {
     (PushAccess<T>(list), ...);
 }

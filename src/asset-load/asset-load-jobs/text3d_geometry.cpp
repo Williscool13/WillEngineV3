@@ -7,8 +7,8 @@
 #include <cmath>
 
 #include "earcut/earcut.hpp"
-#include "engine/resources/font/font.h"
-#include "engine/resources/font/text3d_layout.h"
+#include "asset-load/resources/font/font.h"
+#include "asset-load/resources/font/text3d_layout.h"
 
 namespace AssetLoad
 {

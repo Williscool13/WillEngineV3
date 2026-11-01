@@ -8,9 +8,9 @@
 #include <chrono>
 
 #include "asset-load/async_asset_load_manager.h"
-#include "resources/environment_map/environment_map_format.h"
-#include "resources/environment_map/probe_format.h"
-#include "resources/font/font_format.h"
+#include "asset-load/resources/environment_map/environment_map_format.h"
+#include "asset-load/resources/environment_map/probe_format.h"
+#include "asset-load/resources/font/font_format.h"
 #include "resources/prefab/prefab_format.h"
 #include "resources/scene/scene_format.h"
 #include "resources/scene/play_format.h"
@@ -19,8 +19,8 @@
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/resource_manager.h"
-#include "resources/model/model_format.h"
-#include "resources/physics/collider_generation.h"
+#include "asset-load/resources/model/model_format.h"
+#include "asset-load/resources/physics/collider_generation.h"
 
 namespace Engine
 {
@@ -402,7 +402,7 @@ StaticModelHandle AssetManager::LoadProceduralModel(const ProceduralParams& para
 static uint64_t HashSplineParams(const SplineParams& params)
 {
     HashBuilder h;
-    h.Add(params.spline.points.Data(), params.spline.points.Size() * sizeof(SplinePoint));
+    h.Add(params.spline.points.Data(), params.spline.points.Size() * sizeof(Core::SplinePoint));
     h.Add(params.spline.mode);
     h.Add(params.spline.bClosed);
     h.Add(params.radius);

@@ -451,7 +451,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
             renderThread->GetPipelineManager()->GetPipelineCache(),
             gpuDispatcher,
             scheduler);
-        renderThread->InitializePipelineManager(asyncAssetLoadManager, gpuDispatcher);
+        renderThread->InitializePipelineManager(gpuDispatcher);
     }
 
     //
@@ -489,7 +489,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     {
         ZoneScopedN("CreateModelGenerator");
         assetGenerator = new(memoryManager.PersistentAllocRaw(sizeof(Editor::AssetGenerator), Core::AllocTag::AssetGenerator)) Editor::AssetGenerator(
-            memoryManager, engineContext, renderThread->GetVulkanContext(), renderThread, gpuDispatcher, scheduler);
+            memoryManager, renderThread->GetVulkanContext(), renderThread, gpuDispatcher, scheduler);
     }
 
     // Script-declared texture stub generate on startup with their declared id/name

@@ -7,10 +7,10 @@
 
 #include "core/containers/inline_string.h"
 #include "core/containers/vector.h"
-#include "engine/resources/material/material.h"
-#include "engine/resources/model/model_types.h"
-#include "engine/resources/model/static_model.h"
-#include "engine/resources/sampler/sampler.h"
+#include "asset-load/resources/material/material.h"
+#include "asset-load/resources/model/model_types.h"
+#include "asset-load/resources/model/static_model.h"
+#include "asset-load/resources/sampler/sampler.h"
 
 namespace Editor
 {

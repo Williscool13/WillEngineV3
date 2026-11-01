@@ -15,7 +15,7 @@
 #include "core/containers/inline_path.h"
 #include "core/containers/span.h"
 #include "core/memory/memory_manager.h"
-#include "engine/resources/model/model_types.h"
+#include "asset-load/resources/model/model_types.h"
 
 namespace Editor
 {

@@ -11,8 +11,8 @@
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
 #include "engine/project_config.h"
-#include "engine/serialization/text_reader.h"
-#include "engine/serialization/text_writer.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "engine/systems/scene_system.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
@@ -33,7 +33,7 @@ void ReadEditorWindowConfig(EngineState* state)
 
     Platform::ScopedFileMapping map(GetEditorConfigPath());
     if (map.data) {
-        const TextReader windows = TextReader(map.data, map.size).Block("windows");
+        const Core::TextReader windows = Core::TextReader(map.data, map.size).Block("windows");
         for (uint32_t i = 0; i < EDITOR_WINDOW_COUNT; ++i) {
             open[i] = windows.Bool(EDITOR_WINDOWS[i].key, open[i]);
         }
@@ -44,7 +44,7 @@ void ReadEditorWindowConfig(EngineState* state)
 static void WriteEditorWindowConfig(EngineState* state)
 {
     Core::Vector<std::byte> body(state->allocator, Core::AllocTag::EngineState);
-    TextWriter w(body);
+    Core::TextWriter w(body);
     w.BeginBlock("windows");
     for (uint32_t i = 0; i < EDITOR_WINDOW_COUNT; ++i) {
         w.Key(EDITOR_WINDOWS[i].key, state->editor.windowOpen[i]);

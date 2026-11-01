@@ -10,7 +10,7 @@
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 
-#include "engine/asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 #include "engine/components/physics/physics_body_desc.h"
 
 namespace Engine

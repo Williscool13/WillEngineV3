@@ -7,8 +7,8 @@
 #include "asset-load/asset_load_config.h"
 #include "core/math/constants.h"
 #include "core/overloaded.h"
-#include "engine/resources/model/static_model.h"
-#include "engine/spline/spline_frames.h"
+#include "asset-load/resources/model/static_model.h"
+#include "core/math/spline_frames.h"
 #include "render/resource_manager.h"
 #include "render/shaders/constants_interop.h"
 #include "render/vulkan/vk_context.h"
@@ -3436,9 +3436,9 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Engine::SplineParams& p)
     const int totalSpans = bClosed ? N : N - 1;
     const int totalRings = bClosed ? totalSpans * segs : totalSpans * segs + 1;
 
-    using Frame = Engine::SplineFrame;
+    using Frame = Core::SplineFrame;
     Core::Vector<Frame> frames(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
-    Engine::SampleSplineFrames(p.spline, p.segmentsPerSpan, p.rollAngle, frames);
+    Core::SampleSplineFrames(p.spline, p.segmentsPerSpan, p.rollAngle, frames);
 
     Core::Vector<Engine::FullVertex> vertices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     Core::Vector<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
@@ -3495,7 +3495,7 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Engine::SplineParams& p)
         bool bJoinNext;
     };
     constexpr float MITRE_SPLIT_COS = 0.866f;
-    const bool bLinear = p.spline.mode == Engine::SplineMode::Linear;
+    const bool bLinear = p.spline.mode == Core::SplineMode::Linear;
     Core::Vector<MeshRing> meshRings(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     bool bWrap = bClosed;
     {
@@ -3849,7 +3849,7 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Engine::SplineParams& p)
         const float postEnd = bClosed ? static_cast<float>(totalRings) - POSITION_EPSILON : lastRing + POSITION_EPSILON;
         for (int k = 0; static_cast<float>(k) * postSpacing < postEnd; k++) {
             const float t = static_cast<float>(k) * postSpacing;
-            const Frame f = Engine::LerpSplineFrame(frameSpan, t, bClosed);
+            const Frame f = Core::LerpSplineFrame(frameSpan, t, bClosed);
             // Plumb baluster: extrude along world up; cross-section axes come from the tangent so the prism stays vertical and square to the path (no parallel-transport twist).
             Vec3 u, w;
             horizAxes(f, u, w);

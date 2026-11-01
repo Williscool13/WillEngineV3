@@ -20,12 +20,9 @@
 #include "layers/broad_phase_layer_interface.h"
 #include "layers/object_layer_pair_filter.h"
 #include "layers/object_vs_broad_phase_layer_filter.h"
+#include "core/containers/arena_vector.h"
 #include "core/memory/memory_manager.h"
-
-namespace Core
-{
-struct ViewFamilyDebugDraws;
-}
+#include "core/types/debug_line.h"
 
 namespace enki
 {
@@ -66,7 +63,7 @@ public:
     DebugDrawFilter& GetDebugDrawFilter() const { return *debugDrawFilter; }
     void SetDebugDrawForceLowestLOD(bool bForce) const { debugRenderer->SetForceLowestLOD(bForce); }
 #endif
-    void DrawDebug(Core::ViewFamilyDebugDraws* debugDraws, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor);
+    void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor);
 
 private:
     void RegisterPhysics() const;

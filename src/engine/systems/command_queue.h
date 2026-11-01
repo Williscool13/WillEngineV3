@@ -8,7 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "core/containers/vector.h"
-#include "engine/asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 
 namespace Engine
 {

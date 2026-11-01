@@ -15,7 +15,7 @@
 
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "engine/resources/physics/collider_generation.h"
+#include "asset-load/resources/physics/collider_generation.h"
 #include "engine/engine_api.h"
 #include "engine/reflection/reflection_serialize.h"
 #include "engine/components/core_components.h"

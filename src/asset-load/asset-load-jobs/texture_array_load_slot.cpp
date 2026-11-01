@@ -9,7 +9,7 @@
 #include "utils/compression/compression.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
-#include "engine/resources/texture/texture_array.h"
+#include "asset-load/resources/texture/texture_array.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_utils.h"

@@ -178,10 +178,10 @@ void JoltWorld::Step(float deltaTime)
     }
 }
 
-void JoltWorld::DrawDebug(Core::ViewFamilyDebugDraws* debugDraws, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor)
+void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor)
 {
 #if JPH_DEBUG_RENDERER
-    debugRenderer->SetDebugDraws(debugDraws, cameraPos);
+    debugRenderer->SetDebugLines(debugLines, cameraPos);
 
     JPH::BodyManager::DrawSettings settings;
     settings.mDrawShape = true;
@@ -225,9 +225,9 @@ void PhysicsWorld::ClearActivationEvents()
     jolt->ClearActivationEvents();
 }
 
-void PhysicsWorld::DrawDebug(Core::ViewFamilyDebugDraws* debugDraws, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor)
+void PhysicsWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor)
 {
-    jolt->DrawDebug(debugDraws, cameraPos, bUseFilter, bSleepColor);
+    jolt->DrawDebug(debugLines, cameraPos, bUseFilter, bSleepColor);
 }
 
 Core::ArenaFixedVector<BodyHandle> PhysicsWorld::QueryBodiesInBox(Core::Arena* arena, const AABB& box) const

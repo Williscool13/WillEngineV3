@@ -17,8 +17,8 @@
 #include "render/descriptors/procedural_texture_generate_resources.h"
 
 #if WILL_EDITOR
-#include "editor/asset-generation/environment_map_generate_resources.h"
-#include "editor/renderer/debug_readback_buffer.h"
+#include "render/debug_readback_buffer.h"
+#include "render/descriptors/environment_map_generate_resources.h"
 #endif
 
 
@@ -70,7 +70,7 @@ struct ResourceManager
     ProceduralTextureGenerateResources proceduralTextureGenerateResources{};
 
 #if WILL_EDITOR
-    Editor::EnvironmentMapGenerateResources environmentMapGenerateResources{};
+    EnvironmentMapGenerateResources environmentMapGenerateResources{};
     BindlessResourcesStorage<1> brdfLutGenerateResources{};
     BindlessResourcesStorage<1> smaaLookupGenerateResources{};
     BindlessResourcesStorage<1> smaaSearchGenerateResources{};
@@ -103,7 +103,7 @@ struct ResourceManager
     BindlessRDGRTResourcesDescriptorBuffer<RDG_MAX_TLAS> bindlessRDGRTDescriptorBuffer{};
 
 #if WILL_EDITOR
-    Editor::DebugReadbackBuffer debugReadback;
+    DebugReadbackBuffer debugReadback;
 #endif
 
     VulkanContext* context{};

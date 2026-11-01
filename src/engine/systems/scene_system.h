@@ -13,11 +13,11 @@
 #include "core/containers/arena_vector.h"
 #include "core/containers/vector.h"
 #include "engine/asset_manager.h"
-#include "engine/core/model_id.h"
+#include "asset-load/ids/model_id.h"
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
 #include "engine/resources/scene/scene.h"
-#include "engine/serialization/text_reader.h"
+#include "core/serialization/text_reader.h"
 
 namespace Engine
 {
@@ -37,7 +37,7 @@ enum class SceneSaveFilter : uint8_t
 
 Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID sceneId, SceneSaveFilter filter = SceneSaveFilter::Authored);
 
-StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::TextReader& scene);
+StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Core::TextReader& scene);
 
 Core::InlineVector<Engine::Scene, 8> SerializeAll(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Core::Span<Engine::RuntimeSceneMetadata> loadedScenes);
 

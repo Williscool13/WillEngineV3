@@ -21,18 +21,25 @@
 #include "core/containers/span.h"
 #include "core/memory/concurrent_queue_traits.h"
 #include "core/string_id.h"
+#include "core/threading/semaphore.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_resources.h"
-
-namespace AssetLoad
-{
-class AsyncAssetLoadManager;
-}
 
 namespace Render
 {
 struct ResourceManager;
 struct VulkanContext;
+
+struct PipelineLoadRequest
+{
+    PipelineData* entry;
+};
+
+struct PipelineLoadComplete
+{
+    PipelineData* pipelineData;
+    bool bSuccess;
+};
 
 class PipelineManager
 {
@@ -40,6 +47,16 @@ public: // Thread-Safe
     void RequestReload() { bReloadRequested.store(true, std::memory_order_relaxed); }
 
     bool TryDequeueReloadedPipeline(StringID& out) { return reloadedPipelineQueue.try_dequeue(out); }
+
+    /** Whoever services pipeline loads drains requests, pushes completions, and passes the semaphore its thread sleeps on. Set before RegisterPipelines; must outlive the last submission. */
+    void SetLoadWorkSignal(Core::Semaphore* signal) { loadWorkSignal = signal; }
+
+    bool TryDequeueLoadRequest(PipelineLoadRequest& out) { return loadRequestQueue.try_dequeue(out); }
+
+    /** Puts back a request the servicer has no free slot for; it retries on its next pass. */
+    void RequeueLoadRequest(const PipelineLoadRequest& request) { loadRequestQueue.enqueue(request); }
+
+    void PushLoadComplete(const PipelineLoadComplete& complete) { loadCompleteQueue.enqueue(complete); }
 
     PipelineEntry GetPipelineEntrySnapshot(StringID pipelineId);
 
@@ -72,8 +89,6 @@ public:
     void Update(uint32_t frameNumber);
 
     bool IsCategoryReady(PipelineCategory category) const;
-
-    void SetAssetLoadThread(AssetLoad::AsyncAssetLoadManager* _asyncAssetLoadManager);
 
     void RegisterPipelines();
 
@@ -116,7 +131,7 @@ public:
     Core::ArenaFixedVector<StringID> GetLightingPipelinesForMode(Core::LightingMode mode, Core::Arena& arena) const;
 
 private:
-    void SubmitPipelineLoad(PipelineData* data) const;
+    void SubmitPipelineLoad(PipelineData* data);
 
     void HandlePipelineCompletion(PipelineData& pipeline, bool bSuccess);
 
@@ -144,7 +159,7 @@ private:
     ResourceManager* resourceManager;
     Core::TlsfAllocator* renderAlloc{nullptr};
     Core::TlsfAllocator* assetScratchAlloc{nullptr};
-    AssetLoad::AsyncAssetLoadManager* asyncAssetLoadManager{nullptr};
+    Core::Semaphore* loadWorkSignal{nullptr};
 
     // Owning
     Core::Map<StringID, GraphicsPipelineData> graphicsPipelines;
@@ -163,6 +178,8 @@ private:
     std::atomic<bool> bReloadRequested{false};
     std::mutex activeEntryMutex;
     Core::ConcurrentQueue<StringID> reloadedPipelineQueue;
+    Core::ConcurrentQueue<PipelineLoadRequest> loadRequestQueue;
+    Core::ConcurrentQueue<PipelineLoadComplete> loadCompleteQueue;
 
     int32_t registeredComputeCount{0};
     int32_t registeredGraphicsCount{0};

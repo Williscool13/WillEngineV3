@@ -5,7 +5,7 @@
 #include "engine/resources/light/tri_light_store.h"
 
 #include "utils/logging/log.h"
-#include "engine/resources/model/static_model.h"
+#include "asset-load/resources/model/static_model.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine

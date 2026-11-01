@@ -8,6 +8,7 @@
 
 namespace Engine
 {
+struct EngineContext;
 struct EngineState;
 class SystemRegistry;
 }

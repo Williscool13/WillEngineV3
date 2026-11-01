@@ -39,14 +39,14 @@
 #include "core/time/frame_stamp.h"
 #include "core/math/constants.h"
 #include "core/math/math_helpers.h"
-#include "engine/include/frame_sync.h"
+#include "render/interface/frame_sync.h"
 #include "utils/logging/log.h"
 #include "render/pipelines/pipeline_manager.h"
 #include "render/render-view/render_view_helpers.h"
 #include "render/post-processing/post_processing.h"
 
 #if WILL_EDITOR
-#include "editor/renderer/debug_readback_buffer.h"
+#include "render/debug_readback_buffer.h"
 #include "render/shaders/instancing_interop.h"
 #endif
 
@@ -124,10 +124,9 @@ RenderThread::~RenderThread()
     context->~VulkanContext();
 }
 
-void RenderThread::InitializePipelineManager(AssetLoad::AsyncAssetLoadManager* _asyncAssetLoadManager, GPUDispatcher* _gpuDispatcher)
+void RenderThread::InitializePipelineManager(GPUDispatcher* _gpuDispatcher)
 {
     gpuDispatcher = _gpuDispatcher;
-    pipelineManager->SetAssetLoadThread(_asyncAssetLoadManager);
     pipelineManager->RegisterPipelines();
 }
 

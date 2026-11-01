@@ -7,7 +7,7 @@
 #include <variant>
 #include <type_traits>
 
-#include "engine/resources/model/static_model.h"
+#include "asset-load/resources/model/static_model.h"
 #include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render/static_mesh_component.h"
 #include "engine/components/render/text3d_component.h"

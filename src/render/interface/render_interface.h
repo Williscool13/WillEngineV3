@@ -18,8 +18,11 @@
 #include "core/memory/virtual_arena.h"
 #include "core/time/time_frame.h"
 #include "core/types/transform.h"
-#include "engine/core/access_set.h"
-#include "engine/material_manager.h"
+#include "core/types/access_parts.h"
+#include "core/types/debug_line.h"
+#include "render/interface/material_id.h"
+#include "render/interface/render_material.h"
+#include "render/interface/text_material_id.h"
 #include "core/containers/inline_vector.h"
 #include "core/containers/array.h"
 #include "render/shaders/lights_interop.h"
@@ -146,7 +149,7 @@ struct ScreenFadeState
 struct PrimitiveInstanceData
 {
     uint32_t primitiveIndex{DEAD_SLOT_PRIMITIVE_INDEX};
-    Engine::MaterialID materialID{};
+    Render::MaterialID materialID{};
     uint32_t materialIndex{0};
     uint32_t modelIndex{};
     uint64_t stableId{};
@@ -161,7 +164,7 @@ struct PrimitiveInstanceData
 struct ActiveMaterial
 {
     uint32_t materialSlot{};
-    Engine::RenderMaterial material{};
+    RenderMaterial material{};
 };
 
 struct CustomShaderDraw
@@ -179,14 +182,6 @@ struct CustomShaderDraw
 
     // Transient data read/written by the render thread during render graph construction
     uint32_t instanceBufferOffset{0};
-};
-
-struct DebugLine
-{
-    glm::vec3 start;
-    glm::vec3 end;
-    glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
-    float width{0.05f};
 };
 
 struct DebugBox
@@ -250,7 +245,6 @@ struct DebugCylinder
 };
 
 #ifdef WDEBUG
-#define DEBUG_ADD_LINE(container, ...) container.PushBack(__VA_ARGS__)
 #define DEBUG_ADD_BOX(container, ...) container.PushBack(__VA_ARGS__)
 #define DEBUG_ADD_SPHERE(container, ...) container.PushBack(__VA_ARGS__)
 #define DEBUG_ADD_RECT(container, ...) container.PushBack(__VA_ARGS__)
@@ -258,7 +252,6 @@ struct DebugCylinder
 #define DEBUG_ADD_CAPSULE(container, ...) container.PushBack(__VA_ARGS__)
 #define DEBUG_ADD_CYLINDER(container, ...) container.PushBack(__VA_ARGS__)
 #else
-#define DEBUG_ADD_LINE(container, ...) ((void)0)
 #define DEBUG_ADD_BOX(container, ...) ((void)0)
 #define DEBUG_ADD_SPHERE(container, ...) ((void)0)
 #define DEBUG_ADD_RECT(container, ...) ((void)0)
@@ -492,7 +485,7 @@ struct ViewFamilyText
     ArenaVector<WorldGlyphQuad> worldGlyphQuads{};
     ArenaVector<TextInstanceDataFull> textInstances{};
     /** Indexes into text materials vector */
-    ArenaMap<Engine::TextMaterialID, uint32_t> activeTextMaterials{};
+    ArenaMap<Render::TextMaterialID, uint32_t> activeTextMaterials{};
     ArenaVector<TextRenderMaterial> textMaterials{};
     ArenaVector<TextDrawCall> textDrawCalls{};
 };
@@ -626,7 +619,7 @@ struct ViewFamilyUI
 struct ViewFamily
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamily";
-    using ACCESS_PARTS = Engine::AccessParts<RenderView, ViewFamilyRenderables, ViewFamilyText, ViewFamilySprites, ViewFamilyFog, ViewFamilyLights, ViewFamilyBakedShadows, ViewFamilyProbes, ViewFamilyDDGIVolumes, ViewFamilySettings, ViewFamilyDebugDraws, ViewFamilyUI>;
+    using ACCESS_PARTS = AccessParts<RenderView, ViewFamilyRenderables, ViewFamilyText, ViewFamilySprites, ViewFamilyFog, ViewFamilyLights, ViewFamilyBakedShadows, ViewFamilyProbes, ViewFamilyDDGIVolumes, ViewFamilySettings, ViewFamilyDebugDraws, ViewFamilyUI>;
 
     ViewFamily() = default;
 

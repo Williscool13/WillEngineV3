@@ -10,7 +10,7 @@
 #include <variant>
 
 #include "engine/core/entity_ref.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "engine/reflection/reflection_diff.h"
 
 namespace Engine
@@ -30,9 +30,9 @@ consteval bool ContainsEntityRef()
     if constexpr (std::is_same_v<V, EntityRef>) {
         return true;
     }
-    else if constexpr (Reflected<V>) {
+    else if constexpr (Core::Reflected<V>) {
         bool bAny = false;
-        ForEachField<V>([&bAny](const auto& f) { bAny = bAny || ContainsEntityRef<FieldMemberType<decltype(f)>>(); });
+        Core::ForEachField<V>([&bAny](const auto& f) { bAny = bAny || ContainsEntityRef<Core::FieldMemberType<decltype(f)>>(); });
         return bAny;
     }
     else if constexpr (IsVariant<V>::value) {
@@ -59,8 +59,8 @@ void ForEachEntityRef(V& v, Fn&& fn)
     else if constexpr (std::is_same_v<V, EntityRef>) {
         fn(v);
     }
-    else if constexpr (Reflected<V>) {
-        ForEachField<V>([&v, &fn](const auto& f) { ForEachEntityRef(v.*f.member, fn); });
+    else if constexpr (Core::Reflected<V>) {
+        Core::ForEachField<V>([&v, &fn](const auto& f) { ForEachEntityRef(v.*f.member, fn); });
     }
     else if constexpr (IsVariant<V>::value) {
         std::visit([&fn](auto& alt) { ForEachEntityRef(alt, fn); }, v);

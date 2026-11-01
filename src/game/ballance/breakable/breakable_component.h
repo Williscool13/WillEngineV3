@@ -6,11 +6,11 @@
 #define WILL_ENGINE_BALLANCE_BREAKABLE_COMPONENT_H
 
 #include "core/containers/inline_vector.h"
-#include "engine/asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 #include "engine/component_registry.h"
-#include "engine/core/model_id.h"
+#include "asset-load/ids/model_id.h"
 #include "engine/core/registry.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "game/ballance/fwd_components.h"
 
 namespace Ballance::Component

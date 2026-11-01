@@ -9,7 +9,7 @@
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 
 #include "core/containers/inline_vector.h"
-#include "engine/asset_manager_types.h"
+#include "asset-load/asset_manager_types.h"
 #include "engine/core/registry.h"
 
 namespace Engine::Component

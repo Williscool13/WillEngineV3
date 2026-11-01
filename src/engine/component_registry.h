@@ -12,28 +12,31 @@
 #include "engine/core/origin.h"
 #include "engine/core/registry.h"
 
-namespace Engine
+namespace Core
 {
 class TextWriter;
 class TextReader;
+}
 
+namespace Engine
+{
 class EditContext;
 
 struct ComponentEditorResult {
     bool bRequestRemoval{false};
 };
 
-using SerializeFn = void(*)(const EngineContext*, const EngineState*, const SystemRegistry&, entt::entity, TextWriter&);
-using DeserializeFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const TextReader&);
+using SerializeFn = void(*)(const EngineContext*, const EngineState*, const SystemRegistry&, entt::entity, Core::TextWriter&);
+using DeserializeFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const Core::TextReader&);
 using HasComponentFn = bool(*)(const EngineContext*, const EngineState*, const SystemRegistry&, entt::entity);
 using CanAddComponentFn = bool(*)(const EngineContext*, const EngineState*, const SystemRegistry&, entt::entity);
 using EmplaceDefaultFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity);
 using RemoveComponentFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity);
 using CopyComponentFn = void(*)(EngineContext*, EngineState*, const SystemRegistry&, entt::entity, SystemRegistry&, entt::entity);
 using DrawEditorFn = ComponentEditorResult(*)(EngineContext*, EngineState*, SystemRegistry&, EditContext&, const char*);
-using RestoreFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const TextReader&);
-using FillDefaultsFn =void(*)(const TextReader&, TextWriter&);
-using PropagateFn = bool(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const TextReader&, const TextReader&);
+using RestoreFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const Core::TextReader&);
+using FillDefaultsFn =void(*)(const Core::TextReader&, Core::TextWriter&);
+using PropagateFn = bool(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const Core::TextReader&, const Core::TextReader&);
 /** Points each EntityRef naming from[i] at to[i]. */
 using RemapEntityRefsFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, Core::Span<const StringID> from, Core::Span<const StringID> to);
 

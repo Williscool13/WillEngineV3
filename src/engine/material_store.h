@@ -5,12 +5,13 @@
 #ifndef WILL_ENGINE_MATERIAL_STORE_H
 #define WILL_ENGINE_MATERIAL_STORE_H
 
-#include "resources/material/material.h"
-#include "resources/text_material/text_material.h"
+#include "asset-load/resources/material/material.h"
+#include "asset-load/resources/text_material/text_material.h"
 #include "core/containers/array.h"
-#include "engine/core/material_id.h"
-#include "engine/core/text_material_id.h"
+#include "asset-load/ids/material_id.h"
+#include "asset-load/ids/text_material_id.h"
 #include "render/render_config.h"
+#include "render/interface/render_material.h"
 #include "render/interface/render_params.h"
 #include "render/shaders/model_interop.h"
 #include "render/shaders/text_interop.h"
@@ -25,7 +26,7 @@ public:
 
     [[nodiscard]] virtual const Core::Array<MaterialEntry, Render::BINDLESS_MATERIAL_BUFFER_COUNT>& GetActiveMaterials() const = 0;
 
-    [[nodiscard]] virtual RenderMaterial GetRenderMaterial(MaterialID id) const = 0;
+    [[nodiscard]] virtual Core::RenderMaterial GetRenderMaterial(MaterialID id) const = 0;
 
     [[nodiscard]] virtual const Material* GetMaterial(MaterialID id) const = 0;
 

@@ -5,13 +5,17 @@
 #ifndef WILL_ENGINE_ASSET_LOAD_UTILS_H
 #define WILL_ENGINE_ASSET_LOAD_UTILS_H
 #include "core/containers/span.h"
-#include "engine/resources/model/static_model.h"
+#include "asset-load/resources/model/static_model.h"
 
 namespace Core { class MemoryManager; }
 struct meshopt_Meshlet;
 
 namespace AssetLoad {
 struct UnpackedStaticModel;
+
+Engine::Vertex CompressVertex(const Engine::FullVertex& fullVertex, const Engine::MeshBounds& bounds);
+
+void CompressVertices(enki::TaskScheduler* scheduler, const Engine::FullVertex* src, uint32_t count, const Engine::MeshBounds& bounds, Engine::Vertex* dst);
 
 Mat3 JacobiEigen3x3(const Mat3& symMat);
 

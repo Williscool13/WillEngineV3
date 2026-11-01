@@ -13,17 +13,18 @@
 #include "asset-load-jobs/text3d_geometry.h"
 #include "core/memory/memory_manager.h"
 #include "utils/logging/log.h"
-#include "engine/resources/font/font.h"
-#include "engine/resources/model/static_model.h"
-#include "engine/resources/physics/physics_collider_asset.h"
-#include "engine/resources/sampler/sampler.h"
-#include "engine/resources/texture/texture.h"
+#include "asset-load/resources/font/font.h"
+#include "asset-load/resources/model/static_model.h"
+#include "asset-load/resources/physics/physics_collider_asset.h"
+#include "asset-load/resources/sampler/sampler.h"
+#include "asset-load/resources/texture/texture.h"
 #include "par/par_shapes_ext.h"
 #include "render/gpu_dispatcher.h"
 #include "render/resource_manager.h"
 #include "render/pipelines/pipeline_data.h"
-#include "engine/resources/environment_map/cubemap.h"
-#include "engine/resources/texture/texture_array.h"
+#include "render/pipelines/pipeline_manager.h"
+#include "asset-load/resources/environment_map/cubemap.h"
+#include "asset-load/resources/texture/texture_array.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_utils.h"
@@ -78,6 +79,8 @@ AsyncAssetLoadManager::AsyncAssetLoadManager(Core::MemoryManager& memoryManager,
 {
     par_shapes_set_allocator(&memoryManager.AssetsScratch());
     SetEarcutAllocator(&memoryManager.AssetsScratch());
+
+    pipelineManager->SetLoadWorkSignal(&workSemaphore);
 
     for (uint32_t i = 0; i < AUDIO_JOB_COUNT; ++i) {
         audioLoadSlots[i].Initialize(scheduler, [this](bool success, AudioSlotHandle slotHandle) {
@@ -251,15 +254,15 @@ void AsyncAssetLoadManager::ThreadMain()
         //
         {
             ZoneScopedN("Process Pipeline Requests");
-            PipelineLoadRequest pipelineReq{};
-            if (pipelineRequestQueue.try_dequeue(pipelineReq)) {
+            Render::PipelineLoadRequest pipelineReq{};
+            if (pipelineManager->TryDequeueLoadRequest(pipelineReq)) {
                 Core::Handle<PipelineLoadSlot> slotHandle = pipelineLoadAllocator.Add();
                 if (slotHandle.IsValid()) {
                     PipelineLoadSlot& slot = pipelineLoadSlots[slotHandle.index];
                     slot.Launch(slotHandle, pipelineReq.entry);
                 }
                 else {
-                    pipelineRequestQueue.enqueue(pipelineReq);
+                    pipelineManager->RequeueLoadRequest(pipelineReq);
                 }
             }
         }
@@ -495,27 +498,6 @@ void AsyncAssetLoadManager::RequestAudioLoad(Audio::WillAudio* audioEntry)
 bool AsyncAssetLoadManager::TryDequeueAudioComplete(AudioLoadComplete& outResult)
 {
     return audioLoadCompleteQueue.try_dequeue(outResult);
-}
-
-void AsyncAssetLoadManager::RequestPipelineLoad(Render::PipelineData* pipelineData)
-{
-    ZoneScoped;
-
-    if (bShouldExit.load(std::memory_order_acquire)) {
-        return;
-    }
-    if (!pipelineData) {
-        LOG_ERROR(Asset, "RequestPipelineLoad called with null pipelineData");
-        return;
-    }
-
-    pipelineRequestQueue.enqueue({pipelineData});
-    Wake();
-}
-
-bool AsyncAssetLoadManager::TryDequeuePipelineComplete(PipelineLoadComplete& outResult)
-{
-    return pipelineLoadCompleteQueue.try_dequeue(outResult);
 }
 
 void AsyncAssetLoadManager::RequestModelLoad(Engine::StaticModel* model)
@@ -761,7 +743,7 @@ void AsyncAssetLoadManager::OnPipelineLoadComplete(bool success, PipelineSlotHan
     }
 
     PipelineLoadSlot& slot = pipelineLoadSlots[slotHandle.index];
-    pipelineLoadCompleteQueue.enqueue({slot.pipelineData, success});
+    pipelineManager->PushLoadComplete({slot.pipelineData, success});
 
     if (!success) {
         LOG_ERROR(Asset, "Failed to load pipeline");

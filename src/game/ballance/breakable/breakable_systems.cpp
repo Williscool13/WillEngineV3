@@ -24,7 +24,7 @@
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render/static_mesh_component.h"
 #include "engine/include/engine_context.h"
-#include "engine/resources/physics/physics_collider_asset.h"
+#include "asset-load/resources/physics/physics_collider_asset.h"
 #include "engine/systems/command_queue.h"
 #include "engine/systems/scene_system.h"
 #include "game/ballance/lava/lava_component.h"

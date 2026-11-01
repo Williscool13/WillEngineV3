@@ -7,8 +7,8 @@
 #include <chrono>
 #include <cstdint>
 
-#include "resources/material/material.h"
-#include "resources/text_material/text_material.h"
+#include "asset-load/resources/material/material.h"
+#include "asset-load/resources/text_material/text_material.h"
 #include "core/math/random.h"
 #include "core/string_id.h"
 #include "core/containers/array.h"
@@ -16,8 +16,8 @@
 #include "core/memory/dirty_bits.h"
 #include "core/memory/handle_allocator.h"
 #include "core/memory/memory_manager.h"
-#include "engine/core/material_id.h"
-#include "engine/core/text_material_id.h"
+#include "asset-load/ids/material_id.h"
+#include "asset-load/ids/text_material_id.h"
 #include "engine/catalog_table.h"
 #include "engine/core/access_set.h"
 #include "engine/material_store.h"
@@ -79,7 +79,7 @@ class MaterialManager final : public IMaterialStore
 {
 public:
     static constexpr const char* COMPONENT_NAME = "MaterialManager";
-    using ACCESS_PARTS = AccessParts<IMaterialStore, MaterialUploadDirty, MaterialChangedDirty>;
+    using ACCESS_PARTS = Core::AccessParts<IMaterialStore, MaterialUploadDirty, MaterialChangedDirty>;
 
     /** Catalog record of a .wmaterial or .wtextmaterial; the definition itself lives in GetMaterials / GetTextMaterials. */
     struct CachedMaterialFile
@@ -150,7 +150,7 @@ public:
     [[nodiscard]] const StringID& GetDefaultMaterialFragmentShader() const { return materials.At(defaultMaterial).fragmentShader; }
     [[nodiscard]] const StringID& GetDefaultMaterialLightingShader() const { return materials.At(defaultMaterial).lightingShader; }
 
-    [[nodiscard]] RenderMaterial GetDefaultRenderMaterial() const
+    [[nodiscard]] Core::RenderMaterial GetDefaultRenderMaterial() const
     {
         Material mat = materials.At(defaultMaterial);
         return {mat.props, mat.fragmentShader, mat.lightingShader};
@@ -168,7 +168,7 @@ public:
 public: // IMaterialStore
     [[nodiscard]] const Core::Array<MaterialEntry, Render::BINDLESS_MATERIAL_BUFFER_COUNT>& GetActiveMaterials() const override { return activeMaterialBuffer; }
 
-    [[nodiscard]] RenderMaterial GetRenderMaterial(MaterialID id) const override;
+    [[nodiscard]] Core::RenderMaterial GetRenderMaterial(MaterialID id) const override;
 
     [[nodiscard]] const Material* GetMaterial(MaterialID id) const override;
 

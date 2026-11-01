@@ -14,7 +14,7 @@
 #include "core/containers/span.h"
 #include "core/string_id.h"
 #include "engine/components/component_types.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 #include "engine/reflection/reflection_diff.h"
 
 namespace Engine
@@ -65,7 +65,7 @@ public:
             else {
                 fn(*c);
             }
-            if constexpr (HasSanitize<C>) {
+            if constexpr (Core::HasSanitize<C>) {
                 C::Sanitize(*c);
             }
             if constexpr (HasOnEditPreview<C>) {

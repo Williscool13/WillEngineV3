@@ -17,9 +17,9 @@
 #include "core/containers/fixed_vector.h"
 #include "utils/compression/compression.h"
 #include "utils/logging/log.h"
-#include "engine/resources/model/model_format.h"
-#include "engine/resources/texture/texture_format.h"
-#include "engine/serialization/serialization.h"
+#include "asset-load/resources/model/model_format.h"
+#include "asset-load/resources/texture/texture_format.h"
+#include "asset-load/resources/serialization.h"
 #include "asset-load/asset_load_utils.h"
 #include "render/render_utils.h"
 #include "render/shaders/constants_interop.h"
@@ -1009,7 +1009,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     // Perhaps with LOD streaming this needs to change
                     uint32_t vertexOffset = rawModel.vertices.Size();
                     rawModel.vertices.Resize(rawModel.vertices.Size() + primitiveVertices.Size());
-                    CompressVertices(scheduler, primitiveVertices.Data(), static_cast<uint32_t>(primitiveVertices.Size()), primitiveBounds, rawModel.vertices.Data() + vertexOffset);
+                    AssetLoad::CompressVertices(scheduler, primitiveVertices.Data(), static_cast<uint32_t>(primitiveVertices.Size()), primitiveBounds, rawModel.vertices.Data() + vertexOffset);
                     allPositions.Reserve(allPositions.Size() + primitiveVertices.Size());
                     for (const auto& v : primitiveVertices) {
                         allPositions.PushBack(v.position);

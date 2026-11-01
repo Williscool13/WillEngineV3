@@ -35,8 +35,8 @@
 #include "Jolt/Physics/Collision/Shape/MeshShape.h"
 #include "Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h"
 #include "Jolt/Physics/Collision/Shape/CylinderShape.h"
-#include "engine/resources/physics/physics_collider_asset.h"
-#include "engine/resources/physics/collider_generation.h"
+#include "asset-load/resources/physics/physics_collider_asset.h"
+#include "asset-load/resources/physics/collider_generation.h"
 
 namespace Engine
 {
@@ -402,7 +402,7 @@ void DebugRenderPhysics(Engine::EngineContext* ctx, Engine::EngineState* state, 
         filter.SetDrawAwake((mask & Engine::PHYSICS_DEBUG_AWAKE) != 0);
     }
 
-    registry.ServiceMut<Physics::PhysicsWorld>().DrawDebug(&registry.FrameMut<Core::ViewFamilyDebugDraws>(), registry.Frame<Core::RenderView>().currentViewData.cameraPos, true, (mask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) != 0);
+    registry.ServiceMut<Physics::PhysicsWorld>().DrawDebug(&registry.FrameMut<Core::ViewFamilyDebugDraws>().debugLines, registry.Frame<Core::RenderView>().currentViewData.cameraPos, true, (mask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) != 0);
 #endif
 }
 

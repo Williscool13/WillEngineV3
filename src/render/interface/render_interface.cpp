@@ -33,7 +33,7 @@ ViewFamily::ViewFamily(Arena& arena, const ViewFamilyWatermarks& wm)
     renderables.activeMaterials = ArenaVector<ActiveMaterial>(&arena, wm.activeMaterials);
     renderables.materialPayload = ArenaVector<MaterialProperties>(&arena, wm.materialPayload);
     renderables.materialRuns = ArenaVector<DirtyRun>(&arena, wm.materialRuns);
-    text.activeTextMaterials = ArenaMap<Engine::TextMaterialID, uint32_t>(&arena, wm.activeTextMaterials);
+    text.activeTextMaterials = ArenaMap<Render::TextMaterialID, uint32_t>(&arena, wm.activeTextMaterials);
     text.textMaterials = ArenaVector<TextRenderMaterial>(&arena, wm.textMaterials);
 
     debugDraws.debugLines = ArenaVector<DebugLine>(&arena, wm.debugLines);

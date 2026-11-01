@@ -10,10 +10,10 @@
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
 #include "engine/components/common/stable_id_component.h"
-#include "engine/asset_manager_types.h"
-#include "engine/core/environment_map_id.h"
+#include "asset-load/asset_manager_types.h"
+#include "asset-load/ids/environment_map_id.h"
 #include "engine/resources/model/instance_store.h"
-#include "engine/reflection/reflection.h"
+#include "core/reflection/reflection.h"
 
 namespace Core
 {

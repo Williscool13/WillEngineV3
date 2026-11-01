@@ -10,7 +10,6 @@
 #include "core/containers/vector.h"
 #include "core/containers/string.h"
 #include "core/containers/inline_string.h"
-#include "asset-load/async_asset_load_manager.h"
 #include "core/memory/tlsf_allocator.h"
 #include "utils/logging/log.h"
 #include "platform/file_utils.h"
@@ -297,9 +296,10 @@ PipelineEntry PipelineManager::GetPipelineEntrySnapshot(StringID pipelineId)
     return {};
 }
 
-void PipelineManager::SubmitPipelineLoad(PipelineData* data) const
+void PipelineManager::SubmitPipelineLoad(PipelineData* data)
 {
-    asyncAssetLoadManager->RequestPipelineLoad(data);
+    loadRequestQueue.enqueue({data});
+    loadWorkSignal->Release();
 }
 
 void PipelineManager::HandlePipelineCompletion(PipelineData& pipeline, bool bSuccess)
@@ -329,9 +329,9 @@ void PipelineManager::Update(uint32_t frameNumber)
 {
     currentFrame = frameNumber;
 
-    AssetLoad::PipelineLoadComplete complete{};
+    PipelineLoadComplete complete{};
     int32_t pipelinesThisTick{0};
-    while (asyncAssetLoadManager->TryDequeuePipelineComplete(complete)) {
+    while (loadCompleteQueue.try_dequeue(complete)) {
         if (auto* data = computePipelines.Find(complete.pipelineData->pipelineId)) {
             if (complete.bSuccess) {
                 pipelinesThisTick++;
@@ -392,11 +392,6 @@ bool PipelineManager::IsCategoryReady(PipelineCategory category) const
     }
 
     return true;
-}
-
-void PipelineManager::SetAssetLoadThread(AssetLoad::AsyncAssetLoadManager* _asyncAssetLoadManager)
-{
-    asyncAssetLoadManager = _asyncAssetLoadManager;
 }
 
 void PipelineManager::LogRegistrationSummary()
