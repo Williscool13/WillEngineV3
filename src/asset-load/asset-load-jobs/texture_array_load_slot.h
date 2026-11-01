@@ -19,9 +19,13 @@ namespace Core
 class MemoryManager;
 }
 
-namespace Render
+namespace Engine
 {
 struct TextureArray;
+}
+
+namespace Render
+{
 struct ResourceManager;
 struct VulkanContext;
 }
@@ -43,13 +47,13 @@ public:
         Core::InlineFunction<void(VkCommandBuffer cmd, VkFence fence, std::binary_semaphore* completionSignal)> dispatchCallback,
         Core::InlineFunction<void(bool success, TextureArraySlotHandle slotHandle)> notifyCallback);
 
-    void Launch(TextureArraySlotHandle _slotHandle, UploadStaging* _uploadStaging, Render::TextureArray* _outputTextureArray);
+    void Launch(TextureArraySlotHandle _slotHandle, UploadStaging* _uploadStaging, Engine::TextureArray* _outputTextureArray);
 
     void Clear();
 
     TextureArraySlotHandle slotHandle{};
 
-    Render::TextureArray* outputTextureArray{nullptr};
+    Engine::TextureArray* outputTextureArray{nullptr};
     UploadStaging* uploadStaging{nullptr};
 
 private:

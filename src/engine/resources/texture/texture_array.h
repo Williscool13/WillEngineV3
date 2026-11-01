@@ -2,8 +2,8 @@
 // Created by William on 2026-10-08.
 //
 
-#ifndef WILL_ENGINE_TEXTURE_ARRAY_ASSET_H
-#define WILL_ENGINE_TEXTURE_ARRAY_ASSET_H
+#ifndef WILL_ENGINE_TEXTURE_ARRAY_H
+#define WILL_ENGINE_TEXTURE_ARRAY_H
 
 #include "core/containers/inline_path.h"
 #include "core/containers/inline_string.h"
@@ -12,7 +12,7 @@
 #include "engine/core/texture_array_id.h"
 #include "render/descriptors/vk_bindless_resources_sampler_images.h"
 
-namespace Render
+namespace Engine
 {
 struct TextureArray
 {
@@ -26,18 +26,18 @@ struct TextureArray
 
     Core::Path source{};
     Core::InlineString<128> name{};
-    Engine::TextureArrayID textureArrayId{};
-    Engine::TextureArrayHandle selfHandle{Engine::TextureArrayHandle::INVALID};
+    TextureArrayID textureArrayId{};
+    TextureArrayHandle selfHandle{TextureArrayHandle::INVALID};
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    Engine::CompressionType compressionType{Engine::CompressionType::Zstd};
+    CompressionType compressionType{CompressionType::Zstd};
     LoadState loadState{LoadState::NotLoaded};
-    BindlessTextureArrayHandle bindlessHandle{};
+    Render::BindlessTextureArrayHandle bindlessHandle{};
 
-    AllocatedImage image;
-    ImageView imageView;
+    Render::AllocatedImage image;
+    Render::ImageView imageView;
 };
-} // Render
+} // Engine
 
-#endif //WILL_ENGINE_TEXTURE_ARRAY_ASSET_H
+#endif //WILL_ENGINE_TEXTURE_ARRAY_H

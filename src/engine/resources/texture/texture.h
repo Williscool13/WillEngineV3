@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_TEXTURE_H
 #define WILL_ENGINE_TEXTURE_H
 
-#include "../../../render/interface/render_interface.h"
+#include "render/interface/render_interface.h"
 #include "core/containers/inline_path.h"
 #include "render/descriptors/vk_bindless_resources_sampler_images.h"
 #include "render/vulkan/vk_resources.h"

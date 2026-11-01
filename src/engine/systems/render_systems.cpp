@@ -373,12 +373,12 @@ void GatherSkyAndFog(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     {
         ZoneScopedN("Skybox Selection");
         int32_t bestPriority = INT32_MIN;
-        const Render::Cubemap* bestCubemap = nullptr;
+        const Cubemap* bestCubemap = nullptr;
         float bestIntensity = 1.0f;
         for (const auto& [entity, sky, skyRuntime] : registry.View<Component::SkyboxComponent, Component::SkyboxRuntime>().each()) {
             if (!sky.bEnabled || !skyRuntime.handle.IsValid()) { continue; }
-            const Render::Cubemap* cubemap = registry.Assets().GetCubemap(skyRuntime.handle);
-            if (cubemap && cubemap->loadState == Render::Cubemap::LoadState::Loaded && sky.priority > bestPriority) {
+            const Cubemap* cubemap = registry.Assets().GetCubemap(skyRuntime.handle);
+            if (cubemap && cubemap->loadState == Cubemap::LoadState::Loaded && sky.priority > bestPriority) {
                 bestPriority = sky.priority;
                 bestCubemap = cubemap;
                 bestIntensity = sky.intensity;
@@ -688,8 +688,8 @@ static void ResolveBakedShadow(Engine::EngineContext* ctx, Engine::EngineState* 
     if (!runtime.bakedShadow.IsValid()) {
         runtime.bakedShadow = assets.LoadShadowMap(light.shadowId);
     }
-    const Render::TextureArray* map = assets.GetTextureArray(runtime.bakedShadow);
-    if (bActive && map != nullptr && map->loadState == Render::TextureArray::LoadState::Loaded && !bakedShadows.bakedShadowLights.IsFull()) {
+    const TextureArray* map = assets.GetTextureArray(runtime.bakedShadow);
+    if (bActive && map != nullptr && map->loadState == TextureArray::LoadState::Loaded && !bakedShadows.bakedShadowLights.IsFull()) {
         bakedShadows.bakedShadowLights.PushBack({runtime.lightSlot, static_cast<uint32_t>(map->bindlessHandle.index), light.bMovingObjectShadows});
     }
 }
@@ -1090,8 +1090,8 @@ void GatherReflectionProbes(Engine::EngineContext* ctx, Engine::EngineState* sta
         const bool bPreview = state->debug.bProbePreview;
         if (!probe.bEnabled && !bPreview) { continue; }
         if (!probeRuntime.contentHandle.IsValid()) { continue; }
-        const Render::Cubemap* cubemap = registry.Assets().GetCubemap(probeRuntime.contentHandle);
-        if (!cubemap || cubemap->loadState != Render::Cubemap::LoadState::Loaded) { continue; }
+        const Cubemap* cubemap = registry.Assets().GetCubemap(probeRuntime.contentHandle);
+        if (!cubemap || cubemap->loadState != Cubemap::LoadState::Loaded) { continue; }
 
         glm::vec3 srcTranslation = worldTransform.translation;
         glm::quat srcRotation = worldTransform.rotation;

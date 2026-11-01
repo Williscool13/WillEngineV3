@@ -25,6 +25,8 @@ namespace Engine
 {
 struct PhysicsColliderAsset;
 struct Font;
+struct Cubemap;
+struct TextureArray;
 }
 
 namespace AssetLoad
@@ -44,7 +46,6 @@ class FontCurveLoadSlot;
 namespace Render
 {
 struct PipelineData;
-struct TextureArray;
 struct VulkanContext;
 }
 
@@ -215,23 +216,23 @@ struct TextureLoadComplete
 
 struct CubemapLoadRequest
 {
-    Render::Cubemap* cubemap;
+    Engine::Cubemap* cubemap;
 };
 
 struct CubemapLoadComplete
 {
-    Render::Cubemap* cubemap;
+    Engine::Cubemap* cubemap;
     bool bSuccess;
 };
 
 struct TextureArrayLoadRequest
 {
-    Render::TextureArray* textureArray;
+    Engine::TextureArray* textureArray;
 };
 
 struct TextureArrayLoadComplete
 {
-    Render::TextureArray* textureArray;
+    Engine::TextureArray* textureArray;
     bool bSuccess;
 };
 

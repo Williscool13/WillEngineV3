@@ -15,22 +15,18 @@ add_library(render STATIC
         vulkan/vk_swapchain.h
         vulkan/vk_synchronization.cpp
         vulkan/vk_synchronization.h
-        vulkan/vk_utils.cpp
         vulkan/vk_utils.h
-        vulkan/vk_config.cpp
         vulkan/vk_config.h
         vulkan/vk_resources.cpp
         vulkan/vk_resources.h
         vulkan/vk_helpers.cpp
         vulkan/vk_helpers.h
-        vulkan/vk_render_extents.cpp
         vulkan/vk_render_extents.h
         vulkan/vk_imgui_wrapper.cpp
         vulkan/vk_imgui_wrapper.h
         types/render_types.cpp
         types/render_types.h
         shaders/common_interop.h
-        descriptors/vk_bindless_resources_storage.cpp
         descriptors/vk_bindless_resources_storage.h
         descriptors/vk_bindless_resources_sampler_images.cpp
         descriptors/vk_bindless_resources_sampler_images.h
@@ -38,22 +34,16 @@ add_library(render STATIC
         descriptors/vk_bindless_resources_combined.h
         descriptors/vk_descriptors.cpp
         descriptors/vk_descriptors.h
-        types/vk_types.cpp
         types/vk_types.h
         pipelines/graphics_pipeline_builder.cpp
         pipelines/graphics_pipeline_builder.h
         shaders/model_interop.h
         shaders/constants_interop.h
-        types/cubemap_asset.cpp
-        types/cubemap_asset.h
-        types/texture_array_asset.h
         render-graph/render_graph.cpp
         render-graph/render_graph.h
-        render-graph/render_graph_resources.cpp
         render-graph/render_graph_resources.h
         render-graph/render_pass.cpp
         render-graph/render_pass.h
-        descriptors/vk_bindless_transient_rdg_resources.cpp
         descriptors/vk_bindless_transient_rdg_resources.h
         render-graph/render_graph_config.h
         shaders/push_constant_interop.h
@@ -62,7 +52,6 @@ add_library(render STATIC
         shaders/shadow_interop.h
         pipelines/pipeline_manager.cpp
         pipelines/pipeline_manager.h
-        pipelines/pipeline_category.cpp
         pipelines/pipeline_category.h
         render-view/render_view_helpers.cpp
         render-view/render_view_helpers.h

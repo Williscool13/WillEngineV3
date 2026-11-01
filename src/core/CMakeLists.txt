@@ -37,27 +37,19 @@ add_custom_command(
 
 add_library(core STATIC
         ${STRING_LITERAL_TABLE}
-        memory/free_list.cpp
         memory/free_list.h
-        memory/handle_allocator.cpp
         memory/handle_allocator.h
         containers/ring_buffer.h
-        memory/handle.cpp
         memory/handle.h
         time/time_manager.cpp
         time/time_manager.h
-        time/time_frame.cpp
         time/time_frame.h
         time/frame_stamp.h
-        math/constants.cpp
         math/constants.h
-        memory/linear_allocator.cpp
         memory/linear_allocator.h
-        math/math_helpers.cpp
         math/math_helpers.h
         math/random.cpp
         math/random.h
-        memory/lock_free_handle_allocator.cpp
         memory/lock_free_handle_allocator.h
         string_id.cpp
         string_id.h

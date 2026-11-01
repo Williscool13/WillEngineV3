@@ -4,7 +4,6 @@ add_library(physics STATIC
         physics_config.h
         physics_world.cpp
         physics_world.h
-        layers/layer_interface.cpp
         layers/layer_interface.h
         contact_listener.cpp
         contact_listener.h
@@ -22,7 +21,6 @@ add_library(physics STATIC
         layers/object_layer_pair_filter.h
         physics_debug_renderer.cpp
         physics_debug_renderer.h
-        physics_helpers.cpp
         physics_helpers.h
         physics_debug_filter.cpp
         physics_debug_filter.h

@@ -21,7 +21,6 @@
 #include "render/resource_manager.h"
 #include "render/vulkan/vk_swapchain.h"
 #include "render/vulkan/vk_utils.h"
-#include "engine/will_engine.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/render-graph/render_graph.h"

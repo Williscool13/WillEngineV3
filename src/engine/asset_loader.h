@@ -27,9 +27,9 @@
 #include "engine/resources/physics/physics_collider_asset.h"
 #include "engine/resources/sampler/sampler.h"
 #include "engine/resources/shadow_map/shadow_map_format.h"
+#include "engine/resources/environment_map/cubemap.h"
 #include "engine/resources/texture/texture.h"
-#include "render/types/cubemap_asset.h"
-#include "render/types/texture_array_asset.h"
+#include "engine/resources/texture/texture_array.h"
 #include "resources/model/model_types.h"
 
 namespace Engine
@@ -206,8 +206,8 @@ public: // Cubemaps
 
     virtual CubemapHandle LoadCubemap(EnvironmentMapID cubemapId) = 0;
 
-    virtual Render::Cubemap* GetCubemap(CubemapHandle handle) = 0;
-    virtual const Render::Cubemap* GetCubemap(CubemapHandle handle) const = 0;
+    virtual Cubemap* GetCubemap(CubemapHandle handle) = 0;
+    virtual const Cubemap* GetCubemap(CubemapHandle handle) const = 0;
 
     virtual void UnloadCubemap(CubemapHandle handle) = 0;
 
@@ -229,8 +229,8 @@ public: // Texture arrays
 
     virtual TextureArrayHandle LoadTextureArray(TextureArrayID textureArrayId) = 0;
 
-    virtual Render::TextureArray* GetTextureArray(TextureArrayHandle handle) = 0;
-    virtual const Render::TextureArray* GetTextureArray(TextureArrayHandle handle) const = 0;
+    virtual TextureArray* GetTextureArray(TextureArrayHandle handle) = 0;
+    virtual const TextureArray* GetTextureArray(TextureArrayHandle handle) const = 0;
 
     virtual void UnloadTextureArray(TextureArrayHandle handle) = 0;
 

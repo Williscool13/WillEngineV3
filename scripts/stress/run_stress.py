@@ -24,12 +24,15 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import check_layers
+
 ROOT = Path(__file__).resolve().parents[2]
 MCP_URL = "http://127.0.0.1:8787/mcp"
 
-# host: tests = Catch2 case in engine-tests, engine = a function below driving the editor over MCP.
+# host: tests = Catch2 case in engine-tests, engine = a function below driving the editor over MCP, layers = reads the last build's dependency records.
 # needs: none = no device, device = headless, nothing renders, render = a real frame every tick, in a window on the second monitor.
 STRESSES = {
+    "layers": {"host": "layers", "needs": "none", "budget": 0},
     "unit": {"host": "tests", "needs": "none", "budget": 0, "filter": None},
     "handle_allocator": {"host": "tests", "needs": "none", "budget": 3, "filter": "[handle_allocator]"},
     "slot_pool": {"host": "tests", "needs": "none", "budget": 3, "filter": "[slot_pool]"},
@@ -42,8 +45,8 @@ STRESSES = {
 }
 
 PRESETS = {
-    "quick": ["unit", "handle_allocator", "slot_pool", "id_map", "asset_pool", "parallel_for", "smoke"],
-    "soak": ["unit", "handle_allocator:60s", "slot_pool:60s", "id_map:60s", "asset_pool:60s", "parallel_for:60s", "smoke", "load_churn:10m", "scene_churn:30m"],
+    "quick": ["layers", "unit", "handle_allocator", "slot_pool", "id_map", "asset_pool", "parallel_for", "smoke"],
+    "soak": ["layers", "unit", "handle_allocator:60s", "slot_pool:60s", "id_map:60s", "asset_pool:60s", "parallel_for:60s", "smoke", "load_churn:10m", "scene_churn:30m"],
 }
 
 SMOKE_SCENES = ["sponza_light_swarm", "lighting_lab", "ballance"]
@@ -457,6 +460,8 @@ def describe(entry, report, seconds):
         line += f"  private {report['private_mb'][0]} -> {report['private_mb'][1]} MB"
     if report.get("waves"):
         line += "  waves " + " ".join(f"{p}={n}" for p, n in sorted(report["waves"].items()))
+    if report.get("layers"):
+        line += f"  violations {report['layers']}"
     return line
 
 
@@ -505,7 +510,9 @@ def main():
     for index, entry in enumerate(entries):
         seed = base_seed + index
         started = time.time()
-        if STRESSES[entry["name"]]["host"] == "tests":
+        if STRESSES[entry["name"]]["host"] == "layers":
+            report = check_layers.check(build, args.config)
+        elif STRESSES[entry["name"]]["host"] == "tests":
             report = run_tests_entry(build, entry, seed)
         else:
             report = run_engine_entry(engine, entry, seed, out, index)

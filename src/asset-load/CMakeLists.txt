@@ -29,7 +29,6 @@ add_library(asset-load STATIC
         asset-load-jobs/par_shapes_impl.cpp
         asset_load_utils.cpp
         asset_load_utils.h
-        model_types.cpp
         asset-load-jobs/procedural_texture_load_slot.cpp
         asset-load-jobs/procedural_texture_load_slot.h
         asset-load-jobs/text3d_geometry.cpp

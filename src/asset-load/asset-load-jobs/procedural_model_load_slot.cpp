@@ -249,7 +249,7 @@ bool ProceduralModelLoadSlot::GenerateRepeated(Engine::ProceduralParams& params,
 bool ProceduralModelLoadSlot::GenerateShapeVariant(Engine::ProceduralParams& params)
 {
     bool bSuccess = false;
-    std::visit(overloaded{
+    std::visit(Core::overloaded{
                    [](std::monostate) {},
                    [&](const Engine::StaircaseParams& p) { bSuccess = GenerateStaircase(p); },
                    [&](const Engine::BoxParams& p) { bSuccess = GenerateBox(p); },

@@ -2,9 +2,9 @@
 // Created by William on 2026-02-09.
 //
 
-#ifndef WILL_ENGINE_CUBEMAP_ASSET_H
-#define WILL_ENGINE_CUBEMAP_ASSET_H
-#include "../interface/render_interface.h"
+#ifndef WILL_ENGINE_CUBEMAP_H
+#define WILL_ENGINE_CUBEMAP_H
+#include "render/interface/render_interface.h"
 #include "core/containers/inline_path.h"
 #include "engine/compression/compression.h"
 #include "core/containers/inline_string.h"
@@ -12,7 +12,7 @@
 #include "engine/asset_manager_types.h"
 #include "engine/core/environment_map_id.h"
 
-namespace Render
+namespace Engine
 {
 /**
  * Designed to be an accessible asset for standalone cubemaps
@@ -29,18 +29,18 @@ struct Cubemap
 
     Core::Path source{};
     Core::InlineString<128> name{};
-    Engine::EnvironmentMapID cubemapId{};
-    Engine::CubemapHandle selfHandle{Engine::CubemapHandle::INVALID};
+    EnvironmentMapID cubemapId{};
+    CubemapHandle selfHandle{CubemapHandle::INVALID};
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    Engine::CompressionType compressionType{Engine::DEFAULT_ENV_MAP_COMPRESSION};
+    CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
     LoadState loadState{LoadState::NotLoaded};
-    BindlessCubemapHandle bindlessHandle{};
+    Render::BindlessCubemapHandle bindlessHandle{};
 
-    AllocatedImage image;
-    ImageView imageView;
+    Render::AllocatedImage image;
+    Render::ImageView imageView;
 };
-} // Render
+} // Engine
 
-#endif //WILL_ENGINE_CUBEMAP_ASSET_H
+#endif //WILL_ENGINE_CUBEMAP_H

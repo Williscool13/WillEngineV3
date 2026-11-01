@@ -503,12 +503,12 @@ void ReflectionProbeLoadResolve(Engine::EngineContext* ctx, Engine::EngineState*
     auto resolved = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), budget);
     for (const auto& [entity, runtime] : view.each()) {
         if (resolved.Size() >= budget) { break; }
-        const Render::Cubemap* cubemap = registry.Assets().GetCubemap(runtime.contentHandle);
+        const Cubemap* cubemap = registry.Assets().GetCubemap(runtime.contentHandle);
         if (!cubemap) {
             resolved.PushBack(entity);
             continue;
         }
-        if (cubemap->loadState == Render::Cubemap::LoadState::Loading) { continue; }
+        if (cubemap->loadState == Cubemap::LoadState::Loading) { continue; }
         resolved.PushBack(entity);
     }
     for (const entt::entity entity : resolved) {

@@ -114,15 +114,15 @@ public: // IAssetLoader
     [[nodiscard]] EnvironmentMapID FindCubemapByName(std::string_view name) const override { return FindByName(cubemapCache, name); }
     [[nodiscard]] bool IsCubemapLoaded(const EnvironmentMapID cubemapId) const override { return cubemaps.Contains(cubemapId); }
     CubemapHandle LoadCubemap(EnvironmentMapID cubemapId) override;
-    Render::Cubemap* GetCubemap(CubemapHandle handle) override;
-    const Render::Cubemap* GetCubemap(CubemapHandle handle) const override;
+    Cubemap* GetCubemap(CubemapHandle handle) override;
+    const Cubemap* GetCubemap(CubemapHandle handle) const override;
     void UnloadCubemap(CubemapHandle handle) override;
     [[nodiscard]] const CatalogTable<EnvironmentMapID, CachedCubemapMetadata>& GetCubemapCache() const override { return cubemapCache; }
     [[nodiscard]] const CachedCubemapMetadata* GetCubemapMetadata(EnvironmentMapID cubemapId) const override { return cubemapCache.Find(cubemapId); }
 
     TextureArrayHandle LoadTextureArray(TextureArrayID textureArrayId) override;
-    Render::TextureArray* GetTextureArray(TextureArrayHandle handle) override;
-    const Render::TextureArray* GetTextureArray(TextureArrayHandle handle) const override;
+    TextureArray* GetTextureArray(TextureArrayHandle handle) override;
+    const TextureArray* GetTextureArray(TextureArrayHandle handle) const override;
     void UnloadTextureArray(TextureArrayHandle handle) override;
     [[nodiscard]] const CachedTextureArrayMetadata* GetTextureArrayMetadata(TextureArrayID textureArrayId) const override { return textureArrayCache.Find(textureArrayId); }
 
@@ -231,8 +231,8 @@ private:
     AssetPool<PhysicsColliderAsset, PhysicsColliderID, MAX_LOADED_COLLIDERS> colliders;
     AssetPool<Texture, TextureID, MAX_LOADED_TEXTURES> textures;
     AssetPool<Sampler, SamplerID, MAX_LOADED_SAMPLERS> samplers;
-    AssetPool<Render::Cubemap, EnvironmentMapID, MAX_LOADED_CUBEMAPS> cubemaps;
-    AssetPool<Render::TextureArray, TextureArrayID, MAX_LOADED_TEXTURE_ARRAYS> textureArrays;
+    AssetPool<Cubemap, EnvironmentMapID, MAX_LOADED_CUBEMAPS> cubemaps;
+    AssetPool<TextureArray, TextureArrayID, MAX_LOADED_TEXTURE_ARRAYS> textureArrays;
 
     /** Batches per-tick counts into one "N <what>" line once activity has been idle ASSET_LOG_IDLE_SECONDS. */
     struct IdleLogCounter

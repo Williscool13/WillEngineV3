@@ -14,7 +14,7 @@
 #include "engine/resources/environment_map/environment_map_format.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
-#include "render/types/cubemap_asset.h"
+#include "engine/resources/environment_map/cubemap.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_utils.h"
@@ -50,7 +50,7 @@ void CubemapLoadSlot::Initialize(
 void CubemapLoadSlot::Launch(
     CubemapSlotHandle _cubemapSlotHandle,
     UploadStaging* _uploadStaging,
-    Render::Cubemap* _outputCubemap)
+    Engine::Cubemap* _outputCubemap)
 {
     cubemapSlotHandle = _cubemapSlotHandle;
     uploadStaging = _uploadStaging;

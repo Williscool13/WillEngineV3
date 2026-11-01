@@ -21,9 +21,13 @@ namespace Core
 class MemoryManager;
 }
 
-namespace Render
+namespace Engine
 {
 struct Cubemap;
+}
+
+namespace Render
+{
 struct ResourceManager;
 struct VulkanContext;
 }
@@ -48,7 +52,7 @@ public:
     void Launch(
         CubemapSlotHandle _cubemapSlotHandle,
         UploadStaging* _uploadStaging,
-        Render::Cubemap* _outputCubemap);
+        Engine::Cubemap* _outputCubemap);
 
     void Clear();
 
@@ -62,7 +66,7 @@ public:
 
     CubemapSlotHandle cubemapSlotHandle{};
 
-    Render::Cubemap* outputCubemap{nullptr};
+    Engine::Cubemap* outputCubemap{nullptr};
     UploadStaging* uploadStaging{nullptr};
 
 private:

@@ -11,25 +11,21 @@ namespace Audio
 struct WillAudio;
 }
 
-namespace Render
-{
-struct Cubemap;
-struct TextureArray;
-}
-
 namespace Engine
 {
 struct StaticModel;
 struct Sampler;
 struct Texture;
+struct Cubemap;
+struct TextureArray;
 struct Font;
 struct PhysicsColliderAsset;
 
 using StaticModelHandle = Core::Handle<StaticModel>;
 using TextureHandle = Core::Handle<Texture>;
 using SamplerHandle = Core::Handle<Sampler>;
-using CubemapHandle = Core::Handle<Render::Cubemap>;
-using TextureArrayHandle = Core::Handle<Render::TextureArray>;
+using CubemapHandle = Core::Handle<Cubemap>;
+using TextureArrayHandle = Core::Handle<TextureArray>;
 using AudioHandle = Core::Handle<Audio::WillAudio>;
 using FontHandle = Core::Handle<Font>;
 using PhysicsColliderHandle = Core::Handle<PhysicsColliderAsset>;

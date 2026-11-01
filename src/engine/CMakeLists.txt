@@ -53,7 +53,6 @@ add_library(engine STATIC
         input/input_rebinding.h
         input/input_frame.h
         input/action_state.h
-        input/input_utils.cpp
         input/input_utils.h
         input/input_manager.cpp
         input/input_manager.h
@@ -73,11 +72,13 @@ add_library(engine STATIC
         resources/text_material/text_material.h
         resources/text_material/text_material_format.cpp
         resources/text_material/text_material_format.h
+        resources/environment_map/cubemap.h
         resources/environment_map/environment_map_format.cpp
         resources/environment_map/environment_map_format.h
         resources/environment_map/probe_format.cpp
         resources/environment_map/probe_format.h
         resources/texture/texture.h
+        resources/texture/texture_array.h
         resources/texture/texture_format.cpp
         resources/texture/texture_format.h
         resources/wimage_format.cpp
@@ -91,6 +92,7 @@ add_library(engine STATIC
         resources/prefab/prefab_format.cpp
         resources/prefab/prefab_format.h
         resources/model/model_format.h
+        resources/model/model_types.cpp
         resources/model/model_types.h
         resources/model/static_model.h
         resources/model/model_format.cpp
@@ -147,7 +149,6 @@ add_library(engine STATIC
         ui/ui_zindex.h
 
         components/fwd_components.h
-        components/component_types.cpp
         components/component_types.h
         components/component_identity.h
         components/component_editor.h
@@ -165,7 +166,6 @@ add_library(engine STATIC
         components/editor_components.h
         components/render_components.cpp
         components/render_components.h
-        components/scene_components.cpp
         components/scene_components.h
         components/common/stable_id_component.cpp
         components/common/stable_id_component.h

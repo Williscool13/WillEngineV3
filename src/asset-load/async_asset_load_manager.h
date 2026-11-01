@@ -93,12 +93,12 @@ public:
     bool TryDequeueTextureComplete(TextureLoadComplete& outResult);
 
     // Cubemap loading
-    void RequestCubemapLoad(Render::Cubemap* cubemap);
+    void RequestCubemapLoad(Engine::Cubemap* cubemap);
 
     bool TryDequeueCubemapComplete(CubemapLoadComplete& outResult);
 
     // Texture array loading
-    void RequestTextureArrayLoad(Render::TextureArray* textureArray);
+    void RequestTextureArrayLoad(Engine::TextureArray* textureArray);
 
     bool TryDequeueTextureArrayComplete(TextureArrayLoadComplete& outResult);
 

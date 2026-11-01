@@ -22,8 +22,8 @@
 #include "render/gpu_dispatcher.h"
 #include "render/resource_manager.h"
 #include "render/pipelines/pipeline_data.h"
-#include "render/types/cubemap_asset.h"
-#include "render/types/texture_array_asset.h"
+#include "engine/resources/environment_map/cubemap.h"
+#include "engine/resources/texture/texture_array.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_utils.h"
@@ -602,7 +602,7 @@ bool AsyncAssetLoadManager::TryDequeueTextureComplete(TextureLoadComplete& outRe
     return textureLoadCompleteQueue.try_dequeue(outResult);
 }
 
-void AsyncAssetLoadManager::RequestCubemapLoad(Render::Cubemap* cubemap)
+void AsyncAssetLoadManager::RequestCubemapLoad(Engine::Cubemap* cubemap)
 {
     ZoneScoped;
     if (bShouldExit.load(std::memory_order_acquire)) {
@@ -621,7 +621,7 @@ bool AsyncAssetLoadManager::TryDequeueCubemapComplete(CubemapLoadComplete& outRe
     return cubemapLoadCompleteQueue.try_dequeue(outResult);
 }
 
-void AsyncAssetLoadManager::RequestTextureArrayLoad(Render::TextureArray* textureArray)
+void AsyncAssetLoadManager::RequestTextureArrayLoad(Engine::TextureArray* textureArray)
 {
     ZoneScoped;
     if (bShouldExit.load(std::memory_order_acquire)) {

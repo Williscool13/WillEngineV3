@@ -1005,7 +1005,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
     int32_t cubemapsThisTick{0};
     while (assetLoadManager->TryDequeueCubemapComplete(cubemapComplete)) {
         if (cubemapComplete.bSuccess) {
-            cubemapComplete.cubemap->loadState = Render::Cubemap::LoadState::Loaded;
+            cubemapComplete.cubemap->loadState = Cubemap::LoadState::Loaded;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Cubemap load succeeded: {} (bindless index: {})", cubemapComplete.cubemap->name.c_str(), static_cast<uint32_t>(cubemapComplete.cubemap->bindlessHandle.index));
             }
@@ -1013,7 +1013,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             cubemapsThisTick++;
         }
         else {
-            cubemapComplete.cubemap->loadState = Render::Cubemap::LoadState::NotLoaded;
+            cubemapComplete.cubemap->loadState = Cubemap::LoadState::NotLoaded;
             LOG_ERROR(Asset, "Cubemap load failed: {}", cubemapComplete.cubemap->name.c_str());
         }
     }
@@ -1023,11 +1023,11 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
     AssetLoad::TextureArrayLoadComplete arrayComplete{};
     while (assetLoadManager->TryDequeueTextureArrayComplete(arrayComplete)) {
         if (arrayComplete.bSuccess) {
-            arrayComplete.textureArray->loadState = Render::TextureArray::LoadState::Loaded;
+            arrayComplete.textureArray->loadState = TextureArray::LoadState::Loaded;
             loadCounts.textureArrayLoadedCount++;
         }
         else {
-            arrayComplete.textureArray->loadState = Render::TextureArray::LoadState::FailedToLoad;
+            arrayComplete.textureArray->loadState = TextureArray::LoadState::FailedToLoad;
             LOG_ERROR(Asset, "Texture array load failed: {}", arrayComplete.textureArray->name.c_str());
         }
     }
@@ -1113,11 +1113,11 @@ void AssetManager::KickOffRetires()
     colliders.KickOffRetires(currentFrame, retireDelay, [](const PhysicsColliderAsset& collider) {
         return collider.loadState == PhysicsColliderAsset::LoadState::Loaded || collider.loadState == PhysicsColliderAsset::LoadState::FailedToLoad;
     });
-    cubemaps.KickOffRetires(currentFrame, retireDelay, [](const Render::Cubemap& cubemap) {
-        return cubemap.loadState != Render::Cubemap::LoadState::Loading;
+    cubemaps.KickOffRetires(currentFrame, retireDelay, [](const Cubemap& cubemap) {
+        return cubemap.loadState != Cubemap::LoadState::Loading;
     });
-    textureArrays.KickOffRetires(currentFrame, retireDelay, [](const Render::TextureArray& textureArray) {
-        return textureArray.loadState != Render::TextureArray::LoadState::Loading;
+    textureArrays.KickOffRetires(currentFrame, retireDelay, [](const TextureArray& textureArray) {
+        return textureArray.loadState != TextureArray::LoadState::Loading;
     });
     samplers.KickOffRetires(currentFrame, retireDelay, [](const Sampler&) { return true; });
 }
@@ -1129,8 +1129,8 @@ bool AssetManager::HasPendingLoads() const
     models.ForEach([&](StaticModelHandle, const StaticModel& model) { bPending |= model.modelLoadState == StaticModel::ModelLoadState::NotLoaded; });
     fonts.ForEach([&](FontHandle, const Font& font) { bPending |= font.loadState == Font::LoadState::Loading; });
     colliders.ForEach([&](PhysicsColliderHandle, const PhysicsColliderAsset& collider) { bPending |= collider.loadState == PhysicsColliderAsset::LoadState::NotLoaded; });
-    cubemaps.ForEach([&](CubemapHandle, const Render::Cubemap& cubemap) { bPending |= cubemap.loadState == Render::Cubemap::LoadState::Loading; });
-    textureArrays.ForEach([&](TextureArrayHandle, const Render::TextureArray& textureArray) { bPending |= textureArray.loadState == Render::TextureArray::LoadState::Loading; });
+    cubemaps.ForEach([&](CubemapHandle, const Cubemap& cubemap) { bPending |= cubemap.loadState == Cubemap::LoadState::Loading; });
+    textureArrays.ForEach([&](TextureArrayHandle, const TextureArray& textureArray) { bPending |= textureArray.loadState == TextureArray::LoadState::Loading; });
     return bPending;
 }
 
@@ -1156,13 +1156,13 @@ void AssetManager::LogPendingLoads() const
             LOG_WARN(Asset, "Pending load: collider '{}' (refCount {})", collider.name.c_str(), colliders.RefCount(handle));
         }
     });
-    cubemaps.ForEach([this](CubemapHandle handle, const Render::Cubemap& cubemap) {
-        if (cubemap.loadState == Render::Cubemap::LoadState::Loading) {
+    cubemaps.ForEach([this](CubemapHandle handle, const Cubemap& cubemap) {
+        if (cubemap.loadState == Cubemap::LoadState::Loading) {
             LOG_WARN(Asset, "Pending load: cubemap '{}' (refCount {})", cubemap.name.c_str(), cubemaps.RefCount(handle));
         }
     });
-    textureArrays.ForEach([this](TextureArrayHandle handle, const Render::TextureArray& textureArray) {
-        if (textureArray.loadState == Render::TextureArray::LoadState::Loading) {
+    textureArrays.ForEach([this](TextureArrayHandle handle, const TextureArray& textureArray) {
+        if (textureArray.loadState == TextureArray::LoadState::Loading) {
             LOG_WARN(Asset, "Pending load: texture array '{}' (refCount {})", textureArray.name.c_str(), textureArrays.RefCount(handle));
         }
     });
@@ -1230,14 +1230,14 @@ ResolveUnloadResult AssetManager::ResolveUnloads()
 
     textureUnloadLog.Tick(texturesUnloadedThisTick, "texture(s) unloaded");
 
-    cubemaps.Reclaim(currentFrame, [this](Render::Cubemap& cubemap, EnvironmentMapID) {
+    cubemaps.Reclaim(currentFrame, [this](Cubemap& cubemap, EnvironmentMapID) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Cubemap unloaded: {} (bindless index: {})", cubemap.name.c_str(), static_cast<uint32_t>(cubemap.bindlessHandle.index));
         }
         resourceManager->bindlessSamplerTextureDescriptorBuffer.ReleaseCubemapBinding(cubemap.bindlessHandle);
     });
 
-    textureArrays.Reclaim(currentFrame, [this](Render::TextureArray& textureArray, TextureArrayID) {
+    textureArrays.Reclaim(currentFrame, [this](TextureArray& textureArray, TextureArrayID) {
         resourceManager->bindlessSamplerTextureDescriptorBuffer.ReleaseTextureArrayBinding(textureArray.bindlessHandle);
     });
 
@@ -1834,7 +1834,7 @@ CubemapHandle AssetManager::LoadCubemap(EnvironmentMapID cubemapId)
         return CubemapHandle::INVALID;
     }
 
-    const auto [handle, cubemap, bCreated] = cubemaps.Acquire(cubemapId, [&](Render::Cubemap& c, CubemapHandle ch) {
+    const auto [handle, cubemap, bCreated] = cubemaps.Acquire(cubemapId, [&](Cubemap& c, CubemapHandle ch) {
         c.source = meta->source;
         c.name = meta->name;
         c.cubemapId = cubemapId;
@@ -1843,7 +1843,7 @@ CubemapHandle AssetManager::LoadCubemap(EnvironmentMapID cubemapId)
         c.dataSize = meta->dataSize;
         c.uncompressedSize = meta->uncompressedSize;
         c.compressionType = meta->compressionType;
-        c.loadState = Render::Cubemap::LoadState::Loading;
+        c.loadState = Cubemap::LoadState::Loading;
         c.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateCubemap();
     });
     if (!handle.IsValid()) {
@@ -1872,13 +1872,13 @@ bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
     }
 
     const CubemapHandle handle = cubemaps.Find(cubemapId);
-    Render::Cubemap* cubemapPtr = cubemaps.Get(handle);
+    Cubemap* cubemapPtr = cubemaps.Get(handle);
     if (cubemapPtr == nullptr) {
         LOG_ERROR(Asset, "Cubemap {:x} requested reload but it is not currently loaded", cubemapId.id);
         return false;
     }
 
-    Render::Cubemap& cubemap = *cubemapPtr;
+    Cubemap& cubemap = *cubemapPtr;
     cubemap.selfHandle = handle;
     cubemap.source = meta->source;
     cubemap.name = Core::InlineString(meta->name);
@@ -1887,7 +1887,7 @@ bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
     cubemap.dataSize = meta->dataSize;
     cubemap.uncompressedSize = meta->uncompressedSize;
     cubemap.compressionType = meta->compressionType;
-    cubemap.loadState = Render::Cubemap::LoadState::Loading;
+    cubemap.loadState = Cubemap::LoadState::Loading;
     deferredCubemapBindingReleases.PushBack({cubemap.bindlessHandle, ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 4});
     cubemap.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateCubemap();
 
@@ -1899,12 +1899,12 @@ bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
     return true;
 }
 
-Render::Cubemap* AssetManager::GetCubemap(CubemapHandle handle)
+Cubemap* AssetManager::GetCubemap(CubemapHandle handle)
 {
     return cubemaps.Get(handle);
 }
 
-const Render::Cubemap* AssetManager::GetCubemap(CubemapHandle handle) const
+const Cubemap* AssetManager::GetCubemap(CubemapHandle handle) const
 {
     return cubemaps.Get(handle);
 }
@@ -1929,7 +1929,7 @@ TextureArrayHandle AssetManager::LoadTextureArray(TextureArrayID textureArrayId)
         return TextureArrayHandle::INVALID;
     }
 
-    const auto [handle, textureArray, bCreated] = textureArrays.Acquire(textureArrayId, [&](Render::TextureArray& a, TextureArrayHandle ah) {
+    const auto [handle, textureArray, bCreated] = textureArrays.Acquire(textureArrayId, [&](TextureArray& a, TextureArrayHandle ah) {
         a.source = meta->source;
         a.name = meta->name;
         a.textureArrayId = textureArrayId;
@@ -1938,7 +1938,7 @@ TextureArrayHandle AssetManager::LoadTextureArray(TextureArrayID textureArrayId)
         a.dataSize = meta->dataSize;
         a.uncompressedSize = meta->uncompressedSize;
         a.compressionType = meta->compressionType;
-        a.loadState = Render::TextureArray::LoadState::Loading;
+        a.loadState = TextureArray::LoadState::Loading;
         a.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTextureArray();
     });
     if (!handle.IsValid()) {
@@ -1954,13 +1954,13 @@ TextureArrayHandle AssetManager::LoadTextureArray(TextureArrayID textureArrayId)
 bool AssetManager::ReloadTextureArray(TextureArrayID textureArrayId)
 {
     const CachedTextureArrayMetadata* meta = textureArrayCache.Find(textureArrayId);
-    Render::TextureArray* textureArrayPtr = textureArrays.Get(textureArrays.Find(textureArrayId));
+    TextureArray* textureArrayPtr = textureArrays.Get(textureArrays.Find(textureArrayId));
     if (meta == nullptr || textureArrayPtr == nullptr) {
         return false;
     }
 
-    Render::TextureArray& textureArray = *textureArrayPtr;
-    if (textureArray.loadState == Render::TextureArray::LoadState::Loading) {
+    TextureArray& textureArray = *textureArrayPtr;
+    if (textureArray.loadState == TextureArray::LoadState::Loading) {
         LOG_WARN(Asset, "Texture array '{}' reload requested mid-load; skipped", textureArray.name.c_str());
         return false;
     }
@@ -1970,7 +1970,7 @@ bool AssetManager::ReloadTextureArray(TextureArrayID textureArrayId)
     textureArray.dataSize = meta->dataSize;
     textureArray.uncompressedSize = meta->uncompressedSize;
     textureArray.compressionType = meta->compressionType;
-    textureArray.loadState = Render::TextureArray::LoadState::Loading;
+    textureArray.loadState = TextureArray::LoadState::Loading;
     deferredTextureArrayReleases.PushBack({textureArray.bindlessHandle, ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 4, std::move(textureArray.image), std::move(textureArray.imageView)});
     textureArray.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTextureArray();
 
@@ -1978,12 +1978,12 @@ bool AssetManager::ReloadTextureArray(TextureArrayID textureArrayId)
     return true;
 }
 
-Render::TextureArray* AssetManager::GetTextureArray(TextureArrayHandle handle)
+TextureArray* AssetManager::GetTextureArray(TextureArrayHandle handle)
 {
     return textureArrays.Get(handle);
 }
 
-const Render::TextureArray* AssetManager::GetTextureArray(TextureArrayHandle handle) const
+const TextureArray* AssetManager::GetTextureArray(TextureArrayHandle handle) const
 {
     return textureArrays.Get(handle);
 }

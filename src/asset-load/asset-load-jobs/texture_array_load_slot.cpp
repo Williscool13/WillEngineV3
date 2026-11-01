@@ -9,7 +9,7 @@
 #include "engine/compression/compression.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
-#include "render/types/texture_array_asset.h"
+#include "engine/resources/texture/texture_array.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_utils.h"
@@ -42,7 +42,7 @@ void TextureArrayLoadSlot::Initialize(
     transferSubmit.Initialize(context, context->transferQueueFamily);
 }
 
-void TextureArrayLoadSlot::Launch(TextureArraySlotHandle _slotHandle, UploadStaging* _uploadStaging, Render::TextureArray* _outputTextureArray)
+void TextureArrayLoadSlot::Launch(TextureArraySlotHandle _slotHandle, UploadStaging* _uploadStaging, Engine::TextureArray* _outputTextureArray)
 {
     slotHandle = _slotHandle;
     uploadStaging = _uploadStaging;

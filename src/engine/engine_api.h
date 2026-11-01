@@ -48,6 +48,8 @@
 #include "engine/resources/light/analytic_light_store.h"
 #include "engine/resources/light/tri_light_store.h"
 
+namespace Engine
+{
 struct ResolvedCollisionEvent
 {
     entt::entity e1{entt::null};
@@ -57,8 +59,6 @@ struct ResolvedCollisionEvent
     float penetrationDepth{0.0f};
 };
 
-namespace Engine
-{
 struct PhysicsState
 {
     float deltaTimeAccumulator = 0.0f;

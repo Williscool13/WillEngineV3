@@ -13,7 +13,7 @@
 
 #include "model_types.h"
 #include "TaskScheduler.h"
-#include "../../../render/interface/render_interface.h"
+#include "render/interface/render_interface.h"
 #include "asset-load/asset_load_types.h"
 #include "core/types/aabb.h"
 #include "core/containers/inline_string.h"

@@ -471,8 +471,8 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
                     && runtime->contentSource == Component::ReflectionProbeComponent::ContentSource::Baked
                     && runtime->contentHandle.IsValid();
                 if (bReady) {
-                    const Render::Cubemap* cubemap = registry.Assets().GetCubemap(runtime->contentHandle);
-                    bReady = cubemap != nullptr && cubemap->loadState == Render::Cubemap::LoadState::Loaded;
+                    const Cubemap* cubemap = registry.Assets().GetCubemap(runtime->contentHandle);
+                    bReady = cubemap != nullptr && cubemap->loadState == Cubemap::LoadState::Loaded;
                 }
                 if (!bReady) { bAllReady = false; }
             }

@@ -8,7 +8,7 @@
 
 #include "engine/include/game_interface.h"
 #include "engine/systems/system_graph.h"
-#include "../render/interface/render_interface.h"
+#include "render/interface/render_interface.h"
 #include "engine/input/input_frame.h"
 #include "engine/engine_api.h"
 #include "physics/physics_world.h"
