@@ -37,7 +37,7 @@ enum class SceneSaveFilter : uint8_t
 
 Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID sceneId, SceneSaveFilter filter = SceneSaveFilter::Authored);
 
-StringID LoadScene(Engine::ComponentRegistry& componentRegistry, Engine::SystemRegistry& registry, const Engine::TextReader& scene);
+StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::TextReader& scene);
 
 Core::InlineVector<Engine::Scene, 8> SerializeAll(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Core::Span<Engine::RuntimeSceneMetadata> loadedScenes);
 
@@ -161,13 +161,13 @@ Core::InlineString<128> GenerateIncrementedName(Engine::SystemRegistry& registry
  * Copies all registered components from src to a new entity.
  * Signals (on_construct) fire during emplace, handling initialization.
  */
-inline entt::entity CopyEntity(Engine::EngineState* state, entt::entity src, Engine::SystemRegistry& registry)
+inline entt::entity CopyEntity(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity src)
 {
     entt::entity dst = registry.Create();
 
     for (auto& entry : state->componentRegistry.registry) {
-        if (entry.has(registry, src)) {
-            entry.copy(registry, src, registry, dst);
+        if (entry.has(ctx, state, registry, src)) {
+            entry.copy(ctx, state, registry, src, registry, dst);
         }
     }
 
@@ -182,9 +182,9 @@ inline entt::entity CopyEntity(Engine::EngineState* state, entt::entity src, Eng
  * @param targetScene
  * @return
  */
-inline entt::entity CopySceneEntity(Engine::EngineState* state, entt::entity src, Engine::SystemRegistry& registry, StringID targetScene = {})
+inline entt::entity CopySceneEntity(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity src, StringID targetScene = {})
 {
-    entt::entity dst = CopyEntity(state, src, registry);
+    entt::entity dst = CopyEntity(ctx, state, registry, src);
 
     if (const auto* scene = registry.TryGet<Component::SceneRuntime>(src)) {
         const StringID sceneId = targetScene ? targetScene : scene->sceneId;
@@ -195,12 +195,12 @@ inline entt::entity CopySceneEntity(Engine::EngineState* state, entt::entity src
 }
 
 template<typename T>
-void DestroyComponent(Engine::EngineState* state, entt::entity entity, Engine::SystemRegistry& registry)
+void DestroyComponent(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
     auto it = state->componentRegistry.registryMapping.Find(TypeSID<T>());
     if (it == nullptr) return;
     Engine::ComponentEntry& entry = state->componentRegistry.registry[*it];
-    entry.remove(registry, entity);
+    entry.remove(ctx, state, registry, entity);
 }
 
 inline bool CreateComponent(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, StringID typeId)
@@ -209,16 +209,16 @@ inline bool CreateComponent(Engine::EngineContext* ctx, Engine::EngineState* sta
     assert(it != nullptr && "Component type not registered");
     Engine::ComponentEntry& entry = state->componentRegistry.registry[*it];
     if (!entry.canAdd(ctx, state, registry, entity)) { return false; }
-    entry.emplaceDefault(registry, entity);
+    entry.emplaceDefault(ctx, state, registry, entity);
     return true;
 }
 
-inline void DestroyComponent(Engine::EngineState* state, entt::entity entity, StringID typeId, Engine::SystemRegistry& registry)
+inline void DestroyComponent(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, StringID typeId)
 {
     auto it = state->componentRegistry.registryMapping.Find(typeId);
     assert(it != nullptr && "Component type not registered");
     Engine::ComponentEntry& entry = state->componentRegistry.registry[*it];
-    entry.remove(registry, entity);
+    entry.remove(ctx, state, registry, entity);
 }
 
 /** bUseRuntimeScenes: layer each loaded scene's .wruntimescene over it. */

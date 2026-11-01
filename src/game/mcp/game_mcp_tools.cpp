@@ -193,7 +193,7 @@ static void WriteEntityDetail(Engine::EngineContext* ctx, Engine::EngineState* s
     const Engine::ComponentRegistry& components = state->componentRegistry;
     for (size_t i = 0; i < components.registry.Size(); ++i) {
         const Engine::ComponentEntry& entry = components.registry[i];
-        if (entry.has && entry.has(registry, entity)) {
+        if (entry.has && entry.has(ctx, state, registry, entity)) {
             call.PushString(entry.name);
         }
     }

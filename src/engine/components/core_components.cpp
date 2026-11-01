@@ -167,7 +167,7 @@ Engine::ComponentEditorResult Component::TransformComponent::DrawEditor(Engine::
     const float resetW = bOverridden ? ImGui::CalcTextSize("R").x + ImGui::GetStyle().FramePadding.x * 2.0f + innerSpacing : 0.0f;
     const float mobilityW = (ImGui::GetContentRegionAvail().x - resetW) / 2.0f;
     const ImVec4 activeColor = bOverridden ? ImVec4(0.2f, 0.55f, 0.25f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-    const bool bMovesAtRuntime = !edit.IsMulti() && IsMovedAtRuntime(state, edit.Primary(), registry);
+    const bool bMovesAtRuntime = !edit.IsMulti() && IsMovedAtRuntime(ctx, state, registry, edit.Primary());
     for (int32_t i = 0; i < 2; ++i) {
         const Mobility option = static_cast<Mobility>(i);
         const bool bActive = !bMobilityMixed && component.mobility == option;
@@ -190,7 +190,7 @@ Engine::ComponentEditorResult Component::TransformComponent::DrawEditor(Engine::
         if (ImGui::Button("R##mobility")) {
             edit.Set(&TransformComponent::bMobilityLocked, false);
             if (!edit.IsMulti()) {
-                edit.Set(&TransformComponent::mobility, IsMovedAtRuntime(state, edit.Primary(), registry) ? Mobility::Movable : Mobility::Static);
+                edit.Set(&TransformComponent::mobility, IsMovedAtRuntime(ctx, state, registry, edit.Primary()) ? Mobility::Movable : Mobility::Static);
             }
         }
         if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Clear the override; Assign Mobility decides again"); }

@@ -51,11 +51,11 @@ public:
     explicit UndoStack(Core::TlsfAllocator* allocator);
 
     /** No-op while an interaction on the same type is open. */
-    void Begin(EngineState* state, StringID typeId, Core::Span<const entt::entity> targets, SystemRegistry& registry);
-    void End(EngineState* state, StringID typeId, SystemRegistry& registry);
+    void Begin(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID typeId, Core::Span<const entt::entity> targets);
+    void End(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID typeId);
 
     /** Closes an interaction whose widget went inactive without committing. */
-    void Tick(EngineState* state, bool bAnyItemActive, SystemRegistry& registry);
+    void Tick(EngineContext* ctx, EngineState* state, SystemRegistry& registry, bool bAnyItemActive);
 
     bool Undo(EngineContext* ctx, EngineState* state, SystemRegistry& registry);
     bool Redo(EngineContext* ctx, EngineState* state, SystemRegistry& registry);

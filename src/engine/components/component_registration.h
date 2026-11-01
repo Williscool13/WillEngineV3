@@ -29,10 +29,10 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
     componentRegistry.registry.PushBack({
         typeId,
         ComponentName<T>(),
-        [](const Engine::SystemRegistry& reg, entt::entity e, Engine::TextWriter& w) {
+        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Engine::TextWriter& w) {
             SerializeFields(reg.Get<T>(e), w);
         },
-        [](Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) {
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) {
             T comp{};
             DeserializeFields(comp, r);
             reg.Set<T>(e, std::move(comp));
@@ -45,13 +45,13 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
                 return true;
             }
         },
-        [](Engine::SystemRegistry& reg, entt::entity e) {
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e) {
             T a = reg.GetOrAdd<T>(e);
         },
-        [](Engine::SystemRegistry& reg, entt::entity e) {
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e) {
             reg.Remove<T>(e);
         },
-        [](const Engine::SystemRegistry& srcReg, entt::entity srcEntity, Engine::SystemRegistry& dstReg, entt::entity dstEntity) {
+        [](Engine::EngineContext*, Engine::EngineState*, const Engine::SystemRegistry& srcReg, entt::entity srcEntity, Engine::SystemRegistry& dstReg, entt::entity dstEntity) {
             dstReg.Set<T>(dstEntity, srcReg.Get<T>(srcEntity));
         },
         [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* n) {
@@ -62,7 +62,7 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
                 return DrawReflectedComponentEditor<T>(ctx, state, registry, edit, n);
             }
         },
-        [](const Engine::SystemRegistry& reg, entt::entity e) -> bool {
+        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e) -> bool {
             return reg.Has<T>(e);
         },
         origin,
@@ -104,7 +104,7 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
     };
 
     if constexpr (ContainsEntityRef<T>()) {
-        componentRegistry.registry[index].remapEntityRefs = [](Engine::SystemRegistry& reg, entt::entity e, Core::Span<const StringID> from, Core::Span<const StringID> to) {
+        componentRegistry.registry[index].remapEntityRefs = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, Core::Span<const StringID> from, Core::Span<const StringID> to) {
             ForEachEntityRef(reg.GetMut<T>(e), [&from, &to](EntityRef& ref) {
                 for (size_t i = 0; i < from.Size(); ++i) {
                     if (ref.stableId == from[i]) {
@@ -131,8 +131,8 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
     componentRegistry.registry.PushBack({
         typeId,
         ComponentName<T>(),
-        [](const Engine::SystemRegistry&, entt::entity, Engine::TextWriter&) {},
-        [](Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader&) {
+        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Engine::TextWriter&) {},
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader&) {
             (void) reg.GetOrAdd<T>(e);
         },
         [](const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& reg, entt::entity e) -> bool {
@@ -143,13 +143,13 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
                 return true;
             }
         },
-        [](Engine::SystemRegistry& reg, entt::entity e) {
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e) {
             reg.GetOrAdd<T>(e);
         },
-        [](Engine::SystemRegistry& reg, entt::entity e) {
+        [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e) {
             reg.Remove<T>(e);
         },
-        [](const Engine::SystemRegistry&, entt::entity, Engine::SystemRegistry& dstReg, entt::entity dstEntity) {
+        [](Engine::EngineContext*, Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Engine::SystemRegistry& dstReg, entt::entity dstEntity) {
             (void) dstReg.GetOrAdd<T>(dstEntity);
         },
         [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* n) {
@@ -160,7 +160,7 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
                 return DefaultDrawComponentEditor(n);
             }
         },
-        [](const Engine::SystemRegistry& reg, entt::entity e) -> bool {
+        [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e) -> bool {
             return reg.Has<T>(e);
         },
         origin,
@@ -180,17 +180,17 @@ void RegisterRuntimeState(Engine::ComponentRegistry& componentRegistry, Origin o
     RuntimeStateEntry entry{
         .typeId = typeId,
         .name = ComponentName<T>(),
-        .has = [](const Engine::SystemRegistry& reg, entt::entity e) -> bool { return reg.Has<T>(e); },
+        .has = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e) -> bool { return reg.Has<T>(e); },
         .origin = origin,
     };
     if constexpr (TagComponent<T>) {
-        entry.serialize = [](const Engine::SystemRegistry&, entt::entity, Engine::TextWriter&) {};
-        entry.deserialize = [](Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader&) { (void) reg.GetOrAdd<T>(e); };
+        entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Engine::TextWriter&) {};
+        entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader&) { (void) reg.GetOrAdd<T>(e); };
     }
     else {
         static_assert(ReflectedSerializable<T>, "runtime state must reflect its state fields, with FieldTraits for every field type");
-        entry.serialize = [](const Engine::SystemRegistry& reg, entt::entity e, Engine::TextWriter& w) { SerializeFields(reg.Get<T>(e), w); };
-        entry.deserialize = [](Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) { DeserializeFields(reg.GetOrAdd<T>(e), r); };
+        entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Engine::TextWriter& w) { SerializeFields(reg.Get<T>(e), w); };
+        entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Engine::TextReader& r) { DeserializeFields(reg.GetOrAdd<T>(e), r); };
     }
     componentRegistry.runtimeStateMapping[typeId] = componentRegistry.runtimeState.Size();
     componentRegistry.runtimeState.PushBack(entry);

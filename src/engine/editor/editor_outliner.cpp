@@ -124,7 +124,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                 if (registry.Has<Component::SceneFolderComponent>(entity)) continue;
                 if (pass == 0) { ++totalInScene; }
 
-                if (componentFilter && !componentFilter->has(registry, entity)) continue;
+                if (componentFilter && !componentFilter->has(ctx, state, registry, entity)) continue;
 
                 const char* label = "Unnamed";
                 const auto* nameComp = registry.TryGet<Component::NameComponent>(entity);

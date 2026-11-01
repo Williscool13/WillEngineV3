@@ -1655,7 +1655,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
             }
             ImGui::BeginDisabled(IsRunning(state));
             if (Widgets::Button("Assign Mobility##assignmobility")) {
-                gLastMobilityAssign = AssignMobility(state, registry);
+                gLastMobilityAssign = AssignMobility(ctx, state, registry);
                 gbMobilityAssigned = true;
             }
             ImGui::EndDisabled();

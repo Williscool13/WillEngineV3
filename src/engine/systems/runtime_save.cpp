@@ -46,23 +46,23 @@ static void ReadClock(EngineState* state, const TextReader& r)
     state->runStartTime = state->timeFrame->totalTime - r.Float("runSeconds");
 }
 
-static bool HasRuntimeState(const ComponentRegistry& componentRegistry, const Engine::SystemRegistry& registry, entt::entity e)
+static bool HasRuntimeState(const EngineContext* ctx, const EngineState* state, const Engine::SystemRegistry& registry, entt::entity e)
 {
-    for (const RuntimeStateEntry& entry : componentRegistry.runtimeState) {
-        if (entry.has(registry, e)) { return true; }
+    for (const RuntimeStateEntry& entry : state->componentRegistry.runtimeState) {
+        if (entry.has(ctx, state, registry, e)) { return true; }
     }
     return false;
 }
 
 /** Skips name (harmless) and transform (moves at runtime). */
-static uint64_t AuthoredHash(EngineState* state, entt::entity e, Core::Vector<std::byte>& scratch, Engine::SystemRegistry& registry)
+static uint64_t AuthoredHash(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, entt::entity e, Core::Vector<std::byte>& scratch)
 {
     scratch.Clear();
     TextWriter w(scratch);
     for (const ComponentEntry& entry : state->componentRegistry.registry) {
-        if (entry.typeId == TypeSID<Component::NameComponent>() || entry.typeId == TypeSID<Component::TransformComponent>() || !entry.has(registry, e)) { continue; }
+        if (entry.typeId == TypeSID<Component::NameComponent>() || entry.typeId == TypeSID<Component::TransformComponent>() || !entry.has(ctx, state, registry, e)) { continue; }
         w.BeginBlock(entry.typeId.id);
-        entry.serialize(registry, e, w);
+        entry.serialize(ctx, state, registry, e, w);
         w.EndBlock();
     }
     return Hash(scratch.Data(), scratch.Size());
@@ -102,7 +102,7 @@ static void WriteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
     auto view = registry.View<Component::SceneRuntime, Component::StableIdComponent>(entt::exclude<Component::DoNotSerializeTag, Component::DoNotRuntimeSaveTag>);
     Core::ArenaVector<entt::entity> overrides{&ctx->gameplayArena.Get(), view.size_hint()};
     for (const entt::entity e : view) {
-        if (view.get<Component::SceneRuntime>(e).sceneId == sceneId && HasRuntimeState(state->componentRegistry, registry, e)) {
+        if (view.get<Component::SceneRuntime>(e).sceneId == sceneId && HasRuntimeState(ctx, state, registry, e)) {
             overrides.PushBack(e);
         }
     }
@@ -111,16 +111,16 @@ static void WriteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
     for (const entt::entity e : overrides) {
         w.BeginBlock("entity");
         w.Key("stable_id", view.get<Component::StableIdComponent>(e).id.id);
-        w.Key("authored_hash", AuthoredHash(state, e, scratch, registry));
+        w.Key("authored_hash", AuthoredHash(ctx, state, registry, e, scratch));
         if (const auto* transform = registry.TryGet<Component::TransformComponent>(e); transform && transform->mobility == Component::Mobility::Movable) {
             w.Key("translation", transform->translation);
             w.Key("rotation", transform->rotation);
             w.Key("scale", transform->scale);
         }
         for (const RuntimeStateEntry& entry : state->componentRegistry.runtimeState) {
-            if (!entry.has(registry, e)) { continue; }
+            if (!entry.has(ctx, state, registry, e)) { continue; }
             w.BeginBlock(entry.typeId.id);
-            entry.serialize(registry, e, w);
+            entry.serialize(ctx, state, registry, e, w);
             w.EndBlock();
         }
         w.EndBlock();
@@ -141,7 +141,7 @@ static void WriteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::Sy
 }
 
 /** The caller resolves prefabs and hierarchy after. */
-static void ApplyRuntimeScene(EngineState* state, const TextReader& r, Engine::SystemRegistry& registry)
+static void ApplyRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, const TextReader& r)
 {
     r.ForEachRecord("overrides", [&](const TextReader& entityReader) {
         const entt::entity e = FindEntity(state, StringID{entityReader.U64("stable_id")}, registry);
@@ -156,7 +156,7 @@ static void ApplyRuntimeScene(EngineState* state, const TextReader& r, Engine::S
             uint64_t typeId = 0;
             std::from_chars(opener.data(), opener.data() + opener.size(), typeId);
             if (const size_t* index = state->componentRegistry.runtimeStateMapping.Find(StringID{typeId})) {
-                state->componentRegistry.runtimeState[*index].deserialize(registry, e, block);
+                state->componentRegistry.runtimeState[*index].deserialize(ctx, state, registry, e, block);
             }
         });
     });
@@ -165,7 +165,7 @@ static void ApplyRuntimeScene(EngineState* state, const TextReader& r, Engine::S
             registry.PushCommand({.type = CommandType::DestroyEntity, .entity = e});
         }
     });
-    LoadScene(state->componentRegistry, registry, r.Block("spawned"));
+    LoadScene(ctx, state, registry, r.Block("spawned"));
 }
 
 static RuntimeSceneStatus ComputeRuntimeSceneStatus(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, StringID sceneId, const Platform::ScopedFileMapping& map)
@@ -184,7 +184,7 @@ static RuntimeSceneStatus ComputeRuntimeSceneStatus(EngineContext* ctx, EngineSt
             ++status.missing;
             return;
         }
-        if (AuthoredHash(state, e, scratch, registry) != r.U64("authored_hash") && status.changed++ == 0) {
+        if (AuthoredHash(ctx, state, registry, e, scratch) != r.U64("authored_hash") && status.changed++ == 0) {
             const auto* name = registry.TryGet<Component::NameComponent>(e);
             status.firstChanged = name ? name->name : Core::InlineString<128>("Unnamed");
         }
@@ -270,7 +270,7 @@ void ApplyRuntimeScenes(EngineContext* ctx, EngineState* state, Engine::SystemRe
         }
 
         const TextReader reader(map.data, map.size);
-        ApplyRuntimeScene(state, reader, registry);
+        ApplyRuntimeScene(ctx, state, registry, reader);
         ReadClock(state, reader);
         bApplied = true;
         LOG_INFO(Engine, "Applied runtime scene '{}'", path.c_str());

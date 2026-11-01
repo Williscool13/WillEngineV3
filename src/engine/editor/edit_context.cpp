@@ -14,11 +14,11 @@ EditContext::EditContext(EngineContext* ctx, EngineState* state, Engine::SystemR
 
 void EditContext::BeginUndo(StringID typeId)
 {
-    state->editor.undo.Begin(state, typeId, targets, registry);
+    state->editor.undo.Begin(ctx, state, registry, typeId, targets);
 }
 
 void EditContext::EndUndo(StringID typeId)
 {
-    state->editor.undo.End(state, typeId, registry);
+    state->editor.undo.End(ctx, state, registry, typeId);
 }
 }

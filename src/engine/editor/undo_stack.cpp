@@ -28,20 +28,20 @@ static const ComponentEntry* FindEntry(const EngineState* state, StringID typeId
     return index ? &state->componentRegistry.registry[*index] : nullptr;
 }
 
-static uint32_t AppendSnapshot(const ComponentEntry& entry, Engine::SystemRegistry& registry,entt::entity e, Core::Vector<std::byte>& data, uint32_t& outSize)
+static uint32_t AppendSnapshot(const EngineContext* ctx, const EngineState* state, const Engine::SystemRegistry& registry, const ComponentEntry& entry, entt::entity e, Core::Vector<std::byte>& data, uint32_t& outSize)
 {
     const auto offset = static_cast<uint32_t>(data.Size());
     TextWriter writer(data);
-    entry.serialize(registry, e, writer);
+    entry.serialize(ctx, state, registry, e, writer);
     outSize = static_cast<uint32_t>(data.Size()) - offset;
     return offset;
 }
 
-void UndoStack::Begin(EngineState* state, StringID typeId, Core::Span<const entt::entity> targets, SystemRegistry& registry)
+void UndoStack::Begin(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID typeId, Core::Span<const entt::entity> targets)
 {
     if (bPending && pending.typeId == typeId) { return; }
     if (bPending) {
-        End(state, pending.typeId, registry);
+        End(ctx, state, registry, pending.typeId);
     }
 
     const ComponentEntry* entry = FindEntry(state, typeId);
@@ -51,14 +51,14 @@ void UndoStack::Begin(EngineState* state, StringID typeId, Core::Span<const entt
     bPending = true;
     for (const entt::entity e : targets) {
         const auto* stable = registry.TryGet<Component::StableIdComponent>(e);
-        if (stable == nullptr || !entry->has(registry, e)) { continue; }
+        if (stable == nullptr || !entry->has(ctx, state, registry, e)) { continue; }
         UndoEntry& u = pending.entries.EmplaceBack();
         u.stableId = stable->id;
-        u.beforeOffset = AppendSnapshot(*entry, registry, e, pending.data, u.beforeSize);
+        u.beforeOffset = AppendSnapshot(ctx, state, registry, *entry, e, pending.data, u.beforeSize);
     }
 }
 
-void UndoStack::End(EngineState* state, StringID typeId, SystemRegistry& registry)
+void UndoStack::End(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID typeId)
 {
     if (!bPending || pending.typeId != typeId) { return; }
     bPending = false;
@@ -69,8 +69,8 @@ void UndoStack::End(EngineState* state, StringID typeId, SystemRegistry& registr
     bool bChanged = false;
     for (UndoEntry& u : pending.entries) {
         const entt::entity e = FindEntity(state, u.stableId, registry);
-        if (e == entt::null || !entry->has(registry, e)) { continue; }
-        u.afterOffset = AppendSnapshot(*entry, registry, e, pending.data, u.afterSize);
+        if (e == entt::null || !entry->has(ctx, state, registry, e)) { continue; }
+        u.afterOffset = AppendSnapshot(ctx, state, registry, *entry, e, pending.data, u.afterSize);
         const bool bEntityChanged = u.beforeSize != u.afterSize || memcmp(pending.data.Data() + u.beforeOffset, pending.data.Data() + u.afterOffset, u.beforeSize) != 0;
         if (bEntityChanged) {
             if (const auto* sc = registry.TryGet<Component::SceneRuntime>(e)) {
@@ -84,10 +84,10 @@ void UndoStack::End(EngineState* state, StringID typeId, SystemRegistry& registr
     }
 }
 
-void UndoStack::Tick(EngineState* state, bool bAnyItemActive, SystemRegistry& registry)
+void UndoStack::Tick(EngineContext* ctx, EngineState* state, SystemRegistry& registry, bool bAnyItemActive)
 {
     if (bPending && !bAnyItemActive) {
-        End(state, pending.typeId, registry);
+        End(ctx, state, registry, pending.typeId);
     }
 }
 
@@ -107,7 +107,7 @@ void UndoStack::Apply(EngineContext* ctx, EngineState* state, SystemRegistry& re
 
     for (const UndoEntry& u : record.entries) {
         const entt::entity e = FindEntity(state, u.stableId, registry);
-        if (e == entt::null || !entry->has(registry, e)) { continue; }
+        if (e == entt::null || !entry->has(ctx, state, registry, e)) { continue; }
         const uint32_t offset = bBefore ? u.beforeOffset : u.afterOffset;
         const uint32_t size = bBefore ? u.beforeSize : u.afterSize;
         entry->restore(ctx, state, registry, e, TextReader(record.data.Data() + offset, size));

@@ -69,7 +69,7 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
 static void DrawDetailsPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const glm::vec3& centroid, int transformCount);
 
-static void DrawSelectionGizmos(Engine::EngineState* state, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& multiGizmoCentroid, bool bJustSelected, Engine::SystemRegistry& registry);
+static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& multiGizmoCentroid, bool bJustSelected);
 
 static void DrawSceneStatsWindow(Engine::EngineState* state, Engine::SystemRegistry& registry);
 
@@ -143,7 +143,7 @@ static size_t CollectSubtrees(Engine::EngineState* state, Core::Span<const entt:
     return rootCount;
 }
 
-static void WriteEntities(Engine::EngineState* state, Core::Span<const entt::entity> entities, Core::Vector<std::byte>& out, Engine::SystemRegistry& registry)
+static void WriteEntities(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Core::Span<const entt::entity> entities, Core::Vector<std::byte>& out)
 {
     Engine::TextWriter w(out);
     w.Key("wentities", ENTITY_CLIPBOARD_VERSION);
@@ -151,9 +151,9 @@ static void WriteEntities(Engine::EngineState* state, Core::Span<const entt::ent
     for (entt::entity entity : entities) {
         w.BeginBlock("entity");
         for (Engine::ComponentEntry& entry : state->componentRegistry.registry) {
-            if (!entry.has(registry, entity)) { continue; }
+            if (!entry.has(ctx, state, registry, entity)) { continue; }
             w.BeginBlock(entry.typeId.id);
-            entry.serialize(registry, entity, w);
+            entry.serialize(ctx, state, registry, entity, w);
             w.EndBlock();
         }
         w.EndBlock();
@@ -175,7 +175,7 @@ static void InstantiateEntities(Engine::EngineContext* ctx, Engine::EngineState*
             uint64_t typeId = 0;
             std::from_chars(opener.data(), opener.data() + opener.size(), typeId);
             if (const size_t* index = state->componentRegistry.registryMapping.Find(StringID{typeId})) {
-                state->componentRegistry.registry[*index].deserialize(registry, entity, compReader);
+                state->componentRegistry.registry[*index].deserialize(ctx, state, registry, entity, compReader);
             }
         });
         registry.Set<Component::SceneRuntime>(entity, sceneId);
@@ -195,8 +195,8 @@ static void InstantiateEntities(Engine::EngineContext* ctx, Engine::EngineState*
     }
     for (const entt::entity entity : created) {
         for (Engine::ComponentEntry& entry : state->componentRegistry.registry) {
-            if (entry.remapEntityRefs && entry.has(registry, entity)) {
-                entry.remapEntityRefs(registry, entity, fromIds, toIds);
+            if (entry.remapEntityRefs && entry.has(ctx, state, registry, entity)) {
+                entry.remapEntityRefs(ctx, state, registry, entity, fromIds, toIds);
             }
         }
     }
@@ -249,7 +249,7 @@ void DuplicateEntities(Engine::EngineContext* ctx, Engine::EngineState* state, E
     Core::ArenaVector<entt::entity> subtree{&ctx->editorArena.Get(), sources.Size() + 1};
     if (CollectSubtrees(state, sources, subtree, registry) == 0) { return; }
     Core::Vector<std::byte> text(&ctx->memoryManager->General(), Core::AllocTag::Editor);
-    WriteEntities(state, subtree, text, registry);
+    WriteEntities(ctx, state, registry, subtree, text);
     InstantiateEntities(ctx, state, registry, Engine::TextReader(text.Data(), text.Size()));
 }
 
@@ -258,7 +258,7 @@ void CopyEntitiesToClipboard(Engine::EngineContext* ctx, Engine::EngineState* st
     Core::ArenaVector<entt::entity> subtree{&ctx->editorArena.Get(), sources.Size() + 1};
     if (CollectSubtrees(state, sources, subtree, registry) == 0) { return; }
     Core::Vector<std::byte> text(&ctx->memoryManager->General(), Core::AllocTag::Editor);
-    WriteEntities(state, subtree, text, registry);
+    WriteEntities(ctx, state, registry, subtree, text);
     if (!ctx->setClipboardTextFn(std::string_view(reinterpret_cast<const char*>(text.Data()), text.Size()), ENTITY_CLIPBOARD_FORMAT)) {
         LOG_WARN(Engine, "Copy: the clipboard could not be written");
     }
@@ -575,7 +575,7 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
     state->editor.ResetFrameCache();
     state->editor.bExclusiveGizmoActivePrev = state->editor.bExclusiveGizmoActive;
     state->editor.bExclusiveGizmoActive = false;
-    state->editor.undo.Tick(state, ImGui::IsAnyItemActive() || ImGuizmo::IsUsingAny() || state->editor.activeDotHandleId >= 0, registry);
+    state->editor.undo.Tick(ctx, state, registry, ImGui::IsAnyItemActive() || ImGuizmo::IsUsingAny() || state->editor.activeDotHandleId >= 0);
 
     const bool bJustSelected = HandleViewportSelection(ctx, state, registry);
     SyncActiveScene(ctx, state, registry);
@@ -620,7 +620,7 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
     }
 
     DrawDetailsPanel(ctx, state, registry, multiGizmoCentroid, transformCount);
-    DrawSelectionGizmos(state, view, proj, multiGizmoCentroid, bJustSelected, registry);
+    DrawSelectionGizmos(ctx, state, registry, view, proj, multiGizmoCentroid, bJustSelected);
 
     DrawPostProcessingWindow(state, registry);
     DrawSceneStatsWindow(state, registry);
@@ -1440,7 +1440,7 @@ static void DrawDetailsPanel(Engine::EngineContext* ctx, Engine::EngineState* st
                 for (auto& entry : state->componentRegistry.registry) {
                     if (entry.hidden) { continue; }
                     if (compSearch[0] && !strstr(entry.name, compSearch)) { continue; }
-                    bool disabled = entry.has(registry, entity) || !entry.canAdd(ctx, state, registry, entity);
+                    bool disabled = entry.has(ctx, state, registry, entity) || !entry.canAdd(ctx, state, registry, entity);
                     if (disabled) {
                         ImGui::BeginDisabled(true);
                         ImGui::MenuItem(entry.name);
@@ -1478,7 +1478,7 @@ static void DrawComponentPanels(Engine::EngineContext* ctx, Engine::EngineState*
         if (bMulti && (entry.typeId == transformType || entry.typeId == nameType)) { continue; }
         bool bShared = true;
         for (const entt::entity e : entities) {
-            if (!entry.has(registry, e)) {
+            if (!entry.has(ctx, state, registry, e)) {
                 bShared = false;
                 break;
             }
@@ -1497,13 +1497,13 @@ static void DrawComponentPanels(Engine::EngineContext* ctx, Engine::EngineState*
 
     if (entryToRemove) {
         for (const entt::entity e : entities) {
-            entryToRemove->remove(registry, e);
+            entryToRemove->remove(ctx, state, registry, e);
         }
         MarkEntitiesModified(state, entities, registry);
     }
 }
 
-static void DrawSelectionGizmos(Engine::EngineState* state, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& multiGizmoCentroid, bool bJustSelected, Engine::SystemRegistry& registry)
+static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& multiGizmoCentroid, bool bJustSelected)
 {
     if (!state->editor.bExclusiveGizmoActive && !bJustSelected && !state->editor.selectedEntities.IsEmpty()) {
         if (state->editor.selectedEntities.Size() == 1) {
@@ -1540,7 +1540,7 @@ static void DrawSelectionGizmos(Engine::EngineState* state, const glm::mat4& vie
                 const bool bUsing = ImGuizmo::IsUsing();
                 ImGuizmo::PopID();
                 if (bUsing) {
-                    state->editor.undo.Begin(state, Engine::TypeSID<Component::TransformComponent>(), Core::Span<const entt::entity>(&entity, 1), registry);
+                    state->editor.undo.Begin(ctx, state, registry, Engine::TypeSID<Component::TransformComponent>(), Core::Span<const entt::entity>(&entity, 1));
                     const glm::mat4 localModel = glm::inverse(parentWorld) * model;
                     const glm::vec3 scale{glm::length(glm::vec3(localModel[0])), glm::length(glm::vec3(localModel[1])), glm::length(glm::vec3(localModel[2]))};
                     switch (state->editor.currentGizmoOperation) {
@@ -1616,8 +1616,8 @@ static void DrawSelectionGizmos(Engine::EngineState* state, const glm::mat4& vie
             ImGuizmo::PopID();
 
             if (bUsing) {
-                state->editor.undo.Begin(state, Engine::TypeSID<Component::TransformComponent>(),
-                                         Core::Span<const entt::entity>(state->editor.selectedEntities.Data(), state->editor.selectedEntities.Size()), registry);
+                state->editor.undo.Begin(ctx, state, registry, Engine::TypeSID<Component::TransformComponent>(),
+                                         Core::Span<const entt::entity>(state->editor.selectedEntities.Data(), state->editor.selectedEntities.Size()));
                 if (!bWasDragging) {
                     bWasDragging = true;
                     for (auto e : state->editor.selectedEntities) {
@@ -1698,8 +1698,8 @@ static void DrawSelectionGizmos(Engine::EngineState* state, const glm::mat4& vie
             ImGuizmo::PopID();
 
             if (bUsing) {
-                state->editor.undo.Begin(state, Engine::TypeSID<Component::TransformComponent>(),
-                                         Core::Span<const entt::entity>(state->editor.selectedEntities.Data(), state->editor.selectedEntities.Size()), registry);
+                state->editor.undo.Begin(ctx, state, registry, Engine::TypeSID<Component::TransformComponent>(),
+                                         Core::Span<const entt::entity>(state->editor.selectedEntities.Data(), state->editor.selectedEntities.Size()));
                 if (!s_wasDragging) {
                     s_prevTranslation = multiGizmoCentroid;
                     s_wasDragging = true;

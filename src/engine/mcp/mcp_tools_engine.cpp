@@ -374,7 +374,7 @@ static ToolResult QueryAssets(EngineContext* ctx, EngineState* state, Call& call
     return ToolResult::Complete;
 }
 
-static ToolResult QueryScene(EngineContext*, EngineState* state, Call& call)
+static ToolResult QueryScene(EngineContext* ctx, EngineState* state, Call& call)
 {
     Page page = ReadPage(call, SCENE_QUERY_DEFAULT_LIMIT, SCENE_QUERY_MAX_LIMIT);
     const bool bIncludeComponents = call.GetBool("includeComponents", true);
@@ -401,7 +401,7 @@ static ToolResult QueryScene(EngineContext*, EngineState* state, Call& call)
     for (const auto kv : state->stableIdToEntityMap) {
         const entt::entity e = kv.value;
         if (!registry.Valid(e)) { continue; }
-        if (filter && !filter->has(registry, e)) { continue; }
+        if (filter && !filter->has(ctx, state, registry, e)) { continue; }
         if (!page.Accept()) { continue; }
 
         call.PushObject();
@@ -411,7 +411,7 @@ static ToolResult QueryScene(EngineContext*, EngineState* state, Call& call)
             call.BeginArray("components");
             for (size_t i = 0; i < components.registry.Size(); ++i) {
                 const ComponentEntry& entry = components.registry[i];
-                if (entry.has && entry.has(registry, e)) {
+                if (entry.has && entry.has(ctx, state, registry, e)) {
                     call.PushString(entry.name);
                 }
             }

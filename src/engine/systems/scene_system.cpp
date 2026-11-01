@@ -98,13 +98,13 @@ Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         w.BeginBlock("entity");
         for (Engine::ComponentEntry& entry : state->componentRegistry.registry) {
-            if (!entry.has(registry, entity)) {
+            if (!entry.has(ctx, state, registry, entity)) {
                 continue;
             }
 
             fragment.Clear();
             Engine::TextWriter fw(fragment);
-            entry.serialize(registry, entity, fw);
+            entry.serialize(ctx, state, registry, entity, fw);
             const std::string_view fragView(reinterpret_cast<const char*>(fragment.Data()), fragment.Size());
 
             if (prefabRef && entry.typeId != prefabTypeId) {
@@ -121,9 +121,9 @@ Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         if (bSpawned) {
             for (const Engine::RuntimeStateEntry& entry : state->componentRegistry.runtimeState) {
-                if (!entry.has(registry, entity)) { continue; }
+                if (!entry.has(ctx, state, registry, entity)) { continue; }
                 w.BeginBlock(entry.typeId.id);
-                entry.serialize(registry, entity, w);
+                entry.serialize(ctx, state, registry, entity, w);
                 w.EndBlock();
             }
         }
@@ -158,7 +158,7 @@ static void LogDeserializeBreakdown(const Engine::ComponentRegistry& componentRe
     }
 }
 
-StringID LoadScene(Engine::ComponentRegistry& componentRegistry, Engine::SystemRegistry& registry, const Engine::TextReader& scene)
+StringID LoadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::TextReader& scene)
 {
     ZoneScoped;
     auto sceneId = StringID(scene.U64("scene_id"));
@@ -177,10 +177,10 @@ StringID LoadScene(Engine::ComponentRegistry& componentRegistry, Engine::SystemR
         entityReader.ForEachBlock([&](std::string_view opener, const Engine::TextReader& compReader) {
             uint64_t typeId = 0;
             std::from_chars(opener.data(), opener.data() + opener.size(), typeId);
-            const size_t* index = componentRegistry.registryMapping.Find(StringID{typeId});
+            const size_t* index = state->componentRegistry.registryMapping.Find(StringID{typeId});
             if (index == nullptr) {
-                if (const size_t* stateIndex = componentRegistry.runtimeStateMapping.Find(StringID{typeId})) {
-                    componentRegistry.runtimeState[*stateIndex].deserialize(registry, entity, compReader);
+                if (const size_t* stateIndex = state->componentRegistry.runtimeStateMapping.Find(StringID{typeId})) {
+                    state->componentRegistry.runtimeState[*stateIndex].deserialize(ctx, state, registry, entity, compReader);
                     return;
                 }
                 LOG_WARN(Engine, "Scene component key {} matches no registered component; dropped on load", typeId);
@@ -188,7 +188,7 @@ StringID LoadScene(Engine::ComponentRegistry& componentRegistry, Engine::SystemR
             }
 
             const auto start = std::chrono::steady_clock::now();
-            componentRegistry.registry[*index].deserialize(registry, entity, compReader);
+            state->componentRegistry.registry[*index].deserialize(ctx, state, registry, entity, compReader);
             if (*index < MAX_PROFILED_COMPONENT_TYPES) {
                 typeNanos[*index] += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
                 typeHits[*index]++;
@@ -197,7 +197,7 @@ StringID LoadScene(Engine::ComponentRegistry& componentRegistry, Engine::SystemR
         registry.Add<Component::SceneRuntime>(entity, sceneId);
     });
 
-    LogDeserializeBreakdown(componentRegistry, entityCount, createNanos, typeNanos, typeHits);
+    LogDeserializeBreakdown(state->componentRegistry, entityCount, createNanos, typeNanos, typeHits);
     return sceneId;
 }
 
@@ -217,7 +217,7 @@ void DeserializeAll(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
 {
     ZoneScoped;
     for (Engine::Scene& scene : snapshots) {
-        StringID loadedId = LoadScene(state->componentRegistry, registry, Engine::TextReader(scene.content.Data(), scene.content.Size()));
+        StringID loadedId = LoadScene(ctx, state, registry, Engine::TextReader(scene.content.Data(), scene.content.Size()));
         {
             ZoneScopedN("SortOrder");
             uint64_t maxSortOrder = 0;
@@ -369,7 +369,7 @@ LoadSceneResult LoadSceneFromFile(Engine::EngineContext* ctx, Engine::EngineStat
     }
 
     const Engine::TextReader sceneReader(map.data + header->dataOffset, map.size - header->dataOffset);
-    StringID loadedId = LoadScene(state->componentRegistry, registry, sceneReader);
+    StringID loadedId = LoadScene(ctx, state, registry, sceneReader);
     assert(loadedId == sceneId && "Scene ID in file does not match registry key, file was likely saved with a mismatched ID");
     uint64_t maxSortOrder = 0; {
         ZoneScopedN("SortOrder");
@@ -816,16 +816,16 @@ static Engine::ComponentEntry* FindPrefabComponentEntry(Engine::ComponentRegistr
     return entry.bInstanceOnly ? nullptr : &entry;
 }
 
-static void ApplyPrefabBody(Engine::EngineState* state, const Engine::WPrefabData& prefab, entt::entity entity, bool bOnlyMissing, Engine::SystemRegistry& registry)
+static void ApplyPrefabBody(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Engine::WPrefabData& prefab, entt::entity entity, bool bOnlyMissing)
 {
     prefab.Body().ForEachBlock([&](std::string_view opener, const Engine::TextReader& compReader) {
         Engine::ComponentEntry* entry = FindPrefabComponentEntry(state->componentRegistry, opener);
-        if (!entry || (bOnlyMissing && entry->has(registry, entity))) { return; }
-        entry->deserialize(registry, entity, compReader);
+        if (!entry || (bOnlyMissing && entry->has(ctx, state, registry, entity))) { return; }
+        entry->deserialize(ctx, state, registry, entity, compReader);
     });
 }
 
-static uint32_t WritePrefabBody(Engine::EngineState* state, entt::entity entity, Engine::TextWriter& w, Engine::SystemRegistry& registry)
+static uint32_t WritePrefabBody(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, Engine::TextWriter& w)
 {
     auto* transform = registry.TryGetMut<Component::TransformComponent>(entity);
     const glm::vec3 translation = transform ? transform->translation : glm::vec3(0.0f);
@@ -833,9 +833,9 @@ static uint32_t WritePrefabBody(Engine::EngineState* state, entt::entity entity,
 
     uint32_t componentCount = 0;
     for (Engine::ComponentEntry& entry : state->componentRegistry.registry) {
-        if (entry.bInstanceOnly || !entry.has(registry, entity)) { continue; }
+        if (entry.bInstanceOnly || !entry.has(ctx, state, registry, entity)) { continue; }
         w.BeginBlock(entry.typeId.id);
-        entry.serialize(registry, entity, w);
+        entry.serialize(ctx, state, registry, entity, w);
         w.EndBlock();
         componentCount++;
     }
@@ -894,7 +894,7 @@ void SaveEntityAsPrefab(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
     Core::Vector<std::byte> body(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     Engine::TextWriter w(body);
-    const uint32_t componentCount = WritePrefabBody(state, entity, w, registry);
+    const uint32_t componentCount = WritePrefabBody(ctx, state, registry, entity, w);
     const uint64_t prefabId = Random::NextU64();
     if (!WritePrefabFile(ctx, path, prefabId, prefabName, body, componentCount)) { return; }
 
@@ -918,7 +918,7 @@ entt::entity SpawnPrefab(Engine::EngineContext* ctx, Engine::EngineState* state,
     }
 
     const entt::entity entity = CreateSceneEntity(state, registry);
-    ApplyPrefabBody(state, *prefabData, entity, false, registry);
+    ApplyPrefabBody(ctx, state, registry, *prefabData, entity, false);
     registry.GetMut<Component::TransformComponent>(entity).translation = spawnPosition;
     registry.Set<Component::PrefabInstanceComponent>(entity, prefabId);
 
@@ -953,7 +953,7 @@ void ResolvePrefabLoads(Engine::EngineContext* ctx, Engine::EngineState* state, 
             cacheIt = &prefabCache.Emplace(prefabInst.prefabId, std::move(*prefabData));
         }
 
-        ApplyPrefabBody(state, *cacheIt, entity, true, registry);
+        ApplyPrefabBody(ctx, state, registry, *cacheIt, entity, true);
     }
 }
 
@@ -985,7 +985,7 @@ entt::entity BeginPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* st
 
     const entt::entity entity = CreateSceneEntity(state, registry);
     registry.Add<Component::DoNotSerializeTag>(entity);
-    ApplyPrefabBody(state, *prefabData, entity, false, registry);
+    ApplyPrefabBody(ctx, state, registry, *prefabData, entity, false);
     registry.GetMut<Component::TransformComponent>(entity).translation = position;
 
     state->editor.editingPrefabId = prefabId;
@@ -1012,7 +1012,7 @@ static bool PropagatePrefabChange(Engine::EngineContext* ctx, Engine::EngineStat
         Engine::ComponentEntry* entry = FindPrefabComponentEntry(state->componentRegistry, opener);
         if (!entry) { return; }
         const Engine::TextReader before = oldBody.Block(Core::ShortString(opener).c_str());
-        if (entry->has(registry, entity)) {
+        if (entry->has(ctx, state, registry, entity)) {
             if (before.IsValid() && entry->propagate && entry->propagate(ctx, state, registry, entity, before, after)) {
                 if (entry->typeId == TypeSID<Component::TransformComponent>()) {
                     registry.Set<Component::DirtyTransformRequest>(entity);
@@ -1021,18 +1021,18 @@ static bool PropagatePrefabChange(Engine::EngineContext* ctx, Engine::EngineStat
             }
         }
         else if (!before.IsValid()) {
-            entry->deserialize(registry, entity, after);
+            entry->deserialize(ctx, state, registry, entity, after);
             bChanged = true;
         }
     });
     oldBody.ForEachBlock([&](std::string_view opener, const Engine::TextReader& before) {
         Engine::ComponentEntry* entry = FindPrefabComponentEntry(state->componentRegistry, opener);
-        if (!entry || newBody.Block(Core::ShortString(opener).c_str()).IsValid() || !entry->has(registry, entity)) { return; }
+        if (!entry || newBody.Block(Core::ShortString(opener).c_str()).IsValid() || !entry->has(ctx, state, registry, entity)) { return; }
         fragment.Clear();
         Engine::TextWriter fw(fragment);
-        entry->serialize(registry, entity, fw);
+        entry->serialize(ctx, state, registry, entity, fw);
         if (std::string_view(reinterpret_cast<const char*>(fragment.Data()), fragment.Size()) == before.Span()) {
-            entry->remove(registry, entity);
+            entry->remove(ctx, state, registry, entity);
             bChanged = true;
         }
     });
@@ -1059,7 +1059,7 @@ void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 
     Core::Vector<std::byte> body(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     Engine::TextWriter w(body);
-    const uint32_t componentCount = WritePrefabBody(state, state->editor.editingPrefabEntity, w, registry);
+    const uint32_t componentCount = WritePrefabBody(ctx, state, registry, state->editor.editingPrefabEntity, w);
     if (!WritePrefabFile(ctx, path, prefabId.id, prefabName.c_str(), body, componentCount)) { return; }
 
     const Engine::TextReader newBody(body.Data(), body.Size());
@@ -1091,7 +1091,7 @@ static void BeginPIESession(Engine::EngineContext* ctx, Engine::EngineState* sta
     state->editor.pieSnapshot = SerializeAll(ctx, state, registry, state->editor.loadedScenes);
 #endif
 
-    LockStaticTransforms(state, registry);
+    LockStaticTransforms(ctx, state, registry);
     state->runStartTime = state->timeFrame->totalTime;
     state->bRunUsesRuntimeScenes = bUseRuntimeScenes;
     if (bUseRuntimeScenes) {

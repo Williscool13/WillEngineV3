@@ -18,12 +18,12 @@
 
 namespace Engine
 {
-static bool MovesItself(const EngineState* state, entt::entity entity, const Engine::SystemRegistry& registry)
+static bool MovesItself(const EngineContext* ctx, const EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity)
 {
     if (registry.Has<Component::DynamicPhysicsBodyRuntime>(entity)) { return true; }
     if (const auto* body = registry.TryGet<Component::PhysicsBodyDesc>(entity); body && body->motionType != Component::PhysicsMotionType::Static) { return true; }
     for (const ComponentEntry& entry : state->componentRegistry.registry) {
-        if (entry.bMovesEntity && entry.has(registry, entity)) { return true; }
+        if (entry.bMovesEntity && entry.has(ctx, state, registry, entity)) { return true; }
     }
     return false;
 }
@@ -34,17 +34,17 @@ static const char* EntityName(const Engine::SystemRegistry& registry, entt::enti
     return name ? name->name.c_str() : "(unnamed)";
 }
 
-bool IsMovedAtRuntime(const EngineState* state, entt::entity entity, SystemRegistry& registry)
+bool IsMovedAtRuntime(const EngineContext* ctx, const EngineState* state, SystemRegistry& registry, entt::entity entity)
 {
     for (entt::entity e = entity; e != entt::null && registry.Valid(e);) {
-        if (MovesItself(state, e, registry)) { return true; }
+        if (MovesItself(ctx, state, registry, e)) { return true; }
         const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(e);
         e = hierarchy ? hierarchy->parent : entt::null;
     }
     return false;
 }
 
-static void WarnIfBakedLightMoves(EngineState* state, entt::entity entity, Component::LightShadowMode mode, MobilityAssignResult& result, SystemRegistry& registry)
+static void WarnIfBakedLightMoves(EngineContext* ctx, EngineState* state, SystemRegistry& registry, entt::entity entity, Component::LightShadowMode mode, MobilityAssignResult& result)
 {
     const auto* transform = registry.TryGet<Component::TransformComponent>(entity);
     if (mode != Component::LightShadowMode::Baked || !transform || transform->mobility != Component::Mobility::Movable) { return; }
@@ -52,7 +52,7 @@ static void WarnIfBakedLightMoves(EngineState* state, entt::entity entity, Compo
     LOG_WARN(Engine, "Light {} bakes its shadows but is Movable; its map will go stale", EntityName(registry, entity));
 }
 
-MobilityAssignResult AssignMobility(EngineState* state, SystemRegistry& registry)
+MobilityAssignResult AssignMobility(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
     MobilityAssignResult result{};
 
@@ -61,7 +61,7 @@ MobilityAssignResult AssignMobility(EngineState* state, SystemRegistry& registry
             ++result.lockedCount;
         }
         else {
-            const Component::Mobility mobility = IsMovedAtRuntime(state, entity, registry) ? Component::Mobility::Movable : Component::Mobility::Static;
+            const Component::Mobility mobility = IsMovedAtRuntime(ctx, state, registry, entity) ? Component::Mobility::Movable : Component::Mobility::Static;
             if (transform.mobility != mobility) {
                 transform.mobility = mobility;
                 ++result.changedCount;
@@ -76,21 +76,21 @@ MobilityAssignResult AssignMobility(EngineState* state, SystemRegistry& registry
     }
 
     for (const auto [entity, light] : registry.View<Component::AreaLightComponent>().each()) {
-        WarnIfBakedLightMoves(state, entity, light.shadowMode, result, registry);
+        WarnIfBakedLightMoves(ctx, state, registry, entity, light.shadowMode, result);
     }
     for (const auto [entity, light] : registry.View<Component::SphereLightComponent>().each()) {
-        WarnIfBakedLightMoves(state, entity, light.shadowMode, result, registry);
+        WarnIfBakedLightMoves(ctx, state, registry, entity, light.shadowMode, result);
     }
     return result;
 }
 
-void LockStaticTransforms(EngineState* state, SystemRegistry& registry)
+void LockStaticTransforms(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
     for (const auto [entity, transform] : registry.View<Component::TransformComponent>(entt::exclude<Component::CameraRuntime>).each()) {
         // A Static physics body never moves while running either, whatever the mobility says, so its collider cannot be left behind.
         const auto* body = registry.TryGet<Component::PhysicsBodyDesc>(entity);
         const bool bStaticBody = body != nullptr && body->motionType == Component::PhysicsMotionType::Static;
-        if ((transform.mobility != Component::Mobility::Static && !bStaticBody) || IsMovedAtRuntime(state, entity, registry)) { continue; }
+        if ((transform.mobility != Component::Mobility::Static && !bStaticBody) || IsMovedAtRuntime(ctx, state, registry, entity)) { continue; }
         registry.Set<Component::StaticTransformLockRuntime>(entity, transform.translation, transform.rotation, transform.scale, false);
     }
 }
