@@ -15,7 +15,7 @@
 #include "resources/scene/scene_format.h"
 #include "resources/scene/play_format.h"
 #include "editor/asset-generation/miscellaneous_asset_generate.h"
-#include "logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/resource_manager.h"

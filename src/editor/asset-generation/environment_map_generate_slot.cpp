@@ -9,7 +9,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "asset_generation_types.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/resources/environment_map/environment_map_format.h"
 #include "engine/resources/environment_map/probe_format.h"
 #include "engine/resources/wimage_format.h"
@@ -865,9 +865,9 @@ bool EnvironmentMapGenerateSlot::WriteWEnvMapFile()
         }
     }
 
-    auto maxCompressedSize = Engine::CompressMaxSize(Engine::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realCompressedSize = Engine::Compress(Engine::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
     Engine::WEnvMapHeader header{};
     header.environmentMapId = environmentMapId.id;
@@ -912,9 +912,9 @@ bool EnvironmentMapGenerateSlot::WriteWProbeFile()
         }
     }
 
-    auto maxCompressedSize = Engine::CompressMaxSize(Engine::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realCompressedSize = Engine::Compress(Engine::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
     Engine::WProbeHeader header{};
     header.probeId = probeId;

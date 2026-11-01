@@ -10,7 +10,7 @@
 
 #include "core/containers/inline_path.h"
 #include "core/containers/vector.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 
 namespace Engine
 {
@@ -18,6 +18,8 @@ constexpr uint32_t TEXTURE_MAJOR_VERSION = 1;
 constexpr uint32_t TEXTURE_MINOR_VERSION = 1;
 constexpr size_t WTEXTURE_NAME_LENGTH = 128;
 constexpr size_t WTEXTURE_GEN_SOURCE_LENGTH = 256;
+
+constexpr Utils::CompressionType DEFAULT_TEXTURE_COMPRESSION = Utils::CompressionType::Zstd;
 
 enum class TextureCategory : uint32_t
 {
@@ -46,7 +48,7 @@ struct WTextureHeader
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    CompressionType compressionType{DEFAULT_TEXTURE_COMPRESSION};
+    Utils::CompressionType compressionType{DEFAULT_TEXTURE_COMPRESSION};
 
     bool bUngenerated{false};
     char genSource[WTEXTURE_GEN_SOURCE_LENGTH]{};

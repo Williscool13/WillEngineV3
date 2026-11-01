@@ -16,7 +16,7 @@
 #include "core/containers/fixed_map.h"
 #include "core/containers/inline_map.h"
 #include "core/containers/vector.h"
-#include "logging/engine_log.h"
+#include "utils/logging/log.h"
 
 namespace AssetLoad
 {

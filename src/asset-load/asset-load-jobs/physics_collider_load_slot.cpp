@@ -16,7 +16,7 @@
 #include "core/containers/span.h"
 #include "core/containers/vector.h"
 #include "core/memory/memory_manager.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/resources/model/model_format.h"
 #include "engine/resources/physics/collider_generation.h"
 #include "engine/resources/physics/physics_collider_asset.h"
@@ -96,7 +96,7 @@ static bool ReadModelColliderGeometry(const Core::Path& source, uint32_t nodeInd
         if (header.dataOffset + header.compressedBodySize > map.size) { return false; }
 
         Core::HeapArray<uint8_t> body(&mm->AssetsScratch(), Core::AllocTag::Physics, header.uncompressedBodySize);
-        Engine::Decompress(header.compressionType, map.data + header.dataOffset, header.compressedBodySize, body.Data(), header.uncompressedBodySize);
+        Utils::Decompress(header.compressionType, map.data + header.dataOffset, header.compressedBodySize, body.Data(), header.uncompressedBodySize);
 
         auto readArray = [&]<typename T>(Core::HeapArray<T>& vec, uint32_t offset, uint32_t count) {
             if (count > 0) {

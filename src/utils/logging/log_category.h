@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_LOG_CATEGORY_H
 #define WILL_ENGINE_LOG_CATEGORY_H
 
-namespace Engine
+namespace Utils
 {
 enum class LogCategory
 {
@@ -23,6 +23,6 @@ enum class LogCategory
 inline constexpr const char* kCategoryNames[] = {
     "Engine", "Renderer", "Physics", "Audio", "Asset", "Game", "Temp", "MCP"
 };
-} // Engine
+} // Utils
 
 #endif //WILL_ENGINE_LOG_CATEGORY_H

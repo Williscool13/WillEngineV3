@@ -6,7 +6,7 @@
 
 #include <cstring>
 
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "render/vulkan/vk_helpers.h"
 
 namespace Engine

@@ -14,7 +14,7 @@
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
 #include "engine/core/probe_id.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "platform/paths.h"
 #include "platform/file_utils.h"
 #include "core/containers/inline_string.h"

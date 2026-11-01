@@ -12,8 +12,8 @@
 #include "core/containers/heap_array.h"
 #include "core/containers/inline_function.h"
 #include "core/memory/memory_manager.h"
-#include "engine/compression/compression.h"
-#include "engine/logging/engine_log.h"
+#include "utils/compression/compression.h"
+#include "utils/logging/log.h"
 #include "engine/resources/texture/texture_format.h"
 #include "engine/resources/wimage_format.h"
 #include "platform/file_utils.h"
@@ -42,9 +42,9 @@ bool WriteRawBytesWTexture(Core::MemoryManager* memoryManager, const char* outpu
     assert(dataBytes == Engine::WImageFaceSize(blob.Data(), 0) && "Raw data does not match blob level size");
     memcpy(Engine::WImageFaceData(blob.Data(), 0, 0), data, dataBytes);
 
-    auto maxCompressedSize = Engine::CompressMaxSize(Engine::DEFAULT_TEXTURE_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_TEXTURE_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realSize = Engine::Compress(Engine::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realSize = Utils::Compress(Engine::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
     Engine::WTextureHeader header{};
     header.textureId = id.id;

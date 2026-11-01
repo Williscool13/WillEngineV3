@@ -10,13 +10,15 @@
 
 #include "core/containers/inline_path.h"
 #include "core/containers/vector.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 
 namespace Engine
 {
 constexpr uint32_t ENV_MAP_MAJOR_VERSION = 1;
 constexpr uint32_t ENV_MAP_MINOR_VERSION = 0;
 constexpr size_t WENVMAP_NAME_LENGTH = 128;
+
+constexpr Utils::CompressionType DEFAULT_ENV_MAP_COMPRESSION = Utils::CompressionType::Zstd;
 
 struct WEnvMapHeader
 {
@@ -34,7 +36,7 @@ struct WEnvMapHeader
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
+    Utils::CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
 };
 
 bool WriteWEnvMapHeader(Core::Vector<std::byte>& out, const WEnvMapHeader& header);

@@ -4,7 +4,7 @@
 
 #include "engine/resources/light/analytic_light_store.h"
 
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine

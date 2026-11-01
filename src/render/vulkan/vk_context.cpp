@@ -19,7 +19,7 @@
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vk_enum_string_helper.h>
 
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "render/vulkan/vk_utils.h"
 
 namespace Render

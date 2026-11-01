@@ -5,8 +5,8 @@
 #ifndef WILL_ENGINE_ENGINE_ASSERT_H
 #define WILL_ENGINE_ENGINE_ASSERT_H
 
-#include "engine_log.h"
-#include "engine_logger.h"
+#include "log.h"
+#include "category_logger.h"
 
 #ifndef WDEBUG
     #define ENGINE_ASSERT(category, cond, fmt, ...) ((void)0)
@@ -15,7 +15,7 @@
         do { \
             if (!(cond)) { \
                 LOG_CRITICAL(category, "Assert failed [" #cond "]: " fmt, ##__VA_ARGS__); \
-                Engine::EngineLogger::Flush(); \
+                Utils::CategoryLogger::Flush(); \
                 __debugbreak(); \
             } \
         } while(0)

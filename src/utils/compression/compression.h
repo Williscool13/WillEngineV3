@@ -6,7 +6,7 @@
 #define WILL_ENGINE_COMPRESSION_H
 #include <cstdint>
 
-namespace Engine
+namespace Utils
 {
 enum class CompressionType : uint32_t
 {
@@ -15,11 +15,6 @@ enum class CompressionType : uint32_t
     LZ4 = 2,
     Zstd = 3,
 };
-
-constexpr CompressionType DEFAULT_STATIC_MODEL_COMPRESSION = CompressionType::Zstd;
-constexpr CompressionType DEFAULT_TEXTURE_COMPRESSION = CompressionType::Zstd;
-constexpr CompressionType DEFAULT_ENV_MAP_COMPRESSION = CompressionType::Zstd;
-constexpr CompressionType DEFAULT_FONT_COMPRESSION = CompressionType::Zstd;
 
 size_t CompressZlibMaxSize(size_t size);
 
@@ -52,6 +47,6 @@ size_t CompressMaxSize(CompressionType type, size_t size);
 size_t Compress(CompressionType type, const void* uncompressedData, size_t uncompressedSize, void* compressedData, size_t compressedSize);
 
 void Decompress(CompressionType type, const void* compressedData, size_t compressedSize, void* decompressedData, size_t uncompressedSize);
-} // Engine
+} // Utils
 
 #endif //WILL_ENGINE_COMPRESSION_H

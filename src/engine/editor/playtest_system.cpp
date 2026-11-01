@@ -15,7 +15,7 @@
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/resources/scene/play_format.h"
 #include "engine/serialization/text_reader.h"
 #include "engine/serialization/text_writer.h"

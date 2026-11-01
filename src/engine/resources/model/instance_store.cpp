@@ -11,7 +11,7 @@
 #include "engine/resources/model/static_model.h"
 #include "render/shaders/lights_interop.h"
 #include "render/interface/render_interface.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 
 namespace Engine
 {

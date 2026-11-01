@@ -12,7 +12,7 @@
 #include "core/containers/inline_string.h"
 #include "asset-load/async_asset_load_manager.h"
 #include "core/memory/tlsf_allocator.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/resource_manager.h"

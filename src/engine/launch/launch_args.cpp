@@ -13,7 +13,7 @@
 
 #include "engine/engine_api.h"
 #include "engine/console/console.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "platform/file_utils.h"
 
 namespace Engine::Args

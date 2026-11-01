@@ -13,7 +13,7 @@
 #include "core/containers/heap_array.h"
 #include "core/memory/memory_manager.h"
 #include "meshoptimizer/src/meshoptimizer.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/resources/model/model_format.h"
 #include "engine/resources/model/static_model.h"
 #include "engine/serialization/serialization.h"
@@ -217,7 +217,7 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
         }
 
         body = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, header.uncompressedBodySize);
-        Engine::Decompress(header.compressionType, map.data + header.dataOffset, header.compressedBodySize, body.Data(), header.uncompressedBodySize);
+        Utils::Decompress(header.compressionType, map.data + header.dataOffset, header.compressedBodySize, body.Data(), header.uncompressedBodySize);
 
         const size_t nodeDataStart = header.dataOffset + header.compressedBodySize;
         const size_t nodesSize = map.size - nodeDataStart;

@@ -11,8 +11,8 @@
 
 #include "core/containers/heap_array.h"
 #include "core/containers/vector.h"
-#include "engine/compression/compression.h"
-#include "engine/logging/engine_log.h"
+#include "utils/compression/compression.h"
+#include "utils/logging/log.h"
 #include "engine/resources/font/font_format.h"
 #include "engine/serialization/serialization.h"
 #include "platform/file_utils.h"
@@ -300,9 +300,9 @@ bool FontGenerateSlot::GenerateAndWrite()
     size_t compressedSize = 0;
     Core::HeapArray<uint8_t> slugCompressed{};
     if (slugUncompressed > 0) {
-        const size_t compressMaxSize = Engine::CompressMaxSize(Engine::DEFAULT_FONT_COMPRESSION, slugUncompressed);
+        const size_t compressMaxSize = Utils::CompressMaxSize(Engine::DEFAULT_FONT_COMPRESSION, slugUncompressed);
         slugCompressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, compressMaxSize);
-        compressedSize = Engine::Compress(Engine::DEFAULT_FONT_COMPRESSION, slugTexels.Data(), slugUncompressed, slugCompressed.Data(), compressMaxSize);
+        compressedSize = Utils::Compress(Engine::DEFAULT_FONT_COMPRESSION, slugTexels.Data(), slugUncompressed, slugCompressed.Data(), compressMaxSize);
     }
 
     const uint32_t sdfCols = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<float>(glyphInfos.Size()))));
@@ -376,9 +376,9 @@ bool FontGenerateSlot::GenerateAndWrite()
     size_t sdfCompressedSize = 0;
     Core::HeapArray<uint8_t> sdfCompressed{};
     if (sdfUncompressed > 0) {
-        const size_t compressMaxSize = Engine::CompressMaxSize(Engine::DEFAULT_FONT_COMPRESSION, sdfUncompressed);
+        const size_t compressMaxSize = Utils::CompressMaxSize(Engine::DEFAULT_FONT_COMPRESSION, sdfUncompressed);
         sdfCompressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, compressMaxSize);
-        sdfCompressedSize = Engine::Compress(Engine::DEFAULT_FONT_COMPRESSION, sdfAtlas.Data(), sdfUncompressed, sdfCompressed.Data(), compressMaxSize);
+        sdfCompressedSize = Utils::Compress(Engine::DEFAULT_FONT_COMPRESSION, sdfAtlas.Data(), sdfUncompressed, sdfCompressed.Data(), compressMaxSize);
     }
 
     Engine::WFontHeader header{};

@@ -14,7 +14,7 @@
 #include "core/containers/set.h"
 #include "core/containers/virtual_array.h"
 #include "core/containers/inline_path.h"
-#include "logging/engine_log.h"
+#include "utils/logging/log.h"
 
 namespace Engine
 {

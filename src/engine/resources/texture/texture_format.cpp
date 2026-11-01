@@ -7,7 +7,7 @@
 #include <charconv>
 #include <cstring>
 
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/serialization/text_parse.h"
 #include "platform/file_utils.h"
 
@@ -88,7 +88,7 @@ static std::optional<WTextureHeader> ReadWTextureHeaderInternal(const void* data
         else if (strncmp(line, "compression ", 12) == 0) {
             uint32_t v = 0;
             std::from_chars(line + 12, line + LINE_BUF, v);
-            header.compressionType = static_cast<CompressionType>(v);
+            header.compressionType = static_cast<Utils::CompressionType>(v);
             bCompressionSeen = true;
         }
         else if (strncmp(line, "category ", 9) == 0) {

@@ -9,7 +9,7 @@
 #include <optional>
 
 #include "core/containers/inline_path.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/resources/environment_map/environment_map_format.h"
 
 namespace Engine
@@ -44,7 +44,7 @@ struct WProbeHeader
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
+    Utils::CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
 
     uint32_t resolution{0};
     ProbeBakeSnapshot snapshot{};

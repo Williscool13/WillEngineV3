@@ -6,7 +6,7 @@
 
 #include "core/containers/vector.h"
 #include "core/memory/memory_manager.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/resources/environment_map/environment_map_format.h"
 #include "engine/resources/font/font_format.h"
 #include "engine/resources/model/model_format.h"

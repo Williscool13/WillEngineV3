@@ -11,7 +11,7 @@
 
 #include "core/containers/inline_set.h"
 #include "engine/core/access_set.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 
 namespace Engine
 {

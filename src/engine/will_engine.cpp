@@ -39,8 +39,8 @@
 #include "core/containers/inline_string.h"
 #include "core/containers/inline_vector.h"
 #include "core/memory/concurrent_queue_traits.h"
-#include "logging/engine_assert.h"
-#include "logging/engine_logger.h"
+#include "utils/logging/engine_assert.h"
+#include "utils/logging/category_logger.h"
 #include "mcp/mcp_server.h"
 #include "mcp/mcp_tools_engine.h"
 #include "physics/physics_world.h"
@@ -301,7 +301,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     });
 
 #if LOGGING_ENABLED
-    engineLogger = new(memoryManager.PersistentAllocRaw(sizeof(EngineLogger), Core::AllocTag::EngineLogger)) EngineLogger(memoryManager);
+    engineLogger = new(memoryManager.PersistentAllocRaw(sizeof(Utils::CategoryLogger), Core::AllocTag::EngineLogger)) Utils::CategoryLogger(memoryManager);
     engineLogger->Init(logger);
 #endif
 
@@ -2131,7 +2131,7 @@ void WillEngine::Cleanup()
     {
         ZoneScopedN("LoggerShutdown");
         engineLogger->Shutdown();
-        engineLogger->~EngineLogger();
+        engineLogger->~CategoryLogger();
     }
 #endif
 }

@@ -2,14 +2,14 @@
 // Created by William on 2026-02-23.
 //
 
-#ifndef WILL_ENGINE_ENGINE_LOG_H
-#define WILL_ENGINE_ENGINE_LOG_H
+#ifndef WILL_ENGINE_UTILS_LOG_H
+#define WILL_ENGINE_UTILS_LOG_H
 
 #include <atomic>
 #include <spdlog/spdlog.h>
-#include "engine_logger.h"
+#include "category_logger.h"
 
-namespace Engine
+namespace Utils
 {
 inline spdlog::logger* CachedCategoryLogger(LogCategory category)
 {
@@ -22,25 +22,25 @@ inline spdlog::logger* CachedCategoryLogger(LogCategory category)
     }
     return logger;
 }
-} // Engine
+} // Utils
 
 #define LOG_TRACE(category, fmt, ...) \
-    SPDLOG_LOGGER_TRACE(Engine::CachedCategoryLogger(Engine::LogCategory::category), fmt, ##__VA_ARGS__)
+    SPDLOG_LOGGER_TRACE(Utils::CachedCategoryLogger(Utils::LogCategory::category), fmt, ##__VA_ARGS__)
 #define LOG_DEBUG(category, fmt, ...) \
-    SPDLOG_LOGGER_DEBUG(Engine::CachedCategoryLogger(Engine::LogCategory::category), fmt, ##__VA_ARGS__)
+    SPDLOG_LOGGER_DEBUG(Utils::CachedCategoryLogger(Utils::LogCategory::category), fmt, ##__VA_ARGS__)
 #define LOG_INFO(category, fmt, ...) \
-    SPDLOG_LOGGER_INFO(Engine::CachedCategoryLogger(Engine::LogCategory::category), fmt, ##__VA_ARGS__)
+    SPDLOG_LOGGER_INFO(Utils::CachedCategoryLogger(Utils::LogCategory::category), fmt, ##__VA_ARGS__)
 #define LOG_WARN(category, fmt, ...) \
-    SPDLOG_LOGGER_WARN(Engine::CachedCategoryLogger(Engine::LogCategory::category), fmt, ##__VA_ARGS__)
+    SPDLOG_LOGGER_WARN(Utils::CachedCategoryLogger(Utils::LogCategory::category), fmt, ##__VA_ARGS__)
 #define LOG_ERROR(category, fmt, ...) \
-    SPDLOG_LOGGER_ERROR(Engine::CachedCategoryLogger(Engine::LogCategory::category), fmt, ##__VA_ARGS__)
+    SPDLOG_LOGGER_ERROR(Utils::CachedCategoryLogger(Utils::LogCategory::category), fmt, ##__VA_ARGS__)
 #define LOG_CRITICAL(category, fmt, ...) \
-    SPDLOG_LOGGER_CRITICAL(Engine::CachedCategoryLogger(Engine::LogCategory::category), fmt, ##__VA_ARGS__)
+    SPDLOG_LOGGER_CRITICAL(Utils::CachedCategoryLogger(Utils::LogCategory::category), fmt, ##__VA_ARGS__)
 
 #define LOG_FLUSH(category) \
     do { \
-        auto* _logger = Engine::CachedCategoryLogger(Engine::LogCategory::category); \
+        auto* _logger = Utils::CachedCategoryLogger(Utils::LogCategory::category); \
         if (_logger) { _logger->flush(); } \
     } while(0)
 
-#endif //WILL_ENGINE_ENGINE_LOG_H
+#endif //WILL_ENGINE_UTILS_LOG_H

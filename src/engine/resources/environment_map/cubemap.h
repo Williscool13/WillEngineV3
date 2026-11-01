@@ -6,7 +6,7 @@
 #define WILL_ENGINE_CUBEMAP_H
 #include "render/interface/render_interface.h"
 #include "core/containers/inline_path.h"
-#include "engine/compression/compression.h"
+#include "engine/resources/environment_map/environment_map_format.h"
 #include "core/containers/inline_string.h"
 #include "render/descriptors/vk_bindless_resources_sampler_images.h"
 #include "engine/asset_manager_types.h"
@@ -34,7 +34,7 @@ struct Cubemap
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
+    Utils::CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
     LoadState loadState{LoadState::NotLoaded};
     Render::BindlessCubemapHandle bindlessHandle{};
 

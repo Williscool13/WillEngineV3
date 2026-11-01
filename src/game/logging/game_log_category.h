@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_GAME_LOG_CATEGORY_H
 #define WILL_ENGINE_GAME_LOG_CATEGORY_H
 
-#include "engine/logging/engine_logger.h"
+#include "utils/logging/category_logger.h"
 
 namespace Game
 {
@@ -23,7 +23,7 @@ inline constexpr const char* GAME_LOGGER_CATEGORY_NAMES[] = {
     "Culler"
 };
 
-inline void RegisterLogCategories(Engine::EngineLogger* logger)
+inline void RegisterLogCategories(Utils::CategoryLogger* logger)
 {
     if (!logger) { return; }
     for (int i = 0; i < static_cast<int>(LogCategory::Count); ++i) {

@@ -10,7 +10,7 @@
 #include "engine/engine_api.h"
 #include "engine/asset_manager.h"
 #include "engine/include/engine_context.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/components/render/light_components.h"
 #include "engine/editor/probe_bake_system.h"
 #include "engine/resources/wimage_format.h"
@@ -85,8 +85,8 @@ static void WriteShadowMap(EngineContext* ctx, EngineState* state, Engine::Syste
         memcpy(WImageFaceData(blob.Data(), 0, face), reinterpret_cast<const uint8_t*>(pixels.Data()) + face * faceBytes, faceBytes);
     }
 
-    auto compressed = Core::HeapArray<uint8_t>(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::EngineContext, CompressMaxSize(CompressionType::Zstd, blobSize));
-    const size_t compressedSize = Compress(CompressionType::Zstd, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    auto compressed = Core::HeapArray<uint8_t>(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::EngineContext, Utils::CompressMaxSize(Utils::CompressionType::Zstd, blobSize));
+    const size_t compressedSize = Utils::Compress(Utils::CompressionType::Zstd, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
     const IAssetLoader::ShadowMapInfo* previous = registry.Assets().GetShadowMapInfo(shadowId);
     WShadowMapHeader header{};

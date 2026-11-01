@@ -15,8 +15,8 @@
 #include "asset_generator.h"
 #include "core/containers/fixed_map.h"
 #include "core/containers/fixed_vector.h"
-#include "engine/compression/compression.h"
-#include "engine/logging/engine_log.h"
+#include "utils/compression/compression.h"
+#include "utils/logging/log.h"
 #include "engine/resources/model/model_format.h"
 #include "engine/resources/texture/texture_format.h"
 #include "engine/serialization/serialization.h"
@@ -1594,9 +1594,9 @@ bool StaticModelGenerateSlot::WriteStaticModel()
             Engine::WriteMeshInformation(body, mesh);
         }
 
-        auto maxCompressedSize = Engine::CompressMaxSize(Engine::DEFAULT_STATIC_MODEL_COMPRESSION, body.Size());
+        auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_STATIC_MODEL_COMPRESSION, body.Size());
         auto compressedBody = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-        size_t realCompressedSize = Engine::Compress(Engine::DEFAULT_STATIC_MODEL_COMPRESSION, body.Data(), body.Size(), compressedBody.Data(), compressedBody.Size());
+        size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_STATIC_MODEL_COMPRESSION, body.Data(), body.Size(), compressedBody.Data(), compressedBody.Size());
 
         header.compressedBodySize = realCompressedSize;
         header.uncompressedBodySize = body.Size();

@@ -16,7 +16,7 @@
 #include "core/containers/arena_fixed_vector.h"
 #include "engine/asset_manager.h"
 #include "engine/engine_api.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/resources/scene/scene.h"
 #include "engine/resources/prefab/prefab_format.h"
 #include "engine/resources/scene/scene_format.h"

@@ -11,7 +11,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "engine/engine_api.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/components/core_components.h"
 #include "engine/components/render/light_components.h"
 #include "engine/components/render/reflection_probe_component.h"

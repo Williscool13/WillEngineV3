@@ -7,8 +7,8 @@
 #include <semaphore>
 
 #include "asset-load/asset_load_config.h"
-#include "engine/compression/compression.h"
-#include "engine/logging/engine_log.h"
+#include "utils/compression/compression.h"
+#include "utils/logging/log.h"
 #include "core/memory/memory_manager.h"
 #include "engine/resources/texture/texture.h"
 #include "platform/file_utils.h"
@@ -155,7 +155,7 @@ bool TextureLoadSlot::LoadTextureFromDisk()
         }
 
         blobData = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetTexture, outputTexture->uncompressedSize);
-        Engine::Decompress(outputTexture->compressionType, map.data + outputTexture->dataOffset, outputTexture->dataSize, blobData.Data(), outputTexture->uncompressedSize);
+        Utils::Decompress(outputTexture->compressionType, map.data + outputTexture->dataOffset, outputTexture->dataSize, blobData.Data(), outputTexture->uncompressedSize);
 
         if (!blobView.Parse(blobData.Data(), blobData.Size())) {
             LOG_ERROR(Asset, "Failed to parse texture image blob: {}", texturePath.c_str());

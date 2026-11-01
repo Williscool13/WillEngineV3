@@ -25,6 +25,7 @@
 namespace Utils
 {
 class Logger;
+class CategoryLogger;
 }
 
 namespace Editor
@@ -44,7 +45,6 @@ class PhysicsWorld;
 
 namespace Engine
 {
-class EngineLogger;
 class AssetManager;
 }
 
@@ -136,7 +136,7 @@ private: // Main Systems
     Core::MemoryManager memoryManager;
 
 #if LOGGING_ENABLED
-    EngineLogger* engineLogger{};
+    Utils::CategoryLogger* engineLogger{};
 #endif
     enki::TaskScheduler* scheduler{};
     Render::RenderThread* renderThread{};

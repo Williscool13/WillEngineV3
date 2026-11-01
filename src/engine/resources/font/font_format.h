@@ -10,7 +10,7 @@
 
 #include "core/containers/inline_path.h"
 #include "core/containers/vector.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 
 namespace Engine
 {
@@ -19,6 +19,8 @@ constexpr uint32_t FONT_MINOR_VERSION = 0;
 constexpr size_t WFONT_NAME_LENGTH = 128;
 
 constexpr uint32_t FONT_SDF_CELL_PX = 48;
+
+constexpr Utils::CompressionType DEFAULT_FONT_COMPRESSION = Utils::CompressionType::Zstd;
 
 /**
  * Per-glyph metrics stored in the .wsfont body.
@@ -92,7 +94,7 @@ struct WFontHeader
     uint64_t slugDataSize{0};
     /** Uncompressed size of the Slug curve blob. */
     uint64_t slugUncompressedSize{0};
-    CompressionType slugCompressionType{DEFAULT_FONT_COMPRESSION};
+    Utils::CompressionType slugCompressionType{DEFAULT_FONT_COMPRESSION};
 
     /**
      * Single-channel SDF atlas for outline/shadow effects. Fixed grid of sdfCellPx cells, glyph i at

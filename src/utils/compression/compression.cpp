@@ -4,12 +4,12 @@
 
 #include "compression.h"
 
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "miniz/miniz.h"
 #include "lz4/lz4hc.h"
 #include "zstd/lib/zstd.h"
 
-namespace Engine
+namespace Utils
 {
 size_t CompressZlibMaxSize(size_t size)
 {
@@ -137,4 +137,4 @@ void Decompress(CompressionType type, const void* compressedData, size_t compres
             break;
     }
 }
-} // Engine
+} // Utils

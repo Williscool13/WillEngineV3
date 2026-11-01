@@ -31,6 +31,11 @@ namespace enki
 class TaskScheduler;
 }
 
+namespace Utils
+{
+class CategoryLogger;
+}
+
 namespace Core
 {
 struct FrameBuffer;
@@ -67,7 +72,6 @@ class ModelStore;
 class TriLightStore;
 class AnalyticLightStore;
 struct LocalShadowSelection;
-class EngineLogger;
 class AssetManager;
 class IAssetLoader;
 class SystemGraph;
@@ -275,7 +279,7 @@ struct EngineContext
     Core::VirtualArena gameplayArena{};
     Core::VirtualArena editorArena{};
 
-    EngineLogger* engineLogger{nullptr};
+    Utils::CategoryLogger* engineLogger{nullptr};
     EngineServices services{};
     Render::PipelineManager* pipelineManager{nullptr};
 

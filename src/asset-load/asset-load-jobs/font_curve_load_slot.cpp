@@ -8,8 +8,8 @@
 
 #include "asset-load/asset_load_config.h"
 #include "core/memory/memory_manager.h"
-#include "engine/compression/compression.h"
-#include "engine/logging/engine_log.h"
+#include "utils/compression/compression.h"
+#include "utils/logging/log.h"
 #include "engine/resources/font/font.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
@@ -138,11 +138,11 @@ bool FontCurveLoadSlot::LoadCurvesFromDisk()
 
     if (header.slugUncompressedSize > 0) {
         blobData = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetManager, header.slugUncompressedSize);
-        Engine::Decompress(header.slugCompressionType, map.data + header.slugDataOffset, header.slugDataSize, blobData.Data(), header.slugUncompressedSize);
+        Utils::Decompress(header.slugCompressionType, map.data + header.slugDataOffset, header.slugDataSize, blobData.Data(), header.slugUncompressedSize);
     }
     if (header.sdfUncompressedSize > 0) {
         atlasData = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetManager, header.sdfUncompressedSize);
-        Engine::Decompress(header.slugCompressionType, map.data + header.sdfDataOffset, header.sdfDataSize, atlasData.Data(), header.sdfUncompressedSize);
+        Utils::Decompress(header.slugCompressionType, map.data + header.sdfDataOffset, header.sdfDataSize, atlasData.Data(), header.sdfUncompressedSize);
     }
     return true;
 }

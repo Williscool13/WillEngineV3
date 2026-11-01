@@ -6,7 +6,7 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include "core/memory/memory_manager.h"
-#include "engine/logging/log_category.h"
+#include "utils/logging/log_category.h"
 #include "meshoptimizer/src/meshoptimizer.h"
 #include "par/par_shapes_ext.h"
 #include "asset-load/asset-load-jobs/text3d_geometry.h"
@@ -47,7 +47,7 @@ int main(int argc, char* argv[])
     par_shapes_set_allocator(&gTestMemory.AssetsScratch());
     AssetLoad::SetEarcutAllocator(&gTestMemory.AssetsScratch());
 
-    for (const char* name : Engine::kCategoryNames) {
+    for (const char* name : Utils::kCategoryNames) {
         spdlog::stdout_color_mt(name);
     }
 

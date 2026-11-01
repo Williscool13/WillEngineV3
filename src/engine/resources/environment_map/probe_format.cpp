@@ -90,7 +90,7 @@ static std::optional<WProbeHeader> ReadWProbeHeaderInternal(const void* data, ui
         else if (strncmp(line, "compression ", 12) == 0) {
             uint32_t v = 0;
             std::from_chars(line + 12, lineEnd, v);
-            header.compressionType = static_cast<CompressionType>(v);
+            header.compressionType = static_cast<Utils::CompressionType>(v);
             bCompressionSeen = true;
         }
         else if (strncmp(line, "resolution ", 11) == 0) { std::from_chars(line + 11, lineEnd, header.resolution); }

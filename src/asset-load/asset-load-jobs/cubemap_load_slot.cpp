@@ -10,7 +10,7 @@
 #include "asset-load/asset_load_config.h"
 #include "core/containers/heap_array.h"
 #include "core/memory/memory_manager.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/resources/environment_map/environment_map_format.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
@@ -159,7 +159,7 @@ bool CubemapLoadSlot::LoadCubemapFromDisk()
         blobData = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetTexture, outputCubemap->uncompressedSize);
         {
             ZoneScopedN("Decompress");
-            Engine::Decompress(outputCubemap->compressionType, map.data + outputCubemap->dataOffset, outputCubemap->dataSize, blobData.Data(), outputCubemap->uncompressedSize);
+            Utils::Decompress(outputCubemap->compressionType, map.data + outputCubemap->dataOffset, outputCubemap->dataSize, blobData.Data(), outputCubemap->uncompressedSize);
         }
         {
             ZoneScopedN("WImageParse");

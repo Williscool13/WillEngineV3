@@ -12,7 +12,7 @@
 #include "asset-load-jobs/cubemap_load_slot.h"
 #include "asset-load-jobs/text3d_geometry.h"
 #include "core/memory/memory_manager.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/resources/font/font.h"
 #include "engine/resources/model/static_model.h"
 #include "engine/resources/physics/physics_collider_asset.h"

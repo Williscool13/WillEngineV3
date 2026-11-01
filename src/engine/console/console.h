@@ -14,7 +14,7 @@
 #include "core/types/math.h"
 #include "engine/core/origin.h"
 #include "engine/input/input_binding.h"
-#include "engine/logging/log_category.h"
+#include "utils/logging/log_category.h"
 #include "engine/ui/ui.h"
 
 namespace Engine
@@ -62,7 +62,7 @@ struct ConsoleState
 
     bool bLogFiltersInit{false};
     bool logLevelFilter[LOG_LEVEL_COUNT]{};
-    bool logCategoryFilter[static_cast<int>(Engine::LogCategory::Count)]{};
+    bool logCategoryFilter[static_cast<int>(Utils::LogCategory::Count)]{};
     bool gameSubCategoryFilter[MAX_GAME_SUBCATEGORIES]{};
 
     int32_t historyPos{-1};

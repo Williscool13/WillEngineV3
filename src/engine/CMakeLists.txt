@@ -19,11 +19,6 @@ add_library(engine STATIC
         material_manager.cpp
         material_manager.h
         material_store.h
-        logging/engine_logger.cpp
-        logging/engine_logger.h
-        logging/imgui_sink.h
-        logging/engine_log.h
-        logging/log_category.h
         core/entity_ref.cpp
         core/entity_ref.h
         core/registry.h
@@ -112,13 +107,10 @@ add_library(engine STATIC
         serialization/config_serialization.h
         profiles/profile_library.cpp
         profiles/profile_library.h
-        compression/compression.cpp
-        compression/compression.h
         spline/spline.cpp
         spline/spline_frames.cpp
         spline/spline_frames.h
         include/frame_sync.cpp
-        logging/engine_assert.h
         resources/font/font.h
         resources/font/font_format.cpp
         resources/font/font_format.h

@@ -5,7 +5,7 @@
 #include "render_pass.h"
 
 #include <cassert>
-#include "engine/logging/engine_assert.h"
+#include "utils/logging/engine_assert.h"
 
 namespace Render
 {

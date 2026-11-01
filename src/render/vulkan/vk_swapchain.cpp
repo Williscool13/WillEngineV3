@@ -10,7 +10,7 @@
 #include "core/containers/array.h"
 #include "vk_context.h"
 #include "vk_utils.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "render/interface/render_interface.h"
 
 namespace Render

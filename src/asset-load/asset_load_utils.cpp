@@ -9,7 +9,7 @@
 #include "asset-load/asset_load_types.h"
 #include "core/containers/heap_array.h"
 #include "core/memory/memory_manager.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "meshoptimizer/src/meshoptimizer.h"
 
 namespace AssetLoad

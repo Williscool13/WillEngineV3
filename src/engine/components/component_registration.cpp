@@ -4,7 +4,7 @@
 
 #include "component_registration.h"
 
-#include "engine/logging/engine_assert.h"
+#include "utils/logging/engine_assert.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/common/stable_id_component.h"

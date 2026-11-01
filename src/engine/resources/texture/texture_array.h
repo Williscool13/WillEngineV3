@@ -8,7 +8,7 @@
 #include "core/containers/inline_path.h"
 #include "core/containers/inline_string.h"
 #include "engine/asset_manager_types.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/core/texture_array_id.h"
 #include "render/descriptors/vk_bindless_resources_sampler_images.h"
 
@@ -31,7 +31,7 @@ struct TextureArray
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    CompressionType compressionType{CompressionType::Zstd};
+    Utils::CompressionType compressionType{Utils::CompressionType::Zstd};
     LoadState loadState{LoadState::NotLoaded};
     Render::BindlessTextureArrayHandle bindlessHandle{};
 

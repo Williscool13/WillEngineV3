@@ -18,7 +18,7 @@
 #include "core/memory/memory_manager.h"
 #include "core/time/frame_stamp.h"
 #include "engine/engine_api.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "platform/tcp_socket.h"
 #include "platform/thread_utils.h"
 

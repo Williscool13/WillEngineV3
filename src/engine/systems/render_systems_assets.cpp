@@ -14,7 +14,7 @@
 #include "engine/asset_manager.h"
 #include "engine/material_manager.h"
 #include "engine/engine_api.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/components/fwd_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/physics/physics_shape_runtime.h"

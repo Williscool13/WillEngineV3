@@ -5,7 +5,7 @@
 #include "mobility_assign.h"
 
 #include "engine/engine_api.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/core_components.h"

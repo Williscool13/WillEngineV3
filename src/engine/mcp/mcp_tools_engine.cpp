@@ -20,8 +20,8 @@
 #include "render/shaders/restir_interop.h"
 #include "render/shaders/world_grid_interop.h"
 #include "engine/include/engine_context.h"
-#include "engine/logging/engine_logger.h"
-#include "engine/logging/log_category.h"
+#include "utils/logging/category_logger.h"
+#include "utils/logging/log_category.h"
 #include "engine/systems/scene_system.h"
 #include "physics/physics_world.h"
 #include "platform/paths.h"
@@ -244,8 +244,8 @@ static ToolResult GetLogInfo(EngineContext* ctx, EngineState*, Call& call)
     call.SetString("mcpMarkerFormat", "mcp/<callId> begin|end frame=<gameFrame> tool=<name>");
 
     call.BeginArray("categories");
-    for (int i = 0; i < static_cast<int>(LogCategory::Count); ++i) {
-        call.PushString(kCategoryNames[i]);
+    for (int i = 0; i < static_cast<int>(Utils::LogCategory::Count); ++i) {
+        call.PushString(Utils::kCategoryNames[i]);
     }
     call.End();
 

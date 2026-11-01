@@ -11,7 +11,7 @@
 #include "core/containers/inline_string.h"
 #include "core/containers/inline_vector.h"
 #include "core/memory/tlsf_allocator.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "render/render_config.h"
 #include "render/render-view/render_view_helpers.h"
 #include "render/pipelines/pipeline_data.h"

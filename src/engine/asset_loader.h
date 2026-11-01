@@ -131,7 +131,7 @@ public: // Textures
         uint64_t dataOffset{};
         uint64_t dataSize{};
         uint64_t uncompressedSize{};
-        CompressionType compressionType{DEFAULT_TEXTURE_COMPRESSION};
+        Utils::CompressionType compressionType{DEFAULT_TEXTURE_COMPRESSION};
         uint64_t contentVersion{0};
         bool bUngenerated{false};
         TextureCategory category{TextureCategory::Standalone};
@@ -196,7 +196,7 @@ public: // Cubemaps
         uint64_t dataOffset{};
         uint64_t dataSize{};
         uint64_t uncompressedSize{};
-        CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
+        Utils::CompressionType compressionType{DEFAULT_ENV_MAP_COMPRESSION};
         uint64_t contentVersion{0};
     };
 
@@ -223,7 +223,7 @@ public: // Texture arrays
         uint64_t dataOffset{};
         uint64_t dataSize{};
         uint64_t uncompressedSize{};
-        CompressionType compressionType{CompressionType::Zstd};
+        Utils::CompressionType compressionType{Utils::CompressionType::Zstd};
         uint64_t contentVersion{0};
     };
 

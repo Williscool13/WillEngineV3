@@ -18,8 +18,8 @@
 #include "audio/audio_manager.h"
 
 #include "input/input_action_registry.h"
-#include "engine/logging/engine_log.h"
-#include "engine/logging/engine_logger.h"
+#include "utils/logging/log.h"
+#include "utils/logging/category_logger.h"
 #include "mcp/game_mcp_tools.h"
 #include "logging/game_log_category.h"
 #include "ballance/ballance.h"

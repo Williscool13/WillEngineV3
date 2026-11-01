@@ -13,7 +13,7 @@
 #include "core/containers/ring_buffer.h"
 #include "core/containers/span.h"
 
-namespace Engine
+namespace Utils
 {
 struct LogEntry
 {
@@ -144,6 +144,6 @@ private:
     Core::FixedVector<LogEntry>                   sortedEntries;
     Core::InlineVector<Core::InlineString<32>, 32> gameSubCategoryNames;
 };
-} // Engine
+} // Utils
 
 #endif //WILL_ENGINE_IMGUI_SINK_H

@@ -31,7 +31,7 @@
 #include "core/containers/span.h"
 #include "core/string_id.h"
 #include "core/math/math_helpers.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "render/pipelines/pipeline_manager.h"
 #include "render/render-view/render_view_helpers.h"
 #include "render/render-view/csm_views.h"

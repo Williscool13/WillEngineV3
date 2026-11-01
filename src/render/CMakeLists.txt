@@ -140,9 +140,6 @@ target_link_libraries(render PUBLIC
         spdlog::spdlog
         enkiTS
         offsetAllocator
-        miniz
-        lz4
-        zstd
         imgui
         imguizmo
         tracy_interface

@@ -6,7 +6,7 @@
 
 #include <thread>
 
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "utils/image/png_write.h"
 
 namespace Render

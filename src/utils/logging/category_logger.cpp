@@ -2,16 +2,16 @@
 // Created by William on 2026-02-23.
 //
 
-#include "engine_logger.h"
+#include "category_logger.h"
 
-namespace Engine
+namespace Utils
 {
-EngineLogger::EngineLogger(Core::MemoryManager& memoryManager)
+CategoryLogger::CategoryLogger(Core::MemoryManager& memoryManager)
 {
     imguiSink = new(memoryManager.PersistentAllocRaw(sizeof(ImGuiSink), Core::AllocTag::EngineLogger)) ImGuiSink(&memoryManager.Persistent(), Core::AllocTag::EngineLogger);
 }
 
-void EngineLogger::Init(Utils::Logger* baseLogger)
+void CategoryLogger::Init(Logger* baseLogger)
 {
     if (!baseLogger) {
         fmt::println("Engine Logger received nullptr baseLogger");
@@ -42,18 +42,18 @@ void EngineLogger::Init(Utils::Logger* baseLogger)
     }
 }
 
-void EngineLogger::Flush()
+void CategoryLogger::Flush()
 {
     spdlog::apply_all([](const std::shared_ptr<spdlog::logger>& l) { l->flush(); });
 }
 
-void EngineLogger::Shutdown() const
+void CategoryLogger::Shutdown() const
 {
     Flush();
     spdlog::drop_all();
 }
 
-spdlog::logger* EngineLogger::RegisterGameSubCategory(const char* name)
+spdlog::logger* CategoryLogger::RegisterGameSubCategory(const char* name)
 {
     if (const auto existing = spdlog::get(name)) {
         return existing.get();

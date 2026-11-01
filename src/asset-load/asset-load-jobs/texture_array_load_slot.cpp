@@ -6,7 +6,7 @@
 #include "wimage_layer_upload.h"
 
 #include "core/memory/memory_manager.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "platform/file_utils.h"
 #include "render/resource_manager.h"
 #include "engine/resources/texture/texture_array.h"
@@ -128,7 +128,7 @@ bool TextureArrayLoadSlot::LoadFromDisk()
     }
 
     blobData = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetTexture, outputTextureArray->uncompressedSize);
-    Engine::Decompress(outputTextureArray->compressionType, map.data + outputTextureArray->dataOffset, outputTextureArray->dataSize, blobData.Data(), outputTextureArray->uncompressedSize);
+    Utils::Decompress(outputTextureArray->compressionType, map.data + outputTextureArray->dataOffset, outputTextureArray->dataSize, blobData.Data(), outputTextureArray->uncompressedSize);
     if (!blobView.Parse(blobData.Data(), blobData.Size())) {
         SPDLOG_ERROR("Failed to parse texture array image blob: {}", path.c_str());
         return false;

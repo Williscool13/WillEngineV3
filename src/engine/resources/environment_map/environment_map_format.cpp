@@ -71,7 +71,7 @@ static std::optional<WEnvMapHeader> ReadWEnvMapHeaderInternal(const void* data, 
         else if (strncmp(line, "compression ", 12) == 0) {
             uint32_t v = 0;
             std::from_chars(line + 12, line + LINE_BUF, v);
-            header.compressionType = static_cast<CompressionType>(v);
+            header.compressionType = static_cast<Utils::CompressionType>(v);
             bCompressionSeen = true;
         }
     }

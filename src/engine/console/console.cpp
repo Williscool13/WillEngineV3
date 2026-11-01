@@ -11,8 +11,8 @@
 
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
-#include "engine/logging/engine_log.h"
-#include "engine/logging/engine_logger.h"
+#include "utils/logging/log.h"
+#include "utils/logging/category_logger.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/core_components.h"
@@ -534,7 +534,7 @@ static void UpdateLogFilters(Engine::EngineContext* ctx, Engine::EngineState* st
         }
     }
 
-    for (int i = 0; i < static_cast<int>(Engine::LogCategory::Count); ++i) {
+    for (int i = 0; i < static_cast<int>(Utils::LogCategory::Count); ++i) {
         const UI::ToggleAction action = UI::ToggleButton(state, CLAY_IDI("Console_LogCategory", i));
         if (action == UI::ToggleAction::Toggled) {
             c.logCategoryFilter[i] = !c.logCategoryFilter[i];
@@ -818,8 +818,8 @@ static void DrawLogFilters(Engine::EngineContext* ctx, Engine::EngineState* stat
     }
 
     CLAY(CLAY_ID("Console_LogCategoryRow"), { .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIT(0) }, .childGap = 4 } }) {
-        for (int i = 0; i < static_cast<int>(Engine::LogCategory::Count); ++i) {
-            UI::ToggleButtonDraw(state, CLAY_IDI("Console_LogCategory", i), Engine::kCategoryNames[i], c.logCategoryFilter[i], { .activeColor = LOG_LAYER_ACTIVE_COLOR });
+        for (int i = 0; i < static_cast<int>(Utils::LogCategory::Count); ++i) {
+            UI::ToggleButtonDraw(state, CLAY_IDI("Console_LogCategory", i), Utils::kCategoryNames[i], c.logCategoryFilter[i], { .activeColor = LOG_LAYER_ACTIVE_COLOR });
         }
     }
 
@@ -850,7 +850,7 @@ static void DrawLogTab(Engine::EngineContext* ctx, Engine::EngineState* state, c
                 for (const auto& entry : ctx->engineLogger->GetImGuiSink()->GetEntries()) {
                     if (!c.logLevelFilter[static_cast<int>(entry.level)]) { continue; }
 
-                    const bool hasSubCategory = entry.category == Engine::LogCategory::Game && entry.gameSubCategory >= 0
+                    const bool hasSubCategory = entry.category == Utils::LogCategory::Game && entry.gameSubCategory >= 0
                         && entry.gameSubCategory < ConsoleState::MAX_GAME_SUBCATEGORIES;
                     if (hasSubCategory) {
                         if (!c.gameSubCategoryFilter[entry.gameSubCategory]) { continue; }

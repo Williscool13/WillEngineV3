@@ -16,7 +16,7 @@
 #include "engine/components/common/stable_id_component.h"
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include "engine/resources/scene/scene_format.h"
 #include "engine/serialization/text_reader.h"
 #include "engine/serialization/text_writer.h"

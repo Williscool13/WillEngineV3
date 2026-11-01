@@ -72,7 +72,7 @@ static bool ParseFontHeaderFields(char* line, size_t lineBufSize, WFontHeader& h
     else if (strncmp(line, "slug_compression ", 17) == 0) {
         uint32_t v = 0;
         std::from_chars(line + 17, line + lineBufSize, v);
-        header.slugCompressionType = static_cast<CompressionType>(v);
+        header.slugCompressionType = static_cast<Utils::CompressionType>(v);
     }
     else if (strncmp(line, "sdf_cell_px ", 12) == 0) { std::from_chars(line + 12, line + lineBufSize, header.sdfCellPx); }
     else if (strncmp(line, "sdf_cols ", 9) == 0) { std::from_chars(line + 9, line + lineBufSize, header.sdfCols); }

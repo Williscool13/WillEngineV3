@@ -10,7 +10,7 @@
 
 #include "core/containers/inline_path.h"
 #include "core/containers/vector.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 
 namespace Engine
 {
@@ -40,7 +40,7 @@ struct WShadowMapHeader
     uint64_t dataOffset{0};
     uint64_t dataSize{0};
     uint64_t uncompressedSize{0};
-    CompressionType compressionType{CompressionType::Zstd};
+    Utils::CompressionType compressionType{Utils::CompressionType::Zstd};
 };
 
 bool WriteWShadowMapHeader(Core::Vector<std::byte>& out, const WShadowMapHeader& header);

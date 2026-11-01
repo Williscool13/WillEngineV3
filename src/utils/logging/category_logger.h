@@ -1,5 +1,5 @@
-#ifndef WILL_ENGINE_ENGINE_LOGGER_H
-#define WILL_ENGINE_ENGINE_LOGGER_H
+#ifndef WILL_ENGINE_CATEGORY_LOGGER_H
+#define WILL_ENGINE_CATEGORY_LOGGER_H
 
 #include <spdlog/spdlog.h>
 #include "imgui_sink.h"
@@ -9,15 +9,15 @@
 #include "core/memory/memory_manager.h"
 
 
-namespace Engine
+namespace Utils
 {
-class EngineLogger
+class CategoryLogger
 {
 public:
-    EngineLogger() = default;
-    explicit EngineLogger(Core::MemoryManager& memoryManager);
-    ~EngineLogger() = default;
-    void Init(Utils::Logger* baseLogger);
+    CategoryLogger() = default;
+    explicit CategoryLogger(Core::MemoryManager& memoryManager);
+    ~CategoryLogger() = default;
+    void Init(Logger* baseLogger);
 
     static void Flush();
 
@@ -34,6 +34,6 @@ private:
     Core::Array<std::shared_ptr<spdlog::logger>, static_cast<size_t>(LogCategory::Count)> categoryLoggers;
 };
 
-} // Engine
+} // Utils
 
-#endif //WILL_ENGINE_ENGINE_LOGGER_H
+#endif //WILL_ENGINE_CATEGORY_LOGGER_H

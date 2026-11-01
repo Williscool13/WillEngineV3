@@ -6,14 +6,14 @@
 
 #include "asset_generator.h"
 
-#include "engine/logging/engine_log.h"
+#include "utils/logging/log.h"
 #include <stb/stb_image.h>
 #include <tracy/Tracy.hpp>
 
 #include "asset_generation_types.h"
 #include "bc7enc_rdo/rdo_bc_encoder.h"
 #include "core/memory/memory_manager.h"
-#include "engine/compression/compression.h"
+#include "utils/compression/compression.h"
 #include "engine/resources/texture/texture_format.h"
 #include "engine/resources/wimage_format.h"
 #include "platform/file_utils.h"
@@ -452,9 +452,9 @@ bool TextureGenerateSlot::WriteWTextureFile()
         scheduler->WaitforTask(&_task);
     }
 
-    auto maxCompressedSize = Engine::CompressMaxSize(Engine::DEFAULT_TEXTURE_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_TEXTURE_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realCompressedSize = Engine::Compress(Engine::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
     Engine::WTextureHeader header{};
     header.textureId = textureId.id;
