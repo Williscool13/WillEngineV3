@@ -46,13 +46,13 @@ static bool WriteProfileText(const char* subdir, const char* name, const Core::V
 
 static void ApplyLightingBundle(const Core::TextReader& r, LightingProfileBundle& bundle)
 {
-    bundle.lightingMode = static_cast<Core::LightingMode>(r.UInt("lightingMode", static_cast<uint32_t>(bundle.lightingMode)));
+    bundle.lightingMode = static_cast<Render::LightingMode>(r.UInt("lightingMode", static_cast<uint32_t>(bundle.lightingMode)));
     ConfigSerialization::Deserialize(r.Block("restir"), bundle.restir);
     ConfigSerialization::Deserialize(r.Block("ddgi"), bundle.ddgi);
     ConfigSerialization::Deserialize(r.Block("reflection"), bundle.reflection);
     ConfigSerialization::Deserialize(r.Block("reflectionProbe"), bundle.reflectionProbe);
     ConfigSerialization::Deserialize(r.Block("gtao"), bundle.gtao);
-    bundle.sunShadowMode = static_cast<Core::SunShadowMode>(r.UInt("sunShadowMode", static_cast<uint32_t>(bundle.sunShadowMode)));
+    bundle.sunShadowMode = static_cast<Render::SunShadowMode>(r.UInt("sunShadowMode", static_cast<uint32_t>(bundle.sunShadowMode)));
     ConfigSerialization::Deserialize(r.Block("csm"), bundle.csm);
     ConfigSerialization::Deserialize(r.Block("localShadows"), bundle.localShadows);
     bundle.iblIntensity = r.Float("iblIntensity", bundle.iblIntensity);
@@ -161,7 +161,7 @@ uint32_t ListPostProcessProfiles(ProfileName* outNames, uint32_t maxNames)
     return ListProfiles("postprocess", outNames, maxNames);
 }
 
-bool LoadPostProcessProfile(const char* name, Core::PostProcessConfiguration& pp)
+bool LoadPostProcessProfile(const char* name, Render::PostProcessConfiguration& pp)
 {
     Platform::ScopedFileMapping map(ProfilePath("postprocess", name));
     if (!map.data) {
@@ -172,7 +172,7 @@ bool LoadPostProcessProfile(const char* name, Core::PostProcessConfiguration& pp
     return true;
 }
 
-bool SavePostProcessProfile(const char* name, const Core::PostProcessConfiguration& pp, Core::TlsfAllocator* alloc)
+bool SavePostProcessProfile(const char* name, const Render::PostProcessConfiguration& pp, Core::TlsfAllocator* alloc)
 {
     Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
     Core::TextWriter w(body);

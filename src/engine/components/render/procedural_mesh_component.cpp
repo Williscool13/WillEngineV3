@@ -67,7 +67,7 @@ bool Component::ProceduralMeshComponent::CanAdd(const Engine::EngineContext* ctx
  * Samples the staircase helix into a control-point spline at the given radius, railHeight above the (continuous) nosing line.
  * Points are in stair-local space; capped at Spline::MaxPoints (subsamples evenly only past that many steps).
  */
-static Core::Spline BuildSpiralRailingSpline(const Engine::SpiralStaircaseParams& p, float radius, float railHeight)
+static Core::Spline BuildSpiralRailingSpline(const Assets::SpiralStaircaseParams& p, float radius, float railHeight)
 {
     Core::Spline spline;
     spline.mode = Core::SplineMode::CatmullRom;
@@ -94,7 +94,7 @@ static Core::Spline BuildSpiralRailingSpline(const Engine::SpiralStaircaseParams
 
 /** Spawns a child entity (parented to the stair) carrying a railing-mode SplineMeshComponent that traces the helix at `radius`. */
 static void CreateSpiralRailingEntity(Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity stairEntity,
-                                      const Engine::SpiralStaircaseParams& p, float radius, float railHeight, const char* suffix)
+                                      const Assets::SpiralStaircaseParams& p, float radius, float railHeight, const char* suffix)
 {
     const entt::entity child = CreateSceneEntity(state, registry);
 
@@ -119,7 +119,7 @@ static void CreateSpiralRailingEntity(Engine::EngineState* state, Engine::System
     rc.sides = 8;
     rc.segmentsPerSpan = 8;
     rc.bCaps = true;
-    rc.profile.type = Engine::SplineProfileType::Tube;
+    rc.profile.type = Assets::SplineProfileType::Tube;
     rc.railing.bEnabled = true;
     rc.railing.lanes.Clear();
     rc.railing.lanes.PushBack(glm::vec2{0.0f, 0.0f});
@@ -149,9 +149,9 @@ void Component::ProceduralMeshComponent::OnEditCommit(Engine::EngineContext* ctx
 }
 
 template<size_t... I>
-static Engine::ProceduralParams DefaultProceduralParams(size_t index, std::index_sequence<I...>)
+static Assets::ProceduralParams DefaultProceduralParams(size_t index, std::index_sequence<I...>)
 {
-    Engine::ProceduralParams params;
+    Assets::ProceduralParams params;
     ((I == index ? (params.emplace<I>(), 0) : 0), ...);
     return params;
 }
@@ -173,7 +173,7 @@ static bool DrawChamferEditor(float* chamferX, float* chamferY, float* chamferZ,
         }
     }
     dirty |= ImGui::IsItemDeactivatedAfterEdit();
-    ImGui::DragInt("Chamfer Segments", segments, 0.1f, 1, Engine::MAX_CHAMFER_SEGMENTS, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::DragInt("Chamfer Segments", segments, 0.1f, 1, Assets::MAX_CHAMFER_SEGMENTS, "%d", ImGuiSliderFlags_AlwaysClamp);
     dirty |= ImGui::IsItemDeactivatedAfterEdit();
     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("1 is a flat bevel; more rounds each chamfered edge into an arc"); }
 
@@ -219,7 +219,7 @@ static bool DrawExtentFaceHandles(Engine::EngineContext* ctx, Engine::EngineStat
     auto* transform = registry.TryGetMut<Component::TransformComponent>(entity);
     if (!transform) { return false; }
 
-    const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+    const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
     const Vec4 viewport{
         static_cast<float>(ctx->windowContext.viewportOffsetX),
         static_cast<float>(ctx->windowContext.viewportOffsetY),
@@ -270,18 +270,18 @@ static bool DrawExtentFaceHandles(Engine::EngineContext* ctx, Engine::EngineStat
     return bResized;
 }
 
-static bool HasFaceHandles(const Engine::ProceduralParams& params)
+static bool HasFaceHandles(const Assets::ProceduralParams& params)
 {
-    return std::holds_alternative<Engine::BoxParams>(params) || std::holds_alternative<Engine::StaircaseParams>(params) || std::holds_alternative<Engine::WedgeParams>(params);
+    return std::holds_alternative<Assets::BoxParams>(params) || std::holds_alternative<Assets::StaircaseParams>(params) || std::holds_alternative<Assets::WedgeParams>(params);
 }
 
 static bool DrawShapeFaceHandles(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, Component::ProceduralMeshComponent& component, bool& bOutMovedEntity)
 {
-    if (auto* box = std::get_if<Engine::BoxParams>(&component.params)) {
+    if (auto* box = std::get_if<Assets::BoxParams>(&component.params)) {
         float* sizes[3] = {&box->sizeX, &box->sizeY, &box->sizeZ};
         return DrawExtentFaceHandles(ctx, state, registry, edit, component, {box->sizeX, box->sizeY, box->sizeZ}, [&](int axis, float v) { *sizes[axis] = v; }, bOutMovedEntity);
     }
-    if (auto* wedge = std::get_if<Engine::WedgeParams>(&component.params)) {
+    if (auto* wedge = std::get_if<Assets::WedgeParams>(&component.params)) {
         const float base = glm::max(wedge->baseHeight, 0.0f);
         return DrawExtentFaceHandles(ctx, state, registry, edit, component, {wedge->sizeX, base + wedge->sizeY, wedge->sizeZ}, [&](int axis, float v) {
             if (axis == 0) { wedge->sizeX = v; }
@@ -289,9 +289,9 @@ static bool DrawShapeFaceHandles(Engine::EngineContext* ctx, Engine::EngineState
             else { wedge->sizeZ = v; }
         }, bOutMovedEntity);
     }
-    if (auto* stairs = std::get_if<Engine::StaircaseParams>(&component.params)) {
+    if (auto* stairs = std::get_if<Assets::StaircaseParams>(&component.params)) {
         const int32_t steps = std::max(stairs->stepCount, 1);
-        return DrawExtentFaceHandles(ctx, state, registry, edit, component, {stairs->width, stairs->totalHeight, Engine::StaircaseTotalDepth(*stairs)}, [&](int axis, float v) {
+        return DrawExtentFaceHandles(ctx, state, registry, edit, component, {stairs->width, stairs->totalHeight, Assets::StaircaseTotalDepth(*stairs)}, [&](int axis, float v) {
             if (axis == 0) {
                 stairs->width = v;
             }
@@ -349,12 +349,12 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
             "Icosahedron", "Dodecahedron", "Klein Bottle", "Trefoil Knot", "Curved Ramp", "Bowl", "Spiral Staircase", "Ring", "Wall", "Lattice", "Corrugated Panel", "Terrace", "Pyramid",
             "Slanted Beam", "Pilaster", "Coffered Slab"
         };
-        static_assert(std::size(shapeNames) == std::variant_size_v<Engine::ProceduralParams>);
+        static_assert(std::size(shapeNames) == std::variant_size_v<Assets::ProceduralParams>);
         const size_t shapeIndex = component.params.index();
         if (ImGui::BeginCombo("Shape", shapeNames[shapeIndex])) {
             for (size_t i = 1; i < std::size(shapeNames); ++i) {
                 if (ImGui::Selectable(shapeNames[i], i == shapeIndex) && i != shapeIndex) {
-                    component.params = DefaultProceduralParams(i, std::make_index_sequence<std::variant_size_v<Engine::ProceduralParams>>{});
+                    component.params = DefaultProceduralParams(i, std::make_index_sequence<std::variant_size_v<Assets::ProceduralParams>>{});
                     bCommit = true;
                 }
             }
@@ -365,11 +365,11 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
             bool dirty = false;
             std::visit([&dirty, state, &registry, entity]<typename Shape>(Shape& p) {
                 using T = std::decay_t<Shape>;
-                if constexpr (std::is_same_v<T, Engine::StaircaseParams>) {
+                if constexpr (std::is_same_v<T, Assets::StaircaseParams>) {
                     ImGui::DragFloat("Width", &p.width, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     if (p.bSpecifyStepDepth) {
-                        float derivedDepth = Engine::StaircaseTotalDepth(p);
+                        float derivedDepth = Assets::StaircaseTotalDepth(p);
                         ImGui::BeginDisabled(true);
                         ImGui::DragFloat("Total Depth", &derivedDepth, 0.01f, 0.01f, 100.0f);
                         ImGui::EndDisabled();
@@ -476,7 +476,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::SameLine();
                     if (ImGui::Checkbox("+X##sidewall", &p.bSideWallPosX)) { dirty = true; }
                 }
-                else if constexpr (std::is_same_v<T, Engine::BoxParams>) {
+                else if constexpr (std::is_same_v<T, Assets::BoxParams>) {
                     const float innerSpacing = ImGui::GetStyle().ItemInnerSpacing.x;
                     const float outerSpacing = ImGui::GetStyle().ItemSpacing.x;
                     const float frameRounding = ImGui::GetStyle().FrameRounding;
@@ -503,7 +503,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
 
                     dirty |= DrawChamferEditor(p.chamferX, p.chamferY, p.chamferZ, &p.chamferSegments);
                 }
-                else if constexpr (std::is_same_v<T, Engine::CylinderParams>) {
+                else if constexpr (std::is_same_v<T, Assets::CylinderParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -512,7 +512,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     if (ImGui::Checkbox("Capped", &p.bCapped)) { dirty = true; }
                 }
-                else if constexpr (std::is_same_v<T, Engine::CapsuleParams>) {
+                else if constexpr (std::is_same_v<T, Assets::CapsuleParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -522,7 +522,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Rings", &p.rings, 1, 2, 64);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::TorusParams>) {
+                else if constexpr (std::is_same_v<T, Assets::TorusParams>) {
                     ImGui::DragFloat("Ring Radius", &p.ringRadius, 0.01f, 0.01f, 50.0f);
                     if (ImGui::IsItemDeactivatedAfterEdit()) {
                         p.tubeRadius = glm::clamp(p.tubeRadius, p.ringRadius * 0.1f, p.ringRadius * 0.99f);
@@ -538,7 +538,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Stacks", &p.stacks, 1, 3, 128);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::ArchParams>) {
+                else if constexpr (std::is_same_v<T, Assets::ArchParams>) {
                     ImGui::DragFloat("Width", &p.width, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -551,7 +551,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     if (ImGui::Checkbox("Fill Corners", &p.bFillCorners)) { dirty = true; }
                 }
-                else if constexpr (std::is_same_v<T, Engine::WedgeParams>) {
+                else if constexpr (std::is_same_v<T, Assets::WedgeParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Y", &p.sizeY, 0.01f, 0.01f, 100.0f);
@@ -566,7 +566,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("0 fills solid to the floor; above 0 the wedge is a slab this thick with a sloped underside"); }
                     dirty |= DrawChamferEditor(p.chamferX, p.chamferY, p.chamferZ, &p.chamferSegments);
                 }
-                else if constexpr (std::is_same_v<T, Engine::ConeParams>) {
+                else if constexpr (std::is_same_v<T, Assets::ConeParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -582,7 +582,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     if (ImGui::Checkbox("Top Cap", &p.bTopCapped)) { dirty = true; }
                     ImGui::EndDisabled();
                 }
-                else if constexpr (std::is_same_v<T, Engine::DoorParams>) {
+                else if constexpr (std::is_same_v<T, Assets::DoorParams>) {
                     ImGui::DragFloat("Width", &p.width, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -599,7 +599,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::SameLine();
                     if (ImGui::Checkbox("Flip (right-side hinge)", &p.bFlip)) { dirty = true; }
                 }
-                else if constexpr (std::is_same_v<T, Engine::PlaneParams>) {
+                else if constexpr (std::is_same_v<T, Assets::PlaneParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 1000.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Z", &p.sizeZ, 0.01f, 0.01f, 1000.0f);
@@ -609,7 +609,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Tiles Z", &p.tilesZ, 1, 1, 128);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::SphereParams>) {
+                else if constexpr (std::is_same_v<T, Assets::SphereParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragInt("Slices", &p.slices, 1, 3, 64);
@@ -617,13 +617,13 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Stacks", &p.stacks, 1, 3, 64);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::SubdividedSphereParams>) {
+                else if constexpr (std::is_same_v<T, Assets::SubdividedSphereParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragInt("Subdivisions", &p.subdivisions, 1, 0, 4);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::HemisphereParams>) {
+                else if constexpr (std::is_same_v<T, Assets::HemisphereParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Inner Radius", &p.innerRadius, 0.01f, 0.0f, p.radius, "%.3f", ImGuiSliderFlags_AlwaysClamp);
@@ -636,7 +636,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Stacks", &p.stacks, 1, 2, 64);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::PipeParams>) {
+                else if constexpr (std::is_same_v<T, Assets::PipeParams>) {
                     ImGui::DragFloat("Outer Radius", &p.outerRadius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Inner Radius", &p.innerRadius, 0.01f, 0.001f, 50.0f);
@@ -667,14 +667,14 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) { ImGui::SetTooltip("Flat band in from the outer edge before the slope starts"); }
                     ImGui::EndDisabled();
                 }
-                else if constexpr (std::is_same_v<T, Engine::TetrahedronParams> ||
-                                   std::is_same_v<T, Engine::OctahedronParams> ||
-                                   std::is_same_v<T, Engine::IcosahedronParams> ||
-                                   std::is_same_v<T, Engine::DodecahedronParams>) {
+                else if constexpr (std::is_same_v<T, Assets::TetrahedronParams> ||
+                                   std::is_same_v<T, Assets::OctahedronParams> ||
+                                   std::is_same_v<T, Assets::IcosahedronParams> ||
+                                   std::is_same_v<T, Assets::DodecahedronParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::KleinBottleParams>) {
+                else if constexpr (std::is_same_v<T, Assets::KleinBottleParams>) {
                     ImGui::TextDisabled("Requires double-sided material");
                     ImGui::DragFloat("Scale", &p.scale, 0.01f, 0.001f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
@@ -683,7 +683,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Stacks", &p.stacks, 1, 3, 64);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::TrefoilKnotParams>) {
+                else if constexpr (std::is_same_v<T, Assets::TrefoilKnotParams>) {
                     ImGui::DragFloat("Scale", &p.scale, 0.01f, 0.001f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Tube Radius", &p.tubeRadius, 0.1f, 0.5f, 3.0f);
@@ -693,7 +693,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Stacks", &p.stacks, 1, 3, 512);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::CurvedRampParams>) {
+                else if constexpr (std::is_same_v<T, Assets::CurvedRampParams>) {
                     ImGui::DragFloat("Width", &p.width, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -710,7 +710,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragFloat("Lip Height", &p.lipHeight, 0.005f, 0.0f, 1.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::BowlParams>) {
+                else if constexpr (std::is_same_v<T, Assets::BowlParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Height", &p.height, 0.01f, 0.01f, 100.0f);
@@ -726,7 +726,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragInt("Segments", &p.segments, 1, 2, 64);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
-                else if constexpr (std::is_same_v<T, Engine::SpiralStaircaseParams>) {
+                else if constexpr (std::is_same_v<T, Assets::SpiralStaircaseParams>) {
                     if (ImGui::Checkbox("Ramp (continuous helix)", &p.bRamp)) { dirty = true; }
 
                     // Total Height — always editable; drives stepCount when bSpecifyStepHeight
@@ -824,7 +824,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                         }
                     }
                 }
-                else if constexpr (std::is_same_v<T, Engine::RingParams>) {
+                else if constexpr (std::is_same_v<T, Assets::RingParams>) {
                     ImGui::DragFloat("Outer Radius", &p.outerRadius, 0.01f, 0.01f, 50.0f);
                     if (ImGui::IsItemDeactivatedAfterEdit()) {
                         p.innerRadius = glm::clamp(p.innerRadius, 0.0f, p.outerRadius - 0.001f);
@@ -840,7 +840,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     if (ImGui::Checkbox("Double Sided", &p.bDoubleSided)) { dirty = true; }
                     if (p.innerRadius <= POSITION_EPSILON) { ImGui::TextDisabled("Inner radius 0 -> solid disc"); }
                 }
-                else if constexpr (std::is_same_v<T, Engine::WallParams>) {
+                else if constexpr (std::is_same_v<T, Assets::WallParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Y", &p.sizeY, 0.01f, 0.01f, 100.0f);
@@ -864,7 +864,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                         p.openingCount--;
                         dirty = true;
                     }
-                    if (p.openingCount < Engine::WallParams::MAX_OPENINGS) {
+                    if (p.openingCount < Assets::WallParams::MAX_OPENINGS) {
                         if (ImGui::Button("Add Opening")) {
                             p.openings[p.openingCount++] = {p.sizeX * 0.25f, p.sizeY * 0.25f, p.sizeX * 0.5f, p.sizeY * 0.5f};
                             dirty = true;
@@ -872,7 +872,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     }
                     ImGui::TextDisabled("x, y, w, h in face plane (X along Size X, Y along Size Y)");
                 }
-                else if constexpr (std::is_same_v<T, Engine::LatticeParams>) {
+                else if constexpr (std::is_same_v<T, Assets::LatticeParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Y", &p.sizeY, 0.01f, 0.01f, 100.0f);
@@ -888,7 +888,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     const char* patterns[] = {"X-Brace", "Single Diagonal"};
                     if (ImGui::Combo("Pattern", &p.pattern, patterns, 2)) { dirty = true; }
                 }
-                else if constexpr (std::is_same_v<T, Engine::CorrugatedPanelParams>) {
+                else if constexpr (std::is_same_v<T, Assets::CorrugatedPanelParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Y", &p.sizeY, 0.01f, 0.01f, 100.0f);
@@ -912,17 +912,17 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::EndDisabled();
                 }
-                else if constexpr (std::is_same_v<T, Engine::TerraceParams>) {
+                else if constexpr (std::is_same_v<T, Assets::TerraceParams>) {
                     int direction = static_cast<int>(p.direction);
                     const char* directions[] = {"Up", "Down"};
                     if (ImGui::Combo("Direction", &direction, directions, 2)) {
-                        p.direction = static_cast<Engine::TerraceDirection>(direction);
+                        p.direction = static_cast<Assets::TerraceDirection>(direction);
                         dirty = true;
                     }
                     int profile = static_cast<int>(p.profile);
                     const char* profiles[] = {"Steps", "Ramp"};
                     if (ImGui::Combo("Profile", &profile, profiles, 2)) {
-                        p.profile = static_cast<Engine::TerraceProfile>(profile);
+                        p.profile = static_cast<Assets::TerraceProfile>(profile);
                         dirty = true;
                     }
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Ramp slopes through the step nosings; the physics collider keeps its own profile"); }
@@ -935,15 +935,15 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                             dirty = true;
                         }
                     };
-                    sideToggle("-X", Engine::TERRACE_SIDE_NEG_X);
-                    sideToggle("+X", Engine::TERRACE_SIDE_POS_X);
-                    sideToggle("-Z", Engine::TERRACE_SIDE_NEG_Z);
-                    sideToggle("+Z", Engine::TERRACE_SIDE_POS_Z);
+                    sideToggle("-X", Assets::TERRACE_SIDE_NEG_X);
+                    sideToggle("+X", Assets::TERRACE_SIDE_POS_X);
+                    sideToggle("-Z", Assets::TERRACE_SIDE_NEG_Z);
+                    sideToggle("+Z", Assets::TERRACE_SIDE_POS_Z);
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Z", &p.sizeZ, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
-                    ImGui::DragInt("Step Count", &p.stepCount, 1, 1, Engine::TerraceParams::MAX_STEPS);
+                    ImGui::DragInt("Step Count", &p.stepCount, 1, 1, Assets::TerraceParams::MAX_STEPS);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Step Rise", &p.stepRise, 0.005f, 0.0f, 10.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
@@ -961,7 +961,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     dirty |= ImGui::Checkbox("Floor", &p.bFloor);
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Off removes the innermost level, leaving an open-ended tube"); }
                 }
-                else if constexpr (std::is_same_v<T, Engine::PyramidParams>) {
+                else if constexpr (std::is_same_v<T, Assets::PyramidParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Size Z", &p.sizeZ, 0.01f, 0.01f, 100.0f);
@@ -973,7 +973,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("0 is a pointed apex; above 0 a flat top that fraction of the base"); }
                     if (ImGui::Checkbox("Capped", &p.bCapped)) { dirty = true; }
                 }
-                else if constexpr (std::is_same_v<T, Engine::SlantedBeamParams>) {
+                else if constexpr (std::is_same_v<T, Assets::SlantedBeamParams>) {
                     ImGui::DragFloat("Size X", &p.sizeX, 0.01f, 0.01f, 100.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     ImGui::DragFloat("Length", &p.length, 0.01f, 0.01f, 100.0f);
@@ -986,12 +986,12 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Measured vertically; the end faces are this tall"); }
                     dirty |= DrawChamferEditor(p.chamferX, p.chamferY, p.chamferZ, &p.chamferSegments);
                 }
-                else if constexpr (std::is_same_v<T, Engine::PilasterParams>) {
-                    ImGui::DragInt("Segments", &p.segmentCount, 0.05f, 1, Engine::MAX_PILASTER_SEGMENTS);
+                else if constexpr (std::is_same_v<T, Assets::PilasterParams>) {
+                    ImGui::DragInt("Segments", &p.segmentCount, 0.05f, 1, Assets::MAX_PILASTER_SEGMENTS);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     if (ImGui::Checkbox("Loft", &p.bLoft)) { dirty = true; }
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Each segment tapers to the next one's size; end with a zero-height, zero-depth segment for a sliver"); }
-                    const int32_t segmentCount = glm::clamp(p.segmentCount, 1, Engine::MAX_PILASTER_SEGMENTS);
+                    const int32_t segmentCount = glm::clamp(p.segmentCount, 1, Assets::MAX_PILASTER_SEGMENTS);
                     for (int32_t i = 0; i < segmentCount; ++i) {
                         ImGui::PushID(i);
                         ImGui::SeparatorText(Core::InlineString<32>::Format("Segment %d", i + 1).c_str());
@@ -1005,7 +1005,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                         ImGui::PopID();
                     }
                 }
-                else if constexpr (std::is_same_v<T, Engine::CofferedSlabParams>) {
+                else if constexpr (std::is_same_v<T, Assets::CofferedSlabParams>) {
                     if (ImGui::Checkbox("Polar", &p.bPolar)) { dirty = true; }
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Annulus around the origin: radial beams and ring beams around a hole. Triangle-mesh collider, static only"); }
                     if (p.bPolar) {
@@ -1066,7 +1066,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                 {"Count 3##repeat", "Offset 3##repeat", &component.repeat.count3, &component.repeat.offset3},
             };
             for (const auto& axis : axes) {
-                ImGui::DragInt(axis.countLabel, axis.count, 0.05f, 1, Engine::MAX_PROCEDURAL_REPEAT);
+                ImGui::DragInt(axis.countLabel, axis.count, 0.05f, 1, Assets::MAX_PROCEDURAL_REPEAT);
                 dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Copies along this axis, all in one mesh and one collider; 1 = off"); }
                 ImGui::BeginDisabled(*axis.count <= 1);
@@ -1076,7 +1076,7 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                 ImGui::EndDisabled();
             }
             if (component.repeat.IsActive()) {
-                ImGui::TextDisabled("%d copies (max %d)", component.repeat.Total(), Engine::MAX_PROCEDURAL_REPEAT_TOTAL);
+                ImGui::TextDisabled("%d copies (max %d)", component.repeat.Total(), Assets::MAX_PROCEDURAL_REPEAT_TOTAL);
             }
 
             bCommit |= dirty;
@@ -1090,10 +1090,10 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
         {
             if (Engine::BeginMaterialCombo(ctx, state, registry, "Material", component.material, "(none)", edit.IsMixed(&ProceduralMeshComponent::material))) {
                 if (ImGui::Selectable("(none)", !component.material.IsValid())) {
-                    component.material = Engine::MaterialID{};
+                    component.material = Assets::MaterialID{};
                     bCommit = true;
                 }
-                const Engine::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.material);
+                const Assets::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.material);
                 if (picked.IsValid() && picked != component.material) {
                     component.material = picked;
                     bCommit = true;
@@ -1169,8 +1169,8 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
             const Mat4 entityMatInv = glm::inverse(entityMat);
             const Vec3 pivotWorld = Vec3(entityMat * Vec4(component.renderOffset, 1.0f));
 
-            const Mat4 view = registry.Frame<Core::RenderView>().currentViewData.view;
-            const Mat4 proj = registry.Frame<Core::RenderView>().currentViewData.proj;
+            const Mat4 view = registry.Frame<Render::RenderView>().currentViewData.view;
+            const Mat4 proj = registry.Frame<Render::RenderView>().currentViewData.proj;
 
             float snapArr[3] = {};
             float* snap = nullptr;

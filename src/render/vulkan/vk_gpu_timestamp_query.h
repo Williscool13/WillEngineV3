@@ -36,9 +36,9 @@ struct GPUTimestampQueryPool
 
 private:
     float timestampPeriodNs{1.0f};
-    Core::Array<VkQueryPool, Core::FRAME_BUFFER_COUNT> pools{};
-    Core::Array<uint32_t, Core::FRAME_BUFFER_COUNT> passCount{};
-    Core::Array<Core::Array<RenderCategory, kMaxPasses>, Core::FRAME_BUFFER_COUNT> passCategories{};
+    Core::Array<VkQueryPool, Render::FRAME_BUFFER_COUNT> pools{};
+    Core::Array<uint32_t, Render::FRAME_BUFFER_COUNT> passCount{};
+    Core::Array<Core::Array<RenderCategory, kMaxPasses>, Render::FRAME_BUFFER_COUNT> passCategories{};
 };
 } // Render
 

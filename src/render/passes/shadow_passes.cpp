@@ -46,7 +46,7 @@ static StringID ShadowPassID(const char* prefix, const char* base)
 /** Culls every instance against every view in one chain and draws all views into one depth atlas. */
 static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
                                        PipelineManager* pipelineManager,
-                                       const Core::ViewFamily& viewFamily,
+                                       const Render::ViewFamily& viewFamily,
                                        const MeshletCullBufferSizes& cullSizes,
                                        const SceneResources& scene,
                                        RDGBuffer views,
@@ -220,7 +220,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
 
 RDGTexture SetupCSMDepth(RenderGraph& graph,
                          PipelineManager* pipelineManager,
-                         const Core::ViewFamily& viewFamily,
+                         const Render::ViewFamily& viewFamily,
                          const SceneBufferSizes& bufferSizes,
                          const SceneResources& scene,
                          RDGBuffer csmData,
@@ -246,7 +246,7 @@ RDGTexture SetupCSMDepth(RenderGraph& graph,
 
 RDGTexture SetupLocalShadowDepth(RenderGraph& graph,
                                  PipelineManager* pipelineManager,
-                                 const Core::ViewFamily& viewFamily,
+                                 const Render::ViewFamily& viewFamily,
                                  const SceneBufferSizes& bufferSizes,
                                  const SceneResources& scene,
                                  glm::uvec2& liveAtlasExtent,
@@ -295,7 +295,7 @@ RDGTexture SetupLocalShadowDepth(RenderGraph& graph,
 
 void SetupShadowBake(RenderGraph& graph,
                      PipelineManager* pipelineManager,
-                     const Core::ViewFamily& viewFamily,
+                     const Render::ViewFamily& viewFamily,
                      const SceneBufferSizes& bufferSizes,
                      const SceneResources& scene,
                      const ShadowViewGPU& view,
@@ -356,13 +356,13 @@ void SetupShadowBake(RenderGraph& graph,
 
 RDGTexture SetupContactShadows(RenderGraph& graph,
                                PipelineManager* pipelineManager,
-                               const Core::ViewFamily& viewFamily,
+                               const Render::ViewFamily& viewFamily,
                                Core::Extent2D renderExtent,
                                const RenderTargets& targets,
                                const glm::vec3& toSun)
 {
     ZoneScoped;
-    const Core::ViewData& view = viewFamily.mainView.currentViewData;
+    const Render::ViewData& view = viewFamily.mainView.currentViewData;
     const glm::vec4 lightProjection = view.proj * view.view * glm::vec4(toSun, 0.0f);
     const ContactShadowDispatchList list = BuildContactShadowDispatchList(lightProjection, {static_cast<int32_t>(renderExtent.width), static_cast<int32_t>(renderExtent.height)});
 
@@ -371,7 +371,7 @@ RDGTexture SetupContactShadows(RenderGraph& graph,
     RenderPass& pass = graph.AddPass("Contact Shadows"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, RenderCategory::ShadowMaps);
     pass.ReadSampledImage(targets.depthCopy);
     pass.WriteStorageImage(mask);
-    const Core::CSMParams& csm = viewFamily.settings.csm;
+    const Render::CSMParams& csm = viewFamily.settings.csm;
     const glm::vec3 tuning{glm::max(csm.contactThickness, 1e-5f), csm.contactBilinearThreshold, glm::max(csm.contactContrast, 1.0f)};
     const bool bIgnoreEdges = csm.bContactIgnoreEdges;
     const bool bDebugEdges = csm.bContactDebugEdges;
@@ -469,7 +469,7 @@ SunShadowFrame SetupCSMResolve(RenderGraph& graph,
 
 void SetupShadowsResolve(RenderGraph& graph,
                          PipelineManager* pipelineManager,
-                         const Core::ViewFamily& viewFamily,
+                         const Render::ViewFamily& viewFamily,
                          Core::Extent2D renderExtent,
                          const RenderTargets& targets,
                          const SceneResources& scene,
@@ -566,7 +566,7 @@ void SetupShadowsResolve(RenderGraph& graph,
 
 static void AddSigmaBlurPass(RenderGraph& graph,
                              PipelineManager* pipelineManager,
-                             const Core::SIGMAParams& sigma,
+                             const Render::SIGMAParams& sigma,
                              Core::Extent2D renderExtent,
                              const SceneResources& scene,
                              uint32_t sceneIndex,
@@ -619,7 +619,7 @@ static void AddSigmaBlurPass(RenderGraph& graph,
 
 SigmaDenoiseFrame SetupSigmaShadowDenoise(RenderGraph& graph,
                                           PipelineManager* pipelineManager,
-                                          const Core::ViewFamily& viewFamily,
+                                          const Render::ViewFamily& viewFamily,
                                           Core::Extent2D renderExtent,
                                           const RenderTargets& targets,
                                           const SceneResources& scene,
@@ -630,7 +630,7 @@ SigmaDenoiseFrame SetupSigmaShadowDenoise(RenderGraph& graph,
     ZoneScoped;
     if (!sunShadow.shadow.IsValid()) { return {}; }
 
-    const Core::SIGMAParams& sigma = viewFamily.settings.sigmaParams;
+    const Render::SIGMAParams& sigma = viewFamily.settings.sigmaParams;
     const RDGTexture rtShadow = sunShadow.shadow;
     // Half res denoises in half-res space against the trace's aux guides; full res uses the full gbuffer.
     const RDGTexture sigmaDepth = sigma.bHalfRes ? sunShadow.depth : targets.depthCopy;
@@ -702,7 +702,7 @@ SigmaDenoiseFrame SetupSigmaShadowDenoise(RenderGraph& graph,
 
 void SetupSigmaShadowTemporal(RenderGraph& graph,
                               PipelineManager* pipelineManager,
-                              const Core::ViewFamily& viewFamily,
+                              const Render::ViewFamily& viewFamily,
                               Core::Extent2D renderExtent,
                               const RenderTargets& targets,
                               const SceneResources& scene,
@@ -713,7 +713,7 @@ void SetupSigmaShadowTemporal(RenderGraph& graph,
     ZoneScoped;
     if (!sunShadow.sigmaShadow.IsValid()) { return; }
 
-    const Core::SIGMAParams& sigma = viewFamily.settings.sigmaParams;
+    const Render::SIGMAParams& sigma = viewFamily.settings.sigmaParams;
     const RDGTexture shadowTex = denoise.blurred;
     const RDGTexture tilesSmoothed = denoise.tilesSmoothed;
     const RDGTexture sigmaDepth = sigma.bHalfRes ? sunShadow.depth : targets.depthCopy;

@@ -13,9 +13,9 @@
 
 #include "core/string_id.h"
 #include "core/memory/tlsf_allocator.h"
-#include "asset-load/resources/environment_map/probe_format.h"
-#include "asset-load/resources/font/font_format.h"
-#include "asset-load/resources/material/material.h"
+#include "assets/resources/environment_map/probe_format.h"
+#include "assets/resources/font/font_format.h"
+#include "assets/resources/material/material.h"
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
 
@@ -283,24 +283,24 @@ TEST_CASE_METHOD(TextFormatFixture, "ForEachBlock: scene-style entity/component 
 
 TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re-serialize", "[textformat]")
 {
-    Engine::Material mat{};
+    Assets::Material mat{};
     mat.name = Core::InlineString<128>("lab_dark");
-    mat.id = Engine::MaterialID(3230886024858855801ull);
+    mat.id = Assets::MaterialID(3230886024858855801ull);
     mat.fragmentShader = StringID("frag", 4);
     mat.lightingShader = StringID("lit", 3);
     mat.props.colorFactor = {0.02f, 0.02f, 0.02f, 1.0f};
     mat.props.metalRoughFactors = {0.0f, 1.0f, 0.0f, 0.0f};
     mat.props.textureImageIndices = {-1, -1, -1, -1};
     mat.props.emissiveFactor = {1.0f, 0.5f, 0.25f, 500.0f};
-    mat.textureRefs[2] = Engine::TextureID(77);
+    mat.textureRefs[2] = Assets::TextureID(77);
     mat.samplerDesc[2].addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     mat.samplerDesc[2].maxAnisotropy = 8.0f;
 
     Core::Vector<std::byte> a(&alloc, Core::AllocTag::Unknown);
     Core::TextWriter wa(a);
-    Engine::SerializeMaterial(mat, wa);
+    Assets::SerializeMaterial(mat, wa);
 
-    const Engine::Material back = Engine::DeserializeMaterial(Reader(a), Core::Path());
+    const Assets::Material back = Assets::DeserializeMaterial(Reader(a), Core::Path());
     CHECK(back.name == mat.name);
     CHECK(back.id == mat.id);
     CHECK(back.fragmentShader == mat.fragmentShader);
@@ -309,7 +309,7 @@ TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re
     CHECK(back.props.textureImageIndices == mat.props.textureImageIndices);
     CHECK(Core::FloatBits(back.props.emissiveFactor.w) == Core::FloatBits(500.0f));
     CHECK(back.textureRefs[2] == mat.textureRefs[2]);
-    CHECK(back.textureRefs[0] == Engine::TextureID{});
+    CHECK(back.textureRefs[0] == Assets::TextureID{});
     CHECK(back.samplerDesc[2].addressModeU == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
     CHECK(Core::FloatBits(back.samplerDesc[2].maxAnisotropy) == Core::FloatBits(8.0f));
     CHECK(back.samplerDesc[0].magFilter == VK_FILTER_LINEAR);
@@ -317,13 +317,13 @@ TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re
 
     Core::Vector<std::byte> b(&alloc, Core::AllocTag::Unknown);
     Core::TextWriter wb(b);
-    Engine::SerializeMaterial(back, wb);
+    Assets::SerializeMaterial(back, wb);
     CHECK(View(a) == View(b));
 }
 
 TEST_CASE_METHOD(TextFormatFixture, "Font header: hex-float metrics round-trip bit-exactly, version 3 rejected", "[textformat]")
 {
-    Engine::WFontHeader h{};
+    Assets::WFontHeader h{};
     strcpy_s(h.name, "roboto");
     h.fontId = 11302268835193496650ull;
     h.emSize = 2048.0f;
@@ -342,9 +342,9 @@ TEST_CASE_METHOD(TextFormatFixture, "Font header: hex-float metrics round-trip b
     h.sdfUncompressedSize = 230400;
 
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    REQUIRE(Engine::WriteWFontHeader(buf, h));
+    REQUIRE(Assets::WriteWFontHeader(buf, h));
 
-    const auto read = Engine::ReadWFontHeader(buf.Data(), buf.Size());
+    const auto read = Assets::ReadWFontHeader(buf.Data(), buf.Size());
     REQUIRE(read.has_value());
     CHECK(Core::FloatBits(read->emSize) == Core::FloatBits(h.emSize));
     CHECK(Core::FloatBits(read->ascender) == Core::FloatBits(h.ascender));
@@ -370,12 +370,12 @@ TEST_CASE_METHOD(TextFormatFixture, "Font header: hex-float metrics round-trip b
         "em_size 0x3f800000\n"
         "slug_compression 0\n"
         "end_header\n";
-    CHECK_FALSE(Engine::ReadWFontHeader(OLD.data(), OLD.size()).has_value());
+    CHECK_FALSE(Assets::ReadWFontHeader(OLD.data(), OLD.size()).has_value());
 }
 
 TEST_CASE_METHOD(TextFormatFixture, "Probe header: hex-float snapshot round-trips bit-exactly", "[textformat]")
 {
-    Engine::WProbeHeader h{};
+    Assets::WProbeHeader h{};
     strcpy_s(h.name, "lab_probe");
     h.probeId = 42;
     h.snapshot.translation[0] = 0.1f;
@@ -386,9 +386,9 @@ TEST_CASE_METHOD(TextFormatFixture, "Probe header: hex-float snapshot round-trip
     h.snapshot.captureOffset[2] = -3.25f;
 
     Core::Vector<std::byte> buf(&alloc, Core::AllocTag::Unknown);
-    REQUIRE(Engine::WriteWProbeHeader(buf, h));
+    REQUIRE(Assets::WriteWProbeHeader(buf, h));
 
-    const auto read = Engine::ReadWProbeHeader(buf.Data(), buf.Size());
+    const auto read = Assets::ReadWProbeHeader(buf.Data(), buf.Size());
     REQUIRE(read.has_value());
     for (int32_t i = 0; i < 3; ++i) {
         CHECK(Core::FloatBits(read->snapshot.translation[i]) == Core::FloatBits(h.snapshot.translation[i]));

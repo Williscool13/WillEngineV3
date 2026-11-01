@@ -370,8 +370,8 @@ private:
     Core::Vector<ResourceRing> rings;
 
     uint32_t currentFrameIndex{0};
-    Core::Array<TransientUploadArena, Core::FRAME_BUFFER_COUNT> uploadArenas{};
-    Core::Array<TransientReadback, Core::FRAME_BUFFER_COUNT> meshletCountReadbacks{};
+    Core::Array<TransientUploadArena, Render::FRAME_BUFFER_COUNT> uploadArenas{};
+    Core::Array<TransientReadback, Render::FRAME_BUFFER_COUNT> meshletCountReadbacks{};
     Core::InlineVector<HostBufferSlots, 32> hostBuffers{};
     Core::InlineVector<RetiredBuffer, 32> retiredBuffers{};
     GPUTimestampQueryPool gpuTimestampQuery{};

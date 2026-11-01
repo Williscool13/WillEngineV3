@@ -13,9 +13,9 @@
 
 namespace Ballance::Camera
 {
-static Core::ViewData BuildViewData(glm::vec3 cameraPos, glm::vec3 focusPoint, float aspectRatio, float fovRadians, float nearPlane)
+static Render::ViewData BuildViewData(glm::vec3 cameraPos, glm::vec3 focusPoint, float aspectRatio, float fovRadians, float nearPlane)
 {
-    Core::ViewData vd = Engine::BuildPerspectiveView(cameraPos, focusPoint - cameraPos, WORLD_UP, aspectRatio, fovRadians, nearPlane);
+    Render::ViewData vd = Engine::BuildPerspectiveView(cameraPos, focusPoint - cameraPos, WORLD_UP, aspectRatio, fovRadians, nearPlane);
     vd.cameraLookAt = focusPoint;
     return vd;
 }
@@ -31,7 +31,7 @@ static void ComputeOrbitVectors(glm::vec3 focusPosition, float yaw, float pitch,
     outFocusPoint = focusPosition + glm::vec3(0.0f, params.focusHeight, 0.0f);
 }
 
-Core::ViewData ComputeOrbitCamera(
+Render::ViewData ComputeOrbitCamera(
     glm::vec3 focusPosition,
     float yaw,
     float pitch,
@@ -47,7 +47,7 @@ Core::ViewData ComputeOrbitCamera(
     return BuildViewData(cameraPos, focusPoint, aspectRatio, fovRadians, nearPlane);
 }
 
-Core::ViewData ComputeOrbitCameraSwept(
+Render::ViewData ComputeOrbitCameraSwept(
     glm::vec3 focusPosition,
     float yaw,
     float pitch,
@@ -96,7 +96,7 @@ Core::ViewData ComputeOrbitCameraSwept(
     return BuildViewData(cameraPos, focusPoint, aspectRatio, fovRadians, nearPlane);
 }
 
-Core::ViewData ComputeFixedFollowCamera(
+Render::ViewData ComputeFixedFollowCamera(
     glm::vec3 targetPosition,
     glm::vec3 cameraOffset,
     float aspectRatio,

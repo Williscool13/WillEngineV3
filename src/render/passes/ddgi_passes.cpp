@@ -52,7 +52,7 @@ static bool InitDDGISlotNames()
 
 static const bool DDGI_SLOT_NAMES_INIT = InitDDGISlotNames();
 
-DDGICascades ComputeDDGICascades(const Core::DDGIParams& params, const glm::vec3& cameraPosition, const Core::LocalDDGIVolume* localVolumes, uint32_t localVolumeCount, const DDGICascades& previous, uint64_t frameNumber, bool bFreeze)
+DDGICascades ComputeDDGICascades(const Render::DDGIParams& params, const glm::vec3& cameraPosition, const Render::LocalDDGIVolume* localVolumes, uint32_t localVolumeCount, const DDGICascades& previous, uint64_t frameNumber, bool bFreeze)
 {
     const glm::ivec3 counts = glm::clamp(glm::ivec3(params.probeCountX, params.probeCountY, params.probeCountZ), glm::ivec3(2), glm::ivec3(32));
     const float baseSpacing = glm::max(params.probeSpacing, 0.1f);
@@ -98,8 +98,8 @@ DDGICascades ComputeDDGICascades(const Core::DDGIParams& params, const glm::vec3
 
     const uint32_t maxResident = glm::min(glm::min(static_cast<uint32_t>(glm::max(params.maxResidentWorldVolumes, 1)), DDGI_MAX_RESIDENT_LOCAL_VOLUMES), DDGI_MAX_VOLUME_SLOTS - cascades.count);
     if (localVolumeCount > 0 && maxResident > 0) {
-        const uint32_t candidates = glm::min(localVolumeCount, static_cast<uint32_t>(Core::MAX_LOCAL_DDGI_VOLUMES));
-        bool taken[Core::MAX_LOCAL_DDGI_VOLUMES]{};
+        const uint32_t candidates = glm::min(localVolumeCount, static_cast<uint32_t>(Render::MAX_LOCAL_DDGI_VOLUMES));
+        bool taken[Render::MAX_LOCAL_DDGI_VOLUMES]{};
         uint32_t selected[DDGI_MAX_VOLUME_SLOTS]{};
         uint32_t selectedCount = 0;
         for (uint32_t s = 0; s < maxResident && s < candidates; ++s) {
@@ -109,7 +109,7 @@ DDGICascades ComputeDDGICascades(const Core::DDGIParams& params, const glm::vec3
                 if (taken[i]) {
                     continue;
                 }
-                const glm::vec3 halfExtents = glm::vec3(Core::LOCAL_DDGI_PROBES_PER_AXIS - 1) * localVolumes[i].probeSpacing * 0.5f;
+                const glm::vec3 halfExtents = glm::vec3(Render::LOCAL_DDGI_PROBES_PER_AXIS - 1) * localVolumes[i].probeSpacing * 0.5f;
                 const glm::vec3 center = localVolumes[i].corner + halfExtents;
                 const glm::vec3 delta = glm::max(glm::abs(cameraPosition - center) - halfExtents, glm::vec3(0.0f));
                 const float dist = glm::dot(delta, delta);
@@ -185,10 +185,10 @@ DDGICascades ComputeDDGICascades(const Core::DDGIParams& params, const glm::vec3
             cascades.localWarmup[pick] = glm::min(cascades.localWarmup[pick] + 1u, DDGI_LOCAL_AGE_CAP);
         }
         for (uint32_t s = 0; s < selectedCount; ++s) {
-            const Core::LocalDDGIVolume& local = localVolumes[selected[s]];
+            const Render::LocalDDGIVolume& local = localVolumes[selected[s]];
             const uint32_t k = slotOf[s];
             const float spacing = glm::max(local.probeSpacing, 0.25f);
-            const glm::ivec3 localCounts = glm::ivec3(Core::LOCAL_DDGI_PROBES_PER_AXIS);
+            const glm::ivec3 localCounts = glm::ivec3(Render::LOCAL_DDGI_PROBES_PER_AXIS);
 
             DDGIVolumeParams volume{};
             volume.probeCount = glm::uvec3(localCounts);
@@ -248,7 +248,7 @@ static uint32_t DDGIProbeDataElemOffset(const DDGICascades& cascades, uint32_t k
 {
     const glm::uvec3 c = cascades.volumes[0].probeCount;
     const uint32_t cascadeStride = c.x * c.y * c.z;
-    constexpr uint32_t localStride = Core::LOCAL_DDGI_PROBES_PER_AXIS * Core::LOCAL_DDGI_PROBES_PER_AXIS * Core::LOCAL_DDGI_PROBES_PER_AXIS;
+    constexpr uint32_t localStride = Render::LOCAL_DDGI_PROBES_PER_AXIS * Render::LOCAL_DDGI_PROBES_PER_AXIS * Render::LOCAL_DDGI_PROBES_PER_AXIS;
     return k < cascades.count ? k * cascadeStride : cascades.count * cascadeStride + (k - cascades.count) * localStride;
 }
 
@@ -309,7 +309,7 @@ static RDGBuffer AddDDGICascadeDescriptorUpload(RenderGraph& graph, StringID pas
     return buffer;
 }
 
-DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineManager, Core::Arena& arena, const SceneResources& scene, const WorldGridFrame& worldGrid, const Core::DDGIParams& params, const DDGICascades& cascades, const DDGICascades& previous, int32_t skyboxIndex, float iblIntensity, uint64_t frameNumber, bool bBounceOnly, const RadianceCacheFrame& radianceCache, uint32_t reflectionProbeCount, bool bReflectionProbeBruteForce, const glm::vec3& gridCamPos, float framerateScale)
+DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineManager, Core::Arena& arena, const SceneResources& scene, const WorldGridFrame& worldGrid, const Render::DDGIParams& params, const DDGICascades& cascades, const DDGICascades& previous, int32_t skyboxIndex, float iblIntensity, uint64_t frameNumber, bool bBounceOnly, const RadianceCacheFrame& radianceCache, uint32_t reflectionProbeCount, bool bReflectionProbeBruteForce, const glm::vec3& gridCamPos, float framerateScale)
 {
     ZoneScoped;
     if (!scene.tlas.IsValid() || !scene.instances.IsValid() || !scene.models.IsValid() || !scene.materials.IsValid()) {

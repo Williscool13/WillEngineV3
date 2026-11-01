@@ -35,8 +35,8 @@
 #include "Jolt/Physics/Collision/Shape/MeshShape.h"
 #include "Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h"
 #include "Jolt/Physics/Collision/Shape/CylinderShape.h"
-#include "asset-load/resources/physics/physics_collider_asset.h"
-#include "asset-load/resources/physics/collider_generation.h"
+#include "assets/resources/physics/physics_collider_asset.h"
+#include "assets/resources/physics/collider_generation.h"
 
 namespace Engine
 {
@@ -402,7 +402,7 @@ void DebugRenderPhysics(Engine::EngineContext* ctx, Engine::EngineState* state, 
         filter.SetDrawAwake((mask & Engine::PHYSICS_DEBUG_AWAKE) != 0);
     }
 
-    registry.ServiceMut<Physics::PhysicsWorld>().DrawDebug(&registry.FrameMut<Core::ViewFamilyDebugDraws>().debugLines, registry.Frame<Core::RenderView>().currentViewData.cameraPos, true, (mask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) != 0);
+    registry.ServiceMut<Physics::PhysicsWorld>().DrawDebug(&registry.FrameMut<Render::ViewFamilyDebugDraws>().debugLines, registry.Frame<Render::RenderView>().currentViewData.cameraPos, true, (mask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) != 0);
 #endif
 }
 
@@ -450,17 +450,17 @@ JPH::BodyID CreateBodyFromShape(JPH::BodyInterface& bodyInterface, const Compone
     return bodyInterface.CreateAndAddBody(settings, activation);
 }
 
-static JPH::ShapeRefC CreateShapeFromCollider(const Engine::PhysicsColliderAsset& collider, const glm::vec3& sc)
+static JPH::ShapeRefC CreateShapeFromCollider(const Assets::PhysicsColliderAsset& collider, const glm::vec3& sc)
 {
     switch (collider.kind) {
-        case Engine::PhysicsColliderKind::Compound:
+        case Assets::PhysicsColliderKind::Compound:
         {
             const auto& prims = collider.primitives;
             if (prims.Size() == 0) { return nullptr; }
 
-            auto makeSub = [&](const Engine::SplineColliderPrimitive& prim) -> JPH::ShapeRefC {
+            auto makeSub = [&](const Assets::SplineColliderPrimitive& prim) -> JPH::ShapeRefC {
                 switch (prim.type) {
-                    case Engine::SplineColliderPrimitiveType::Capsule:
+                    case Assets::SplineColliderPrimitiveType::Capsule:
                     {
                         const float radius = prim.radius * glm::max(sc.x, sc.z);
                         const float halfHeight = prim.halfHeight * sc.y;
@@ -468,14 +468,14 @@ static JPH::ShapeRefC CreateShapeFromCollider(const Engine::PhysicsColliderAsset
                         auto r = s.Create();
                         return r.HasError() ? JPH::ShapeRefC{} : r.Get();
                     }
-                    case Engine::SplineColliderPrimitiveType::Sphere:
+                    case Assets::SplineColliderPrimitiveType::Sphere:
                     {
                         const float radius = prim.radius * glm::max(sc.x, glm::max(sc.y, sc.z));
                         JPH::SphereShapeSettings s(glm::max(0.001f, radius));
                         auto r = s.Create();
                         return r.HasError() ? JPH::ShapeRefC{} : r.Get();
                     }
-                    case Engine::SplineColliderPrimitiveType::Cylinder:
+                    case Assets::SplineColliderPrimitiveType::Cylinder:
                     {
                         const float radius = prim.radius * glm::max(sc.x, sc.z);
                         const float halfHeight = prim.halfHeight * sc.y;
@@ -483,7 +483,7 @@ static JPH::ShapeRefC CreateShapeFromCollider(const Engine::PhysicsColliderAsset
                         auto r = s.Create();
                         return r.HasError() ? JPH::ShapeRefC{} : r.Get();
                     }
-                    case Engine::SplineColliderPrimitiveType::ConvexHull:
+                    case Assets::SplineColliderPrimitiveType::ConvexHull:
                     {
                         // Vertices are absolute in the collider's local space (child transform is identity).
                         JPH::Array<JPH::Vec3> pts;
@@ -541,7 +541,7 @@ static JPH::ShapeRefC CreateShapeFromCollider(const Engine::PhysicsColliderAsset
             }
             return result.Get();
         }
-        case Engine::PhysicsColliderKind::ConvexHull:
+        case Assets::PhysicsColliderKind::ConvexHull:
         {
             JPH::Array<JPH::Vec3> pts;
             pts.reserve(collider.positions.Size());
@@ -557,7 +557,7 @@ static JPH::ShapeRefC CreateShapeFromCollider(const Engine::PhysicsColliderAsset
             }
             return result.Get();
         }
-        case Engine::PhysicsColliderKind::TriangleMesh:
+        case Assets::PhysicsColliderKind::TriangleMesh:
         {
             const auto& pos = collider.positions;
             const auto& idx = collider.indices;
@@ -582,11 +582,11 @@ static JPH::ShapeRefC CreateShapeFromCollider(const Engine::PhysicsColliderAsset
     return nullptr;
 }
 
-JPH::ShapeRefC CreateShapeFromDesc(const Component::PhysicsShapeDesc& desc, Engine::PhysicsColliderHandle colliderHandle, const Engine::IAssetLoader* assetLoader)
+JPH::ShapeRefC CreateShapeFromDesc(const Component::PhysicsShapeDesc& desc, Assets::PhysicsColliderHandle colliderHandle, const Engine::IAssetLoader* assetLoader)
 {
     if (colliderHandle.IsValid() && assetLoader) {
         auto* collider = assetLoader->GetCollider(colliderHandle);
-        if (!collider || collider->loadState != Engine::PhysicsColliderAsset::LoadState::Loaded) { return nullptr; }
+        if (!collider || collider->loadState != Assets::PhysicsColliderAsset::LoadState::Loaded) { return nullptr; }
         return CreateShapeFromCollider(*collider, desc.bakedScale);
     }
 
@@ -628,7 +628,7 @@ static bool HasFrozenColliderSource(const Engine::SystemRegistry& registry, cons
 struct PhysicsMeshKickoff
 {
     entt::entity entity{entt::null};
-    Core::InlineVector<Engine::PhysicsColliderHandle, 8> loaded{};
+    Core::InlineVector<Assets::PhysicsColliderHandle, 8> loaded{};
     bool bFailed{false};
 };
 
@@ -636,7 +636,7 @@ static void ApplyPhysicsMeshKickoff(Engine::EngineContext* ctx, Engine::EngineSt
 {
         auto* runtime = registry.Valid(kickoff.entity) ? registry.TryGetMut<Component::PhysicsShapeRuntime>(kickoff.entity) : nullptr;
     if (!runtime || runtime->colliders.Size() != kickoff.loaded.Size()) {
-        for (const Engine::PhysicsColliderHandle handle : kickoff.loaded) {
+        for (const Assets::PhysicsColliderHandle handle : kickoff.loaded) {
             if (handle.IsValid()) { registry.Assets().UnloadCollider(handle); }
         }
         return;
@@ -659,10 +659,10 @@ static PhysicsMeshKickoff LoadColliderSources(Engine::SystemRegistry& registry, 
         const auto* collider = std::get_if<Component::ColliderShape>(&bodyDesc.shapes[i].geometry);
         if (!collider || runtime.colliders[i].IsValid()) { continue; }
 
-        Engine::PhysicsColliderHandle handle = Engine::PhysicsColliderHandle::INVALID;
+        Assets::PhysicsColliderHandle handle = Assets::PhysicsColliderHandle::INVALID;
         if (collider->meshSourceModelId.IsValid()) {
             const bool bWantsMesh = collider->bMeshPrecise && !bDynamic;
-            const Engine::PhysicsColliderKind kind = bWantsMesh ? Engine::PhysicsColliderKind::TriangleMesh : Engine::PhysicsColliderKind::ConvexHull;
+            const Assets::PhysicsColliderKind kind = bWantsMesh ? Assets::PhysicsColliderKind::TriangleMesh : Assets::PhysicsColliderKind::ConvexHull;
             handle = registry.Assets().LoadModelCollider(collider->meshSourceModelId, kind, collider->meshSourceNodeIndex);
         }
         else if (!std::holds_alternative<std::monostate>(collider->proceduralParams)) {
@@ -714,7 +714,7 @@ void PhysicsMeshLoadResolve(Engine::EngineContext* ctx, Engine::EngineState* sta
         bool allReady = true;
         bool shouldAbandon = false;
 
-        for (const Engine::PhysicsColliderHandle handle : runtime.colliders) {
+        for (const Assets::PhysicsColliderHandle handle : runtime.colliders) {
             if (!handle.IsValid()) { continue; }
 
             auto* collider = registry.Assets().GetCollider(handle);
@@ -723,12 +723,12 @@ void PhysicsMeshLoadResolve(Engine::EngineContext* ctx, Engine::EngineState* sta
                 shouldAbandon = true;
                 break;
             }
-            if (collider->loadState == Engine::PhysicsColliderAsset::LoadState::FailedToLoad) {
+            if (collider->loadState == Assets::PhysicsColliderAsset::LoadState::FailedToLoad) {
                 LOG_WARN(Engine, "Physics collider failed to load. Removing loading tag.");
                 shouldAbandon = true;
                 break;
             }
-            if (collider->loadState != Engine::PhysicsColliderAsset::LoadState::Loaded) {
+            if (collider->loadState != Assets::PhysicsColliderAsset::LoadState::Loaded) {
                 allReady = false;
                 break;
             }

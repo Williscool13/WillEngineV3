@@ -280,7 +280,7 @@ void ApplyRuntimeScenes(EngineContext* ctx, EngineState* state, Engine::SystemRe
         ResolvePrefabLoads(ctx, state, registry);
         ResolveHierarchyLinks(state, registry);
         state->requests.bTeleportPhysics = true;
-        state->requests.RequestRenderReset(Core::RenderReset::Cut);
+        state->requests.RequestRenderReset(Render::RenderReset::Cut);
     }
 }
 } // Engine

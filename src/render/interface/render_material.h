@@ -4,7 +4,7 @@
 #include "core/string_id.h"
 #include "render/shaders/model_interop.h"
 
-namespace Core
+namespace Render
 {
 struct RenderMaterial
 {
@@ -12,6 +12,6 @@ struct RenderMaterial
     StringID fragmentShader{};
     StringID lightingShader{};
 };
-} // Core
+} // Render
 
 #endif //WILL_ENGINE_RENDER_MATERIAL_H

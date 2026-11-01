@@ -10,7 +10,7 @@
 
 #include "core/containers/heap_array.h"
 #include "core/containers/inline_vector.h"
-#include "asset-load/resources/environment_map/probe_format.h"
+#include "assets/resources/environment_map/probe_format.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine
@@ -63,7 +63,7 @@ struct ProbeBakeSystem
     /** Stashed from the probe component at Starting; the entity may be deleted mid-bake. */
     uint64_t bakeProbeId{0};
     /** Baked-state snapshot stashed at Starting; written into the .wprobe header for stale-bake detection. */
-    Engine::ProbeBakeSnapshot bakeSnapshot{};
+    Assets::ProbeBakeSnapshot bakeSnapshot{};
     uint32_t bakeTargetResolution{256};
     int32_t currentFace{0};
     int32_t settleCounter{0};
@@ -81,13 +81,13 @@ struct ProbeBakeSystem
     /** Set by Finishing/Cancel; the next Tick re-issues the stashed viewport resize (Cancel has no FrameBuffer of its own). */
     bool bPendingExtentRestore{false};
 
-    Core::ViewData overrideView{};
-    Core::ReflectionProbeConfiguration stashedProbeConfig{};
+    Render::ViewData overrideView{};
+    Render::ReflectionProbeConfiguration stashedProbeConfig{};
     Engine::InputContext stashedInputContext{};
     bool stashedGIFreeze{false};
     /** Latched from ProbeBakeSettings::bGroundTruth at Starting so a mid-bake config toggle cannot half-apply. */
     bool bGroundTruthBake{false};
-    Core::GroundTruthMode stashedGroundTruthMode{Core::GroundTruthMode::None};
+    Render::GroundTruthMode stashedGroundTruthMode{Render::GroundTruthMode::None};
     int32_t stashedGroundTruthSpp{1};
     Core::HeapArray<uint16_t> faceBuffers[6]{};
     float facePreExposure[6]{};
@@ -140,7 +140,7 @@ bool ProbeBakeInFlight(Engine::EngineState* state);
 void ProbeBakeTick(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 /** Applies the active bake face's view override onto the main view; call as the last statement of BuildViewFamily so the override lands this frame. No-op when no override is active. */
-void ProbeBakeOverrideView(Engine::EngineState* state, Core::RenderView& mainView);
+void ProbeBakeOverrideView(Engine::EngineState* state, Render::RenderView& mainView);
 
 /** During an active bake, empties every main-view debug-draw array and suppresses the selection outline and GPU debug so nothing bakes into the capture. Call late in GamePrepareFrame after all debug producers. No-op otherwise. */
 void ProbeBakeScrubFrame(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);

@@ -237,7 +237,7 @@ void SyncLightSurfaces(Engine::EngineContext* ctx, Engine::EngineState* state, E
     Engine::MaterialManager* materialManager = &registry.ServiceMut<Engine::MaterialManager>();
     Engine::InstanceStore& store = registry.ServiceMut<Engine::InstanceStore>();
     Engine::TriLightStore* triLightStore = &registry.ServiceMut<Engine::TriLightStore>();
-    Engine::Material emissiveMaterial = *materialManager->GetMaterial(materialManager->GetDefaultMaterialID());
+    Assets::Material emissiveMaterial = *materialManager->GetMaterial(materialManager->GetDefaultMaterialID());
     emissiveMaterial.props.colorFactor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f); // black albedo so only emission shows
     constexpr uint32_t SURFACE_FLAGS = INSTANCE_FLAG_MOTION_BLUR | INSTANCE_FLAG_ALPHA_CUTOUT | INSTANCE_FLAG_DDGI_VISIBLE | INSTANCE_FLAG_CAMERA_MOTION_BLUR;
 
@@ -254,7 +254,7 @@ void SyncLightSurfaces(Engine::EngineContext* ctx, Engine::EngineState* state, E
 
         if (bDraw) {
             emissiveMaterial.props.emissiveFactor = glm::vec4(color, intensity);
-            const Engine::MaterialID materialID = Engine::HashMaterial(emissiveMaterial);
+            const Assets::MaterialID materialID = Assets::HashMaterial(emissiveMaterial);
             if (materialID != surfaceRuntime.materialID) {
                 materialManager->CreateSynthesizedMaterial(emissiveMaterial);
                 materialManager->AcquireMaterial(materialID);
@@ -293,7 +293,7 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
     ZoneScoped;
     const Engine::IMaterialStore* materialStore = &registry.Service<Engine::IMaterialStore>();
 
-    Core::ViewFamilyRenderables& renderables = registry.FrameMut<Core::ViewFamilyRenderables>();
+    Render::ViewFamilyRenderables& renderables = registry.FrameMut<Render::ViewFamilyRenderables>();
     //
     {
         ZoneScopedN("Instances");
@@ -331,7 +331,7 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         uint32_t watermark = 0;
         const auto& entries = materialStore->GetActiveMaterials();
         for (uint32_t i = 0; i < static_cast<uint32_t>(Render::BINDLESS_MATERIAL_BUFFER_COUNT); ++i) {
-            const Engine::MaterialEntry& entry = entries[i];
+            const Assets::MaterialEntry& entry = entries[i];
             if (!entry.handle.IsValid() || entry.refCounter <= 0) { continue; }
             watermark = i + 1u;
             renderables.activeMaterials.PushBack({i, materialStore->GetRenderMaterial(entry.id)});
@@ -339,7 +339,7 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         renderables.materialCount = watermark;
         renderables.materialPayload.Clear();
         renderables.materialRuns.Clear();
-        const Core::LightingMode lightingMode = state->lighting.lightingMode;
+        const Render::LightingMode lightingMode = state->lighting.lightingMode;
         Render::PipelineManager* pipelineManager = ctx->pipelineManager;
         Engine::MaterialUploadDirty& uploadDirty = registry.ServiceMut<Engine::MaterialUploadDirty>();
         uploadDirty.SetLightingMode(lightingMode);
@@ -348,13 +348,13 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
             renderables.materialPayload.ResizeUninitialized(base + count);
             for (uint32_t i = 0; i < count; ++i) {
                 const uint32_t slot = offset + i;
-                const Engine::MaterialEntry& entry = entries[slot];
+                const Assets::MaterialEntry& entry = entries[slot];
                 MaterialProperties& props = renderables.materialPayload[base + i];
                 if (!entry.handle.IsValid() || entry.refCounter <= 0) {
                     props = MaterialProperties{};
                     continue;
                 }
-                const Core::RenderMaterial material = materialStore->GetRenderMaterial(entry.id);
+                const Render::RenderMaterial material = materialStore->GetRenderMaterial(entry.id);
                 props = material.props;
                 props.shadingBucketIndex = slot;
                 const StringID lightingShader = pipelineManager->ResolveLightingShaderForMode(material.lightingShader, lightingMode);
@@ -369,16 +369,16 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
 void GatherSkyAndFog(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    Core::ViewFamilySettings& settings = registry.FrameMut<Core::ViewFamilySettings>();
+    Render::ViewFamilySettings& settings = registry.FrameMut<Render::ViewFamilySettings>();
     {
         ZoneScopedN("Skybox Selection");
         int32_t bestPriority = INT32_MIN;
-        const Cubemap* bestCubemap = nullptr;
+        const Assets::Cubemap* bestCubemap = nullptr;
         float bestIntensity = 1.0f;
         for (const auto& [entity, sky, skyRuntime] : registry.View<Component::SkyboxComponent, Component::SkyboxRuntime>().each()) {
             if (!sky.bEnabled || !skyRuntime.handle.IsValid()) { continue; }
-            const Cubemap* cubemap = registry.Assets().GetCubemap(skyRuntime.handle);
-            if (cubemap && cubemap->loadState == Cubemap::LoadState::Loaded && sky.priority > bestPriority) {
+            const Assets::Cubemap* cubemap = registry.Assets().GetCubemap(skyRuntime.handle);
+            if (cubemap && cubemap->loadState == Assets::Cubemap::LoadState::Loaded && sky.priority > bestPriority) {
                 bestPriority = sky.priority;
                 bestCubemap = cubemap;
                 bestIntensity = sky.intensity;
@@ -401,7 +401,7 @@ void GatherSkyAndFog(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
             bestFog = &fog;
         }
         if (bestFog) {
-            registry.FrameMut<Core::ViewFamilyFog>().volumetricFog = {
+            registry.FrameMut<Render::ViewFamilyFog>().volumetricFog = {
                 .albedo = bestFog->albedo,
                 .density = bestFog->density,
                 .heightFalloff = bestFog->heightFalloff,
@@ -418,14 +418,14 @@ void GatherSkyAndFog(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    Core::ViewFamilyText& viewText = registry.FrameMut<Core::ViewFamilyText>();
+    Render::ViewFamilyText& viewText = registry.FrameMut<Render::ViewFamilyText>();
     auto view = registry.View<Component::TextComponent,Component::TextRuntime, Component::RenderTransformRuntime>(entt::exclude<Component::TextFontRequest>);
 
     for (const auto& [entity, textComp, runtime, renderTransform] : view.each()) {
         if (textComp.text.IsEmpty()) { continue; }
         if (!runtime.modelRange.IsValid()) { continue; }
 
-        const Engine::Font* font = registry.Assets().GetFont(runtime.fontHandle);
+        const Assets::Font* font = registry.Assets().GetFont(runtime.fontHandle);
         if (!font) { continue; }
 
         const float scale = textComp.scale / font->header.emSize;
@@ -435,7 +435,7 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
 
         const auto rmat = registry.Service<Engine::IMaterialStore>().GetRenderTextMaterial(textComp.textMaterialId);
 
-        const Engine::WFontHeader& fh = font->header;
+        const Assets::WFontHeader& fh = font->header;
         const bool bSdf = fh.sdfUncompressedSize > 0;
         const float sdfSpreadFU = fh.sdfSpread * fh.emSize;
         const float sdfCellU = bSdf ? 1.0f / static_cast<float>(fh.sdfCols) : 0.0f;
@@ -463,7 +463,7 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
         const char* str = textComp.text.c_str();
         const size_t len = textComp.text.Size();
         auto advanceOf = [&](char c) -> float {
-            const Engine::WGlyphInfo* g = registry.Assets().GetGlyph(runtime.fontHandle, static_cast<unsigned char>(c));
+            const Assets::WGlyphInfo* g = registry.Assets().GetGlyph(runtime.fontHandle, static_cast<unsigned char>(c));
             return g ? g->advance * scale : textComp.scale * 0.25f;
         };
 
@@ -509,24 +509,24 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
 
         float alignFactor = 0.0f;
         switch (textComp.align) {
-            case Engine::Text3DAlign::Center: alignFactor = 0.5f;
+            case Assets::Text3DAlign::Center: alignFactor = 0.5f;
                 break;
-            case Engine::Text3DAlign::Right: alignFactor = 1.0f;
+            case Assets::Text3DAlign::Right: alignFactor = 1.0f;
                 break;
-            case Engine::Text3DAlign::Left: break;
+            case Assets::Text3DAlign::Left: break;
         }
 
         const float blockTop = font->header.ascender * scale;
         const float blockBottom = font->header.descender * scale - static_cast<float>(lines.Size() - 1) * lineHeight;
         float baseY = 0.0f;
         switch (textComp.anchor) {
-            case Engine::Text3DAnchor::Top: baseY = -blockTop;
+            case Assets::Text3DAnchor::Top: baseY = -blockTop;
                 break;
-            case Engine::Text3DAnchor::Center: baseY = -(blockTop + blockBottom) * 0.5f;
+            case Assets::Text3DAnchor::Center: baseY = -(blockTop + blockBottom) * 0.5f;
                 break;
-            case Engine::Text3DAnchor::Bottom: baseY = -blockBottom;
+            case Assets::Text3DAnchor::Bottom: baseY = -blockBottom;
                 break;
-            case Engine::Text3DAnchor::Baseline: break;
+            case Assets::Text3DAnchor::Baseline: break;
         }
 
         const uint32_t modelIndex = runtime.modelRange.offset;
@@ -539,7 +539,7 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
             const float penY = baseY - static_cast<float>(li) * lineHeight;
             for (size_t i = lines[li].start; i < lines[li].end; ++i) {
                 const uint32_t codepoint = static_cast<unsigned char>(str[i]);
-                const Engine::WGlyphInfo* g = registry.Assets().GetGlyph(runtime.fontHandle, codepoint);
+                const Assets::WGlyphInfo* g = registry.Assets().GetGlyph(runtime.fontHandle, codepoint);
                 if (!g) {
                     cursorX += textComp.scale * 0.25f;
                     continue;
@@ -672,7 +672,7 @@ static uint32_t TouchedTileMask(const ShadowViewGPU* views, uint32_t activeTiles
 }
 
 template<typename LightComponent, typename LightRuntime>
-static void ResolveBakedShadow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Core::ViewFamilyBakedShadows& bakedShadows, const LightComponent& light, LightRuntime& runtime, bool bActive)
+static void ResolveBakedShadow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Render::ViewFamilyBakedShadows& bakedShadows, const LightComponent& light, LightRuntime& runtime, bool bActive)
 {
     Engine::IAssetLoader& assets = registry.Assets();
     const LightInfo* lights = registry.Service<Engine::AnalyticLightStore>().Lights();
@@ -681,15 +681,15 @@ static void ResolveBakedShadow(Engine::EngineContext* ctx, Engine::EngineState* 
     if (!bUsable) {
         if (runtime.bakedShadow.IsValid()) {
             assets.UnloadTextureArray(runtime.bakedShadow);
-            runtime.bakedShadow = Engine::TextureArrayHandle::INVALID;
+            runtime.bakedShadow = Assets::TextureArrayHandle::INVALID;
         }
         return;
     }
     if (!runtime.bakedShadow.IsValid()) {
         runtime.bakedShadow = assets.LoadShadowMap(light.shadowId);
     }
-    const TextureArray* map = assets.GetTextureArray(runtime.bakedShadow);
-    if (bActive && map != nullptr && map->loadState == TextureArray::LoadState::Loaded && !bakedShadows.bakedShadowLights.IsFull()) {
+    const Assets::TextureArray* map = assets.GetTextureArray(runtime.bakedShadow);
+    if (bActive && map != nullptr && map->loadState == Assets::TextureArray::LoadState::Loaded && !bakedShadows.bakedShadowLights.IsFull()) {
         bakedShadows.bakedShadowLights.PushBack({runtime.lightSlot, static_cast<uint32_t>(map->bindlessHandle.index), light.bMovingObjectShadows});
     }
 }
@@ -697,9 +697,9 @@ static void ResolveBakedShadow(Engine::EngineContext* ctx, Engine::EngineState* 
 void ResolveBakedShadows(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    Core::ViewFamilyBakedShadows& bakedShadows = registry.FrameMut<Core::ViewFamilyBakedShadows>();
+    Render::ViewFamilyBakedShadows& bakedShadows = registry.FrameMut<Render::ViewFamilyBakedShadows>();
     bakedShadows.bakedShadowLights.Clear();
-    const bool bActive = state->lighting.localShadows.bEnabled && state->lighting.lightingMode == Core::LightingMode::Analytic;
+    const bool bActive = state->lighting.localShadows.bEnabled && state->lighting.lightingMode == Render::LightingMode::Analytic;
     for (auto [entity, light, runtime] : registry.View<Component::AreaLightComponent, Engine::Mut<Component::AreaLightRuntime>>().each()) {
         ResolveBakedShadow(ctx, state, registry, bakedShadows, light, runtime, bActive);
     }
@@ -708,7 +708,7 @@ void ResolveBakedShadows(Engine::EngineContext* ctx, Engine::EngineState* state,
     }
 }
 
-static void FindBakedLightMoverFaces(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const LightInfo* lights, const Core::ViewFamilyBakedShadows& bakedShadows, uint8_t* outFaces)
+static void FindBakedLightMoverFaces(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const LightInfo* lights, const Render::ViewFamilyBakedShadows& bakedShadows, uint8_t* outFaces)
 {
     const auto bakedCount = static_cast<uint32_t>(bakedShadows.bakedShadowLights.Size());
     if (bakedCount == 0) { return; }
@@ -772,13 +772,13 @@ static void FindBakedLightMoverFaces(Engine::EngineContext* ctx, Engine::EngineS
 static void SelectLocalShadows(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const LightInfo* lights, uint32_t lightCount)
 {
     using Selection = Engine::LocalShadowSelection;
-    Core::ViewFamilyLights& viewLights = registry.FrameMut<Core::ViewFamilyLights>();
-    const Core::ViewFamilyBakedShadows& bakedShadows = registry.Frame<Core::ViewFamilyBakedShadows>();
+    Render::ViewFamilyLights& viewLights = registry.FrameMut<Render::ViewFamilyLights>();
+    const Render::ViewFamilyBakedShadows& bakedShadows = registry.Frame<Render::ViewFamilyBakedShadows>();
 
     const Engine::LightingState& lighting = state->lighting;
     Selection& selection = registry.ServiceMut<Engine::LocalShadowSelection>();
     const Core::Span<const Vec4> changes = registry.Service<Engine::InstanceBoundsChanges>().Get();
-    if (!lighting.localShadows.bEnabled || lighting.lightingMode != Core::LightingMode::Analytic) {
+    if (!lighting.localShadows.bEnabled || lighting.lightingMode != Render::LightingMode::Analytic) {
         selection = {};
     }
     else if (state->debug.localShadow.bFreeze) {
@@ -809,19 +809,19 @@ static void SelectLocalShadows(Engine::EngineContext* ctx, Engine::EngineState* 
             return -1.0f;
         };
 
-        const Core::ViewData& view = registry.Frame<Core::RenderView>().currentViewData;
+        const Render::ViewData& view = registry.Frame<Render::RenderView>().currentViewData;
         const glm::mat4 cameraViewProj = view.proj * view.view;
         const Frustum camera = Render::CreateFrustum(cameraViewProj);
         uint32_t picks[LOCAL_SHADOW_MAX_VIEWS];
         uint32_t bakedMask[MAX_ANALYTIC_LIGHTS / 32] = {};
-        for (const Core::BakedShadowLight& baked : bakedShadows.bakedShadowLights) {
+        for (const Render::BakedShadowLight& baked : bakedShadows.bakedShadowLights) {
             bakedMask[baked.lightIndex >> 5] |= 1u << (baked.lightIndex & 31u);
         }
         uint8_t moverFaces[MAX_ANALYTIC_LIGHTS] = {};
         FindBakedLightMoverFaces(ctx, state, registry, lights, bakedShadows, moverFaces);
         uint32_t skipMask[MAX_ANALYTIC_LIGHTS / 32];
         memcpy(skipMask, bakedMask, sizeof(skipMask));
-        for (const Core::BakedShadowLight& baked : bakedShadows.bakedShadowLights) {
+        for (const Render::BakedShadowLight& baked : bakedShadows.bakedShadowLights) {
             if (moverFaces[baked.lightIndex] != 0u) { skipMask[baked.lightIndex >> 5] &= ~(1u << (baked.lightIndex & 31u)); }
         }
         auto isBaked = [&](uint32_t lightIndex) { return (bakedMask[lightIndex >> 5] & (1u << (lightIndex & 31u))) != 0u; };
@@ -835,7 +835,7 @@ static void SelectLocalShadows(Engine::EngineContext* ctx, Engine::EngineState* 
             if (views == 0 || usedViews + views > budget) {
                 return;
             }
-            selection.lights[selection.lightCount++] = Core::LocalShadowLight{lightIndex, faceMask, 0, strength, isBaked(lightIndex)};
+            selection.lights[selection.lightCount++] = Render::LocalShadowLight{lightIndex, faceMask, 0, strength, isBaked(lightIndex)};
             usedViews += views;
         };
         for (uint32_t i = 0; i < pickCount; ++i) {
@@ -843,7 +843,7 @@ static void SelectLocalShadows(Engine::EngineContext* ctx, Engine::EngineState* 
         }
         // Dropped lights fade out on their old shadow while the budget has room.
         for (uint32_t i = 0; i < previous.lightCount; ++i) {
-            const Core::LocalShadowLight& old = previous.lights[i];
+            const Render::LocalShadowLight& old = previous.lights[i];
             bool bPicked = false;
             for (uint32_t k = 0; k < pickCount; ++k) {
                 bPicked |= picks[k] == old.lightIndex;
@@ -862,7 +862,7 @@ static void SelectLocalShadows(Engine::EngineContext* ctx, Engine::EngineState* 
         uint32_t dirty = 0;
         for (uint32_t pass = 0; pass < 2; ++pass) {
             for (uint32_t l = 0; l < selection.lightCount; ++l) {
-                Core::LocalShadowLight& light = selection.lights[l];
+                Render::LocalShadowLight& light = selection.lights[l];
                 for (uint32_t face = 0; face < 6; ++face) {
                     if ((light.faceMask & (1u << face)) == 0u) { continue; }
                     const uint32_t key = (light.lightIndex << 4) | (light.bOverlay ? 8u : 0u) | face;
@@ -923,7 +923,7 @@ static void SelectLocalShadows(Engine::EngineContext* ctx, Engine::EngineState* 
 void GatherLights(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    Core::ViewFamilyLights& viewLights = registry.FrameMut<Core::ViewFamilyLights>();
+    Render::ViewFamilyLights& viewLights = registry.FrameMut<Render::ViewFamilyLights>();
 
     Engine::AnalyticLightStore& analyticLightStore = registry.ServiceMut<Engine::AnalyticLightStore>();
     Engine::TriLightStore& triLightStore = registry.ServiceMut<Engine::TriLightStore>();
@@ -945,7 +945,7 @@ void GatherLights(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
     });
     const Core::Span<const Vec4> boundsChanges = instanceBoundsChanges.Get();
     viewLights.boundsChanges.Clear();
-    viewLights.bBoundsChangesOverflow = boundsChanges.Size() > Core::MAX_BOUNDS_CHANGES;
+    viewLights.bBoundsChangesOverflow = boundsChanges.Size() > Render::MAX_BOUNDS_CHANGES;
     if (!viewLights.bBoundsChangesOverflow) {
         for (const Vec4& change : boundsChanges) {
             viewLights.boundsChanges.PushBack(change);
@@ -970,7 +970,7 @@ void GatherLights(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             emissiveDebug.bEntriesTruncated = true;
             return;
         }
-        const Engine::Material* material = registry.Service<Engine::IMaterialStore>().GetMaterial(inst.materialID);
+        const Assets::Material* material = registry.Service<Engine::IMaterialStore>().GetMaterial(inst.materialID);
         const Engine::TriLightStore::Reservation& reservation = triLightStore.Get(inst.emissiveMeshSlot);
         emissiveDebug.entries.PushBack(Engine::EmissiveDebugEntry{
             .entity = entity,
@@ -1070,7 +1070,7 @@ void GatherLights(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             }
         }
         if (!found) {
-            viewLights.directionalLight = Core::DirectionalLight{};
+            viewLights.directionalLight = Render::DirectionalLight{};
         }
     }
 }
@@ -1081,7 +1081,7 @@ void GatherReflectionProbes(Engine::EngineContext* ctx, Engine::EngineState* sta
     const auto& config = state->lighting.reflectionProbe;
     if (!config.bEnabled) { return; }
 
-    Core::ViewFamilyProbes& probes = registry.FrameMut<Core::ViewFamilyProbes>();
+    Render::ViewFamilyProbes& probes = registry.FrameMut<Render::ViewFamilyProbes>();
     probes.bReflectionProbeBruteForce = config.bBruteForcePick;
 
     auto view = registry.View<Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::RenderWorldTransformRuntime>();
@@ -1090,8 +1090,8 @@ void GatherReflectionProbes(Engine::EngineContext* ctx, Engine::EngineState* sta
         const bool bPreview = state->debug.bProbePreview;
         if (!probe.bEnabled && !bPreview) { continue; }
         if (!probeRuntime.contentHandle.IsValid()) { continue; }
-        const Cubemap* cubemap = registry.Assets().GetCubemap(probeRuntime.contentHandle);
-        if (!cubemap || cubemap->loadState != Cubemap::LoadState::Loaded) { continue; }
+        const Assets::Cubemap* cubemap = registry.Assets().GetCubemap(probeRuntime.contentHandle);
+        if (!cubemap || cubemap->loadState != Assets::Cubemap::LoadState::Loaded) { continue; }
 
         glm::vec3 srcTranslation = worldTransform.translation;
         glm::quat srcRotation = worldTransform.rotation;
@@ -1099,9 +1099,9 @@ void GatherReflectionProbes(Engine::EngineContext* ctx, Engine::EngineState* sta
         glm::vec3 srcCaptureOffset = probe.captureOffset;
         float radianceScale = probe.standInIntensity;
         if (probeRuntime.contentSource == Component::ReflectionProbeComponent::ContentSource::Baked) {
-            if (const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Engine::ProbeID{probe.probeId})) {
+            if (const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Assets::ProbeID{probe.probeId})) {
                 radianceScale = info->radianceScale;
-                const Engine::ProbeBakeSnapshot& snap = info->snapshot;
+                const Assets::ProbeBakeSnapshot& snap = info->snapshot;
                 srcTranslation = glm::vec3(snap.translation[0], snap.translation[1], snap.translation[2]);
                 srcRotation = glm::quat(snap.rotation[0], snap.rotation[1], snap.rotation[2], snap.rotation[3]);
                 srcScale = glm::vec3(snap.scale[0], snap.scale[1], snap.scale[2]);
@@ -1120,7 +1120,7 @@ void GatherReflectionProbes(Engine::EngineContext* ctx, Engine::EngineState* sta
             probes.probePreviewSettings.bActive = true;
             probes.probePreviewSettings.bIrradiance = state->debug.bProbePreviewIrradiance;
             probes.probePreviewSettings.roughness = state->debug.probePreviewRoughness;
-            probes.probePreviews.PushBack(Core::ProbePreviewSphere{
+            probes.probePreviews.PushBack(Render::ProbePreviewSphere{
                 .cubemapIndex = cubemap->bindlessHandle.index,
                 .position = capturePos,
                 .radianceScale = radianceScale,
@@ -1148,12 +1148,12 @@ void GatherLocalDDGIVolumes(Engine::EngineContext* ctx, Engine::EngineState* sta
     ZoneScoped;
     if (!state->lighting.ddgi.bLocalVolumes) { return; }
 
-    Core::ViewFamilyDDGIVolumes& ddgiVolumes = registry.FrameMut<Core::ViewFamilyDDGIVolumes>();
+    Render::ViewFamilyDDGIVolumes& ddgiVolumes = registry.FrameMut<Render::ViewFamilyDDGIVolumes>();
     auto view = registry.View<Component::LocalDDGIVolumeComponent, Component::RenderWorldTransformRuntime>();
     for (const auto& [entity, volume, worldTransform] : view.each()) {
         if (ddgiVolumes.localDDGIVolumes.IsFull()) { break; }
         if (!volume.bEnabled) { continue; }
-        ddgiVolumes.localDDGIVolumes.PushBack(Core::LocalDDGIVolume{
+        ddgiVolumes.localDDGIVolumes.PushBack(Render::LocalDDGIVolume{
             .corner = Component::LocalDDGIVolumeComponent::WindowCorner(worldTransform.translation, volume.probeSpacing),
             .probeSpacing = glm::max(volume.probeSpacing, 0.25f),
             .volumeId = volume.volumeId,
@@ -1164,9 +1164,9 @@ void GatherLocalDDGIVolumes(Engine::EngineContext* ctx, Engine::EngineState* sta
 void GatherFogVolumes(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    Core::ViewFamilyFog& fog = registry.FrameMut<Core::ViewFamilyFog>();
-    const Vec3 cameraPos = registry.Frame<Core::RenderView>().currentViewData.cameraPos;
-    const float froxelReach = fog.volumetricFog.bEnabled ? fog.volumetricFog.maxDistance : Core::VolumetricFog{}.maxDistance;
+    Render::ViewFamilyFog& fog = registry.FrameMut<Render::ViewFamilyFog>();
+    const Vec3 cameraPos = registry.Frame<Render::RenderView>().currentViewData.cameraPos;
+    const float froxelReach = fog.volumetricFog.bEnabled ? fog.volumetricFog.maxDistance : Render::VolumetricFog{}.maxDistance;
 
     struct Candidate
     {
@@ -1226,9 +1226,9 @@ void GatherFogVolumes(Engine::EngineContext* ctx, Engine::EngineState* state, En
 void ApplyPostProcessVolumes(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    Core::ViewFamilySettings& settings = registry.FrameMut<Core::ViewFamilySettings>();
-    Core::ViewFamilyFog& fog = registry.FrameMut<Core::ViewFamilyFog>();
-    const Vec3 cameraPos = registry.Frame<Core::RenderView>().currentViewData.cameraPos;
+    Render::ViewFamilySettings& settings = registry.FrameMut<Render::ViewFamilySettings>();
+    Render::ViewFamilyFog& fog = registry.FrameMut<Render::ViewFamilyFog>();
+    const Vec3 cameraPos = registry.Frame<Render::RenderView>().currentViewData.cameraPos;
     Core::InlineVector<Engine::ActivePostProcessVolume, Engine::DebugState::MAX_ACTIVE_POST_PROCESS_VOLUMES>& active = state->debug.postProcessVolumes;
     active.Clear();
     for (const auto& [entity, volume, worldTransform] : registry.View<Component::PostProcessVolumeComponent, Component::RenderWorldTransformRuntime>().each()) {
@@ -1254,10 +1254,10 @@ void GatherEditorSprites(Engine::EngineContext* ctx, Engine::EngineState* state,
 {
     ZoneScoped;
     const uint32_t mask = state->projectConfig.editorSpriteMask;
-    Core::ArenaVector<Core::Sprite>& sprites = registry.FrameMut<Core::ViewFamilySprites>().sprites;
+    Core::ArenaVector<Render::Sprite>& sprites = registry.FrameMut<Render::ViewFamilySprites>().sprites;
     auto push = [&](entt::entity entity, const Vec3& position, const Vec4& color, uint32_t textureIndex) {
         const auto* stable = registry.TryGet<Component::StableIdComponent>(entity);
-        sprites.PushBack(Core::Sprite{
+        sprites.PushBack(Render::Sprite{
             .worldPosition = position,
             .pixelSize = 0.5f,
             .color = color,
@@ -1312,7 +1312,7 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
     const uint32_t typeMask = mode == Engine::LightDebugDrawMode::None ? 0u : state->projectConfig.editorDebugDrawMask;
     if (typeMask == 0) { return; }
 
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
 
     auto shouldDraw = [&](entt::entity entity, uint32_t typeBit) {
         if (!(typeMask & typeBit)) { return false; }
@@ -1466,10 +1466,10 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
         // Stale baked probes
         const auto* probeRuntime = registry.TryGet<Component::ReflectionProbeRuntime>(entity);
         if (probeRuntime && probeRuntime->contentSource == Component::ReflectionProbeComponent::ContentSource::Baked) {
-            const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Engine::ProbeID{probe.probeId});
+            const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Assets::ProbeID{probe.probeId});
             if (info && Component::ReflectionProbeComponent::IsBakeStale(transform, probe, info->snapshot, info->resolution)) {
                 constexpr Vec4 staleColor{1.0f, 0.0f, 0.0f, 1.0f};
-                const Engine::ProbeBakeSnapshot& snap = info->snapshot;
+                const Assets::ProbeBakeSnapshot& snap = info->snapshot;
                 const Vec3 snapTranslation{snap.translation[0], snap.translation[1], snap.translation[2]};
                 const Quat snapRotation{snap.rotation[0], snap.rotation[1], snap.rotation[2], snap.rotation[3]};
                 const Vec3 snapScale{snap.scale[0], snap.scale[1], snap.scale[2]};
@@ -1488,16 +1488,16 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
 void GatherCSMDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-        const Core::ViewData& view = registry.Frame<Core::RenderView>().currentViewData;
+        const Render::ViewData& view = registry.Frame<Render::RenderView>().currentViewData;
     if (!state->debug.csm.bDrawCascades) { return; }
 
     static constexpr glm::vec4 CASCADE_COLORS[CSM_MAX_CASCADES] = {{1.0f, 0.2f, 0.2f, 1.0f}, {0.2f, 1.0f, 0.2f, 1.0f}, {0.2f, 0.4f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.2f, 1.0f}};
-    const Render::CSMFrame frame = Render::ComputeCSMFrame(registry.Frame<Core::ViewFamilySettings>().csm, registry.Frame<Core::ViewFamilySettings>().csmAnchor, registry.Frame<Core::ViewFamilyLights>().directionalLight.direction, view.nearPlane);
+    const Render::CSMFrame frame = Render::ComputeCSMFrame(registry.Frame<Render::ViewFamilySettings>().csm, registry.Frame<Render::ViewFamilySettings>().csmAnchor, registry.Frame<Render::ViewFamilyLights>().directionalLight.direction, view.nearPlane);
     const glm::quat rotation = glm::quat_cast(glm::mat3(frame.right, frame.up, frame.toSun));
     for (uint32_t i = 0; i < frame.cascadeCount; ++i) {
         const Render::CSMCascade& cascade = frame.cascades[i];
         const glm::vec3 extents{cascade.halfExtent, cascade.halfExtent, 0.5f * cascade.depthRange};
-        DEBUG_ADD_BOX(registry.FrameMut<Core::ViewFamilyDebugDraws>().debugBoxes, {cascade.center, extents, rotation, CASCADE_COLORS[i], cascade.halfExtent * 0.002f});
+        DEBUG_ADD_BOX(registry.FrameMut<Render::ViewFamilyDebugDraws>().debugBoxes, {cascade.center, extents, rotation, CASCADE_COLORS[i], cascade.halfExtent * 0.002f});
     }
 }
 
@@ -1505,7 +1505,7 @@ void GatherLocalShadowDebugDraws(Engine::EngineContext* ctx, Engine::EngineState
 {
     ZoneScoped;
     if (!state->debug.localShadow.bDrawViews) { return; }
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const Engine::LocalShadowSelection& selection = registry.Service<Engine::LocalShadowSelection>();
 
     static constexpr glm::vec4 TILE_COLORS[] = {{1.0f, 0.2f, 0.2f, 1.0f}, {0.2f, 1.0f, 0.2f, 1.0f}, {0.2f, 0.4f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.2f, 1.0f},

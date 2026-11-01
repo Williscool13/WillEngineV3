@@ -13,9 +13,13 @@
 #include "core/memory/range_allocator.h"
 #include "render/shaders/lights_interop.h"
 
-namespace Engine
+namespace Assets
 {
 struct StaticModel;
+}
+
+namespace Engine
+{
 
 /**
  * Stable range space for emissive-triangle lights, and the registry of who holds one.

@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_BUILTIN_ASSETS_H
 #define WILL_ENGINE_BUILTIN_ASSETS_H
 
-#include "asset-load/asset_manager_types.h"
+#include "assets/asset_manager_types.h"
 
 namespace Engine
 {
@@ -19,46 +19,46 @@ class IAssetLoader;
 class BuiltinAssets
 {
 public:
-    StaticModelHandle GetUnitQuad(IAssetLoader* assetLoader); // 1x1 XZ plane, +Y normal
+    Assets::StaticModelHandle GetUnitQuad(IAssetLoader* assetLoader); // 1x1 XZ plane, +Y normal
 
-    StaticModelHandle GetUnitDisk(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitDisk(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitCube(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitCube(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitSphere(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitSphere(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitCylinder(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitCylinder(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitCone(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitCone(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitCapsule(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitCapsule(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitTorus(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitTorus(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitHemisphere(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitHemisphere(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitTetrahedron(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitTetrahedron(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitOctahedron(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitOctahedron(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitIcosahedron(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitIcosahedron(IAssetLoader* assetLoader);
 
-    StaticModelHandle GetUnitDodecahedron(IAssetLoader* assetLoader);
+    Assets::StaticModelHandle GetUnitDodecahedron(IAssetLoader* assetLoader);
 
 private:
-    StaticModelHandle unitQuad{};
-    StaticModelHandle unitDisk{};
-    StaticModelHandle unitCube{};
-    StaticModelHandle unitSphere{};
-    StaticModelHandle unitCylinder{};
-    StaticModelHandle unitCone{};
-    StaticModelHandle unitCapsule{};
-    StaticModelHandle unitTorus{};
-    StaticModelHandle unitHemisphere{};
-    StaticModelHandle unitTetrahedron{};
-    StaticModelHandle unitOctahedron{};
-    StaticModelHandle unitIcosahedron{};
-    StaticModelHandle unitDodecahedron{};
+    Assets::StaticModelHandle unitQuad{};
+    Assets::StaticModelHandle unitDisk{};
+    Assets::StaticModelHandle unitCube{};
+    Assets::StaticModelHandle unitSphere{};
+    Assets::StaticModelHandle unitCylinder{};
+    Assets::StaticModelHandle unitCone{};
+    Assets::StaticModelHandle unitCapsule{};
+    Assets::StaticModelHandle unitTorus{};
+    Assets::StaticModelHandle unitHemisphere{};
+    Assets::StaticModelHandle unitTetrahedron{};
+    Assets::StaticModelHandle unitOctahedron{};
+    Assets::StaticModelHandle unitIcosahedron{};
+    Assets::StaticModelHandle unitDodecahedron{};
 };
 } // Engine
 

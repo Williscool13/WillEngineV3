@@ -107,7 +107,7 @@ static void WriteTransform(Call& call, const char* key, const Vec3& translation,
 
 static void WriteAuthoredMaterial(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Call& call, const entt::entity entity)
 {
-    Engine::MaterialID id{};
+    Assets::MaterialID id{};
     if (const auto* c = registry.TryGet<Component::ProceduralMeshComponent>(entity)) { id = c->material; }
     else if (const auto* c = registry.TryGet<Component::SplineMeshComponent>(entity)) { id = c->material; }
     else if (const auto* c = registry.TryGet<Component::Text3DComponent>(entity)) { id = c->material; }
@@ -116,7 +116,7 @@ static void WriteAuthoredMaterial(Engine::EngineContext* ctx, Engine::EngineStat
         call.SetNull("material");
         return;
     }
-    const Engine::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(id);
+    const Assets::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(id);
     call.BeginObject("material");
     call.SetString("id", Engine::MCP::HexId(id.id).c_str());
     if (material) { call.SetString("name", material->name.c_str()); } else { call.SetNull("name"); }
@@ -258,11 +258,11 @@ static bool ResolvePrefabArg(Engine::EngineContext* ctx, Engine::EngineState* st
     return false;
 }
 
-static bool ResolveModelArg(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* text, Engine::ModelID& outId)
+static bool ResolveModelArg(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* text, Assets::ModelID& outId)
 {
     uint64_t raw = 0;
-    if (Engine::MCP::ParseHexId(text, raw) && registry.Assets().GetModelMetadata(Engine::ModelID(raw))) {
-        outId = Engine::ModelID(raw);
+    if (Engine::MCP::ParseHexId(text, raw) && registry.Assets().GetModelMetadata(Assets::ModelID(raw))) {
+        outId = Assets::ModelID(raw);
         return true;
     }
     for (const auto kv : registry.Assets().GetModelCache()) {
@@ -304,7 +304,7 @@ static ToolResult SpawnEntity(Engine::EngineContext* ctx, Engine::EngineState* s
         entity = Engine::SpawnPrefab(ctx, state, registry, prefabId, position);
     }
     else if (*model) {
-        Engine::ModelID modelId{};
+        Assets::ModelID modelId{};
         if (!ResolveModelArg(ctx, state, registry, model, modelId)) {
             call.SetError("Unknown model; pass a name or the hex id from query_assets type=model");
             return ToolResult::Error;

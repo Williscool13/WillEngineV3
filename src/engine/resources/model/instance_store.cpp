@@ -8,7 +8,7 @@
 
 #include "engine/material_manager.h"
 #include "engine/resources/light/tri_light_store.h"
-#include "asset-load/resources/model/static_model.h"
+#include "assets/resources/model/static_model.h"
 #include "render/shaders/lights_interop.h"
 #include "render/interface/render_interface.h"
 #include "utils/logging/log.h"
@@ -22,7 +22,7 @@ void InstanceStore::Init(uint32_t capacity, Core::TlsfAllocator* alloc, Core::Vi
     worldBounds.bounds = Core::VirtualArray<Vec4>(vm, tag, capacity, "InstanceStoreBounds");
     boundsChanges.changes = Core::Vector<Vec4>(alloc, tag);
     records.ranges.Init(capacity, alloc, tag, "InstanceStore");
-    dirty.bits.Init(capacity, Core::FRAME_BUFFER_COUNT, alloc, tag);
+    dirty.bits.Init(capacity, Render::FRAME_BUFFER_COUNT, alloc, tag);
 }
 
 InstanceStore::Range InstanceStore::Allocate(uint32_t count)
@@ -57,10 +57,10 @@ void InstanceStore::Free(Range range)
     worldBounds.bounds.Trim(GetWatermark());
 }
 
-InstanceStore::Range InstanceStore::AllocateSingleMeshRange(MaterialManager* materialManager, TriLightStore* triLightStore, StaticModel* model, MaterialID material, uint32_t modelSlot, bool bEmissiveLight)
+InstanceStore::Range InstanceStore::AllocateSingleMeshRange(MaterialManager* materialManager, TriLightStore* triLightStore, Assets::StaticModel* model, Assets::MaterialID material, uint32_t modelSlot, bool bEmissiveLight)
 {
     if (model->modelData.meshes.IsEmpty()) { return {}; }
-    MeshInformation& mesh = model->modelData.meshes[0];
+    Assets::MeshInformation& mesh = model->modelData.meshes[0];
     const auto count = static_cast<uint32_t>(mesh.primitiveProperties.Size());
     if (count == 0) { return {}; }
 
@@ -98,10 +98,10 @@ void InstanceStore::ReleaseAndFree(MaterialManager* materialManager, TriLightSto
     range = {};
 }
 
-void InstanceStore::FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, StaticModel* model, const PrimitiveProperty& primitive, const InstanceFill& fill)
+void InstanceStore::FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::StaticModel* model, const Assets::PrimitiveProperty& primitive, const InstanceFill& fill)
 {
     materialManager->AcquireMaterial(fill.material);
-    const Material* material = materialManager->GetMaterial(fill.material);
+    const Assets::Material* material = materialManager->GetMaterial(fill.material);
     const MaterialProperties& props = material->props;
     const float maxEmissive = glm::max(props.emissiveFactor.x, glm::max(props.emissiveFactor.y, props.emissiveFactor.z));
     const bool bIsMaterialEmissive = props.emissiveFactor.w * maxEmissive > 0.0f;
@@ -163,7 +163,7 @@ uint32_t InstanceStore::VerifyRecords(const TriLightStore* triLightStore) const
     return stale;
 }
 
-void InstanceStore::SetMaterial(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, MaterialID material)
+void InstanceStore::SetMaterial(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::MaterialID material)
 {
     worldBounds.PushChange(slot, boundsChanges);
     records.sources[slot].materialID = material;

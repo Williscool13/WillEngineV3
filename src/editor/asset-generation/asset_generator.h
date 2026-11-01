@@ -9,10 +9,10 @@
 #include "core/math/random.h"
 #include "core/memory/concurrent_queue_traits.h"
 #include "core/threading/semaphore.h"
-#include "asset-load/ids/environment_map_id.h"
-#include "asset-load/ids/model_id.h"
-#include "asset-load/ids/texture_id.h"
-#include "asset-load/resources/environment_map/probe_format.h"
+#include "assets/ids/environment_map_id.h"
+#include "assets/ids/model_id.h"
+#include "assets/ids/texture_id.h"
+#include "assets/resources/environment_map/probe_format.h"
 
 #include "asset_generation_types.h"
 #include "environment_map_generate_slot.h"
@@ -23,7 +23,7 @@
 #include "core/containers/array.h"
 #include "core/memory/lock_free_handle_allocator.h"
 #include "core/memory/memory_manager.h"
-#include "asset-load/ids/font_id.h"
+#include "assets/ids/font_id.h"
 
 namespace Render
 {
@@ -61,21 +61,21 @@ struct ModelGenerateRequest
 struct ModelGenerateComplete
 {
     Core::Path outputPath;
-    Engine::ModelID modelId{};
+    Assets::ModelID modelId{};
     bool success{};
 };
 
 struct TextureGenerateRequest
 {
     Core::Path outputPath;
-    Engine::TextureID textureId;
+    Assets::TextureID textureId;
     bool mipmapped;
     bool flipY{true};
     DXGI_FORMAT targetFormat;
     uint64_t contentVersion{1};
     Core::InlineString<128> declaredName{};
     Core::InlineString<256> recipeSource{};
-    Engine::TextureCategory category{Engine::TextureCategory::Standalone};
+    Assets::TextureCategory category{Assets::TextureCategory::Standalone};
     uint64_t ownerModelId{0};
     uint32_t ownerImageIndex{UINT32_MAX};
 
@@ -91,7 +91,7 @@ struct TextureGenerateRequest
 struct TextureGenerateComplete
 {
     Core::Path outputPath;
-    Engine::TextureID textureId;
+    Assets::TextureID textureId;
     bool success;
 };
 
@@ -99,14 +99,14 @@ struct EnvironmentMapGenerateRequest
 {
     Core::Path imagePath;
     Core::Path outputPath;
-    Engine::EnvironmentMapID environmentMapId{};
+    Assets::EnvironmentMapID environmentMapId{};
     uint64_t contentVersion{1};
 };
 
 struct EnvironmentMapGenerateComplete
 {
     Core::Path outputPath;
-    Engine::EnvironmentMapID environmentMapId{};
+    Assets::EnvironmentMapID environmentMapId{};
     bool success;
 };
 
@@ -116,9 +116,9 @@ struct ProbeAssembleRequest
     uint32_t captureSize{0};
     uint32_t targetResolution{0};
     Core::Path outputPath;
-    Engine::EnvironmentMapID environmentMapId{};
+    Assets::EnvironmentMapID environmentMapId{};
     uint64_t probeId{0};
-    Engine::ProbeBakeSnapshot snapshot{};
+    Assets::ProbeBakeSnapshot snapshot{};
     uint64_t contentVersion{1};
     float radianceScale{1.0f};
 };
@@ -127,14 +127,14 @@ struct FontGenerateRequest
 {
     Core::Path ttfPath;
     Core::Path outputPath;
-    Engine::FontID fontId{};
+    Assets::FontID fontId{};
     uint64_t contentVersion{1};
 };
 
 struct FontGenerateComplete
 {
     Core::Path outputPath;
-    Engine::FontID fontId{};
+    Assets::FontID fontId{};
     bool success{};
 };
 
@@ -157,12 +157,12 @@ public:
 
     bool TryDequeueModelGenerateComplete(ModelGenerateComplete& outResult);
 
-    Engine::TextureID RequestTextureGenerateFromFile(const Core::Path& imagePath, const Core::Path& outputPath, bool mipmapped = true,
-                                                     DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM, bool flipY = true, Engine::TextureCategory category = Engine::TextureCategory::Standalone,
+    Assets::TextureID RequestTextureGenerateFromFile(const Core::Path& imagePath, const Core::Path& outputPath, bool mipmapped = true,
+                                                     DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM, bool flipY = true, Assets::TextureCategory category = Assets::TextureCategory::Standalone,
                                                      uint64_t ownerModelId = 0, uint32_t ownerImageIndex = UINT32_MAX);
 
-    Engine::TextureID RequestTextureGenerateFromMemory(Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& outputPath,
-                                                       bool mipmapped = false, DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM, Engine::TextureCategory category = Engine::TextureCategory::Standalone,
+    Assets::TextureID RequestTextureGenerateFromMemory(Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& outputPath,
+                                                       bool mipmapped = false, DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM, Assets::TextureCategory category = Assets::TextureCategory::Standalone,
                                                        uint64_t ownerModelId = 0, uint32_t ownerImageIndex = UINT32_MAX);
 
     bool TryDequeueTextureGenerateComplete(TextureGenerateComplete& outResult);
@@ -170,11 +170,11 @@ public:
     void RequestEnvironmentMapGenerate(const Core::Path& hdriPath, const Core::Path& outputPath);
 
     /** Assembles the 6 captured probe faces (moved in) into a prefiltered .wprobe; completion is surfaced through the environment-map complete queue. */
-    void RequestProbeAssemble(Core::HeapArray<uint16_t>* faces, uint32_t captureSize, uint32_t targetResolution, const Core::Path& outputPath, uint64_t probeId, const Engine::ProbeBakeSnapshot& snapshot, float radianceScale);
+    void RequestProbeAssemble(Core::HeapArray<uint16_t>* faces, uint32_t captureSize, uint32_t targetResolution, const Core::Path& outputPath, uint64_t probeId, const Assets::ProbeBakeSnapshot& snapshot, float radianceScale);
 
     bool TryDequeueCubemapGenerateComplete(EnvironmentMapGenerateComplete& outResult);
 
-    Engine::FontID RequestFontGenerate(const Core::Path& ttfPath, const Core::Path& outputPath);
+    Assets::FontID RequestFontGenerate(const Core::Path& ttfPath, const Core::Path& outputPath);
 
     bool TryDequeueFontGenerateComplete(FontGenerateComplete& outResult);
 
@@ -242,7 +242,7 @@ public:
 private:
     struct RecoveredTextureIdentity
     {
-        Engine::TextureID id{};
+        Assets::TextureID id{};
         uint64_t contentVersion{1};
         Core::InlineString<128> declaredName{};
         Core::InlineString<256> recipeSource{};

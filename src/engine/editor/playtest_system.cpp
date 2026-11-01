@@ -166,7 +166,7 @@ static void TeleportEditorCamera(Engine::EngineContext* ctx, Engine::EngineState
     camera.currentViewData = BuildPerspectiveView(translation, rotation * WORLD_FORWARD, WORLD_UP, aspect,
                                                   glm::radians(state->projectConfig.editorCameraFovDegrees), state->projectConfig.editorCameraNearPlane);
     if (bCut) {
-        state->requests.RequestRenderReset(Core::RenderReset::Cut);
+        state->requests.RequestRenderReset(Render::RenderReset::Cut);
     }
 }
 
@@ -198,7 +198,7 @@ static Core::InlineString<32> LocalTimestamp()
 
 void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
     frameBuffer.screenshotPath = {};
 
     if (!bActive) {
@@ -273,7 +273,7 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
         frameLimit = 0;
         if (bProfileStashed) {
             Profiles::ApplyLightingProfile(*state, stashedProfile);
-            state->requests.RequestRenderReset(Core::RenderReset::Flush);
+            state->requests.RequestRenderReset(Render::RenderReset::Flush);
             bProfileStashed = false;
         }
         state->inputContext = stashedInputContext;
@@ -379,7 +379,7 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
                     }
                     case Op::Reset:
                     {
-                        state->requests.RequestRenderReset(Core::RenderReset::Cut);
+                        state->requests.RequestRenderReset(Render::RenderReset::Cut);
                         ++cursor;
                         break;
                     }
@@ -434,7 +434,7 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
                         if (Profiles::LoadLightingProfile(e.name.c_str(), bundle)) {
                             bundle.gtao.bEnabled = state->lighting.gtaoConfig.bEnabled;
                             Profiles::ApplyLightingProfile(*state, bundle);
-                            state->requests.RequestRenderReset(Core::RenderReset::Flush);
+                            state->requests.RequestRenderReset(Render::RenderReset::Flush);
                         }
                         else {
                             LOG_WARN(Engine, "Run '{}': lighting profile '{}' not found", runName.c_str(), e.name.c_str());
@@ -582,10 +582,10 @@ void CameraRecordTick(Engine::EngineContext*, Engine::EngineState* state, Engine
 
 void PlaytestScrubFrame(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
     if (!state->playtest.bActive) { return; }
 
-    Core::ViewFamily& viewFamily = registry.FrameMut<Core::ViewFamily>();
+    Render::ViewFamily& viewFamily = registry.FrameMut<Render::ViewFamily>();
     viewFamily.debugDraws.debugLines.Clear();
     viewFamily.debugDraws.debugBoxes.Clear();
     viewFamily.debugDraws.debugSpheres.Clear();

@@ -105,7 +105,7 @@ static VkImageAspectFlags GetImageAspect(VkFormat format)
     }
 }
 
-inline VkImageMemoryBarrier2 ToVkBarrier(const Core::ImageAcquireOperation& op)
+inline VkImageMemoryBarrier2 ToVkBarrier(const Render::ImageAcquireOperation& op)
 {
     return VkImageMemoryBarrier2{
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -129,9 +129,9 @@ inline VkImageMemoryBarrier2 ToVkBarrier(const Core::ImageAcquireOperation& op)
     };
 }
 
-inline Core::ImageAcquireOperation FromVkBarrier(const VkImageMemoryBarrier2& barrier)
+inline Render::ImageAcquireOperation FromVkBarrier(const VkImageMemoryBarrier2& barrier)
 {
-    return Core::ImageAcquireOperation{
+    return Render::ImageAcquireOperation{
         .image = reinterpret_cast<uint64_t>(barrier.image),
         .aspectMask = barrier.subresourceRange.aspectMask,
         .baseMipLevel = barrier.subresourceRange.baseMipLevel,

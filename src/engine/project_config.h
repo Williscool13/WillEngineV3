@@ -88,7 +88,7 @@ struct ProjectConfig
     Core::InlineString<> activeInputProfile{};
 
     /** Anti-aliasing is project-level (not bundled in any profile). */
-    Core::AntiAliasingConfiguration aaConfig{};
+    Render::AntiAliasingConfiguration aaConfig{};
 
     float resolutionScale{1.0f};
 

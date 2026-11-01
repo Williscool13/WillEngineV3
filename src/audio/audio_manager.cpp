@@ -5,7 +5,7 @@
 #include "audio_manager.h"
 
 #include "audio_asset.h"
-#include "asset-load/async_asset_load_manager.h"
+#include "assets/async_asset_load_manager.h"
 #include "utils/logging/log.h"
 #include "platform/paths.h"
 #include "SDL_mixer/include/SDL3_mixer/SDL_mixer.h"
@@ -13,7 +13,7 @@
 
 namespace Audio
 {
-AudioManager::AudioManager(AssetLoad::AsyncAssetLoadManager* asyncAssetLoadManager)
+AudioManager::AudioManager(Assets::AsyncAssetLoadManager* asyncAssetLoadManager)
     : asyncAssetLoadManager(asyncAssetLoadManager)
 {
     MIX_Init();
@@ -84,7 +84,7 @@ void AudioManager::RegisterAudio()
 
 void AudioManager::Update() const
 {
-    AssetLoad::AudioLoadComplete complete;
+    Assets::AudioLoadComplete complete;
     while (asyncAssetLoadManager->TryDequeueAudioComplete(complete)) {
         if (complete.bSuccess) {
             complete.audioEntry->loadState = WillAudio::AudioLoadState::Loaded;
@@ -120,7 +120,7 @@ Core::Handle<WillAudio> AudioManager::LoadAudio(const char* name, const Core::Pa
     audio.name = Core::InlineString<64>{name};
     audio.source = path;
     audio.mixer = mixer;
-    audio.selfHandle = Engine::AudioHandle{handle.index, handle.generation};
+    audio.selfHandle = Assets::AudioHandle{handle.index, handle.generation};
     audio.loadState = WillAudio::AudioLoadState::NotLoaded;
     audio.refCount = 1;
 

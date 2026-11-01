@@ -48,8 +48,8 @@ RadianceCacheFrame SetupRadianceCacheBegin(RenderGraph& graph, PipelineManager* 
         vkCmdFillBuffer(cmd, graph.GetBufferHandle(stats), 0, VK_WHOLE_SIZE, 0);
     });
 
-    const RDGBufferRing touchRing = graph.CreateVersionedBuffer(RADIANCE_CACHE_TOUCH_ENTRIES, RADIANCE_CACHE_ENTRIES_BYTES, Core::FRAME_BUFFER_COUNT, VersionSource::Fresh, 0, VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-    const RDGBuffer touchEntries = touchRing.Version(Core::FRAME_BUFFER_COUNT);
+    const RDGBufferRing touchRing = graph.CreateVersionedBuffer(RADIANCE_CACHE_TOUCH_ENTRIES, RADIANCE_CACHE_ENTRIES_BYTES, Render::FRAME_BUFFER_COUNT, VersionSource::Fresh, 0, VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    const RDGBuffer touchEntries = touchRing.Version(Render::FRAME_BUFFER_COUNT);
     const bool bTouchValid = touchEntries.IsValid();
 
     const bool bHistoryValid = entriesRing.Version(1).IsValid() && keysRing.Version(1).IsValid() && cellsRing.Version(1).IsValid();
@@ -86,7 +86,7 @@ RadianceCacheFrame SetupRadianceCacheBegin(RenderGraph& graph, PipelineManager* 
                 .bFreeze = bFreeze ? 1u : 0u,
                 .stats = GPU_STATS_ENABLED ? graph.GetBufferAddress(stats) : 0,
                 .touchEntries = bTouchValid ? graph.GetBufferAddress(touchEntries) : 0,
-                .touchFrame = static_cast<uint32_t>(frameNumber - Core::FRAME_BUFFER_COUNT),
+                .touchFrame = static_cast<uint32_t>(frameNumber - Render::FRAME_BUFFER_COUNT),
                 .staleShadeAge = 4u * glm::max(shadeInterval, 1u) + 3u,
             };
             vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);

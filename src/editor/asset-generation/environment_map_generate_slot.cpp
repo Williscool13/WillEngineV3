@@ -10,9 +10,9 @@
 
 #include "asset_generation_types.h"
 #include "utils/compression/compression.h"
-#include "asset-load/resources/environment_map/environment_map_format.h"
-#include "asset-load/resources/environment_map/probe_format.h"
-#include "asset-load/resources/wimage_format.h"
+#include "assets/resources/environment_map/environment_map_format.h"
+#include "assets/resources/environment_map/probe_format.h"
+#include "assets/resources/wimage_format.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/resource_manager.h"
@@ -107,7 +107,7 @@ void EnvironmentMapGenerateSlot::Launch(
     EnvironmentMapGenerateSlotHandle _slotHandle,
     const Core::Path& _imagePath,
     const Core::Path& _outputPath,
-    Engine::EnvironmentMapID _environmentMapId,
+    Assets::EnvironmentMapID _environmentMapId,
     uint64_t _contentVersion)
 {
     slotHandle = _slotHandle;
@@ -132,9 +132,9 @@ void EnvironmentMapGenerateSlot::LaunchProbe(
     uint32_t captureSize,
     uint32_t targetResolution,
     const Core::Path& _outputPath,
-    Engine::EnvironmentMapID _environmentMapId,
+    Assets::EnvironmentMapID _environmentMapId,
     uint64_t _probeId,
-    const Engine::ProbeBakeSnapshot& _snapshot,
+    const Assets::ProbeBakeSnapshot& _snapshot,
     uint64_t _contentVersion,
     float _radianceScale)
 {
@@ -852,24 +852,24 @@ bool EnvironmentMapGenerateSlot::WriteWEnvMapFile()
 {
     ZoneScopedN("WriteWEnvMapFile");
 
-    const Engine::WImageDesc desc{VK_FORMAT_BC6H_UFLOAT_BLOCK, baseResolution, baseResolution, ENVIRONMENT_MAP_MIPS, 6};
-    const size_t blobSize = Engine::WImageBlobSize(desc);
+    const Assets::WImageDesc desc{VK_FORMAT_BC6H_UFLOAT_BLOCK, baseResolution, baseResolution, ENVIRONMENT_MAP_MIPS, 6};
+    const size_t blobSize = Assets::WImageBlobSize(desc);
     auto blob = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, blobSize);
-    if (Engine::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
+    if (Assets::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
         SPDLOG_ERROR("[EnvironmentMapGenerateSlot] Failed to lay out environment map image blob");
         return false;
     }
     for (uint32_t mip = 0; mip < ENVIRONMENT_MAP_MIPS; mip++) {
         for (uint32_t face = 0; face < 6; face++) {
-            memcpy(Engine::WImageFaceData(blob.Data(), mip, face), mipData[mip][face].Data(), mipData[mip][face].Size());
+            memcpy(Assets::WImageFaceData(blob.Data(), mip, face), mipData[mip][face].Data(), mipData[mip][face].Size());
         }
     }
 
-    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Assets::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realCompressedSize = Utils::Compress(Assets::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
-    Engine::WEnvMapHeader header{};
+    Assets::WEnvMapHeader header{};
     header.environmentMapId = environmentMapId.id;
     header.contentVersion = contentVersion;
     header.width = baseResolution;
@@ -879,12 +879,12 @@ bool EnvironmentMapGenerateSlot::WriteWEnvMapFile()
     header.dataSize = realCompressedSize;
 
     Core::InlineString stem{imagePath.IsEmpty() ? Core::InlineString(outputPath.Stem()) : Core::InlineString(imagePath.Stem())};
-    const size_t copyLen = std::min(stem.Size(), Engine::WENVMAP_NAME_LENGTH - 1);
+    const size_t copyLen = std::min(stem.Size(), Assets::WENVMAP_NAME_LENGTH - 1);
     memcpy(header.name, stem.c_str(), copyLen);
     header.name[copyLen] = '\0';
 
     Core::Vector<std::byte> headerOut(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Engine::WriteWEnvMapHeader(headerOut, header);
+    Assets::WriteWEnvMapHeader(headerOut, header);
     if (!Platform::WriteFile(outputPath, headerOut.Data(), headerOut.Size()) ||
         !Platform::AppendFile(outputPath, compressed.Data(), realCompressedSize)) {
         SPDLOG_ERROR("[EnvironmentMapGenerateSlot] Failed to write output file: {}", outputPath.c_str());
@@ -899,24 +899,24 @@ bool EnvironmentMapGenerateSlot::WriteWProbeFile()
 {
     ZoneScopedN("WriteWProbeFile");
 
-    const Engine::WImageDesc desc{VK_FORMAT_BC6H_UFLOAT_BLOCK, baseResolution, baseResolution, ENVIRONMENT_MAP_MIPS, 6};
-    const size_t blobSize = Engine::WImageBlobSize(desc);
+    const Assets::WImageDesc desc{VK_FORMAT_BC6H_UFLOAT_BLOCK, baseResolution, baseResolution, ENVIRONMENT_MAP_MIPS, 6};
+    const size_t blobSize = Assets::WImageBlobSize(desc);
     auto blob = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, blobSize);
-    if (Engine::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
+    if (Assets::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
         SPDLOG_ERROR("[EnvironmentMapGenerateSlot] Failed to lay out probe image blob");
         return false;
     }
     for (uint32_t mip = 0; mip < ENVIRONMENT_MAP_MIPS; mip++) {
         for (uint32_t face = 0; face < 6; face++) {
-            memcpy(Engine::WImageFaceData(blob.Data(), mip, face), mipData[mip][face].Data(), mipData[mip][face].Size());
+            memcpy(Assets::WImageFaceData(blob.Data(), mip, face), mipData[mip][face].Data(), mipData[mip][face].Size());
         }
     }
 
-    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Assets::DEFAULT_ENV_MAP_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realCompressedSize = Utils::Compress(Assets::DEFAULT_ENV_MAP_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
-    Engine::WProbeHeader header{};
+    Assets::WProbeHeader header{};
     header.probeId = probeId;
     header.environmentMapId = environmentMapId.id;
     header.contentVersion = contentVersion;
@@ -930,12 +930,12 @@ bool EnvironmentMapGenerateSlot::WriteWProbeFile()
     header.radianceScale = probeRadianceScale;
 
     Core::InlineString stem{Core::InlineString(outputPath.Stem())};
-    const size_t copyLen = std::min(stem.Size(), Engine::WENVMAP_NAME_LENGTH - 1);
+    const size_t copyLen = std::min(stem.Size(), Assets::WENVMAP_NAME_LENGTH - 1);
     memcpy(header.name, stem.c_str(), copyLen);
     header.name[copyLen] = '\0';
 
     Core::Vector<std::byte> headerOut(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Engine::WriteWProbeHeader(headerOut, header);
+    Assets::WriteWProbeHeader(headerOut, header);
     if (!Platform::WriteFile(outputPath, headerOut.Data(), headerOut.Size()) ||
         !Platform::AppendFile(outputPath, compressed.Data(), realCompressedSize)) {
         SPDLOG_ERROR("[EnvironmentMapGenerateSlot] Failed to write output file: {}", outputPath.c_str());

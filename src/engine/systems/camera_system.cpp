@@ -16,11 +16,11 @@
 
 namespace Engine
 {
-Core::ViewData BuildPerspectiveView(glm::vec3 pos, glm::vec3 forward, glm::vec3 up, float aspectRatio, float fovRadians, float nearPlane)
+Render::ViewData BuildPerspectiveView(glm::vec3 pos, glm::vec3 forward, glm::vec3 up, float aspectRatio, float fovRadians, float nearPlane)
 {
     const glm::vec3 f = glm::normalize(forward);
 
-    Core::ViewData vd{};
+    Render::ViewData vd{};
     vd.cameraPos = pos;
     vd.cameraForward = f;
     vd.cameraUp = up;
@@ -54,7 +54,7 @@ void UpdateEditorCamera(Engine::EngineContext* ctx, Engine::EngineState* state, 
         float yaw = 0;
         float pitch = 0;
 
-        const Core::ActionState& lookModifier = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_LOOK_MODIFIER);
+        const Engine::ActionState& lookModifier = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_LOOK_MODIFIER);
         const bool rmbHeld = lookModifier.down;
         if (!ctx->bImguiMouseCaptured) {
             if (lookModifier.pressed) {
@@ -64,12 +64,12 @@ void UpdateEditorCamera(Engine::EngineContext* ctx, Engine::EngineState* state, 
             }
         }
         if (!ctx->bImguiKeyboardCaptured && !ctx->bImguiMouseCaptured && rmbHeld) {
-            const Core::ActionState& moveAction = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_MOVE);
+            const Engine::ActionState& moveAction = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_MOVE);
             velocity.x += moveAction.axis.x;
             velocity.z += moveAction.axis.y;
             if (state->input.GetActionState(Actions::ACTION_EDITOR_CAM_DOWN).down) verticalVelocity -= 1.0f;
             if (state->input.GetActionState(Actions::ACTION_EDITOR_CAM_UP).down) verticalVelocity += 1.0f;
-            const Core::ActionState& mouseDelta = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_MOUSE_DELTA);
+            const Engine::ActionState& mouseDelta = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_MOUSE_DELTA);
             yaw = glm::radians(-mouseDelta.axis.x * freeCam.lookSpeed);
             pitch = glm::radians(-mouseDelta.axis.y * freeCam.lookSpeed);
         }
@@ -102,7 +102,7 @@ void UpdateEditorCamera(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         if (!ctx->bImguiMouseCaptured && state->input.GetActionState(Actions::ACTION_EDITOR_CAM_PAN_MODIFIER).down) {
             const float panScale = scaledMoveSpeed * 0.1f;
-            const Core::ActionState& mouseDelta = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_MOUSE_DELTA);
+            const Engine::ActionState& mouseDelta = state->input.GetActionState(Actions::ACTION_EDITOR_CAM_MOUSE_DELTA);
             transform.translation -= right * mouseDelta.axis.x * panScale;
             transform.translation += WORLD_UP * mouseDelta.axis.y * panScale;
         }
@@ -115,7 +115,7 @@ void UpdateEditorCamera(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
 void BuildViewFamily(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::RenderView& mainView = registry.FrameMut<Core::RenderView>();
+    Render::RenderView& mainView = registry.FrameMut<Render::RenderView>();
     ZoneScoped;
     entt::entity mainCamera;
 #if WILL_EDITOR
@@ -140,7 +140,7 @@ void BuildViewFamily(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     }
     state->renderedCamera = mainCamera;
 
-    if (state->requests.renderReset != Core::RenderReset::None) {
+    if (state->requests.renderReset != Render::RenderReset::None) {
         cam.previousViewData = cam.currentViewData;
     }
     mainView.currentViewData = cam.currentViewData;

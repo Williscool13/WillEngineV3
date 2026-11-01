@@ -10,7 +10,7 @@
 
 #include "engine/core/registry.h"
 #include "engine/material_manager.h"
-#include "asset-load/resources/model/model_types.h"
+#include "assets/resources/model/model_types.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 #include "engine/components/render_components.h"
@@ -22,9 +22,9 @@ struct ProceduralMeshComponent
 {
     static constexpr const char* COMPONENT_NAME = "ProceduralMeshComponent";
 
-    Engine::ProceduralParams params;
-    Engine::ProceduralRepeat repeat{};
-    Engine::MaterialID material{};
+    Assets::ProceduralParams params;
+    Assets::ProceduralRepeat repeat{};
+    Assets::MaterialID material{};
     glm::vec3 renderOffset{0.0f};
     glm::quat renderRotation{1.0f, 0.0f, 0.0f, 0.0f};
 

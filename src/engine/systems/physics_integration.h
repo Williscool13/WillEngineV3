@@ -10,7 +10,7 @@
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 
-#include "asset-load/asset_manager_types.h"
+#include "assets/asset_manager_types.h"
 #include "engine/components/physics/physics_body_desc.h"
 
 namespace Engine
@@ -22,7 +22,7 @@ void WakeBodiesAround(JPH::BodyInterface& bodyInterface, const JPH::BodyID& body
 
 JPH::BodyID CreateBodyFromShape(JPH::BodyInterface& bodyInterface, const Component::PhysicsBodyDesc& desc, Component::PhysicsMotionType motionType, const JPH::ShapeRefC& shapeRef,
                                 JPH::RVec3 position, JPH::Quat rotation, uint64_t userData, uint16_t layerOverride = Component::NO_LAYER_OVERRIDE);
-JPH::ShapeRefC CreateShapeFromDesc(const Component::PhysicsShapeDesc& desc, Engine::PhysicsColliderHandle colliderHandle, const Engine::IAssetLoader* assetLoader);
+JPH::ShapeRefC CreateShapeFromDesc(const Component::PhysicsShapeDesc& desc, Assets::PhysicsColliderHandle colliderHandle, const Engine::IAssetLoader* assetLoader);
 } // Engine
 
 #endif //WILL_ENGINE_PHYSICS_INTEGRATION_H

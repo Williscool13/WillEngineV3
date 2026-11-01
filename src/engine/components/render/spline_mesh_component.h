@@ -10,8 +10,8 @@
 
 #include "procedural_mesh_component.h"
 #include "engine/core/registry.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/ids/material_id.h"
+#include "assets/asset_manager_types.h"
+#include "assets/ids/material_id.h"
 #include "core/math/spline.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
@@ -34,12 +34,12 @@ struct SplineMeshComponent
     float crossPlankHeight{0.0f};
     float crossPlankThickness{0.1f};
     float crossPlankLength{0.3f};
-    Engine::SplineProfile profile{};
-    Engine::SplineRailing railing{};
+    Assets::SplineProfile profile{};
+    Assets::SplineRailing railing{};
     float tubeThickness{0.0f};
     bool bFacetNormals{false};
 
-    Engine::MaterialID material{};
+    Assets::MaterialID material{};
     glm::vec3 renderOffset{0.0f};
 
     WILL_REFLECT(SplineMeshComponent,
@@ -81,7 +81,7 @@ struct SplineMeshLoadingFlag
     static constexpr const char* COMPONENT_NAME = "SplineMeshLoadingFlag";
 };
 
-Engine::SplineParams ToSplineParams(const SplineMeshComponent& component);
+Assets::SplineParams ToSplineParams(const SplineMeshComponent& component);
 }
 
 #endif //WILL_ENGINE_SPLINE_MESH_COMPONENT_H

@@ -13,7 +13,7 @@ void AnalyticLightStore::Init(uint32_t capacity, Core::TlsfAllocator* alloc, Cor
 {
     ranges_.Init(capacity, alloc, tag, "AnalyticLightStore");
     lights_ = Core::HeapArray<LightInfo>(alloc, tag, capacity);
-    dirty_.Init(capacity, Core::FRAME_BUFFER_COUNT, alloc, tag);
+    dirty_.Init(capacity, Render::FRAME_BUFFER_COUNT, alloc, tag);
     pendingFrees_ = Core::Vector<PendingFree>(alloc, tag);
 }
 

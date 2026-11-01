@@ -13,7 +13,7 @@
 #include "utils/logging/log.h"
 #include "engine/components/render/light_components.h"
 #include "engine/editor/probe_bake_system.h"
-#include "asset-load/resources/wimage_format.h"
+#include "assets/resources/wimage_format.h"
 #include "engine/systems/render_systems.h"
 #include "core/containers/inline_string.h"
 #include "platform/file_utils.h"
@@ -76,13 +76,13 @@ static bool LightForBake(EngineState* state, entt::entity entity, uint64_t& outS
 
 static void WriteShadowMap(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, uint64_t shadowId, uint32_t resolution, const ShadowBakeKey& key, const Core::HeapArray<uint16_t>& pixels)
 {
-    const WImageDesc desc{VK_FORMAT_R16_UNORM, resolution, resolution, 1, key.faceCount};
-    const size_t blobSize = WImageBlobSize(desc);
+    const Assets::WImageDesc desc{VK_FORMAT_R16_UNORM, resolution, resolution, 1, key.faceCount};
+    const size_t blobSize = Assets::WImageBlobSize(desc);
     auto blob = Core::HeapArray<uint8_t>(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::EngineContext, blobSize);
-    WImageBlobInit(blob.Data(), blob.Size(), desc);
+    Assets::WImageBlobInit(blob.Data(), blob.Size(), desc);
     const size_t faceBytes = static_cast<size_t>(resolution) * resolution * sizeof(uint16_t);
     for (uint32_t face = 0; face < key.faceCount; ++face) {
-        memcpy(WImageFaceData(blob.Data(), 0, face), reinterpret_cast<const uint8_t*>(pixels.Data()) + face * faceBytes, faceBytes);
+        memcpy(Assets::WImageFaceData(blob.Data(), 0, face), reinterpret_cast<const uint8_t*>(pixels.Data()) + face * faceBytes, faceBytes);
     }
 
     auto compressed = Core::HeapArray<uint8_t>(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::EngineContext, Utils::CompressMaxSize(Utils::CompressionType::Zstd, blobSize));
@@ -143,7 +143,7 @@ void ShadowBakeSystem::Cancel()
 
 void ShadowBakeSystem::Tick(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
     frameBuffer.shadowBake = {};
     ShadowBakeCaptureStaging& capture = ctx->shadowBakeCapture;
 

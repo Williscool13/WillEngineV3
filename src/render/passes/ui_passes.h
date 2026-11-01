@@ -18,7 +18,7 @@ class PipelineManager;
 
 void SetupUIRender(RenderGraph& graph,
                    PipelineManager* pipelineManager,
-                   const Core::ViewFamily& viewFamily,
+                   const Render::ViewFamily& viewFamily,
                    Core::Extent2D renderExtent,
                    const SceneResources& scene,
                    RDGTexture targetImage);

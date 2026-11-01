@@ -33,7 +33,7 @@ struct OrbitCameraState
     bool initialized{false};
 };
 
-Core::ViewData ComputeOrbitCamera(
+Render::ViewData ComputeOrbitCamera(
     glm::vec3 focusPosition,
     float yaw,
     float pitch,
@@ -43,7 +43,7 @@ Core::ViewData ComputeOrbitCamera(
     float nearPlane
 );
 
-Core::ViewData ComputeOrbitCameraSwept(
+Render::ViewData ComputeOrbitCameraSwept(
     glm::vec3 focusPosition,
     float yaw,
     float pitch,
@@ -56,7 +56,7 @@ Core::ViewData ComputeOrbitCameraSwept(
     const Physics::PhysicsWorld* physicsWorld
 );
 
-Core::ViewData ComputeFixedFollowCamera(
+Render::ViewData ComputeFixedFollowCamera(
     glm::vec3 targetPosition,
     glm::vec3 cameraOffset,
     float aspectRatio,

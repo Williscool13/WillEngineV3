@@ -10,7 +10,7 @@
 #include "render/render-graph/render_graph.h"
 #include "core/types/extent.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamily;
 }
@@ -23,7 +23,7 @@ struct FrameResourceLimits;
 RDGBufferRing SetupTLASBuild(RenderGraph& graph,
                              VulkanContext* context,
                              PipelineManager* pipelineManager,
-                             const Core::ViewFamily& viewFamily,
+                             const Render::ViewFamily& viewFamily,
                              Core::Extent2D renderExtent,
                              const FrameResourceLimits& limits,
                              const SceneResources& scene);
@@ -31,7 +31,7 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
 void SetupRTShadowTest(RenderGraph& graph,
                        VulkanContext* context,
                        PipelineManager* pipelineManager,
-                       const Core::ViewFamily& viewFamily,
+                       const Render::ViewFamily& viewFamily,
                        Core::Extent2D renderExtent,
                        const RenderTargets& targets,
                        const SceneResources& scene,
@@ -40,7 +40,7 @@ void SetupRTShadowTest(RenderGraph& graph,
 
 SunShadowFrame SetupRTSunShadow(RenderGraph& graph,
                                 PipelineManager* pipelineManager,
-                                const Core::ViewFamily& viewFamily,
+                                const Render::ViewFamily& viewFamily,
                                 Core::Extent2D shadowExtent,
                                 Core::Extent2D fullExtent,
                                 const RenderTargets& targets,
@@ -52,7 +52,7 @@ SunShadowFrame SetupRTSunShadow(RenderGraph& graph,
 /** Advance the accumulation count only on true, or skipped frames average in as zeros. */
 bool SetupRTGroundTruthDI(RenderGraph& graph,
                            PipelineManager* pipelineManager,
-                           const Core::ViewFamily& viewFamily,
+                           const Render::ViewFamily& viewFamily,
                            Core::Extent2D renderExtent,
                            const RenderTargets& targets,
                            const SceneResources& scene,
@@ -64,7 +64,7 @@ bool SetupRTGroundTruthDI(RenderGraph& graph,
 /** Advance the accumulation count only on true. */
 bool SetupRTGroundTruthGI(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene,
@@ -76,7 +76,7 @@ bool SetupRTGroundTruthGI(RenderGraph& graph,
 /** Advance the accumulation count only on true. */
 bool SetupRTGroundTruthFull(RenderGraph& graph,
                             PipelineManager* pipelineManager,
-                            const Core::ViewFamily& viewFamily,
+                            const Render::ViewFamily& viewFamily,
                             Core::Extent2D renderExtent,
                             const RenderTargets& targets,
                             const SceneResources& scene,

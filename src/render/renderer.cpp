@@ -10,7 +10,7 @@ namespace Render
 {
 RDGTexture SetupPostProcessing(RenderGraph& graph,
                              PipelineManager* pipelineManager,
-                             const Core::ViewFamily& viewFamily,
+                             const Render::ViewFamily& viewFamily,
                              Core::Extent2D renderExtent,
                              Core::Extent2D preAaExtent,
                              Core::Extent2D displayExtent,

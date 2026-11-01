@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_EDITOR_MATERIALS_H
 #define WILL_ENGINE_EDITOR_MATERIALS_H
 
-#include "asset-load/ids/material_id.h"
+#include "assets/ids/material_id.h"
 
 namespace Engine
 {
@@ -27,10 +27,10 @@ void DrawTexturesWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
  * @param current Highlighted material.
  * @return The material clicked this frame, or INVALID.
  */
-Engine::MaterialID DrawMaterialSelector(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::MaterialBrowserState& view, Engine::MaterialID current);
+Assets::MaterialID DrawMaterialSelector(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::MaterialBrowserState& view, Assets::MaterialID current);
 
 /** BeginCombo previewing `current`: noneLabel when unset, "--" when mixed, red "Missing <id>" when the id is not registered. */
-bool BeginMaterialCombo(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* label, Engine::MaterialID current, const char* noneLabel, bool bMixed = false);
+bool BeginMaterialCombo(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* label, Assets::MaterialID current, const char* noneLabel, bool bMixed = false);
 }
 
 #endif //WILL_ENGINE_EDITOR_MATERIALS_H

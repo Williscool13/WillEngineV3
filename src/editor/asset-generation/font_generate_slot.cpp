@@ -13,8 +13,8 @@
 #include "core/containers/vector.h"
 #include "utils/compression/compression.h"
 #include "utils/logging/log.h"
-#include "asset-load/resources/font/font_format.h"
-#include "asset-load/resources/serialization.h"
+#include "assets/resources/font/font_format.h"
+#include "assets/resources/asset_binary.h"
 #include "platform/file_utils.h"
 #include "render/shaders/text_interop.h"
 #include "tracy/Tracy.hpp"
@@ -29,20 +29,20 @@ struct SdfSegment
     float ax, ay, bx, by;
 };
 
-static void FlattenEdgeForSdf(const Engine::WFontEdge& e, Core::Vector<SdfSegment>& out)
+static void FlattenEdgeForSdf(const Assets::WFontEdge& e, Core::Vector<SdfSegment>& out)
 {
-    if (e.kind == Engine::WFontEdgeKind::Linear) {
+    if (e.kind == Assets::WFontEdgeKind::Linear) {
         out.PushBack({e.p[0], e.p[1], e.p[2], e.p[3]});
         return;
     }
-    const int n = e.kind == Engine::WFontEdgeKind::Quadratic ? 8 : 12;
+    const int n = e.kind == Assets::WFontEdgeKind::Quadratic ? 8 : 12;
     float px = e.p[0];
     float py = e.p[1];
     for (int i = 1; i <= n; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(n);
         const float u = 1.0f - t;
         float x, y;
-        if (e.kind == Engine::WFontEdgeKind::Quadratic) {
+        if (e.kind == Assets::WFontEdgeKind::Quadratic) {
             x = u * u * e.p[0] + 2.0f * u * t * e.p[2] + t * t * e.p[4];
             y = u * u * e.p[1] + 2.0f * u * t * e.p[3] + t * t * e.p[5];
         } else {
@@ -57,8 +57,8 @@ static void FlattenEdgeForSdf(const Engine::WFontEdge& e, Core::Vector<SdfSegmen
 
 struct ContourCapture
 {
-    Core::Vector<Engine::WContourRange>* contourRanges{nullptr};
-    Core::Vector<Engine::WFontEdge>* edges{nullptr};
+    Core::Vector<Assets::WContourRange>* contourRanges{nullptr};
+    Core::Vector<Assets::WFontEdge>* edges{nullptr};
     uint32_t firstEdge{0};
     float startX{0.0f};
     float startY{0.0f};
@@ -71,8 +71,8 @@ static void CaptureFinishContour(ContourCapture& c)
 {
     if (!c.bOpen) { return; }
     if (c.curX != c.startX || c.curY != c.startY) {
-        Engine::WFontEdge edge{};
-        edge.kind = Engine::WFontEdgeKind::Linear;
+        Assets::WFontEdge edge{};
+        edge.kind = Assets::WFontEdgeKind::Linear;
         edge.p[0] = c.curX;
         edge.p[1] = c.curY;
         edge.p[2] = c.startX;
@@ -99,8 +99,8 @@ static void CaptureMoveTo(hb_draw_funcs_t*, void* drawData, hb_draw_state_t*, fl
 static void CaptureLineTo(hb_draw_funcs_t*, void* drawData, hb_draw_state_t*, float toX, float toY, void*)
 {
     auto& c = *static_cast<ContourCapture*>(drawData);
-    Engine::WFontEdge edge{};
-    edge.kind = Engine::WFontEdgeKind::Linear;
+    Assets::WFontEdge edge{};
+    edge.kind = Assets::WFontEdgeKind::Linear;
     edge.p[0] = c.curX;
     edge.p[1] = c.curY;
     edge.p[2] = toX;
@@ -113,8 +113,8 @@ static void CaptureLineTo(hb_draw_funcs_t*, void* drawData, hb_draw_state_t*, fl
 static void CaptureQuadraticTo(hb_draw_funcs_t*, void* drawData, hb_draw_state_t*, float cX, float cY, float toX, float toY, void*)
 {
     auto& c = *static_cast<ContourCapture*>(drawData);
-    Engine::WFontEdge edge{};
-    edge.kind = Engine::WFontEdgeKind::Quadratic;
+    Assets::WFontEdge edge{};
+    edge.kind = Assets::WFontEdgeKind::Quadratic;
     edge.p[0] = c.curX;
     edge.p[1] = c.curY;
     edge.p[2] = cX;
@@ -129,8 +129,8 @@ static void CaptureQuadraticTo(hb_draw_funcs_t*, void* drawData, hb_draw_state_t
 static void CaptureCubicTo(hb_draw_funcs_t*, void* drawData, hb_draw_state_t*, float c1X, float c1Y, float c2X, float c2Y, float toX, float toY, void*)
 {
     auto& c = *static_cast<ContourCapture*>(drawData);
-    Engine::WFontEdge edge{};
-    edge.kind = Engine::WFontEdgeKind::Cubic;
+    Assets::WFontEdge edge{};
+    edge.kind = Assets::WFontEdgeKind::Cubic;
     edge.p[0] = c.curX;
     edge.p[1] = c.curY;
     edge.p[2] = c1X;
@@ -159,7 +159,7 @@ void FontGenerateSlot::Initialize(
     _notifyCallback = std::move(notifyCallback);
 }
 
-void FontGenerateSlot::Launch(FontGenerateSlotHandle slotHandle, const Core::Path& _ttfPath, const Core::Path& _outputPath, Engine::FontID _fontId, uint64_t _contentVersion)
+void FontGenerateSlot::Launch(FontGenerateSlotHandle slotHandle, const Core::Path& _ttfPath, const Core::Path& _outputPath, Assets::FontID _fontId, uint64_t _contentVersion)
 {
     _slotHandle = slotHandle;
     ttfPath = _ttfPath;
@@ -179,7 +179,7 @@ void FontGenerateSlot::Clear()
 {
     ttfPath = Core::Path{};
     outputPath = Core::Path{};
-    fontId = Engine::FontID{};
+    fontId = Assets::FontID{};
 }
 
 void FontGenerateSlot::GenerateTask::ExecuteRange(enki::TaskSetPartition range, uint32_t threadNum)
@@ -234,10 +234,10 @@ bool FontGenerateSlot::GenerateAndWrite()
     hb_draw_funcs_set_cubic_to_func(contourFuncs, CaptureCubicTo, nullptr, nullptr);
     hb_draw_funcs_set_close_path_func(contourFuncs, CaptureClosePath, nullptr, nullptr);
 
-    Core::Vector<Engine::WGlyphInfo> glyphInfos(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Core::Vector<Engine::WGlyphContourRange> glyphContourRanges(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Core::Vector<Engine::WContourRange> contourRanges(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Core::Vector<Engine::WFontEdge> contourEdges(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
+    Core::Vector<Assets::WGlyphInfo> glyphInfos(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
+    Core::Vector<Assets::WGlyphContourRange> glyphContourRanges(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
+    Core::Vector<Assets::WContourRange> contourRanges(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
+    Core::Vector<Assets::WFontEdge> contourEdges(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
     Core::Vector<uint8_t> slugTexels(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
 
     bool bEncodeFailed = false;
@@ -245,7 +245,7 @@ bool FontGenerateSlot::GenerateAndWrite()
         hb_codepoint_t glyph = 0;
         if (!hb_font_get_nominal_glyph(font, cp, &glyph)) { continue; }
 
-        Engine::WGlyphContourRange gcr{};
+        Assets::WGlyphContourRange gcr{};
         gcr.firstContour = static_cast<uint32_t>(contourRanges.Size());
         ContourCapture capture{&contourRanges, &contourEdges};
         hb_font_draw_glyph(font, glyph, contourFuncs, &capture);
@@ -265,7 +265,7 @@ bool FontGenerateSlot::GenerateAndWrite()
         unsigned encodedLength = 0;
         const char* encodedData = hb_blob_get_data(encoded, &encodedLength);
 
-        Engine::WGlyphInfo info{};
+        Assets::WGlyphInfo info{};
         info.codepoint = cp;
         info.advance = static_cast<float>(hb_font_get_glyph_h_advance(font, glyph));
         info.planeLeft = static_cast<float>(extents.x_bearing);
@@ -300,15 +300,15 @@ bool FontGenerateSlot::GenerateAndWrite()
     size_t compressedSize = 0;
     Core::HeapArray<uint8_t> slugCompressed{};
     if (slugUncompressed > 0) {
-        const size_t compressMaxSize = Utils::CompressMaxSize(Engine::DEFAULT_FONT_COMPRESSION, slugUncompressed);
+        const size_t compressMaxSize = Utils::CompressMaxSize(Assets::DEFAULT_FONT_COMPRESSION, slugUncompressed);
         slugCompressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, compressMaxSize);
-        compressedSize = Utils::Compress(Engine::DEFAULT_FONT_COMPRESSION, slugTexels.Data(), slugUncompressed, slugCompressed.Data(), compressMaxSize);
+        compressedSize = Utils::Compress(Assets::DEFAULT_FONT_COMPRESSION, slugTexels.Data(), slugUncompressed, slugCompressed.Data(), compressMaxSize);
     }
 
     const uint32_t sdfCols = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<float>(glyphInfos.Size()))));
     const uint32_t sdfRows = (static_cast<uint32_t>(glyphInfos.Size()) + sdfCols - 1) / sdfCols;
-    const uint32_t atlasW = sdfCols * Engine::FONT_SDF_CELL_PX;
-    const uint32_t atlasH = sdfRows * Engine::FONT_SDF_CELL_PX;
+    const uint32_t atlasW = sdfCols * Assets::FONT_SDF_CELL_PX;
+    const uint32_t atlasH = sdfRows * Assets::FONT_SDF_CELL_PX;
     const float spreadFU = SDF_SPREAD_EM * static_cast<float>(upem);
     Core::HeapArray<uint8_t> sdfAtlas(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, static_cast<size_t>(atlasW) * atlasH);
     memset(sdfAtlas.Data(), 0, sdfAtlas.Size());
@@ -316,31 +316,31 @@ bool FontGenerateSlot::GenerateAndWrite()
         ZoneScopedN("SdfAtlasBake");
         Core::Vector<SdfSegment> segs(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
         for (uint32_t gi = 0; gi < glyphInfos.Size(); ++gi) {
-            const Engine::WGlyphContourRange& gcr = glyphContourRanges[gi];
+            const Assets::WGlyphContourRange& gcr = glyphContourRanges[gi];
             if (gcr.contourCount == 0) { continue; }
 
             segs.Clear();
             for (uint32_t c = 0; c < gcr.contourCount; ++c) {
-                const Engine::WContourRange& cr = contourRanges[gcr.firstContour + c];
+                const Assets::WContourRange& cr = contourRanges[gcr.firstContour + c];
                 for (uint32_t e = 0; e < cr.edgeCount; ++e) {
                     FlattenEdgeForSdf(contourEdges[cr.firstEdge + e], segs);
                 }
             }
             if (segs.IsEmpty()) { continue; }
 
-            const Engine::WGlyphInfo& info = glyphInfos[gi];
+            const Assets::WGlyphInfo& info = glyphInfos[gi];
             const float winMinX = info.planeLeft - spreadFU;
             const float winMaxX = info.planeRight + spreadFU;
             const float winMinY = info.planeBottom - spreadFU;
             const float winMaxY = info.planeTop + spreadFU;
-            const uint32_t cellX = (gi % sdfCols) * Engine::FONT_SDF_CELL_PX;
-            const uint32_t cellY = (gi / sdfCols) * Engine::FONT_SDF_CELL_PX;
+            const uint32_t cellX = (gi % sdfCols) * Assets::FONT_SDF_CELL_PX;
+            const uint32_t cellY = (gi / sdfCols) * Assets::FONT_SDF_CELL_PX;
 
-            for (uint32_t ty = 0; ty < Engine::FONT_SDF_CELL_PX; ++ty) {
-                const float py = winMaxY - (static_cast<float>(ty) + 0.5f) / static_cast<float>(Engine::FONT_SDF_CELL_PX) * (winMaxY - winMinY);
+            for (uint32_t ty = 0; ty < Assets::FONT_SDF_CELL_PX; ++ty) {
+                const float py = winMaxY - (static_cast<float>(ty) + 0.5f) / static_cast<float>(Assets::FONT_SDF_CELL_PX) * (winMaxY - winMinY);
                 uint8_t* row = sdfAtlas.Data() + static_cast<size_t>(cellY + ty) * atlasW + cellX;
-                for (uint32_t tx = 0; tx < Engine::FONT_SDF_CELL_PX; ++tx) {
-                    const float px = winMinX + (static_cast<float>(tx) + 0.5f) / static_cast<float>(Engine::FONT_SDF_CELL_PX) * (winMaxX - winMinX);
+                for (uint32_t tx = 0; tx < Assets::FONT_SDF_CELL_PX; ++tx) {
+                    const float px = winMinX + (static_cast<float>(tx) + 0.5f) / static_cast<float>(Assets::FONT_SDF_CELL_PX) * (winMaxX - winMinX);
 
                     float d2 = 3.4e38f;
                     int winding = 0;
@@ -376,16 +376,16 @@ bool FontGenerateSlot::GenerateAndWrite()
     size_t sdfCompressedSize = 0;
     Core::HeapArray<uint8_t> sdfCompressed{};
     if (sdfUncompressed > 0) {
-        const size_t compressMaxSize = Utils::CompressMaxSize(Engine::DEFAULT_FONT_COMPRESSION, sdfUncompressed);
+        const size_t compressMaxSize = Utils::CompressMaxSize(Assets::DEFAULT_FONT_COMPRESSION, sdfUncompressed);
         sdfCompressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, compressMaxSize);
-        sdfCompressedSize = Utils::Compress(Engine::DEFAULT_FONT_COMPRESSION, sdfAtlas.Data(), sdfUncompressed, sdfCompressed.Data(), compressMaxSize);
+        sdfCompressedSize = Utils::Compress(Assets::DEFAULT_FONT_COMPRESSION, sdfAtlas.Data(), sdfUncompressed, sdfCompressed.Data(), compressMaxSize);
     }
 
-    Engine::WFontHeader header{};
+    Assets::WFontHeader header{};
     header.fontId = fontId.id;
     header.contentVersion = contentVersion;
-    header.major = Engine::FONT_MAJOR_VERSION;
-    header.minor = Engine::FONT_MINOR_VERSION;
+    header.major = Assets::FONT_MAJOR_VERSION;
+    header.minor = Assets::FONT_MINOR_VERSION;
     header.emSize = static_cast<float>(upem);
     header.ascender = static_cast<float>(fontExtents.ascender);
     header.descender = static_cast<float>(fontExtents.descender);
@@ -394,7 +394,7 @@ bool FontGenerateSlot::GenerateAndWrite()
     header.slugTexelCount = slugUncompressed / 8;
     header.slugDataSize = compressedSize;
     header.slugUncompressedSize = slugUncompressed;
-    header.sdfCellPx = Engine::FONT_SDF_CELL_PX;
+    header.sdfCellPx = Assets::FONT_SDF_CELL_PX;
     header.sdfCols = sdfCols;
     header.sdfRows = sdfRows;
     header.sdfSpread = SDF_SPREAD_EM;
@@ -405,21 +405,21 @@ bool FontGenerateSlot::GenerateAndWrite()
     header.edgeCount = static_cast<uint32_t>(contourEdges.Size());
 
     const Core::InlineString<> stem = Core::InlineString(outputPath.Stem());
-    const size_t copyLen = std::min(stem.Size(), Engine::WFONT_NAME_LENGTH - 1);
+    const size_t copyLen = std::min(stem.Size(), Assets::WFONT_NAME_LENGTH - 1);
     memcpy(header.name, stem.c_str(), copyLen);
     header.name[copyLen] = '\0';
 
     Core::Vector<std::byte> out(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Engine::WriteWFontHeader(out, header);
-    Engine::AppendRaw(out, glyphInfos.Data(), glyphInfos.Size() * sizeof(Engine::WGlyphInfo));
-    Engine::AppendRaw(out, glyphContourRanges.Data(), glyphContourRanges.Size() * sizeof(Engine::WGlyphContourRange));
-    Engine::AppendRaw(out, contourRanges.Data(), contourRanges.Size() * sizeof(Engine::WContourRange));
-    Engine::AppendRaw(out, contourEdges.Data(), contourEdges.Size() * sizeof(Engine::WFontEdge));
+    Assets::WriteWFontHeader(out, header);
+    Assets::AppendRaw(out, glyphInfos.Data(), glyphInfos.Size() * sizeof(Assets::WGlyphInfo));
+    Assets::AppendRaw(out, glyphContourRanges.Data(), glyphContourRanges.Size() * sizeof(Assets::WGlyphContourRange));
+    Assets::AppendRaw(out, contourRanges.Data(), contourRanges.Size() * sizeof(Assets::WContourRange));
+    Assets::AppendRaw(out, contourEdges.Data(), contourEdges.Size() * sizeof(Assets::WFontEdge));
     if (compressedSize > 0) {
-        Engine::AppendRaw(out, slugCompressed.Data(), compressedSize);
+        Assets::AppendRaw(out, slugCompressed.Data(), compressedSize);
     }
     if (sdfCompressedSize > 0) {
-        Engine::AppendRaw(out, sdfCompressed.Data(), sdfCompressedSize);
+        Assets::AppendRaw(out, sdfCompressed.Data(), sdfCompressedSize);
     }
 
     if (!Platform::WriteFile(outputPath, out.Data(), out.Size())) {

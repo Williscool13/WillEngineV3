@@ -4,7 +4,7 @@
 
 #ifndef WILL_ENGINE_AUDIO_ASSET_H
 #define WILL_ENGINE_AUDIO_ASSET_H
-#include "asset-load/asset_manager_types.h"
+#include "assets/asset_manager_types.h"
 #include "core/containers/inline_string.h"
 #include "core/containers/inline_path.h"
 #include "SDL3_mixer/SDL_mixer.h"
@@ -23,7 +23,7 @@ struct WillAudio
     Core::InlineString<> name{};
     MIX_Mixer* mixer;
     Core::Path source{};
-    Engine::AudioHandle selfHandle;
+    Assets::AudioHandle selfHandle;
     AudioLoadState loadState{AudioLoadState::NotLoaded};
     uint32_t refCount = 0;
 

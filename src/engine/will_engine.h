@@ -58,15 +58,19 @@ namespace Engine::MCP
 class MCPServer;
 }
 
-namespace AssetLoad
+namespace Assets
 {
 class AsyncAssetLoadManager;
+}
+
+namespace Engine
+{
+class InputManager;
 }
 
 namespace Core
 {
 class TimeManager;
-class InputManager;
 }
 
 namespace Render
@@ -141,13 +145,13 @@ private: // Main Systems
     enki::TaskScheduler* scheduler{};
     Render::RenderThread* renderThread{};
     Render::GPUDispatcher* gpuDispatcher{};
-    Core::FrameSync* engineRenderSynchronization{};
+    Render::FrameSync* engineRenderSynchronization{};
     Audio::AudioManager* audioManager{};
 #if WILL_EDITOR
     MCP::MCPServer* mcpServer{};
 #endif
 
-    AssetLoad::AsyncAssetLoadManager* asyncAssetLoadManager{};
+    Assets::AsyncAssetLoadManager* asyncAssetLoadManager{};
     AssetManager* assetManager{};
     MaterialManager* materialManager{};
     Physics::PhysicsWorld* physicsWorld{};
@@ -159,7 +163,7 @@ private: // Main Systems
 #endif
 
 private: // Subsystems
-    Core::InputManager* inputManager{};
+    Engine::InputManager* inputManager{};
     Core::TimeManager* timeManager{};
     bool bCursorHidden{false};
 
@@ -175,7 +179,7 @@ private: // Game DLL
 #if WILL_EDITOR
     Platform::DirectoryWatcher sceneWatcher{};
 #endif
-    Core::GameAPI gameFunctions{};
+    Engine::GameAPI gameFunctions{};
     SystemGraph systemGraph{};
     EngineContext* engineContext{};
     EngineState* engineState{};

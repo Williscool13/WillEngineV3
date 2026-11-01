@@ -257,7 +257,7 @@ uint32_t PipelineManager::GetLightingShaderIndex(StringID pipelineId) const
     return 0;
 }
 
-StringID PipelineManager::ResolveLightingShaderForMode(StringID pipelineId, Core::LightingMode mode) const
+StringID PipelineManager::ResolveLightingShaderForMode(StringID pipelineId, Render::LightingMode mode) const
 {
     const LightingShaderType requiredType = RequiredLightingShaderType(mode);
     const LightingShaderType type = GetLightingShaderType(pipelineId);
@@ -271,7 +271,7 @@ void PipelineManager::RegisterLightingPipeline(StringID pipelineId, LightingShad
     lightingPipelines.PushBack({pipelineId, type, static_cast<uint32_t>(lightingPipelines.Size())});
 }
 
-Core::ArenaFixedVector<StringID> PipelineManager::GetLightingPipelinesForMode(Core::LightingMode mode, Core::Arena& arena) const
+Core::ArenaFixedVector<StringID> PipelineManager::GetLightingPipelinesForMode(Render::LightingMode mode, Core::Arena& arena) const
 {
     const LightingShaderType requiredType = RequiredLightingShaderType(mode);
     Core::ArenaFixedVector<StringID> matching(&arena, lightingPipelines.Size());
@@ -309,6 +309,9 @@ void PipelineManager::HandlePipelineCompletion(PipelineData& pipeline, bool bSuc
         pipeline.retirementFrame = currentFrame + 3;
         if (pipeline.retiredEntry.pipeline != VK_NULL_HANDLE) {
             reloadedPipelineQueue.enqueue(pipeline.pipelineId);
+        }
+        else {
+            loadedPipelineCount.fetch_add(1, std::memory_order_relaxed);
         }
         {
             std::scoped_lock lock(activeEntryMutex);

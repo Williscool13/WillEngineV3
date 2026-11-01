@@ -19,20 +19,20 @@ struct DebugHotkey
     const char* name;
     const char* resourceName;
     DebugTransformationType transform;
-    Core::DebugViewAspect aspect;
+    Render::DebugViewAspect aspect;
 };
 
 static const DebugHotkey DEBUG_HOTKEYS[] = {
-    {Key::NUM_1, "Depth Target", "depth_target", DebugTransformationType::DepthRemap, Core::DebugViewAspect::Depth},
-    {Key::NUM_2, "GBuffer Albedo", "gbuffer_two", DebugTransformationType::GBufferAlbedo, Core::DebugViewAspect::None},
-    {Key::NUM_3, "GBuffer Normal", "gbuffer_one", DebugTransformationType::GBufferNormal, Core::DebugViewAspect::None},
-    {Key::NUM_4, "GBuffer PBR", "gbuffer_one", DebugTransformationType::GBufferPBR, Core::DebugViewAspect::None},
-    {Key::NUM_5, "GBuffer Motion Vectors", "gbuffer_one", DebugTransformationType::GBufferMotionVectors, Core::DebugViewAspect::None},
-    {Key::NUM_6, "Motion Blur Tiled Max", "motion_blur_tiled_max", DebugTransformationType::None, Core::DebugViewAspect::None},
-    {Key::NUM_7, "Motion Blur Neighbor Max", "motion_blur_tiled_neighbor_max", DebugTransformationType::None, Core::DebugViewAspect::None},
-    {Key::NUM_8, "Motion Blur Output", "motion_blur_output", DebugTransformationType::None, Core::DebugViewAspect::None},
-    {Key::NUM_9, "Empty (Depth Target)", "depth_target", DebugTransformationType::DepthRemap, Core::DebugViewAspect::Depth},
-    {Key::NUM_0, "Stencil Target", "depth_target", DebugTransformationType::StencilRemap, Core::DebugViewAspect::Stencil},
+    {Key::NUM_1, "Depth Target", "depth_target", DebugTransformationType::DepthRemap, Render::DebugViewAspect::Depth},
+    {Key::NUM_2, "GBuffer Albedo", "gbuffer_two", DebugTransformationType::GBufferAlbedo, Render::DebugViewAspect::None},
+    {Key::NUM_3, "GBuffer Normal", "gbuffer_one", DebugTransformationType::GBufferNormal, Render::DebugViewAspect::None},
+    {Key::NUM_4, "GBuffer PBR", "gbuffer_one", DebugTransformationType::GBufferPBR, Render::DebugViewAspect::None},
+    {Key::NUM_5, "GBuffer Motion Vectors", "gbuffer_one", DebugTransformationType::GBufferMotionVectors, Render::DebugViewAspect::None},
+    {Key::NUM_6, "Motion Blur Tiled Max", "motion_blur_tiled_max", DebugTransformationType::None, Render::DebugViewAspect::None},
+    {Key::NUM_7, "Motion Blur Neighbor Max", "motion_blur_tiled_neighbor_max", DebugTransformationType::None, Render::DebugViewAspect::None},
+    {Key::NUM_8, "Motion Blur Output", "motion_blur_output", DebugTransformationType::None, Render::DebugViewAspect::None},
+    {Key::NUM_9, "Empty (Depth Target)", "depth_target", DebugTransformationType::DepthRemap, Render::DebugViewAspect::Depth},
+    {Key::NUM_0, "Stencil Target", "depth_target", DebugTransformationType::StencilRemap, Render::DebugViewAspect::Stencil},
 };
 
 static_assert(std::size(DEBUG_HOTKEYS) == 10);

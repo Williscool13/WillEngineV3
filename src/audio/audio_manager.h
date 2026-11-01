@@ -17,7 +17,7 @@
 #include "core/memory/memory_manager.h"
 #include "SDL3_mixer/SDL_mixer.h"
 
-namespace AssetLoad
+namespace Assets
 {
 class AsyncAssetLoadManager;
 }
@@ -29,7 +29,7 @@ class AudioManager
 public:
     static constexpr const char* COMPONENT_NAME = "AudioManager";
 
-    AudioManager(AssetLoad::AsyncAssetLoadManager* asyncAssetLoadManager);
+    AudioManager(Assets::AsyncAssetLoadManager* asyncAssetLoadManager);
 
     ~AudioManager();
 
@@ -64,7 +64,7 @@ public:
     }
 
 private:
-    AssetLoad::AsyncAssetLoadManager* asyncAssetLoadManager;
+    Assets::AsyncAssetLoadManager* asyncAssetLoadManager;
 
     MIX_Mixer* mixer = nullptr;
     MIX_Track* musicMixerTrack = nullptr;

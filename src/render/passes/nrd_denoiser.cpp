@@ -230,7 +230,7 @@ bool NrdDenoiser::EnsureInstance()
     const VkDeviceSize uboAlignment = VulkanContext::deviceInfo.properties.properties.limits.minUniformBufferOffsetAlignment;
     constantStride = static_cast<uint32_t>((glm::max<VkDeviceSize>(desc.constantBufferMaxDataSize, 4u) + uboAlignment - 1) & ~(uboAlignment - 1));
     constantSlotsPerFrame = glm::max(desc.descriptorPoolDesc.setsMaxNum, 1u);
-    const VkDeviceSize ringSize = static_cast<VkDeviceSize>(constantStride) * constantSlotsPerFrame * Core::FRAME_BUFFER_COUNT;
+    const VkDeviceSize ringSize = static_cast<VkDeviceSize>(constantStride) * constantSlotsPerFrame * Render::FRAME_BUFFER_COUNT;
     constantRing = AllocatedBuffer::CreateAllocatedStagingBuffer(context, ringSize, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     constantRing.SetDebugName("nrd_constant_ring");
 
@@ -304,7 +304,7 @@ bool NrdDenoiser::EnsureInstance()
             .poolSizeCount = static_cast<uint32_t>(poolSizes.Size()),
             .pPoolSizes = poolSizes.Data(),
         };
-        for (uint32_t i = 0; i < Core::FRAME_BUFFER_COUNT; i++) {
+        for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; i++) {
             VK_CHECK(vkCreateDescriptorPool(context->device, &poolInfo, context->HostAllocCallbacks(), &frameDescriptorPools[i]));
         }
     }
@@ -408,7 +408,7 @@ void NrdDenoiser::ReleaseRetired(uint64_t frameNumber, bool bForce)
 {
     for (size_t i = retiredImages.Size(); i > 0; i--) {
         RetiredImage& retired = retiredImages[i - 1];
-        if (bForce || frameNumber > retired.retiredFrame + Core::FRAME_BUFFER_COUNT) {
+        if (bForce || frameNumber > retired.retiredFrame + Render::FRAME_BUFFER_COUNT) {
             if (retired.view != VK_NULL_HANDLE) { vkDestroyImageView(context->device, retired.view, context->HostAllocCallbacks()); }
             vmaDestroyImage(context->allocator, retired.image, retired.allocation);
             retired = retiredImages[retiredImages.Size() - 1];
@@ -458,10 +458,10 @@ void NrdDenoiser::EnsureResources(Core::Extent2D renderExtent, uint64_t frameNum
     bPendingHistoryClear = true;
 }
 
-void NrdDenoiser::StageSettings(const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, const Core::RELAXParams& relaxParams, const Core::ReBLURParams& reblurParams, uint64_t frameNumber, float renderFps, bool bHistoryReset)
+void NrdDenoiser::StageSettings(const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, const Render::RELAXParams& relaxParams, const Render::ReBLURParams& reblurParams, uint64_t frameNumber, float renderFps, bool bHistoryReset)
 {
     ZoneScoped;
-    const Core::RELAXParams& params = relaxParams;
+    const Render::RELAXParams& params = relaxParams;
     const glm::mat4& proj = viewFamily.mainView.currentViewData.proj;
     const glm::mat4& prevProj = viewFamily.mainView.previousViewData.proj;
 
@@ -586,12 +586,12 @@ void NrdDenoiser::StageSettings(const Core::ViewFamily& viewFamily, Core::Extent
 }
 
 NrdFrame NrdDenoiser::Prepare(RenderGraph& graph,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const ReSTIRFrame& restir,
                           NrdBackend backend,
-                          const Core::RELAXParams& relaxParams,
-                          const Core::ReBLURParams& reblurParams,
+                          const Render::RELAXParams& relaxParams,
+                          const Render::ReBLURParams& reblurParams,
                           uint64_t frameNumber,
                           uint32_t frameInFlightIndex,
                           float renderFps)
@@ -887,7 +887,7 @@ void NrdDenoiser::RecordDispatches(VkCommandBuffer cmd, ResourceManager* resourc
 }
 
 void SetupNRDPrepPasses(RenderGraph& graph, PipelineManager* pipelineManager, Core::Extent2D renderExtent, const RenderTargets& targets, const SceneResources& scene, const NrdFrame& nrd, NrdBackend backend,
-                        const Core::ReBLURParams& reblurParams, float preExposure)
+                        const Render::ReBLURParams& reblurParams, float preExposure)
 {
     ZoneScoped;
     const uint32_t width = renderExtent.width;

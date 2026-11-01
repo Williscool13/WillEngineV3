@@ -25,7 +25,7 @@ void BeginCapture(InputState& input, size_t bindingRow)
     input.captureTargetBindingRow = bindingRow;
 }
 
-void PollCapture(InputState& input, const Core::InputFrame& frame)
+void PollCapture(InputState& input, const Engine::InputFrame& frame)
 {
     if (!input.bCaptureActive) { return; }
 
@@ -41,21 +41,21 @@ void PollCapture(InputState& input, const Core::InputFrame& frame)
 
     for (size_t i = 0; i < static_cast<size_t>(Key::COUNT); ++i) {
         if (frame.keys[i].pressed) {
-            RewriteBinding(input, input.captureTargetBindingRow, BindingSource::FromKey(static_cast<Core::Key>(i)));
+            RewriteBinding(input, input.captureTargetBindingRow, BindingSource::FromKey(static_cast<Engine::Key>(i)));
             Finish();
             return;
         }
     }
     for (size_t i = 0; i < static_cast<size_t>(MouseButton::COUNT); ++i) {
         if (frame.mouseButtons[i].pressed) {
-            RewriteBinding(input, input.captureTargetBindingRow, BindingSource::FromMouse(static_cast<Core::MouseButton>(i)));
+            RewriteBinding(input, input.captureTargetBindingRow, BindingSource::FromMouse(static_cast<Engine::MouseButton>(i)));
             Finish();
             return;
         }
     }
     for (size_t i = 0; i < static_cast<size_t>(GamepadButton::COUNT); ++i) {
         if (frame.gamepadButtons[i].pressed) {
-            RewriteBinding(input, input.captureTargetBindingRow, BindingSource::FromGamepadButton(static_cast<Core::GamepadButton>(i)));
+            RewriteBinding(input, input.captureTargetBindingRow, BindingSource::FromGamepadButton(static_cast<Engine::GamepadButton>(i)));
             Finish();
             return;
         }

@@ -7,7 +7,7 @@
 
 #include "core/types/math.h"
 
-namespace Core
+namespace Engine
 {
 /**
  * `pressed` and `released` are only safe to read from code called off GameUpdate (tick-cadence).
@@ -20,6 +20,6 @@ struct ActionState
     bool released{false};
     Vec2 axis{};
 };
-} // Core
+} // Engine
 
 #endif //WILL_ENGINE_ACTION_STATE_H

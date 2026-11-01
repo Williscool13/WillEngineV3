@@ -6,7 +6,7 @@
 
 #include <iterator>
 
-namespace Core
+namespace Engine
 {
 static const char* const KEY_NAMES[] = {
     "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
@@ -42,4 +42,4 @@ static_assert(std::size(GAMEPAD_BUTTON_NAMES) == static_cast<size_t>(GamepadButt
 const char* GetKeyName(Key k) { return KEY_NAMES[static_cast<size_t>(k)]; }
 const char* GetMouseButtonName(MouseButton b) { return MOUSE_BUTTON_NAMES[static_cast<size_t>(b)]; }
 const char* GetGamepadButtonName(GamepadButton b) { return GAMEPAD_BUTTON_NAMES[static_cast<size_t>(b)]; }
-} // Core
+} // Engine

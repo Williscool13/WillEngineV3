@@ -71,7 +71,7 @@ Engine::ComponentEditorResult Component::ModuleMeshComponent::DrawEditor(Engine:
 
         // Parts are script-authored; the editor only re-skins slots
         int32_t maxSlot = -1;
-        for (const Engine::ModulePart& part : component.params.parts) {
+        for (const Assets::ModulePart& part : component.params.parts) {
             maxSlot = glm::max(maxSlot, part.materialSlot);
         }
         ImGui::Text("%u parts, %d slots", static_cast<uint32_t>(component.params.parts.Size()), maxSlot + 1);
@@ -80,16 +80,16 @@ Engine::ComponentEditorResult Component::ModuleMeshComponent::DrawEditor(Engine:
             ImGui::PushID(slot);
             const char* currentLabel = "(default)";
             if (component.slotMaterials[slot].IsValid()) {
-                if (const Engine::Material* m = registry.Service<Engine::MaterialManager>().GetMaterial(component.slotMaterials[slot])) {
+                if (const Assets::Material* m = registry.Service<Engine::MaterialManager>().GetMaterial(component.slotMaterials[slot])) {
                     currentLabel = m->name.c_str();
                 }
             }
             Core::InlineString<32> label = Core::InlineString<32>::Format("Slot %d", slot);
             if (ImGui::BeginCombo(label.c_str(), currentLabel, ImGuiComboFlags_HeightLarge)) {
                 if (ImGui::Selectable("(default)", !component.slotMaterials[slot].IsValid())) {
-                    edit.Modify<ModuleMeshComponent>([slot](ModuleMeshComponent& c) { c.slotMaterials[slot] = Engine::MaterialID{}; });
+                    edit.Modify<ModuleMeshComponent>([slot](ModuleMeshComponent& c) { c.slotMaterials[slot] = Assets::MaterialID{}; });
                 }
-                const Engine::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.slotMaterials[slot]);
+                const Assets::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.slotMaterials[slot]);
                 if (picked.IsValid() && picked != component.slotMaterials[slot]) {
                     edit.Modify<ModuleMeshComponent>([slot, picked](ModuleMeshComponent& c) { c.slotMaterials[slot] = picked; });
                 }

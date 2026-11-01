@@ -83,7 +83,7 @@ void DeathZoneUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 
         registry.Set<Component::TeleportPhysicsTransformRequest>(playerEntity);
         registry.Set<Component::SetVelocityRequest>(playerEntity);
-        state->requests.RequestRenderReset(Core::RenderReset::Cut);
+        state->requests.RequestRenderReset(Render::RenderReset::Cut);
 
         break;
     }

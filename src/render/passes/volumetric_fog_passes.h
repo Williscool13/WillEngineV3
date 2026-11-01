@@ -36,7 +36,7 @@ inline const StringID VOLUMETRIC_FOG_DEBUG_TARGET = "fog_debug_target"_sid;
  */
 void SetupVolumetricFog(RenderGraph& graph,
                         PipelineManager* pipelineManager,
-                        const Core::ViewFamily& viewFamily,
+                        const Render::ViewFamily& viewFamily,
                         Core::Extent2D renderExtent,
                         const RenderTargets& targets,
                         const SceneResources& scene,

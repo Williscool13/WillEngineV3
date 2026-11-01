@@ -21,22 +21,22 @@
 
 namespace Engine::Component
 {
-static PostProcessOverrideField FloatField(const char* name, const char* label, const char* group, float min, float max, float speed, void* (*resolve)(Core::ViewFamilySettings&, Core::ViewFamilyFog&))
+static PostProcessOverrideField FloatField(const char* name, const char* label, const char* group, float min, float max, float speed, void* (*resolve)(Render::ViewFamilySettings&, Render::ViewFamilyFog&))
 {
     return {name, label, group, PostProcessOverrideKind::Float, min, max, speed, resolve, {}, 0};
 }
 
-static PostProcessOverrideField ColorField(const char* name, const char* label, const char* group, void* (*resolve)(Core::ViewFamilySettings&, Core::ViewFamilyFog&))
+static PostProcessOverrideField ColorField(const char* name, const char* label, const char* group, void* (*resolve)(Render::ViewFamilySettings&, Render::ViewFamilyFog&))
 {
     return {name, label, group, PostProcessOverrideKind::Color, 0.0f, 1.0f, 0.01f, resolve, {}, 0};
 }
 
-static PostProcessOverrideField BoolField(const char* name, const char* label, const char* group, void* (*resolve)(Core::ViewFamilySettings&, Core::ViewFamilyFog&))
+static PostProcessOverrideField BoolField(const char* name, const char* label, const char* group, void* (*resolve)(Render::ViewFamilySettings&, Render::ViewFamilyFog&))
 {
     return {name, label, group, PostProcessOverrideKind::Bool, 0.0f, 1.0f, 0.0f, resolve, {}, 0};
 }
 
-static PostProcessOverrideField EnumField(const char* name, const char* label, const char* group, Core::Span<const char* const> options, int32_t optionOffset, void* (*resolve)(Core::ViewFamilySettings&, Core::ViewFamilyFog&))
+static PostProcessOverrideField EnumField(const char* name, const char* label, const char* group, Core::Span<const char* const> options, int32_t optionOffset, void* (*resolve)(Render::ViewFamilySettings&, Render::ViewFamilyFog&))
 {
     return {name, label, group, PostProcessOverrideKind::Enum, 0.0f, 0.0f, 0.0f, resolve, options, optionOffset};
 }
@@ -44,8 +44,8 @@ static PostProcessOverrideField EnumField(const char* name, const char* label, c
 static const char* const EXPOSURE_MODES[] = {"Auto", "Manual EV100", "Physical Camera"};
 static const char* const TONEMAP_OPERATORS[] = {"None", "[Simple] ACES (Hill)", "[Simple] Hable", "[Simple] Reinhard", "[Simple] Lottes", "[Simple] Reinhard-Jodie", "[Simple] Clamp", "[Filmic] Hejl-Burgess-Dawson", "[Filmic] Uchimura", "[Filmic] ACES (Narkowicz)", "[Modern] AgX", "[Modern] Khronos PBR Neutral"};
 
-#define PP_RESOLVE(member) [](Core::ViewFamilySettings& settings, Core::ViewFamilyFog&) -> void* { return &settings.postProcessConfig.member; }
-#define FOG_RESOLVE(member) [](Core::ViewFamilySettings&, Core::ViewFamilyFog& fog) -> void* { return &fog.volumetricFog.member; }
+#define PP_RESOLVE(member) [](Render::ViewFamilySettings& settings, Render::ViewFamilyFog&) -> void* { return &settings.postProcessConfig.member; }
+#define FOG_RESOLVE(member) [](Render::ViewFamilySettings&, Render::ViewFamilyFog& fog) -> void* { return &fog.volumetricFog.member; }
 
 static const PostProcessOverrideField OVERRIDE_FIELDS[] = {
     EnumField("exposureMode", "Exposure Mode", "Exposure", EXPOSURE_MODES, 0, PP_RESOLVE(exposureMode)),
@@ -126,7 +126,7 @@ const PostProcessOverrideField* FindPostProcessOverrideField(std::string_view na
     return nullptr;
 }
 
-Vec3 ReadPostProcessOverrideField(const PostProcessOverrideField& field, Core::ViewFamilySettings& settings, Core::ViewFamilyFog& fog)
+Vec3 ReadPostProcessOverrideField(const PostProcessOverrideField& field, Render::ViewFamilySettings& settings, Render::ViewFamilyFog& fog)
 {
     void* p = field.resolve(settings, fog);
     switch (field.kind) {
@@ -145,7 +145,7 @@ Vec3 ReadPostProcessOverrideField(const PostProcessOverrideField& field, Core::V
     return Vec3{0.0f};
 }
 
-void ApplyPostProcessOverride(const PostProcessOverrideField& field, Core::ViewFamilySettings& settings, Core::ViewFamilyFog& fog, const Vec3& value, float weight)
+void ApplyPostProcessOverride(const PostProcessOverrideField& field, Render::ViewFamilySettings& settings, Render::ViewFamilyFog& fog, const Vec3& value, float weight)
 {
     void* p = field.resolve(settings, fog);
     switch (field.kind) {
@@ -196,7 +196,7 @@ float PostProcessVolumeComponent::CameraWeight(const PostProcessVolumeComponent&
     return volume.blendWeight * (1.0f - glm::clamp(distance / volume.blendRadius, 0.0f, 1.0f));
 }
 
-void PostProcessVolumeComponent::DrawBounds(Core::ViewFamilyDebugDraws& debugDraws, const PostProcessVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected)
+void PostProcessVolumeComponent::DrawBounds(Render::ViewFamilyDebugDraws& debugDraws, const PostProcessVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected)
 {
     if (volume.bUnbound) {
         return;
@@ -392,7 +392,7 @@ static void DrawOverrides(Engine::EngineContext* ctx, Engine::EngineState* state
                 ImGui::SeparatorText(group);
             }
             if (ImGui::MenuItem(f.label)) {
-                AddToMissing(ctx, state, registry, edit, f.name, ReadPostProcessOverrideField(f, registry.FrameMut<Core::ViewFamilySettings>(), registry.FrameMut<Core::ViewFamilyFog>()));
+                AddToMissing(ctx, state, registry, edit, f.name, ReadPostProcessOverrideField(f, registry.FrameMut<Render::ViewFamilySettings>(), registry.FrameMut<Render::ViewFamilyFog>()));
             }
         }
         ImGui::EndPopup();
@@ -401,7 +401,7 @@ static void DrawOverrides(Engine::EngineContext* ctx, Engine::EngineState* state
 
 static void DrawFaceHandles(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const TransformComponent& transform)
 {
-    const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+    const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
     const Vec4 viewport{
         static_cast<float>(ctx->windowContext.viewportOffsetX),
         static_cast<float>(ctx->windowContext.viewportOffsetY),
@@ -482,7 +482,7 @@ Engine::ComponentEditorResult PostProcessVolumeComponent::DrawEditor(Engine::Eng
     const auto* transform = registry.TryGet<TransformComponent>(entity);
     if (transform && bEditing) {
         DrawFaceHandles(ctx, state, registry, edit, *transform);
-        DrawBounds(registry.FrameMut<Core::ViewFamilyDebugDraws>(), edit.Get<PostProcessVolumeComponent>(),transform->translation, transform->rotation, transform->scale, state->projectConfig.reflectionProbeLineWidth, true);
+        DrawBounds(registry.FrameMut<Render::ViewFamilyDebugDraws>(), edit.Get<PostProcessVolumeComponent>(),transform->translation, transform->rotation, transform->scale, state->projectConfig.reflectionProbeLineWidth, true);
     }
 
     return {.bRequestRemoval = remove};

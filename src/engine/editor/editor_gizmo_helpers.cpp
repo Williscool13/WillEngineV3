@@ -9,7 +9,7 @@
 #include "engine/asset_manager.h"
 #include "engine/components/render_components.h"
 #include "engine/include/engine_context.h"
-#include "asset-load/resources/model/static_model.h"
+#include "assets/resources/model/static_model.h"
 
 namespace Editor
 {
@@ -38,8 +38,8 @@ bool MeshPivotPresets(Engine::EngineContext* ctx, const Engine::SystemRegistry& 
     Vec3 boundsMin{1.0f};
     Vec3 boundsMax{-1.0f};
     if (const auto* rt = registry.TryGet<Engine::Component::MeshRuntime>(entity); rt && rt->modelHandle.IsValid()) {
-        const Engine::StaticModel* model = registry.Assets().GetModel(rt->modelHandle);
-        if (model && model->modelLoadState == Engine::StaticModel::ModelLoadState::Loaded) {
+        const Assets::StaticModel* model = registry.Assets().GetModel(rt->modelHandle);
+        if (model && model->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded) {
             boundsMin = model->bounds.aabb.min;
             boundsMax = model->bounds.aabb.max;
         }

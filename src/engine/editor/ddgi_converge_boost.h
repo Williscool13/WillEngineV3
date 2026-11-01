@@ -13,7 +13,7 @@ namespace Engine
 constexpr int32_t DDGI_CONVERGE_SUPER_BOOST_FRAMES = 100;
 constexpr int32_t DDGI_CONVERGE_BOOST_FRAMES = 200;
 
-inline void DDGIConvergeBoostTrigger(Engine::DDGIConvergeBoost& boost, const Core::DDGIParams& ddgi)
+inline void DDGIConvergeBoostTrigger(Engine::DDGIConvergeBoost& boost, const Render::DDGIParams& ddgi)
 {
     if (!boost.bActive) {
         boost.stashedHysteresis = ddgi.hysteresis;
@@ -27,7 +27,7 @@ inline void DDGIConvergeBoostTrigger(Engine::DDGIConvergeBoost& boost, const Cor
     boost.frame = 0;
 }
 
-inline void DDGIConvergeBoostTick(Engine::DDGIConvergeBoost& boost, Core::DDGIParams& ddgi)
+inline void DDGIConvergeBoostTick(Engine::DDGIConvergeBoost& boost, Render::DDGIParams& ddgi)
 {
     if (!boost.bActive) {
         return;

@@ -15,7 +15,7 @@
 #include "render/interface/render_interface.h"
 #include "core/types/extent.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamily;
 }
@@ -30,12 +30,12 @@ inline const StringID REFLECTION_SPEC_NOISY_TARGET = "reflection_spec_noisy"_sid
 inline const StringID REFLECTION_HIT_DELTA_TARGET = "reflection_hit_delta"_sid;
 inline const StringID REFLECTION_VIRTUAL_MOTION_TARGET = "reflection_virtual_motion"_sid;
 
-inline float ComputeReflectionRoughnessMax(const Core::ReflectionConfiguration& config)
+inline float ComputeReflectionRoughnessMax(const Render::ReflectionConfiguration& config)
 {
     return config.bEnabled ? config.tracedRoughnessMax : -1.0f;
 }
 
-inline float ComputeLightSpecularFromReflectionsMax(const Core::ReflectionConfiguration& config)
+inline float ComputeLightSpecularFromReflectionsMax(const Render::ReflectionConfiguration& config)
 {
     if (!config.bEnabled) {
         return -1.0f;
@@ -72,7 +72,7 @@ ReflectionFrame SetupSSRTracePass(RenderGraph& graph,
                                   uint32_t sceneIndex,
                                   uint64_t frameNumber,
                                   uint32_t activeCheckerboardField,
-                                  const Core::ReflectionConfiguration& reflectionConfig);
+                                  const Render::ReflectionConfiguration& reflectionConfig);
 
 /**
  * ReSTIR-owned hits contribute nothing. Output is demodulated.
@@ -81,7 +81,7 @@ ReflectionFrame SetupSSRTracePass(RenderGraph& graph,
  */
 ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
                                          PipelineManager* pipelineManager,
-                                         const Core::ViewFamily& viewFamily,
+                                         const Render::ViewFamily& viewFamily,
                                          Core::Extent2D renderExtent,
                                          const RenderTargets& targets,
                                          const SceneResources& scene,
@@ -91,7 +91,7 @@ ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
                                          uint32_t sceneIndex,
                                          uint64_t frameNumber,
                                          uint32_t activeCheckerboardField,
-                                         const Core::ReflectionConfiguration& reflectionConfig,
+                                         const Render::ReflectionConfiguration& reflectionConfig,
                                          bool bDDGIApply,
                                          bool bCheckerboardPacked,
                                          bool bDisableScreenTier);

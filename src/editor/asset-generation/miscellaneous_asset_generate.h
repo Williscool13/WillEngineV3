@@ -11,7 +11,7 @@
 #include "core/containers/inline_function.h"
 #include "core/containers/inline_path.h"
 #include "core/memory/memory_manager.h"
-#include "asset-load/ids/texture_id.h"
+#include "assets/ids/texture_id.h"
 
 namespace Render
 {
@@ -26,7 +26,7 @@ void CreateCriticalEngineResources(Core::MemoryManager* memoryManager);
 
 void CreateBRDFLookupTable(Core::MemoryManager* memoryManager,
                            Core::Path outputPath,
-                           Engine::TextureID textureId,
+                           Assets::TextureID textureId,
                            Render::VulkanContext* context,
                            Render::ResourceManager* resourceManager,
                            Render::PipelineManager* pipelineManager,
@@ -35,17 +35,17 @@ void CreateBRDFLookupTable(Core::MemoryManager* memoryManager,
 void CreateSMAATextures(Core::MemoryManager* memoryManager,
                         Core::Path outputAreaPath,
                         Core::Path outputSearchPath,
-                        Engine::TextureID areaTextureId,
-                        Engine::TextureID searchTextureId);
+                        Assets::TextureID areaTextureId,
+                        Assets::TextureID searchTextureId);
 
 void CreateSpriteTextures(Core::MemoryManager* memoryManager,
                           Core::Path outputPointLightPath,
-                          Engine::TextureID pointLightTextureId);
+                          Assets::TextureID pointLightTextureId);
 
 /** 64 slices of 128x128 RG8 in a 1024x1024 atlas, slice t at tile (t % 8, t / 8). Skipped when the file is already that atlas. */
 void CreateBlueNoiseTexture(Core::MemoryManager* memoryManager,
                             Core::Path outputPath,
-                            Engine::TextureID textureId);
+                            Assets::TextureID textureId);
 } // Editor
 
 #endif //WILL_ENGINE_MISCELLANEOUS_ASSET_GENERATE_H

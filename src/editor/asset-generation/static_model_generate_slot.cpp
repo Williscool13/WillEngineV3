@@ -17,10 +17,10 @@
 #include "core/containers/fixed_vector.h"
 #include "utils/compression/compression.h"
 #include "utils/logging/log.h"
-#include "asset-load/resources/model/model_format.h"
-#include "asset-load/resources/texture/texture_format.h"
-#include "asset-load/resources/serialization.h"
-#include "asset-load/asset_load_utils.h"
+#include "assets/resources/model/model_format.h"
+#include "assets/resources/texture/texture_format.h"
+#include "assets/resources/asset_binary.h"
+#include "assets/asset_load_utils.h"
 #include "render/render_utils.h"
 #include "render/shaders/constants_interop.h"
 #include "platform/file_utils.h"
@@ -28,7 +28,7 @@
 
 namespace Editor
 {
-/** ~200 bytes of BLAS scratch per triangle; keeps each primitive under AssetLoad::BLAS_SCRATCH_SLOT_SIZE with driver margin. */
+/** ~200 bytes of BLAS scratch per triangle; keeps each primitive under Assets::BLAS_SCRATCH_SLOT_SIZE with driver margin. */
 static constexpr uint32_t BLAS_SPLIT_TRIANGLE_TARGET = 16384;
 // glTF emissive strength is unitless; strength 1 imports as 65536 nits
 static constexpr float GLTF_EMISSIVE_STRENGTH_TO_NITS = 65536.0f;
@@ -163,7 +163,7 @@ static float WrapUv(float u, VkSamplerAddressMode mode)
     return std::clamp(u, 0.0f, 1.0f);
 }
 
-static bool IsEmissiveTexelLit(const EmissiveMask& mask, const Engine::SamplerDesc& sampler, glm::vec2 uv)
+static bool IsEmissiveTexelLit(const EmissiveMask& mask, const Assets::SamplerDesc& sampler, glm::vec2 uv)
 {
     const int32_t x = std::min(static_cast<int32_t>(WrapUv(uv.x, sampler.addressModeU) * static_cast<float>(mask.w)), mask.w - 1);
     const int32_t y = std::min(static_cast<int32_t>(WrapUv(uv.y, sampler.addressModeV) * static_cast<float>(mask.h)), mask.h - 1);
@@ -171,7 +171,7 @@ static bool IsEmissiveTexelLit(const EmissiveMask& mask, const Engine::SamplerDe
 }
 
 /** Lit when at least EMISSIVE_LIT_TRIANGLE_COVERAGE of a triangle's area samples are lit. Returns the lit count. */
-static uint32_t ClassifyEmissiveTriangles(const EmissiveMask& mask, const Engine::SamplerDesc& sampler, const glm::vec4& uvTransform, const uint32_t* indices, uint32_t triangleCount, const float* uvs, uint8_t* triangleLit)
+static uint32_t ClassifyEmissiveTriangles(const EmissiveMask& mask, const Assets::SamplerDesc& sampler, const glm::vec4& uvTransform, const uint32_t* indices, uint32_t triangleCount, const float* uvs, uint8_t* triangleLit)
 {
     const glm::vec2 texelScale{static_cast<float>(mask.w), static_cast<float>(mask.h)};
     uint32_t litTriangleCount = 0;
@@ -364,7 +364,7 @@ bool StaticModelGenerateSlot::LoadGltf()
 
     // Samplers
     if (gltf.samplers_count > 0) {
-        rawModel.samplerInfos = Core::HeapArray<Engine::SamplerDesc>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.samplers_count);
+        rawModel.samplerInfos = Core::HeapArray<Assets::SamplerDesc>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.samplers_count);
         for (size_t i = 0; i < gltf.samplers_count; ++i) {
             const cgltf_sampler& gltfSampler = gltf.samplers[i];
             rawModel.samplerInfos[i].maxLod = VK_LOD_CLAMP_NONE;
@@ -613,7 +613,7 @@ bool StaticModelGenerateSlot::LoadGltf()
 
     // Materials
     if (gltf.materials_count > 0) {
-        rawModel.materials = Core::HeapArray<Engine::Material>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.materials_count);
+        rawModel.materials = Core::HeapArray<Assets::Material>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.materials_count);
         for (int32_t i = 0; i < static_cast<int32_t>(gltf.materials_count); ++i) {
             char indexBuf[16];
             const auto [ptr, ec] = std::to_chars(indexBuf, indexBuf + sizeof(indexBuf), i);
@@ -637,7 +637,7 @@ bool StaticModelGenerateSlot::LoadGltf()
     Core::Vector<Vec3> allPositions(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, 0);
     // Meshes
     if (gltf.meshes_count > 0) {
-        rawModel.allMeshes = Core::HeapArray<Engine::MeshInformation>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.meshes_count);
+        rawModel.allMeshes = Core::HeapArray<Assets::MeshInformation>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.meshes_count);
 
         size_t gltfPrimitiveCount = 0;
         for (size_t m = 0; m < gltf.meshes_count; ++m) {
@@ -694,7 +694,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                         return false;
                     }
                     const int32_t samplerIndex = props.textureSamplerIndices.w;
-                    const Engine::SamplerDesc sampler = samplerIndex >= 0 && samplerIndex < static_cast<int32_t>(rawModel.samplerInfos.Size()) ? rawModel.samplerInfos[samplerIndex] : Engine::SamplerDesc{};
+                    const Assets::SamplerDesc sampler = samplerIndex >= 0 && samplerIndex < static_cast<int32_t>(rawModel.samplerInfos.Size()) ? rawModel.samplerInfos[samplerIndex] : Assets::SamplerDesc{};
 
                     Core::HeapArray<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, p.indices->count);
                     cgltf_accessor_unpack_indices(p.indices, indices.Data(), sizeof(uint32_t), p.indices->count);
@@ -704,7 +704,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     const uint32_t litTriangleCount = ClassifyEmissiveTriangles(mask, sampler, props.emissiveUvTransform, indices.Data(), triangleCount, uvs.Data(), triangleLit.Data());
 
                     const bool bMixed = litTriangleCount > 0 && litTriangleCount < triangleCount;
-                    if (bMixed && meshPrimitives + 2 > Engine::MAX_PRIMITIVES_PER_MESH) {
+                    if (bMixed && meshPrimitives + 2 > Assets::MAX_PRIMITIVES_PER_MESH) {
                         LOG_WARN(Asset, "Emissive split skipped, mesh '{}' is out of primitive slots: primitive {} stays a whole light ({} of {} triangles lit)", mesh.name != nullptr ? mesh.name : "", primIndex, litTriangleCount, triangleCount);
                     }
                     else if (litTriangleCount < triangleCount) {
@@ -727,7 +727,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                 const bool bSplit = emissiveSplit.triangleLit.IsAllocated();
                 const uint32_t partTriangles[2] = {bSplit ? emissiveSplit.litTriangleCount : triangleCount, bSplit ? triangleCount - emissiveSplit.litTriangleCount : 0u};
                 for (uint32_t part = 0; part < (bSplit ? 2u : 1u); ++part) {
-                    const uint32_t remaining = meshPrimitives < Engine::MAX_PRIMITIVES_PER_MESH ? Engine::MAX_PRIMITIVES_PER_MESH - meshPrimitives : 0;
+                    const uint32_t remaining = meshPrimitives < Assets::MAX_PRIMITIVES_PER_MESH ? Assets::MAX_PRIMITIVES_PER_MESH - meshPrimitives : 0;
                     const uint32_t splitCount = ComputeBlasSplitCount(partTriangles[part], remaining);
                     meshPrimitives += splitCount;
                     totalPrimitives += splitCount;
@@ -736,13 +736,13 @@ bool StaticModelGenerateSlot::LoadGltf()
         }
 
         if (nonEmissiveMaterialCount > 0) {
-            Core::HeapArray<Engine::Material> materials(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.materials_count + nonEmissiveMaterialCount);
+            Core::HeapArray<Assets::Material> materials(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.materials_count + nonEmissiveMaterialCount);
             for (size_t i = 0; i < gltf.materials_count; ++i) {
                 materials[i] = std::move(rawModel.materials[i]);
             }
             for (size_t i = 0; i < gltf.materials_count; ++i) {
                 if (nonEmissiveMaterialIndex[i] < 0) { continue; }
-                Engine::Material& nonEmissive = materials[nonEmissiveMaterialIndex[i]];
+                Assets::Material& nonEmissive = materials[nonEmissiveMaterialIndex[i]];
                 nonEmissive = materials[i];
                 nonEmissive.name.Append("_nonemissive");
                 nonEmissive.props.emissiveFactor = glm::vec4(0.0f, 0.0f, 0.0f, nonEmissive.props.emissiveFactor.w);
@@ -761,7 +761,7 @@ bool StaticModelGenerateSlot::LoadGltf()
         for (size_t meshIndex = 0; meshIndex < gltf.meshes_count; ++meshIndex) {
             const cgltf_mesh& mesh = gltf.meshes[meshIndex];
 
-            Engine::MeshInformation& meshOutput = rawModel.allMeshes[meshIndex];
+            Assets::MeshInformation& meshOutput = rawModel.allMeshes[meshIndex];
             meshOutput.name = Core::InlineString<64>(mesh.name != nullptr ? mesh.name : "");
 
             for (size_t primIndex = 0; primIndex < mesh.primitives_count; ++primIndex) {
@@ -770,13 +770,13 @@ bool StaticModelGenerateSlot::LoadGltf()
                 int32_t materialIndex{-1};
                 bool bHasTransparent = false;
                 Core::HeapArray<uint32_t> sourceIndices;
-                Core::HeapArray<Engine::FullVertex> sourceVertices;
+                Core::HeapArray<Assets::FullVertex> sourceVertices;
 
                 // Extract accessor data
                 {
                     if (p.material != nullptr) {
                         materialIndex = static_cast<int32_t>(p.material - gltf.materials);
-                        bHasTransparent = (static_cast<Engine::MaterialType>(rawModel.materials[materialIndex].props.alphaProperties.y) == Engine::MaterialType::BLEND);
+                        bHasTransparent = (static_cast<Assets::MaterialType>(rawModel.materials[materialIndex].props.alphaProperties.y) == Assets::MaterialType::BLEND);
                     }
 
                     // INDICES
@@ -807,7 +807,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     }
 
                     // POSITION (REQUIRED)
-                    sourceVertices = Core::HeapArray<Engine::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, posAccessor->count);
+                    sourceVertices = Core::HeapArray<Assets::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, posAccessor->count);
                     Core::HeapArray<float> attrScratch(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, posAccessor->count * 4);
 
                     cgltf_accessor_unpack_floats(posAccessor, attrScratch.Data(), posAccessor->count * 3);
@@ -890,7 +890,7 @@ bool StaticModelGenerateSlot::LoadGltf()
 
                 const uint32_t sourceTriangleCount = static_cast<uint32_t>(sourceIndices.Size() / 3);
                 const size_t usedPrimitiveSlots = meshOutput.primitiveProperties.Size();
-                const uint32_t remainingPrimitiveSlots = usedPrimitiveSlots < Engine::MAX_PRIMITIVES_PER_MESH ? Engine::MAX_PRIMITIVES_PER_MESH - static_cast<uint32_t>(usedPrimitiveSlots) : 0;
+                const uint32_t remainingPrimitiveSlots = usedPrimitiveSlots < Assets::MAX_PRIMITIVES_PER_MESH ? Assets::MAX_PRIMITIVES_PER_MESH - static_cast<uint32_t>(usedPrimitiveSlots) : 0;
                 const uint32_t splitCount = ComputeBlasSplitCount(sourceTriangleCount, remainingPrimitiveSlots);
 
                 if (splitCount > 1) {
@@ -902,7 +902,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                         sourceIndices.Size(),
                         &sourceVertices[0].position.x,
                         sourceVertices.Size(),
-                        sizeof(Engine::FullVertex)
+                        sizeof(Assets::FullVertex)
                     );
                     sourceIndices = std::move(sortedIndices);
                 }
@@ -917,7 +917,7 @@ bool StaticModelGenerateSlot::LoadGltf()
 
                     Core::HeapArray<uint32_t> primitiveIndices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, (splitTriangleEnd - splitTriangleStart) * 3);
                     memcpy(primitiveIndices.Data(), sourceIndices.Data() + splitTriangleStart * 3, primitiveIndices.Size() * sizeof(uint32_t));
-                    Core::HeapArray<Engine::FullVertex> primitiveVertices;
+                    Core::HeapArray<Assets::FullVertex> primitiveVertices;
 
                     // Optimize Vertex and Index Buffer.
                     {
@@ -938,7 +938,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                                 indexCount,
                                 sourceVertices.Data(),
                                 vertexCount,
-                                sizeof(Engine::FullVertex));
+                                sizeof(Assets::FullVertex));
                         }
                         //
                         {
@@ -950,12 +950,12 @@ bool StaticModelGenerateSlot::LoadGltf()
                                 primitiveIndices.Size(),
                                 remap.Data());
 
-                            auto remappedVertices = Core::HeapArray<Engine::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, uniqueVertices);
+                            auto remappedVertices = Core::HeapArray<Assets::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, uniqueVertices);
                             meshopt_remapVertexBuffer(
                                 remappedVertices.Data(),
                                 sourceVertices.Data(),
                                 sourceVertices.Size(),
-                                sizeof(Engine::FullVertex),
+                                sizeof(Assets::FullVertex),
                                 remap.Data()
                             );
 
@@ -981,7 +981,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                                 primitiveIndices.Size(),
                                 &primitiveVertices[0].position.x,
                                 primitiveVertices.Size(),
-                                sizeof(Engine::FullVertex),
+                                sizeof(Assets::FullVertex),
                                 1.05f
                             );
                         }
@@ -994,13 +994,13 @@ bool StaticModelGenerateSlot::LoadGltf()
                                 primitiveIndices.Size(),
                                 primitiveVertices.Data(),
                                 primitiveVertices.Size(),
-                                sizeof(Engine::FullVertex)
+                                sizeof(Assets::FullVertex)
                             );
                         }
                     }
 
 
-                    auto primitiveBounds = AssetLoad::CalculateMeshBounds(primitiveVertices);
+                    auto primitiveBounds = Assets::CalculateMeshBounds(primitiveVertices);
                     primitiveData.boundingSphere = {primitiveBounds.sphere.center, primitiveBounds.sphere.radius};
                     primitiveData.boundingBoxMin = primitiveBounds.aabb.min;
                     primitiveData.boundingBoxMax = primitiveBounds.aabb.max;
@@ -1009,7 +1009,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     // Perhaps with LOD streaming this needs to change
                     uint32_t vertexOffset = rawModel.vertices.Size();
                     rawModel.vertices.Resize(rawModel.vertices.Size() + primitiveVertices.Size());
-                    AssetLoad::CompressVertices(scheduler, primitiveVertices.Data(), static_cast<uint32_t>(primitiveVertices.Size()), primitiveBounds, rawModel.vertices.Data() + vertexOffset);
+                    Assets::CompressVertices(scheduler, primitiveVertices.Data(), static_cast<uint32_t>(primitiveVertices.Size()), primitiveBounds, rawModel.vertices.Data() + vertexOffset);
                     allPositions.Reserve(allPositions.Size() + primitiveVertices.Size());
                     for (const auto& v : primitiveVertices) {
                         allPositions.PushBack(v.position);
@@ -1057,9 +1057,9 @@ bool StaticModelGenerateSlot::LoadGltf()
                                     prevIndexCount,
                                     &primitiveVertices[0].position.x,
                                     primitiveVertices.Size(),
-                                    sizeof(Engine::FullVertex),
+                                    sizeof(Assets::FullVertex),
                                     &primitiveVertices[0].normal.x,
-                                    sizeof(Engine::FullVertex),
+                                    sizeof(Assets::FullVertex),
                                     normalWeights,
                                     3,
                                     nullptr,
@@ -1098,7 +1098,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                                 lodInformation[lod].indexCount,
                                 &primitiveVertices[0].position.x,
                                 primitiveVertices.Size(),
-                                sizeof(Engine::FullVertex),
+                                sizeof(Assets::FullVertex),
                                 MESHLET_MAX_VERTICES,
                                 MESHLET_MAX_TRIANGLES,
                                 0.0f
@@ -1127,7 +1127,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                         }
                     }
 
-                    AssetLoad::ReorderIndicesByMeshlets(Core::Span<uint32_t>(lodIndices[0].Data(), lodInformation[0].indexCount), lodMeshlets[0].Data(), lodInformation[0].meshletCount, lodMeshletVertices[0].Data(), lodMeshletTriangles[0].Data());
+                    Assets::ReorderIndicesByMeshlets(Core::Span<uint32_t>(lodIndices[0].Data(), lodInformation[0].indexCount), lodMeshlets[0].Data(), lodInformation[0].meshletCount, lodMeshletVertices[0].Data(), lodMeshletTriangles[0].Data());
                     primitiveData.indexOffset = static_cast<uint32_t>(rawModel.indices.Size());
                     rawModel.indices.Reserve(rawModel.indices.Size() + lodInformation[0].indexCount);
                     for (int32_t i = 0; i < lodInformation[0].indexCount; ++i) {
@@ -1162,7 +1162,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                                     meshlet.triangle_count,
                                     reinterpret_cast<const float*>(primitiveVertices.Data()),
                                     primitiveVertices.Size(),
-                                    sizeof(Engine::FullVertex)
+                                    sizeof(Assets::FullVertex)
                                 );
 
                                 rawModel.meshlets.PushBack({
@@ -1193,17 +1193,17 @@ bool StaticModelGenerateSlot::LoadGltf()
     }
 
 
-    rawModel.modelBounds = AssetLoad::ComputeBounds(allPositions);
+    rawModel.modelBounds = Assets::ComputeBounds(allPositions);
 
     _progress += stepDiff;
     progress->value.store(_progress, std::memory_order::release);
 
     // Nodes
-    rawModel.nodes = Core::HeapArray<Engine::Node>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.nodes_count);
+    rawModel.nodes = Core::HeapArray<Assets::Node>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, gltf.nodes_count);
     for (size_t i = 0; i < gltf.nodes_count; ++i) {
         const cgltf_node& node = gltf.nodes[i];
 
-        Engine::Node& outputNode = rawModel.nodes[i];
+        Assets::Node& outputNode = rawModel.nodes[i];
         outputNode.name = Core::InlineString<64>(node.name != nullptr ? node.name : "");
 
         if (node.mesh != nullptr) {
@@ -1416,9 +1416,9 @@ bool StaticModelGenerateSlot::WriteStaticModel()
         }
 
 
-        auto textureIDs = Core::HeapArray<Engine::TextureID>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
+        auto textureIDs = Core::HeapArray<Assets::TextureID>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
 
-        Core::FixedMap<Core::Path, Engine::TextureID> seenTextures(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
+        Core::FixedMap<Core::Path, Assets::TextureID> seenTextures(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
 
         const Core::Path texOutDir = textureOutputPath.IsEmpty() ? gltfPath.Parent() / "textures" : textureOutputPath;
 
@@ -1455,36 +1455,36 @@ bool StaticModelGenerateSlot::WriteStaticModel()
                 textureOutPath = texOutDir / texName.c_str();
             }
 
-            if (const Engine::TextureID* existing = seenTextures.Find(textureOutPath)) {
+            if (const Assets::TextureID* existing = seenTextures.Find(textureOutPath)) {
                 textureIDs[i] = *existing;
                 continue;
             }
             if (bSkipExistingTextures) {
                 // Reuse only current-major textures; stale/missing ones still regenerate so skip mode never wires a dead ID
-                if (auto header = Engine::ReadWTextureHeaderAnyVersion(textureOutPath); header && header->major == Engine::TEXTURE_MAJOR_VERSION) {
-                    textureIDs[i] = Engine::TextureID{header->textureId};
+                if (auto header = Assets::ReadWTextureHeaderAnyVersion(textureOutPath); header && header->major == Assets::TEXTURE_MAJOR_VERSION) {
+                    textureIDs[i] = Assets::TextureID{header->textureId};
                     seenTextures.Insert(textureOutPath, textureIDs[i]);
                     continue;
                 }
             }
             if (image.data.IsAllocated()) {
-                textureIDs[i] = generator->RequestTextureGenerateFromMemory(std::move(image.data), image.w, image.h, image.bpp, textureOutPath, true, preferredImageFormats[i], Engine::TextureCategory::Model,
+                textureIDs[i] = generator->RequestTextureGenerateFromMemory(std::move(image.data), image.w, image.h, image.bpp, textureOutPath, true, preferredImageFormats[i], Assets::TextureCategory::Model,
                                                                             modelId, static_cast<uint32_t>(i));
                 seenTextures.Insert(textureOutPath, textureIDs[i]);
             }
             else {
                 const Core::Path fullSourcePath = gltfPath.Parent() / image.sourcePath.c_str();
-                textureIDs[i] = generator->RequestTextureGenerateFromFile(fullSourcePath, textureOutPath, true, preferredImageFormats[i], false, Engine::TextureCategory::Model,
+                textureIDs[i] = generator->RequestTextureGenerateFromFile(fullSourcePath, textureOutPath, true, preferredImageFormats[i], false, Assets::TextureCategory::Model,
                                                                           modelId, static_cast<uint32_t>(i));
                 seenTextures.Insert(textureOutPath, textureIDs[i]);
             }
         }
 
-        auto texRef = [&](int idx) -> Engine::TextureID {
-            return idx >= 0 && idx < static_cast<int>(textureIDs.Size()) ? textureIDs[idx] : Engine::TextureID::INVALID;
+        auto texRef = [&](int idx) -> Assets::TextureID {
+            return idx >= 0 && idx < static_cast<int>(textureIDs.Size()) ? textureIDs[idx] : Assets::TextureID::INVALID;
         };
-        auto sampDesc = [&](int idx) -> Engine::SamplerDesc {
-            return idx >= 0 && idx < static_cast<int>(rawModel.samplerInfos.Size()) ? rawModel.samplerInfos[idx] : Engine::SamplerDesc{};
+        auto sampDesc = [&](int idx) -> Assets::SamplerDesc {
+            return idx >= 0 && idx < static_cast<int>(rawModel.samplerInfos.Size()) ? rawModel.samplerInfos[idx] : Assets::SamplerDesc{};
         };
 
         if (!rawModel.materials.IsEmpty()) {
@@ -1522,18 +1522,18 @@ bool StaticModelGenerateSlot::WriteStaticModel()
     else {
         if (!rawModel.materials.IsEmpty()) {
             for (auto& mat : rawModel.materials) {
-                mat.textureRefs[0] = Engine::TextureID::INVALID;
-                mat.textureRefs[1] = Engine::TextureID::INVALID;
-                mat.textureRefs[2] = Engine::TextureID::INVALID;
-                mat.textureRefs[3] = Engine::TextureID::INVALID;
-                mat.textureRefs[4] = Engine::TextureID::INVALID;
-                mat.textureRefs[5] = Engine::TextureID::INVALID;
-                mat.samplerDesc[0] = Engine::SamplerDesc{};
-                mat.samplerDesc[1] = Engine::SamplerDesc{};
-                mat.samplerDesc[2] = Engine::SamplerDesc{};
-                mat.samplerDesc[3] = Engine::SamplerDesc{};
-                mat.samplerDesc[4] = Engine::SamplerDesc{};
-                mat.samplerDesc[5] = Engine::SamplerDesc{};
+                mat.textureRefs[0] = Assets::TextureID::INVALID;
+                mat.textureRefs[1] = Assets::TextureID::INVALID;
+                mat.textureRefs[2] = Assets::TextureID::INVALID;
+                mat.textureRefs[3] = Assets::TextureID::INVALID;
+                mat.textureRefs[4] = Assets::TextureID::INVALID;
+                mat.textureRefs[5] = Assets::TextureID::INVALID;
+                mat.samplerDesc[0] = Assets::SamplerDesc{};
+                mat.samplerDesc[1] = Assets::SamplerDesc{};
+                mat.samplerDesc[2] = Assets::SamplerDesc{};
+                mat.samplerDesc[3] = Assets::SamplerDesc{};
+                mat.samplerDesc[4] = Assets::SamplerDesc{};
+                mat.samplerDesc[5] = Assets::SamplerDesc{};
             }
         }
     }
@@ -1542,10 +1542,10 @@ bool StaticModelGenerateSlot::WriteStaticModel()
     // Write Output
     {
         ZoneScopedN("WriteStaticModelFile");
-        Engine::WStaticModelHeader header{};
+        Assets::WStaticModelHeader header{};
         header.modelId = modelId;
         header.contentVersion = contentVersion;
-        const size_t copyLen = std::min(rawModel.name.Size(), Engine::WSTATICMODEL_NAME_LENGTH - 1);
+        const size_t copyLen = std::min(rawModel.name.Size(), Assets::WSTATICMODEL_NAME_LENGTH - 1);
         memcpy(header.name, rawModel.name.c_str(), copyLen);
         header.name[copyLen] = '\0';
 
@@ -1560,55 +1560,55 @@ bool StaticModelGenerateSlot::WriteStaticModel()
 
         header.vertexOffset = static_cast<uint32_t>(body.Size());
         header.vertexCount = static_cast<uint32_t>(rawModel.vertices.Size());
-        Engine::WriteVector(body, rawModel.vertices);
+        Assets::WriteVector(body, rawModel.vertices);
 
         header.indexOffset = static_cast<uint32_t>(body.Size());
         header.indexCount = static_cast<uint32_t>(rawModel.indices.Size());
-        Engine::WriteVector(body, rawModel.indices);
+        Assets::WriteVector(body, rawModel.indices);
 
         header.meshletVertexOffset = static_cast<uint32_t>(body.Size());
         header.meshletVertexCount = static_cast<uint32_t>(rawModel.meshletVertices.Size());
-        Engine::WriteVector(body, rawModel.meshletVertices);
+        Assets::WriteVector(body, rawModel.meshletVertices);
 
         header.meshletTriangleOffset = static_cast<uint32_t>(body.Size());
         header.meshletTriangleCount = static_cast<uint32_t>(rawModel.meshletTriangles.Size());
-        Engine::WriteVector(body, rawModel.meshletTriangles);
+        Assets::WriteVector(body, rawModel.meshletTriangles);
 
         header.meshletOffset = static_cast<uint32_t>(body.Size());
         header.meshletCount = static_cast<uint32_t>(rawModel.meshlets.Size());
-        Engine::WriteVector(body, rawModel.meshlets);
+        Assets::WriteVector(body, rawModel.meshlets);
 
         header.primitiveOffset = static_cast<uint32_t>(body.Size());
         header.primitiveCount = static_cast<uint32_t>(rawModel.primitives.Size());
-        Engine::WriteArray(body, rawModel.primitives);
+        Assets::WriteArray(body, rawModel.primitives);
 
         header.materialOffset = static_cast<uint32_t>(body.Size());
         header.materialCount = static_cast<uint32_t>(rawModel.materials.Size());
         for (const auto& mat : rawModel.materials) {
-            Engine::WriteMaterial(body, mat);
+            Assets::WriteMaterial(body, mat);
         }
 
         header.meshOffset = static_cast<uint32_t>(body.Size());
         header.meshCount = static_cast<uint32_t>(rawModel.allMeshes.Size());
         for (const auto& mesh : rawModel.allMeshes) {
-            Engine::WriteMeshInformation(body, mesh);
+            Assets::WriteMeshInformation(body, mesh);
         }
 
-        auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_STATIC_MODEL_COMPRESSION, body.Size());
+        auto maxCompressedSize = Utils::CompressMaxSize(Assets::DEFAULT_STATIC_MODEL_COMPRESSION, body.Size());
         auto compressedBody = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-        size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_STATIC_MODEL_COMPRESSION, body.Data(), body.Size(), compressedBody.Data(), compressedBody.Size());
+        size_t realCompressedSize = Utils::Compress(Assets::DEFAULT_STATIC_MODEL_COMPRESSION, body.Data(), body.Size(), compressedBody.Data(), compressedBody.Size());
 
         header.compressedBodySize = realCompressedSize;
         header.uncompressedBodySize = body.Size();
 
         auto nodeSection = Core::Vector<std::byte>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, 0);
         for (const auto& node : rawModel.nodes) {
-            Engine::WriteNode(nodeSection, node);
+            Assets::WriteNode(nodeSection, node);
         }
 
         auto headerOut = Core::Vector<std::byte>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, 0);
-        Engine::WriteWStaticModelHeader(headerOut, header);
-        Engine::AppendRaw(nodeSection, &rawModel.modelBounds, sizeof(Engine::ModelBounds));
+        Assets::WriteWStaticModelHeader(headerOut, header);
+        Assets::AppendRaw(nodeSection, &rawModel.modelBounds, sizeof(Assets::ModelBounds));
         if (!Platform::WriteFile(outputPath, headerOut.Data(), headerOut.Size()) ||
             !Platform::AppendFile(outputPath, compressedBody.Data(), realCompressedSize) ||
             !Platform::AppendFile(outputPath, nodeSection.Data(), nodeSection.Size())) {
@@ -1721,20 +1721,20 @@ MaterialProperties StaticModelGenerateSlot::ExtractMaterial(const cgltf_data& gl
 
     switch (gltfMaterial.alpha_mode) {
         case cgltf_alpha_mode_opaque:
-            material.alphaProperties.y = static_cast<float>(Engine::MaterialType::SOLID);
+            material.alphaProperties.y = static_cast<float>(Assets::MaterialType::SOLID);
             break;
         case cgltf_alpha_mode_blend:
-            material.alphaProperties.y = static_cast<float>(Engine::MaterialType::BLEND);
+            material.alphaProperties.y = static_cast<float>(Assets::MaterialType::BLEND);
             break;
         case cgltf_alpha_mode_mask:
-            material.alphaProperties.y = static_cast<float>(Engine::MaterialType::CUTOUT);
+            material.alphaProperties.y = static_cast<float>(Assets::MaterialType::CUTOUT);
             break;
         default:
             break;
     }
     // todo: transparency
     if (gltfMaterial.has_transmission && gltfMaterial.transmission.transmission_factor > 0.0f) {
-        material.alphaProperties.y = static_cast<float>(Engine::MaterialType::BLEND);
+        material.alphaProperties.y = static_cast<float>(Assets::MaterialType::BLEND);
     }
 
     material.emissiveFactor = glm::vec4(
@@ -1814,7 +1814,7 @@ void StaticModelGenerateSlot::LoadTextureIndicesAndUV(const cgltf_texture_view& 
     }
 }
 
-Vec4 StaticModelGenerateSlot::GenerateBoundingSphere(Core::Span<Engine::FullVertex> vertices)
+Vec4 StaticModelGenerateSlot::GenerateBoundingSphere(Core::Span<Assets::FullVertex> vertices)
 {
     glm::vec3 center = {0, 0, 0};
 
@@ -1833,11 +1833,11 @@ Vec4 StaticModelGenerateSlot::GenerateBoundingSphere(Core::Span<Engine::FullVert
     return {center, radius};
 }
 
-void StaticModelGenerateSlot::TopologicalSortNodes(Core::Span<Engine::Node> nodes, Core::Span<uint32_t> oldToNew)
+void StaticModelGenerateSlot::TopologicalSortNodes(Core::Span<Assets::Node> nodes, Core::Span<uint32_t> oldToNew)
 {
     assert(oldToNew.Size() == nodes.Size());
 
-    auto sortedNodes = Core::FixedVector<Engine::Node>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, nodes.Size());
+    auto sortedNodes = Core::FixedVector<Assets::Node>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, nodes.Size());
     auto visited = Core::HeapArray<bool>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, nodes.Size());
     for (bool& v : visited) {
         v = false;

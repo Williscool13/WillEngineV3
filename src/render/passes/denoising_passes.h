@@ -12,7 +12,11 @@
 #include "render/shaders/ddgi_interop.h"
 #include "core/types/extent.h"
 
-namespace Core { struct ViewFamily; struct ReflectionConfiguration; }
+namespace Render
+{
+struct ReflectionConfiguration;
+struct ViewFamily;
+}
 
 namespace Render
 {
@@ -24,7 +28,7 @@ class PipelineManager;
  */
 RDGTexture SetupRELAXDenoiser(RenderGraph& graph,
                         PipelineManager* pipelineManager,
-                        const Core::ViewFamily& viewFamily,
+                        const Render::ViewFamily& viewFamily,
                         Core::Extent2D renderExtent,
                         const RenderTargets& targets,
                         const SceneResources& scene,
@@ -33,21 +37,21 @@ RDGTexture SetupRELAXDenoiser(RenderGraph& graph,
                         const FinalGatherFrame& finalGather,
                         const DDGIFrame& ddgi,
                         const WorldGridFrame& worldGrid,
-                        const Core::RELAXParams& params,
+                        const Render::RELAXParams& params,
                         uint64_t frameNumber,
                         uint32_t remodulateOutputMode,
                         float iblIntensity,
                         uint32_t activeCheckerboardField,
                         float checkerboardResolveAccumSpeed,
                         bool bDDGIApply,
-                        const Core::ReflectionConfiguration& reflectionConfig,
+                        const Render::ReflectionConfiguration& reflectionConfig,
                         uint32_t giGatherMode,
                         float historyExposureRatio,
                         bool bDirectSun);
 
 void SetupReBLURDenoiser(RenderGraph& graph,
                          PipelineManager* pipelineManager,
-                         const Core::ViewFamily& viewFamily,
+                         const Render::ViewFamily& viewFamily,
                          Core::Extent2D renderExtent,
                          const RenderTargets& targets,
                          const SceneResources& scene,
@@ -56,14 +60,14 @@ void SetupReBLURDenoiser(RenderGraph& graph,
                          const FinalGatherFrame& finalGather,
                          const DDGIFrame& ddgi,
                          const WorldGridFrame& worldGrid,
-                         const Core::ReBLURParams& params,
+                         const Render::ReBLURParams& params,
                          uint64_t frameNumber,
                          uint32_t remodulateOutputMode,
                          float iblIntensity,
                          uint32_t activeCheckerboardField,
                          float checkerboardResolveAccumSpeed,
                          bool bDDGIApply,
-                         const Core::ReflectionConfiguration& reflectionConfig,
+                         const Render::ReflectionConfiguration& reflectionConfig,
                           uint32_t giGatherMode,
                           float historyExposureRatio,
                           bool bDirectSun);

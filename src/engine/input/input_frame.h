@@ -10,7 +10,7 @@
 #include "core/containers/inline_string.h"
 #include "core/types/math.h"
 
-namespace Core
+namespace Engine
 {
 // Dense sequential enum for array indexing
 enum class Key : uint32_t
@@ -81,14 +81,14 @@ struct InputFrame
         bool released;
     };
 
-    Array<ButtonState, static_cast<size_t>(Key::COUNT)> keys{};
-    Array<ButtonState, static_cast<size_t>(MouseButton::COUNT)> mouseButtons{};
-    Array<ButtonState, static_cast<size_t>(GamepadButton::COUNT)> gamepadButtons{};
+    Core::Array<ButtonState, static_cast<size_t>(Key::COUNT)> keys{};
+    Core::Array<ButtonState, static_cast<size_t>(MouseButton::COUNT)> mouseButtons{};
+    Core::Array<ButtonState, static_cast<size_t>(GamepadButton::COUNT)> gamepadButtons{};
 
     /**
      * Normalized [-1, 1] for sticks, [0, 1] for triggers
      */
-    Array<float, static_cast<size_t>(GamepadAxis::COUNT)> gamepadAxes{};
+    Core::Array<float, static_cast<size_t>(GamepadAxis::COUNT)> gamepadAxes{};
     bool isGamepadConnected{false};
 
     /**
@@ -101,7 +101,7 @@ struct InputFrame
     Vec2 mouseWheelDelta{};
 
     // UTF-8 characters typed this frame (SDL_EVENT_TEXT_INPUT)
-    InlineString<32> textInput{};
+    Core::InlineString<32> textInput{};
 
     bool isCursorActive{false};
     bool isWindowInputFocus{false};
@@ -131,12 +131,12 @@ struct InputFrame
         return wasPressed;
     }
 };
-} // Core
+} // Engine
 
-using InputFrame = Core::InputFrame;
-using Key = Core::Key;
-using MouseButton = Core::MouseButton;
-using GamepadButton = Core::GamepadButton;
-using GamepadAxis = Core::GamepadAxis;
+using InputFrame = Engine::InputFrame;
+using Key = Engine::Key;
+using MouseButton = Engine::MouseButton;
+using GamepadButton = Engine::GamepadButton;
+using GamepadAxis = Engine::GamepadAxis;
 
 #endif //WILL_ENGINE_INPUT_FRAME_H

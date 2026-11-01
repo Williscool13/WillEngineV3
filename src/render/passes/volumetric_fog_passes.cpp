@@ -18,7 +18,7 @@ namespace Render
 {
 void SetupVolumetricFog(RenderGraph& graph,
                         PipelineManager* pipelineManager,
-                        const Core::ViewFamily& viewFamily,
+                        const Render::ViewFamily& viewFamily,
                         Core::Extent2D renderExtent,
                         const RenderTargets& targets,
                         const SceneResources& scene,
@@ -32,7 +32,7 @@ void SetupVolumetricFog(RenderGraph& graph,
                         bool bResetHistory)
 {
     ZoneScoped;
-    const Core::VolumetricFog& fog = viewFamily.fog.volumetricFog;
+    const Render::VolumetricFog& fog = viewFamily.fog.volumetricFog;
     if (!fog.bEnabled) { return; }
 
     const Core::Array<uint32_t, 2> gridSize{(renderExtent.width + VOLUMETRIC_FOG_TILE_SIZE - 1) / VOLUMETRIC_FOG_TILE_SIZE, (renderExtent.height + VOLUMETRIC_FOG_TILE_SIZE - 1) / VOLUMETRIC_FOG_TILE_SIZE};

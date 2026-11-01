@@ -196,10 +196,10 @@ void SetupGPUDebugDraw(RenderGraph& graph, PipelineManager* pipelineManager, con
 }
 
 void SetupProbePreviewSpheres(RenderGraph& graph, PipelineManager* pipelineManager, Core::Extent2D renderExtent, const SceneResources& scene, RDGTexture depthTarget, RDGTexture targetImage,
-                              const Core::ViewFamily& viewFamily)
+                              const Render::ViewFamily& viewFamily)
 {
     ZoneScoped;
-    const Core::ProbePreviewSettings settings = viewFamily.probes.probePreviewSettings;
+    const Render::ProbePreviewSettings settings = viewFamily.probes.probePreviewSettings;
     if (!settings.bActive || viewFamily.probes.probePreviews.IsEmpty() || !depthTarget.IsValid()) {
         return;
     }

@@ -55,7 +55,7 @@ namespace Render
 {
 RenderThread::RenderThread() = default;
 
-RenderThread::RenderThread(Core::MemoryManager& memoryManager, Core::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler,
+RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler,
                            SDL_Window* window, uint32_t width, uint32_t height)
     : memoryManager(&memoryManager), window(window), engineRenderSynchronization(engineRenderSynchronization), scheduler(scheduler)
 {
@@ -72,7 +72,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Core::FrameSync* 
         resourceManager->bindlessRDGRTDescriptorBuffer.descriptorSetLayout.handle
     };
     pipelineManager = new(memoryManager.RenderAllocRaw(sizeof(PipelineManager))) PipelineManager(context, resourceManager, renderAlloc, assetScratchAlloc, layouts);
-    imgui = new(memoryManager.RenderAllocRaw(sizeof(ImguiWrapper))) ImguiWrapper(context, window, Core::FRAME_BUFFER_COUNT, swapchain->format, pipelineManager->GetPipelineCache());
+    imgui = new(memoryManager.RenderAllocRaw(sizeof(ImguiWrapper))) ImguiWrapper(context, window, Render::FRAME_BUFFER_COUNT, swapchain->format, pipelineManager->GetPipelineCache());
 
     tempImageBarriers = Core::Vector<VkImageMemoryBarrier2>(&renderAlloc, Core::AllocTag::Render);
 
@@ -172,9 +172,9 @@ void RenderThread::ThreadMain()
         if (bHasFrame) {
             // Render Frame
             {
-                currentFrameInFlight = frameNumber % Core::FRAME_BUFFER_COUNT;
+                currentFrameInFlight = frameNumber % Render::FRAME_BUFFER_COUNT;
                 uint32_t frameBufferIndex = engineRenderSynchronization->renderFrameBuffer[currentFrameInFlight];
-                Core::FrameBuffer& frameBuffer = engineRenderSynchronization->frameBuffers[frameBufferIndex];
+                Render::FrameBuffer& frameBuffer = engineRenderSynchronization->frameBuffers[frameBufferIndex];
                 ImDrawDataSnapshot& imguiSnapshot = engineRenderSynchronization->imguiDataSnapshots[frameBufferIndex];
                 assert(frameBuffer.currentFrameBuffer == currentFrameInFlight);
 
@@ -242,7 +242,7 @@ void RenderThread::ThreadMain()
     vkDeviceWaitIdle(context->device);
 }
 
-void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer)
+void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer)
 {
     ZoneScoped;
     VK_CHECK(vkWaitForFences(context->device, 1, &renderSync.renderFence, true, UINT64_MAX));
@@ -260,7 +260,7 @@ void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Core::F
     statisticsManager.Publish();
 }
 
-void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
+void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
 {
     ZoneScoped;
 
@@ -465,7 +465,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     }
 }
 
-void RenderThread::RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageIndex, const Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
+void RenderThread::RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageIndex, const Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
 {
     ZoneScoped;
 #ifdef WDEBUG
@@ -545,7 +545,7 @@ void RenderThread::RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageInd
 #endif
 }
 
-void RenderThread::ProcessAcquisitions(VkCommandBuffer cmd, Core::Span<Core::ImageAcquireOperation> imageAcquireOperations)
+void RenderThread::ProcessAcquisitions(VkCommandBuffer cmd, Core::Span<Render::ImageAcquireOperation> imageAcquireOperations)
 {
     ZoneScoped;
     if (imageAcquireOperations.IsEmpty()) {
@@ -872,7 +872,7 @@ void RenderThread::RegisterDebugReadbacks()
 }
 #endif
 
-void RenderThread::UploadFrameUniforms(const Core::ViewFamily& viewFamily, const Core::Extent2D renderExtent, float renderDeltaTime, SceneResources& scene) const
+void RenderThread::UploadFrameUniforms(const Render::ViewFamily& viewFamily, const Core::Extent2D renderExtent, float renderDeltaTime, SceneResources& scene) const
 {
     ZoneScoped;
     // Scene Data
@@ -928,7 +928,7 @@ void RenderThread::UploadFrameUniforms(const Core::ViewFamily& viewFamily, const
 
 }
 
-void RenderThread::UploadModelUniforms(Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const
+void RenderThread::UploadModelUniforms(Render::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const
 {
     ZoneScoped;
 
@@ -986,7 +986,7 @@ void RenderThread::UploadModelUniforms(Core::ViewFamily& viewFamily, const Scene
     }
 }
 
-void RenderThread::UploadTextUniforms(Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const
+void RenderThread::UploadTextUniforms(Render::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const
 {
     ZoneScoped;
 
@@ -1001,7 +1001,7 @@ void RenderThread::UploadTextUniforms(Core::ViewFamily& viewFamily, const SceneB
     scene.textInstances = textInstances.buffer;
     auto* instDst = static_cast<TextInstanceData*>(textInstances.data);
     for (uint32_t i = 0; i < instCount; ++i) {
-        const Core::TextInstanceDataFull& src = viewFamily.text.textInstances[i];
+        const Render::TextInstanceDataFull& src = viewFamily.text.textInstances[i];
         instDst[i] = {
             .modelIndex = src.modelIndex,
             .stableIdLo = static_cast<uint32_t>(src.stableId & 0xFFFFFFFFu),
@@ -1014,7 +1014,7 @@ void RenderThread::UploadTextUniforms(Core::ViewFamily& viewFamily, const SceneB
     memcpy(textMaterials.data, viewFamily.text.textMaterials.Data(), viewFamily.text.textMaterials.Size() * sizeof(TextRenderMaterial));
 }
 
-void RenderThread::UploadSpriteUniforms(const Core::ViewFamily& viewFamily, SceneResources& scene) const
+void RenderThread::UploadSpriteUniforms(const Render::ViewFamily& viewFamily, SceneResources& scene) const
 {
     ZoneScoped;
 
@@ -1030,7 +1030,7 @@ void RenderThread::UploadSpriteUniforms(const Core::ViewFamily& viewFamily, Scen
     auto* dst = static_cast<SpriteData*>(sprites.data);
 
     for (uint32_t i = 0; i < spriteCount; i++) {
-        const Core::Sprite& s = viewFamily.spriteDraws.sprites[i];
+        const Render::Sprite& s = viewFamily.spriteDraws.sprites[i];
         dst[i] = {
             .worldPosition = s.worldPosition,
             .pixelSize = s.pixelSize,
@@ -1043,7 +1043,7 @@ void RenderThread::UploadSpriteUniforms(const Core::ViewFamily& viewFamily, Scen
 
 }
 
-void RenderThread::UploadUIUniforms(const Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const
+void RenderThread::UploadUIUniforms(const Render::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const
 {
     ZoneScoped;
 
@@ -1084,7 +1084,7 @@ static const DebugCircleTable& GetDebugCircleTable()
 }
 #endif
 
-void RenderThread::SetupDebugRender(RenderGraph& graph, const Core::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const
+void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const
 {
 #ifdef WDEBUG
     // Worst-case segment counts for buffer allocation

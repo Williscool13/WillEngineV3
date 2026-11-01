@@ -24,7 +24,7 @@ namespace Render
 {
 ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
                               PipelineManager* pipelineManager,
-                              const Core::ViewFamily& viewFamily,
+                              const Render::ViewFamily& viewFamily,
                               Core::Extent2D renderExtent,
                               const RenderTargets& targets,
                               const SceneResources& scene,
@@ -32,9 +32,9 @@ ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
                               uint32_t sceneIndex,
                               Core::Arena& arena,
                               uint64_t frameNumber,
-                              const Core::ReSTIRParams& restirParams,
+                              const Render::ReSTIRParams& restirParams,
                               uint32_t activeCheckerboardField,
-                              const Core::ReflectionConfiguration& reflectionConfig,
+                              const Render::ReflectionConfiguration& reflectionConfig,
                               bool bResetHistory,
                               bool bSkipReflectionPiggyback,
                               float preExposure,
@@ -48,13 +48,13 @@ ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
 
     const bool bHasTLAS = scene.tlas.IsValid();
     const bool bTemporalReuse = restirParams.bEnableTemporal;
-    const bool bConfidenceDenoiser = restirParams.denoiserMode == Core::ReSTIRParams::DenoiserMode::RELAX || restirParams.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRD || restirParams.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRDReBLUR;
+    const bool bConfidenceDenoiser = restirParams.denoiserMode == Render::ReSTIRParams::DenoiserMode::RELAX || restirParams.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRD || restirParams.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRDReBLUR;
     const bool bConfidence = bTemporalReuse && RESTIR_ENABLE_CONFIDENCE && bConfidenceDenoiser;
     const bool bSunFlip = bConfidence;
     const bool bAntilag = bTemporalReuse && RESTIR_ENABLE_ANTILAG && restirParams.bEnableAntilag;
     const bool bShadowVis = bAntilag;
 
-    const bool bReGIRProposal = restirParams.lightProposal == Core::ReSTIRParams::LightProposal::ReGIR;
+    const bool bReGIRProposal = restirParams.lightProposal == Render::ReSTIRParams::LightProposal::ReGIR;
     const bool bWorldGrid = worldGrid.lightGrid.IsValid() && worldGrid.indexList.IsValid();
     const RDGBuffer worldLightGrid = worldGrid.lightGrid;
     const RDGBuffer worldIndexList = worldGrid.indexList;
@@ -593,7 +593,7 @@ ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
 
 void SetupReSTIRLightingResolvePass(RenderGraph& graph,
                                     PipelineManager* pipelineManager,
-                                    const Core::ViewFamily& viewFamily,
+                                    const Render::ViewFamily& viewFamily,
                                     Core::Extent2D renderExtent,
                                     const RenderTargets& targets,
                                     const SceneResources& scene,
@@ -605,7 +605,7 @@ void SetupReSTIRLightingResolvePass(RenderGraph& graph,
                                     uint32_t activeCheckerboardField,
                                     uint32_t bCheckerboardPacked,
                                     uint32_t bFullRateResolve,
-                                    const Core::ReflectionConfiguration& reflectionConfig)
+                                    const Render::ReflectionConfiguration& reflectionConfig)
 {
     ZoneScoped;
     if (!scene.lightingBucketingDispatches.IsValid()) { return; }
@@ -704,7 +704,7 @@ void SetupReSTIRLightingResolvePass(RenderGraph& graph,
 
 void SetupReSTIRRemodulatePass(RenderGraph& graph,
                                PipelineManager* pipelineManager,
-                               const Core::ViewFamily& viewFamily,
+                               const Render::ViewFamily& viewFamily,
                                Core::Extent2D renderExtent,
                                const RenderTargets& targets,
                                const SceneResources& scene,
@@ -717,7 +717,7 @@ void SetupReSTIRRemodulatePass(RenderGraph& graph,
                                float iblIntensity,
                                uint64_t frameNumber,
                                bool bDDGIApply,
-                               const Core::ReflectionConfiguration& reflectionConfig,
+                               const Render::ReflectionConfiguration& reflectionConfig,
                                uint32_t giGatherMode,
                                bool bDirectSun)
 {

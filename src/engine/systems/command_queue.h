@@ -8,7 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "core/containers/vector.h"
-#include "asset-load/asset_manager_types.h"
+#include "assets/asset_manager_types.h"
 
 namespace Engine
 {
@@ -40,8 +40,8 @@ struct MeshReleasePayload
     uint32_t rangeCount;
     uint32_t modelRangeOffset;
     uint32_t modelRangeCount;
-    StaticModelHandle modelHandle;
-    StaticModelHandle pendingModelHandle;
+    Assets::StaticModelHandle modelHandle;
+    Assets::StaticModelHandle pendingModelHandle;
 };
 
 struct Command
@@ -51,12 +51,12 @@ struct Command
     union
     {
         uint64_t raw;
-        PhysicsColliderHandle colliderHandle;
+        Assets::PhysicsColliderHandle colliderHandle;
         uint32_t bodyId;
         MeshReleasePayload meshRelease;
         uint32_t lightSlot;
-        CubemapHandle cubemapHandle;
-        FontHandle fontHandle;
+        Assets::CubemapHandle cubemapHandle;
+        Assets::FontHandle fontHandle;
     } payload{};
 };
 

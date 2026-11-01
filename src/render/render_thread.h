@@ -39,9 +39,13 @@ class PipelineManager;
 class RenderGraph;
 }
 
-namespace Core
+namespace Render
 {
 struct FrameSync;
+}
+
+namespace Core
+{
 class MemoryManager;
 }
 
@@ -85,7 +89,7 @@ class RenderThread
 public:
     RenderThread();
 
-    RenderThread(Core::MemoryManager& memoryManager, Core::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler, SDL_Window* window, uint32_t width, uint32_t height);
+    RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler, SDL_Window* window, uint32_t width, uint32_t height);
 
     ~RenderThread();
 
@@ -102,15 +106,15 @@ public:
 
     void ThreadMain();
 
-    void RenderFrame(uint32_t currentFrameIndex, RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
+    void RenderFrame(uint32_t currentFrameIndex, RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
 
-    RenderResponseCode RecordFrame(uint32_t frameIndex, VkCommandBuffer cmd, VkCommandBuffer asyncCmd, Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
+    RenderResponseCode RecordFrame(uint32_t frameIndex, VkCommandBuffer cmd, VkCommandBuffer asyncCmd, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
 
-    void RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageIndex, const Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
+    void RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageIndex, const Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
 
-    void ProcessAcquisitions(VkCommandBuffer cmd, Core::Span<Core::ImageAcquireOperation> imageAcquireOperations);
+    void ProcessAcquisitions(VkCommandBuffer cmd, Core::Span<Render::ImageAcquireOperation> imageAcquireOperations);
 
-    void SubmitAcquisitions(RenderSynchronization& renderSync, Core::FrameBuffer& frameBuffer);
+    void SubmitAcquisitions(RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer);
 
 public:
     void DisableRendering() { bRenderingDisabled = true; }
@@ -148,22 +152,22 @@ public:
 private:
     bool bRenderingDisabled{false};
 
-    void UploadFrameUniforms(const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, float renderDeltaTime, SceneResources& scene) const;
+    void UploadFrameUniforms(const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, float renderDeltaTime, SceneResources& scene) const;
 
-    void UploadModelUniforms(Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;
+    void UploadModelUniforms(Render::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;
 
-    void UploadTextUniforms(Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;
+    void UploadTextUniforms(Render::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;
 
-    void UploadUIUniforms(const Core::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;
+    void UploadUIUniforms(const Render::ViewFamily& viewFamily, const SceneBufferSizes& bufferSizes, SceneResources& scene) const;
 
-    void UploadSpriteUniforms(const Core::ViewFamily& viewFamily, SceneResources& scene) const;
+    void UploadSpriteUniforms(const Render::ViewFamily& viewFamily, SceneResources& scene) const;
 
-    void SetupDebugRender(RenderGraph& graph, const Core::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const;
+    void SetupDebugRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const;
 
     // RecordFrame phases, in record_frame.cpp. Pass declaration order is the order they are called.
-    void ApplyRenderReset(Core::RenderReset reset);
+    void ApplyRenderReset(Render::RenderReset reset);
 
-    FrameContext BeginFrame(uint32_t frameIndex, Core::FrameBuffer& frameBuffer);
+    FrameContext BeginFrame(uint32_t frameIndex, Render::FrameBuffer& frameBuffer);
 
     void RecordFrameSetup(FrameContext& ctx, VkCommandBuffer cmd, VkCommandBuffer asyncCmd);
 
@@ -208,7 +212,7 @@ private:
     // Non-owning
     Core::MemoryManager* memoryManager{};
     SDL_Window* window{};
-    Core::FrameSync* engineRenderSynchronization{};
+    Render::FrameSync* engineRenderSynchronization{};
     enki::TaskScheduler* scheduler{};
     GPUDispatcher* gpuDispatcher{};
 
@@ -231,7 +235,7 @@ private:
     Core::VirtualArena renderArena{};
     RenderGraph* renderGraph{};
 
-    Core::Array<RenderSynchronization, Core::FRAME_BUFFER_COUNT> frameSynchronization;
+    Core::Array<RenderSynchronization, Render::FRAME_BUFFER_COUNT> frameSynchronization;
     VkSemaphore asyncComputeTimelineSemaphore{};
     uint64_t asyncComputeTimelineValue{0};
 

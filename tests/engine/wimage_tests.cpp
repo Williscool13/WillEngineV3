@@ -9,7 +9,7 @@
 #include <cstring>
 #include <memory>
 
-#include "asset-load/resources/wimage_format.h"
+#include "assets/resources/wimage_format.h"
 
 struct Blob
 {
@@ -17,31 +17,31 @@ struct Blob
     size_t size{0};
 };
 
-static Blob MakeBlob(const Engine::WImageDesc& desc)
+static Blob MakeBlob(const Assets::WImageDesc& desc)
 {
     Blob blob;
-    blob.size = Engine::WImageBlobSize(desc);
+    blob.size = Assets::WImageBlobSize(desc);
     REQUIRE(blob.size > 0);
     blob.data = std::make_unique<uint8_t[]>(blob.size);
     memset(blob.data.get(), 0xCD, blob.size);
-    REQUIRE(Engine::WImageBlobInit(blob.data.get(), blob.size, desc) == blob.size);
+    REQUIRE(Assets::WImageBlobInit(blob.data.get(), blob.size, desc) == blob.size);
     return blob;
 }
 
 static void FillFace(uint8_t* blob, uint32_t level, uint32_t face, uint8_t value)
 {
-    memset(Engine::WImageFaceData(blob, level, face), value, Engine::WImageFaceSize(blob, level));
+    memset(Assets::WImageFaceData(blob, level, face), value, Assets::WImageFaceSize(blob, level));
 }
 
 TEST_CASE("WImage: BC7 mip chain round-trips through init and view parse", "[wimage]")
 {
-    const Engine::WImageDesc desc{VK_FORMAT_BC7_SRGB_BLOCK, 256, 128, 9, 1};
+    const Assets::WImageDesc desc{VK_FORMAT_BC7_SRGB_BLOCK, 256, 128, 9, 1};
     Blob blob = MakeBlob(desc);
     for (uint32_t level = 0; level < desc.levelCount; level++) {
         FillFace(blob.data.get(), level, 0, static_cast<uint8_t>(level + 1));
     }
 
-    Engine::WImageView view;
+    Assets::WImageView view;
     REQUIRE(view.Parse(blob.data.get(), blob.size));
     CHECK(view.vkFormat == VK_FORMAT_BC7_SRGB_BLOCK);
     CHECK(view.baseWidth == 256);
@@ -60,8 +60,8 @@ TEST_CASE("WImage: BC7 mip chain round-trips through init and view parse", "[wim
 
     for (uint32_t level = 0; level < desc.levelCount; level++) {
         const uint8_t* data = view.FaceData(level, 0);
-        CHECK(reinterpret_cast<uintptr_t>(data) % Engine::WIMAGE_DATA_ALIGN ==
-              reinterpret_cast<uintptr_t>(blob.data.get()) % Engine::WIMAGE_DATA_ALIGN);
+        CHECK(reinterpret_cast<uintptr_t>(data) % Assets::WIMAGE_DATA_ALIGN ==
+              reinterpret_cast<uintptr_t>(blob.data.get()) % Assets::WIMAGE_DATA_ALIGN);
         CHECK(data[0] == level + 1);
         CHECK(data[view.FaceSize(level) - 1] == level + 1);
     }
@@ -69,7 +69,7 @@ TEST_CASE("WImage: BC7 mip chain round-trips through init and view parse", "[wim
 
 TEST_CASE("WImage: RGBA16F cubemap parses with distinct per-face data", "[wimage]")
 {
-    const Engine::WImageDesc desc{VK_FORMAT_R16G16B16A16_SFLOAT, 64, 64, 6, 6};
+    const Assets::WImageDesc desc{VK_FORMAT_R16G16B16A16_SFLOAT, 64, 64, 6, 6};
     Blob blob = MakeBlob(desc);
     for (uint32_t level = 0; level < desc.levelCount; level++) {
         for (uint32_t face = 0; face < 6; face++) {
@@ -77,7 +77,7 @@ TEST_CASE("WImage: RGBA16F cubemap parses with distinct per-face data", "[wimage
         }
     }
 
-    Engine::WImageView view;
+    Assets::WImageView view;
     REQUIRE(view.Parse(blob.data.get(), blob.size));
     CHECK(view.bCubemap);
     CHECK(view.faceCount == 6);
@@ -94,10 +94,10 @@ TEST_CASE("WImage: RGBA16F cubemap parses with distinct per-face data", "[wimage
 
 TEST_CASE("WImage: odd-size BC dimensions round up to whole blocks", "[wimage]")
 {
-    const Engine::WImageDesc desc{VK_FORMAT_BC7_UNORM_BLOCK, 5, 3, 1, 1};
+    const Assets::WImageDesc desc{VK_FORMAT_BC7_UNORM_BLOCK, 5, 3, 1, 1};
     Blob blob = MakeBlob(desc);
 
-    Engine::WImageView view;
+    Assets::WImageView view;
     REQUIRE(view.Parse(blob.data.get(), blob.size));
     CHECK(view.RowPitch(0) == 2 * 16);
     CHECK(view.FaceSize(0) == 2 * 16);
@@ -105,42 +105,42 @@ TEST_CASE("WImage: odd-size BC dimensions round up to whole blocks", "[wimage]")
 
 TEST_CASE("WImage: uncompressed formats use bytes-per-pixel pitch", "[wimage]")
 {
-    const Engine::WImageDesc desc{VK_FORMAT_R8G8_UNORM, 128, 128, 1, 1};
+    const Assets::WImageDesc desc{VK_FORMAT_R8G8_UNORM, 128, 128, 1, 1};
     Blob blob = MakeBlob(desc);
 
-    Engine::WImageView view;
+    Assets::WImageView view;
     REQUIRE(view.Parse(blob.data.get(), blob.size));
     CHECK(view.RowPitch(0) == 128 * 2);
     CHECK(view.FaceSize(0) == 128ull * 128 * 2);
-    CHECK(Engine::WImageFaceSize(blob.data.get(), 0) == 128ull * 128 * 2);
+    CHECK(Assets::WImageFaceSize(blob.data.get(), 0) == 128ull * 128 * 2);
 }
 
 TEST_CASE("WImage: invalid descs are rejected at size computation", "[wimage]")
 {
-    CHECK(Engine::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 0, 64, 1, 1}) == 0);
-    CHECK(Engine::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 0, 1, 1}) == 0);
-    CHECK(Engine::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 64, 0, 1}) == 0);
-    CHECK(Engine::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 64, Engine::WIMAGE_MAX_LEVELS + 1, 1}) == 0);
-    CHECK(Engine::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 64, 1, 0}) == 0);
+    CHECK(Assets::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 0, 64, 1, 1}) == 0);
+    CHECK(Assets::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 0, 1, 1}) == 0);
+    CHECK(Assets::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 64, 0, 1}) == 0);
+    CHECK(Assets::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 64, Assets::WIMAGE_MAX_LEVELS + 1, 1}) == 0);
+    CHECK(Assets::WImageBlobSize({VK_FORMAT_R8G8B8A8_UNORM, 64, 64, 1, 0}) == 0);
 
     uint8_t tiny[8];
-    CHECK(Engine::WImageBlobInit(tiny, sizeof(tiny), {VK_FORMAT_R8G8B8A8_UNORM, 64, 64, 1, 1}) == 0);
+    CHECK(Assets::WImageBlobInit(tiny, sizeof(tiny), {VK_FORMAT_R8G8B8A8_UNORM, 64, 64, 1, 1}) == 0);
 }
 
 TEST_CASE("WImage: parse rejects corrupt and truncated blobs", "[wimage]")
 {
-    const Engine::WImageDesc desc{VK_FORMAT_R8G8B8A8_UNORM, 32, 32, 4, 1};
+    const Assets::WImageDesc desc{VK_FORMAT_R8G8B8A8_UNORM, 32, 32, 4, 1};
     Blob blob = MakeBlob(desc);
 
-    Engine::WImageView view;
+    Assets::WImageView view;
     SECTION("valid baseline parses") {
         CHECK(view.Parse(blob.data.get(), blob.size));
     }
     SECTION("smaller than header") {
-        CHECK_FALSE(view.Parse(blob.data.get(), sizeof(Engine::WImageHeader) - 1));
+        CHECK_FALSE(view.Parse(blob.data.get(), sizeof(Assets::WImageHeader) - 1));
     }
     SECTION("truncated in level table") {
-        CHECK_FALSE(view.Parse(blob.data.get(), sizeof(Engine::WImageHeader) + sizeof(Engine::WImageLevel)));
+        CHECK_FALSE(view.Parse(blob.data.get(), sizeof(Assets::WImageHeader) + sizeof(Assets::WImageLevel)));
     }
     SECTION("truncated in level data") {
         CHECK_FALSE(view.Parse(blob.data.get(), blob.size - 1));
@@ -150,7 +150,7 @@ TEST_CASE("WImage: parse rejects corrupt and truncated blobs", "[wimage]")
         CHECK_FALSE(view.Parse(blob.data.get(), blob.size));
     }
     SECTION("unknown version") {
-        const uint32_t badVersion = Engine::WIMAGE_VERSION + 1;
+        const uint32_t badVersion = Assets::WIMAGE_VERSION + 1;
         memcpy(blob.data.get() + 4, &badVersion, sizeof(badVersion));
         CHECK_FALSE(view.Parse(blob.data.get(), blob.size));
     }

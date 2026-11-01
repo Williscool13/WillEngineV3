@@ -17,9 +17,9 @@ namespace Engine
 static const char* BindingSourceLabel(const Engine::BindingSource& source)
 {
     switch (source.type) {
-        case Engine::BindingSourceType::Key: return Core::GetKeyName(source.key);
-        case Engine::BindingSourceType::MouseButton: return Core::GetMouseButtonName(source.mouseButton);
-        case Engine::BindingSourceType::GamepadButton: return Core::GetGamepadButtonName(source.gamepadButton);
+        case Engine::BindingSourceType::Key: return Engine::GetKeyName(source.key);
+        case Engine::BindingSourceType::MouseButton: return Engine::GetMouseButtonName(source.mouseButton);
+        case Engine::BindingSourceType::GamepadButton: return Engine::GetGamepadButtonName(source.gamepadButton);
         case Engine::BindingSourceType::GamepadAxis: return "Gamepad Axis";
     }
     return "?";

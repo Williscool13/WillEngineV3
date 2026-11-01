@@ -13,7 +13,7 @@
 #include "core/containers/arena_vector.h"
 #include "core/containers/vector.h"
 #include "engine/asset_manager.h"
-#include "asset-load/ids/model_id.h"
+#include "assets/ids/model_id.h"
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
 #include "engine/resources/scene/scene.h"
@@ -106,7 +106,7 @@ void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 
 void StopPrefabEdit(Engine::EngineState* state, Engine::SystemRegistry& registry);
 
-Core::ArenaVector<entt::entity> SpawnModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::ModelID modelId, const glm::vec3& offset = {});
+Core::ArenaVector<entt::entity> SpawnModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Assets::ModelID modelId, const glm::vec3& offset = {});
 
 /**
  * Splits one flattened primitive out of a whole-model static-mesh entity into a new child entity that renders only that primitive (its own material/transform).

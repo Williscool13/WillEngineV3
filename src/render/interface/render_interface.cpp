@@ -9,53 +9,53 @@
 #include "core/math/math_helpers.h"
 #include "utils/logging/log.h"
 
-namespace Core
+namespace Render
 {
-ViewFamily::ViewFamily(Arena& arena, const ViewFamilyWatermarks& wm)
+ViewFamily::ViewFamily(Core::Arena& arena, const ViewFamilyWatermarks& wm)
 {
-    renderables.modelPayload = ArenaVector<Model>(&arena, wm.modelPayload);
-    renderables.modelRuns = ArenaVector<DirtyRun>(&arena, wm.modelRuns);
-    lights.lightPayload = ArenaVector<LightInfo>(&arena, wm.lightPayload);
-    lights.lightRuns = ArenaVector<DirtyRun>(&arena, wm.lightRuns);
-    probes.reflectionProbes = ArenaFixedVector<ReflectionProbeGPU>(&arena, MAX_REFLECTION_PROBES);
-    lights.emissiveTriWork = ArenaFixedVector<EmissiveTriLightWork>(&arena, MAX_EMISSIVE_MESHES);
-    lights.boundsChanges = ArenaFixedVector<glm::vec4>(&arena, MAX_BOUNDS_CHANGES);
-    probes.probePreviews = ArenaFixedVector<ProbePreviewSphere>(&arena, MAX_REFLECTION_PROBES);
-    ddgiVolumes.localDDGIVolumes = ArenaFixedVector<LocalDDGIVolume>(&arena, MAX_LOCAL_DDGI_VOLUMES);
+    renderables.modelPayload = Core::ArenaVector<Model>(&arena, wm.modelPayload);
+    renderables.modelRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.modelRuns);
+    lights.lightPayload = Core::ArenaVector<LightInfo>(&arena, wm.lightPayload);
+    lights.lightRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.lightRuns);
+    probes.reflectionProbes = Core::ArenaFixedVector<ReflectionProbeGPU>(&arena, MAX_REFLECTION_PROBES);
+    lights.emissiveTriWork = Core::ArenaFixedVector<EmissiveTriLightWork>(&arena, MAX_EMISSIVE_MESHES);
+    lights.boundsChanges = Core::ArenaFixedVector<glm::vec4>(&arena, MAX_BOUNDS_CHANGES);
+    probes.probePreviews = Core::ArenaFixedVector<ProbePreviewSphere>(&arena, MAX_REFLECTION_PROBES);
+    ddgiVolumes.localDDGIVolumes = Core::ArenaFixedVector<LocalDDGIVolume>(&arena, MAX_LOCAL_DDGI_VOLUMES);
 
-    renderables.instancePayload = ArenaVector<Instance>(&arena, wm.instancePayload);
-    renderables.instanceRuns = ArenaVector<DirtyRun>(&arena, wm.instanceRuns);
-    text.worldGlyphQuads = ArenaVector<WorldGlyphQuad>(&arena, wm.worldGlyphQuads);
-    text.textInstances = ArenaVector<TextInstanceDataFull>(&arena, wm.textInstances);
+    renderables.instancePayload = Core::ArenaVector<Instance>(&arena, wm.instancePayload);
+    renderables.instanceRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.instanceRuns);
+    text.worldGlyphQuads = Core::ArenaVector<WorldGlyphQuad>(&arena, wm.worldGlyphQuads);
+    text.textInstances = Core::ArenaVector<TextInstanceDataFull>(&arena, wm.textInstances);
 
-    text.textDrawCalls = ArenaVector<TextDrawCall>(&arena, wm.textDrawCalls);
+    text.textDrawCalls = Core::ArenaVector<TextDrawCall>(&arena, wm.textDrawCalls);
 
-    renderables.activeMaterials = ArenaVector<ActiveMaterial>(&arena, wm.activeMaterials);
-    renderables.materialPayload = ArenaVector<MaterialProperties>(&arena, wm.materialPayload);
-    renderables.materialRuns = ArenaVector<DirtyRun>(&arena, wm.materialRuns);
-    text.activeTextMaterials = ArenaMap<Render::TextMaterialID, uint32_t>(&arena, wm.activeTextMaterials);
-    text.textMaterials = ArenaVector<TextRenderMaterial>(&arena, wm.textMaterials);
+    renderables.activeMaterials = Core::ArenaVector<ActiveMaterial>(&arena, wm.activeMaterials);
+    renderables.materialPayload = Core::ArenaVector<MaterialProperties>(&arena, wm.materialPayload);
+    renderables.materialRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.materialRuns);
+    text.activeTextMaterials = Core::ArenaMap<Render::TextMaterialID, uint32_t>(&arena, wm.activeTextMaterials);
+    text.textMaterials = Core::ArenaVector<TextRenderMaterial>(&arena, wm.textMaterials);
 
-    debugDraws.debugLines = ArenaVector<DebugLine>(&arena, wm.debugLines);
-    debugDraws.debugBoxes = ArenaVector<DebugBox>(&arena, wm.debugBoxes);
-    debugDraws.debugSpheres = ArenaVector<DebugSphere>(&arena, wm.debugSpheres);
-    debugDraws.debugRects = ArenaVector<DebugRect>(&arena, wm.debugRects);
-    debugDraws.debugArrows = ArenaVector<DebugArrow>(&arena, wm.debugArrows);
-    debugDraws.debugCapsules = ArenaVector<DebugCapsule>(&arena, wm.debugCapsules);
-    debugDraws.debugCylinders = ArenaVector<DebugCylinder>(&arena, wm.debugCylinders);
+    debugDraws.debugLines = Core::ArenaVector<Core::DebugLine>(&arena, wm.debugLines);
+    debugDraws.debugBoxes = Core::ArenaVector<DebugBox>(&arena, wm.debugBoxes);
+    debugDraws.debugSpheres = Core::ArenaVector<DebugSphere>(&arena, wm.debugSpheres);
+    debugDraws.debugRects = Core::ArenaVector<DebugRect>(&arena, wm.debugRects);
+    debugDraws.debugArrows = Core::ArenaVector<DebugArrow>(&arena, wm.debugArrows);
+    debugDraws.debugCapsules = Core::ArenaVector<DebugCapsule>(&arena, wm.debugCapsules);
+    debugDraws.debugCylinders = Core::ArenaVector<DebugCylinder>(&arena, wm.debugCylinders);
 
-    ui.uiDrawList = ArenaVector<UIDrawCommand>(&arena, wm.uiDrawCommands);
-    ui.uiGlyphQuads = ArenaVector<UIGlyphQuad>(&arena, wm.uiGlyphQuads);
+    ui.uiDrawList = Core::ArenaVector<UIDrawCommand>(&arena, wm.uiDrawCommands);
+    ui.uiGlyphQuads = Core::ArenaVector<UIGlyphQuad>(&arena, wm.uiGlyphQuads);
 
-    spriteDraws.sprites = ArenaVector<Sprite>(&arena, wm.sprites);
-    spriteDraws.spriteBatches = ArenaVector<SpriteBatch>(&arena, wm.spriteBatches);
+    spriteDraws.sprites = Core::ArenaVector<Sprite>(&arena, wm.sprites);
+    spriteDraws.spriteBatches = Core::ArenaVector<SpriteBatch>(&arena, wm.spriteBatches);
 }
 
-void FrameBuffer::Initialize(VirtualMemoryManager& vm, AllocTag tag, const char* name)
+void FrameBuffer::Initialize(Core::VirtualMemoryManager& vm, Core::AllocTag tag, const char* name)
 {
-    frameArena = VirtualArena(vm, FRAME_ARENA_RESERVE_BYTES, tag, name);
+    frameArena = Core::VirtualArena(vm, FRAME_ARENA_RESERVE_BYTES, tag, name);
     mainViewFamily = ViewFamily(frameArena.Get());
-    imageAcquireOperations = ArenaVector<ImageAcquireOperation>(&frameArena.Get(), 2048);
+    imageAcquireOperations = Core::ArenaVector<ImageAcquireOperation>(&frameArena.Get(), 2048);
 }
 
 static ViewFamilyWatermarks ObservedWatermarks(const ViewFamily& vf)
@@ -123,7 +123,7 @@ static ViewFamilyWatermarks MaxWatermarks(const ViewFamilyWatermarks& a, const V
 void FrameBuffer::Reinitialize()
 {
     ZoneScoped;
-    const Arena::Stats arenaStats = frameArena.Get().GetStats();
+    const Core::Arena::Stats arenaStats = frameArena.Get().GetStats();
     if (!bArenaPeakWarned && arenaStats.peakBytes * 4 > arenaStats.totalBytes * 3) {
         LOG_WARN(Renderer, "Frame arena peak {:.1f} MB crossed 75% of {:.0f} MB reserved", arenaStats.peakBytes / (1024.0f * 1024.0f), arenaStats.totalBytes / (1024.0f * 1024.0f));
         bArenaPeakWarned = true;
@@ -147,12 +147,12 @@ void FrameBuffer::Reinitialize()
     }
 
     mainViewFamily = ViewFamily{};
-    imageAcquireOperations = ArenaVector<ImageAcquireOperation>{};
+    imageAcquireOperations = Core::ArenaVector<ImageAcquireOperation>{};
     frameArena.Get().Reset();
     if (trimTo) {
         frameArena.Get().Trim(trimTo);
     }
     mainViewFamily = ViewFamily(frameArena.Get(), maxWatermarks);
-    imageAcquireOperations = ArenaVector<ImageAcquireOperation>(&frameArena.Get(), 2048);
+    imageAcquireOperations = Core::ArenaVector<ImageAcquireOperation>(&frameArena.Get(), 2048);
 }
-} // Core
+} // Render

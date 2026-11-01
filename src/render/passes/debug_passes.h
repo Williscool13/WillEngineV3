@@ -11,7 +11,7 @@
 #include "render/types/render_types.h"
 #include "core/types/extent.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamily;
 }
@@ -54,7 +54,7 @@ void SetupGPUDebugDraw(RenderGraph& graph, PipelineManager* pipelineManager, Cor
 
 /** Draws a cubemap-shaded preview sphere (roughness-mip or irradiance) at every gathered reflection probe's capture position, into the lit target with depth test. No-op when the request is inactive. */
 void SetupProbePreviewSpheres(RenderGraph& graph, PipelineManager* pipelineManager, Core::Extent2D renderExtent, const SceneResources& scene, RDGTexture depthTarget, RDGTexture targetImage,
-                              const Core::ViewFamily& viewFamily);
+                              const Render::ViewFamily& viewFamily);
 
 /**
  * Emits the froxel cluster grid (FrustumBinning) AABBs as world-space wireframe boxes into the GPU debug segment buffer, colored by depth slice.

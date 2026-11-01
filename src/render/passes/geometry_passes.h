@@ -57,9 +57,9 @@ void AddMeshletCompaction(RenderGraph& graph, PipelineManager* pipelineManager, 
  */
 RDGTexture SetupGeometryPass(RenderGraph& graph,
                              PipelineManager* pipelineManager,
-                             const Core::ViewFamily& viewFamily,
+                             const Render::ViewFamily& viewFamily,
                              const SceneBufferSizes& bufferSizes,
-                             const Core::DebugRenderParams& debug,
+                             const Render::DebugRenderParams& debug,
                              Core::Extent2D renderExtent,
                              const RenderTargets& targets,
                              const SceneResources& scene,
@@ -72,17 +72,17 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
  */
 GeometryFrame SetupVisibilityBucketingPass(RenderGraph& graph,
                                            PipelineManager* pipelineManager,
-                                           const Core::ViewFamily& viewFamily,
+                                           const Render::ViewFamily& viewFamily,
                                            Core::Extent2D renderExtent,
                                            const RenderTargets& targets,
                                            const SceneResources& scene,
                                            uint32_t sceneIndex,
-                                           Core::BucketDebugMode bucketDebugMode,
+                                           Render::BucketDebugMode bucketDebugMode,
                                            VisibilityBucketTiles& outTiles);
 
 void SetupVisibilityShadingPass(RenderGraph& graph,
                                 PipelineManager* pipelineManager,
-                                const Core::ViewFamily& viewFamily,
+                                const Render::ViewFamily& viewFamily,
                                 Core::Extent2D renderExtent,
                                 const RenderTargets& targets,
                                 const SceneResources& scene,
@@ -97,12 +97,12 @@ void SetupVisibilityShadingPass(RenderGraph& graph,
  */
 void SetupBucketDebugPass(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene,
                           const VisibilityBucketTiles& tiles,
-                          Core::BucketDebugMode bucketDebugMode);
+                          Render::BucketDebugMode bucketDebugMode);
 } // Render
 
 #endif //WILL_ENGINE_GEOMETRY_PASSES_H

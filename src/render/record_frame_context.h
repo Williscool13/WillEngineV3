@@ -61,8 +61,8 @@ struct FrameNeeds
 /** Per-frame state shared by RecordFrame's phases; it outlives Execute, so recorded lambdas may reference it. */
 struct FrameContext
 {
-    Core::FrameBuffer& frameBuffer;
-    Core::ViewFamily& viewFamily;
+    Render::FrameBuffer& frameBuffer;
+    Render::ViewFamily& viewFamily;
     uint32_t frameIndex{0};
 
     Core::Extent2D renderExtent{};

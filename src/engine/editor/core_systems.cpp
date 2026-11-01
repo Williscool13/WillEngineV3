@@ -82,7 +82,7 @@ void FunctionKeyUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, E
 
 void FunctionKeyRenderUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
     if (state->requests.screenshotBurstRemaining > 0) {
         state->requests.screenshotPath = Core::InlineString<512>::Format("%s_%03d.png", state->requests.screenshotBurstBase.c_str(), state->requests.screenshotBurstIndex);
         state->requests.bWantsScreenshot = true;

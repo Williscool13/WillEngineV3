@@ -28,15 +28,15 @@ struct BindingSource
     BindingSourceType type{BindingSourceType::Key};
     union
     {
-        Core::Key key;
-        Core::MouseButton mouseButton;
-        Core::GamepadButton gamepadButton;
-        Core::GamepadAxis gamepadAxis;
+        Engine::Key key;
+        Engine::MouseButton mouseButton;
+        Engine::GamepadButton gamepadButton;
+        Engine::GamepadAxis gamepadAxis;
     };
 
     constexpr BindingSource();
 
-    static constexpr BindingSource FromKey(Core::Key k)
+    static constexpr BindingSource FromKey(Engine::Key k)
     {
         BindingSource b;
         b.type = BindingSourceType::Key;
@@ -44,7 +44,7 @@ struct BindingSource
         return b;
     }
 
-    static constexpr BindingSource FromMouse(Core::MouseButton m)
+    static constexpr BindingSource FromMouse(Engine::MouseButton m)
     {
         BindingSource b;
         b.type = BindingSourceType::MouseButton;
@@ -52,7 +52,7 @@ struct BindingSource
         return b;
     }
 
-    static constexpr BindingSource FromGamepadButton(Core::GamepadButton b_)
+    static constexpr BindingSource FromGamepadButton(Engine::GamepadButton b_)
     {
         BindingSource b;
         b.type = BindingSourceType::GamepadButton;
@@ -60,7 +60,7 @@ struct BindingSource
         return b;
     }
 
-    static constexpr BindingSource FromGamepadAxis(Core::GamepadAxis a)
+    static constexpr BindingSource FromGamepadAxis(Engine::GamepadAxis a)
     {
         BindingSource b;
         b.type = BindingSourceType::GamepadAxis;
@@ -224,7 +224,7 @@ struct InputState
     Core::Vector<ActionBinding> bindings{};
     Core::Vector<ActionBinding> defaultBindings{};
     Core::Map<ActionHandle, size_t> actionIndex{};
-    Core::Vector<Core::ActionState> actionStates{};
+    Core::Vector<Engine::ActionState> actionStates{};
     Core::InlineVector<DisplayedAction, MAX_DISPLAYED_ACTIONS> displayedActions{};
     Core::InlineVector<ScriptedAction, MAX_SCRIPTED_ACTIONS> scripted{};
 
@@ -238,9 +238,9 @@ struct InputState
     // Just something to get clay to work with my decoupled game/render.
     Vec2 uiScrollAccum{};
 
-    [[nodiscard]] const Core::ActionState& GetActionState(ActionHandle action) const
+    [[nodiscard]] const Engine::ActionState& GetActionState(ActionHandle action) const
     {
-        static constexpr Core::ActionState ACTION_STATE_EMPTY{};
+        static constexpr Engine::ActionState ACTION_STATE_EMPTY{};
         const size_t* idx = actionIndex.Find(action);
         return idx ? actionStates[*idx] : ACTION_STATE_EMPTY;
     }

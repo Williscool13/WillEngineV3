@@ -37,7 +37,7 @@ static const glm::vec3 SUN_DIRECTIONS[] = {
 
 TEST_CASE("CSM: light basis is orthonormal and right-handed for any sun, including straight overhead", "[csm]")
 {
-    const Core::CSMParams params{};
+    const Render::CSMParams params{};
     for (const glm::vec3& sun : SUN_DIRECTIONS) {
         const Render::CSMFrame frame = Render::ComputeCSMFrame(params, glm::vec3(3.0f, 2.0f, -7.0f), sun, 0.1f);
         CHECK(std::fabs(glm::length(frame.right) - 1.0f) < EPS);
@@ -54,7 +54,7 @@ TEST_CASE("CSM: light basis is orthonormal and right-handed for any sun, includi
 
 TEST_CASE("CSM: cascades grow, end at max distance, and clamp the count", "[csm]")
 {
-    Core::CSMParams params{};
+    Render::CSMParams params{};
     const Render::CSMFrame frame = Render::ComputeCSMFrame(params, glm::vec3(0.0f), SUN_DIRECTIONS[0], 0.1f);
     REQUIRE(frame.cascadeCount == 4);
     for (uint32_t i = 1; i < frame.cascadeCount; ++i) {
@@ -71,7 +71,7 @@ TEST_CASE("CSM: cascades grow, end at max distance, and clamp the count", "[csm]
 
 TEST_CASE("CSM: the anchor maps inside every cascade and depth runs sunward plane 1 to far plane 0", "[csm]")
 {
-    const Core::CSMParams params{};
+    const Render::CSMParams params{};
     const glm::vec3 anchor{12.3f, 4.5f, -67.8f};
     for (const glm::vec3& sun : SUN_DIRECTIONS) {
         const Render::CSMFrame frame = Render::ComputeCSMFrame(params, anchor, sun, 0.1f);
@@ -99,7 +99,7 @@ TEST_CASE("CSM: the anchor maps inside every cascade and depth runs sunward plan
 
 TEST_CASE("CSM: a fixed world point keeps its sub-texel position as the anchor moves", "[csm]")
 {
-    const Core::CSMParams params{};
+    const Render::CSMParams params{};
     const glm::vec3 point{5.25f, 1.0f, -3.5f};
     const glm::vec3 sun = SUN_DIRECTIONS[0];
     const Render::CSMFrame base = Render::ComputeCSMFrame(params, glm::vec3(0.0f), sun, 0.1f);

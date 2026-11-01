@@ -21,7 +21,7 @@
 #include "engine/editor/editor_widgets.h"
 #include "engine/material_manager.h"
 #include "engine/asset_manager.h"
-#include "asset-load/resources/texture/texture.h"
+#include "assets/resources/texture/texture.h"
 #include "engine/components/render/module_mesh_component.h"
 #include "engine/components/render/procedural_mesh_component.h"
 #include "engine/components/render/spline_mesh_component.h"
@@ -40,15 +40,15 @@ static constexpr uint32_t MAX_GROUP_DEPTH = 8;
 static constexpr int32_t MATERIAL_TEXTURE_SLOTS = 6;
 static constexpr const char* MATERIALS_ROOT = "materials";
 
-static Engine::TextureID s_texPreviewId = Engine::TextureID::INVALID;
+static Assets::TextureID s_texPreviewId = Assets::TextureID::INVALID;
 static Core::InlineString<128> s_selectedGroup{};
 static char s_texturePickerSearch[64] = {};
 
 static bool IsTextureFiltered(const Engine::IAssetLoader::EditorTextureInfo& info)
 {
-    if (!INCLUDE_MODEL_TEXTURES && info.category == Engine::TextureCategory::Model) { return true; }
-    if (!INCLUDE_BUILTIN_TEXTURES && info.category == Engine::TextureCategory::Builtin) { return true; }
-    if (!INCLUDE_PROCEDURAL_TEXTURES && info.category == Engine::TextureCategory::Procedural) { return true; }
+    if (!INCLUDE_MODEL_TEXTURES && info.category == Assets::TextureCategory::Model) { return true; }
+    if (!INCLUDE_BUILTIN_TEXTURES && info.category == Assets::TextureCategory::Builtin) { return true; }
+    if (!INCLUDE_PROCEDURAL_TEXTURES && info.category == Assets::TextureCategory::Procedural) { return true; }
     return false;
 }
 
@@ -128,7 +128,7 @@ static Core::InlineString<128> JoinGroup(const Core::InlineString<64>* segments,
     return out;
 }
 
-static Core::InlineString<128> MaterialGroupOf(const Engine::Material& mat, Engine::MaterialGroup mode)
+static Core::InlineString<128> MaterialGroupOf(const Assets::Material& mat, Engine::MaterialGroup mode)
 {
     if (mode == Engine::MaterialGroup::Flat) { return {}; }
 
@@ -165,9 +165,9 @@ enum SamplerDiffBits : uint32_t
     SAMPLER_DIFF_LOD = 1u << 4,
 };
 
-static uint32_t SamplerDiff(const Engine::SamplerDesc& sd)
+static uint32_t SamplerDiff(const Assets::SamplerDesc& sd)
 {
-    const Engine::SamplerDesc def{};
+    const Assets::SamplerDesc def{};
     uint32_t bits = 0;
     if (sd.magFilter != def.magFilter || sd.minFilter != def.minFilter) { bits |= SAMPLER_DIFF_FILTER; }
     if (sd.mipmapMode != def.mipmapMode) { bits |= SAMPLER_DIFF_MIP; }
@@ -190,7 +190,7 @@ static const char* SamplerLabel(uint32_t diff)
     }
 }
 
-static bool HasCustomSampler(const Engine::Material& mat)
+static bool HasCustomSampler(const Assets::Material& mat)
 {
     for (int32_t slot = 0; slot < MATERIAL_TEXTURE_SLOTS; ++slot) {
         if (SamplerDiff(mat.samplerDesc[slot]) != 0) { return true; }
@@ -198,7 +198,7 @@ static bool HasCustomSampler(const Engine::Material& mat)
     return false;
 }
 
-static bool PassesFilters(const Engine::Material& mat, int32_t refCount, uint32_t flags)
+static bool PassesFilters(const Assets::Material& mat, int32_t refCount, uint32_t flags)
 {
     if ((flags & Engine::MATERIAL_FILTER_IN_USE) != 0 && refCount <= 0) { return false; }
     if ((flags & Engine::MATERIAL_FILTER_UNUSED) != 0 && refCount > 0) { return false; }
@@ -212,7 +212,7 @@ static bool PassesFilters(const Engine::Material& mat, int32_t refCount, uint32_
 
 struct MaterialListEntry
 {
-    Engine::MaterialID id{Engine::MaterialID::INVALID};
+    Assets::MaterialID id{Assets::MaterialID::INVALID};
     const char* name{""};
     Core::InlineString<128> group{};
     int32_t refCount{0};
@@ -220,16 +220,16 @@ struct MaterialListEntry
 
 struct MaterialListResult
 {
-    Engine::MaterialID clicked{Engine::MaterialID::INVALID};
-    Engine::MaterialID contextMenu{Engine::MaterialID::INVALID};
-    Engine::MaterialID dropped{Engine::MaterialID::INVALID};
-    Engine::MaterialID renameCommitted{Engine::MaterialID::INVALID};
+    Assets::MaterialID clicked{Assets::MaterialID::INVALID};
+    Assets::MaterialID contextMenu{Assets::MaterialID::INVALID};
+    Assets::MaterialID dropped{Assets::MaterialID::INVALID};
+    Assets::MaterialID renameCommitted{Assets::MaterialID::INVALID};
     Core::InlineString<128> dropGroup{};
     Core::InlineString<128> clickedGroup{};
     bool bGroupClicked{false};
 };
 
-static int32_t MaterialRefCount(const Engine::MaterialManager* materialManager, Engine::MaterialID id)
+static int32_t MaterialRefCount(const Engine::MaterialManager* materialManager, Assets::MaterialID id)
 {
     const auto& entryMap = materialManager->GetIdToEntryMap();
     if (!entryMap.Contains(id)) { return 0; }
@@ -323,7 +323,7 @@ static void DrawMaterialListHeader(Engine::MaterialBrowserState& view)
 }
 
 static MaterialListResult DrawMaterialEntries(Engine::EngineState* state, Engine::MaterialBrowserState& view, Core::Span<const MaterialListEntry> entries,
-                                              Engine::MaterialID current, bool bEditable)
+                                              Assets::MaterialID current, bool bEditable)
 {
     MaterialListResult result{};
 
@@ -362,7 +362,7 @@ static MaterialListResult DrawMaterialEntries(Engine::EngineState* state, Engine
                 }
                 if (bEditable && ImGui::BeginDragDropTarget()) {
                     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("MATERIAL_ID")) {
-                        result.dropped = *static_cast<const Engine::MaterialID*>(payload->Data);
+                        result.dropped = *static_cast<const Assets::MaterialID*>(payload->Data);
                         result.dropGroup = JoinGroup(segments, depth + 1);
                     }
                     ImGui::EndDragDropTarget();
@@ -385,7 +385,7 @@ static MaterialListResult DrawMaterialEntries(Engine::EngineState* state, Engine
                                                     ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
             if (committed || ImGui::IsItemDeactivated()) {
                 result.renameCommitted = entry.id;
-                state->editor.renamingMaterial = Engine::MaterialID::INVALID;
+                state->editor.renamingMaterial = Assets::MaterialID::INVALID;
             }
         }
         else {
@@ -412,9 +412,9 @@ static MaterialListResult DrawMaterialEntries(Engine::EngineState* state, Engine
     return result;
 }
 
-bool BeginMaterialCombo(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* label, Engine::MaterialID current, const char* noneLabel, bool bMixed)
+bool BeginMaterialCombo(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* label, Assets::MaterialID current, const char* noneLabel, bool bMixed)
 {
-    const Engine::Material* material = current.IsValid() ? registry.Service<Engine::MaterialManager>().GetMaterial(current) : nullptr;
+    const Assets::Material* material = current.IsValid() ? registry.Service<Engine::MaterialManager>().GetMaterial(current) : nullptr;
     const bool bMissing = !bMixed && current.IsValid() && material == nullptr;
     const Core::InlineString<160> preview = bMixed ? Core::InlineString<160>("--")
                                             : bMissing ? Core::InlineString<160>::Format("Missing %016llx", static_cast<unsigned long long>(current.id))
@@ -429,7 +429,7 @@ bool BeginMaterialCombo(Engine::EngineContext* ctx, Engine::EngineState* state, 
     return bOpen;
 }
 
-Engine::MaterialID DrawMaterialSelector(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::MaterialBrowserState& view, Engine::MaterialID current)
+Assets::MaterialID DrawMaterialSelector(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::MaterialBrowserState& view, Assets::MaterialID current)
 {
     DrawMaterialListHeader(view);
 
@@ -440,7 +440,7 @@ Engine::MaterialID DrawMaterialSelector(Engine::EngineContext* ctx, Engine::Engi
 
     if (entries.IsEmpty()) {
         ImGui::TextDisabled("No matching materials");
-        return Engine::MaterialID::INVALID;
+        return Assets::MaterialID::INVALID;
     }
 
     return DrawMaterialEntries(state, view, entries, current, false).clicked;
@@ -484,7 +484,7 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
     Core::ArenaFixedVector<MaterialListEntry> entries(&arena, materialCount + 1);
     BuildMaterialEntries(ctx, state, registry, view, entries);
 
-    static Engine::MaterialID s_deleteCandidate = Engine::MaterialID::INVALID;
+    static Assets::MaterialID s_deleteCandidate = Assets::MaterialID::INVALID;
     static bool s_deleteRequested = false;
 
     if (ImGui::BeginChild("##matlist", {0.0f, 0.0f}, ImGuiChildFlags_Borders)) {
@@ -493,7 +493,7 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
         if (result.bGroupClicked) { s_selectedGroup = result.clickedGroup; }
         if (result.renameCommitted.IsValid()) {
             const char* newName = state->editor.materialRenameBuffer;
-            const Engine::Material* renamed = materialManager->GetMaterial(result.renameCommitted);
+            const Assets::Material* renamed = materialManager->GetMaterial(result.renameCommitted);
             if (renamed && newName[0] != '\0' && strcmp(newName, renamed->name.c_str()) != 0) {
                 materialManager->RenameMutableMaterial(result.renameCommitted, newName);
             }
@@ -505,8 +505,8 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
         }
 
         if (ImGui::BeginPopup("##matcontext")) {
-            const Engine::MaterialID id = state->editor.selectedMaterial;
-            const Engine::Material* mat = materialManager->GetMaterial(id);
+            const Assets::MaterialID id = state->editor.selectedMaterial;
+            const Assets::Material* mat = materialManager->GetMaterial(id);
             if (mat) {
                 if (ImGui::MenuItem("Rename")) {
                     state->editor.renamingMaterial = id;
@@ -537,9 +537,9 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
         ImGui::OpenPopup("##matdelete");
     }
     if (ImGui::BeginPopupModal("##matdelete", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        const Engine::Material* candidate = materialManager->GetMaterial(s_deleteCandidate);
+        const Assets::Material* candidate = materialManager->GetMaterial(s_deleteCandidate);
         if (!candidate) {
-            s_deleteCandidate = Engine::MaterialID::INVALID;
+            s_deleteCandidate = Assets::MaterialID::INVALID;
             ImGui::CloseCurrentPopup();
         }
         else {
@@ -548,13 +548,13 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
             ImGui::Separator();
             if (ImGui::Button("Delete")) {
                 materialManager->DeleteMutableMaterial(s_deleteCandidate);
-                if (state->editor.selectedMaterial == s_deleteCandidate) { state->editor.selectedMaterial = Engine::MaterialID::INVALID; }
-                s_deleteCandidate = Engine::MaterialID::INVALID;
+                if (state->editor.selectedMaterial == s_deleteCandidate) { state->editor.selectedMaterial = Assets::MaterialID::INVALID; }
+                s_deleteCandidate = Assets::MaterialID::INVALID;
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
             if (ImGui::Button("Cancel")) {
-                s_deleteCandidate = Engine::MaterialID::INVALID;
+                s_deleteCandidate = Assets::MaterialID::INVALID;
                 ImGui::CloseCurrentPopup();
             }
         }
@@ -562,18 +562,18 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
     }
 }
 
-static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::MaterialID id, const Engine::Material& mat)
+static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Assets::MaterialID id, const Assets::Material& mat)
 {
     Engine::MaterialManager* materialManager = &registry.ServiceMut<Engine::MaterialManager>();
 
     ImGui::SeparatorText("Textures");
     static const char* slotNames[] = {"Color", "Metal/Rough", "Normal", "Emissive", "Occlusion", "Packed NRM"};
-    static Engine::TextureID texEditPending = Engine::TextureID::INVALID;
-    static Engine::SamplerDesc samplerEditPending{};
+    static Assets::TextureID texEditPending = Assets::TextureID::INVALID;
+    static Assets::SamplerDesc samplerEditPending{};
 
     if (!state->editor.textureInfoCache) {
         const uint32_t count = registry.Assets().GetTextureInfoCount();
-        state->editor.textureInfoCache = ctx->editorArena.Get().Alloc<Core::ArenaFixedMap<Engine::TextureID, Engine::IAssetLoader::EditorTextureInfo> >(
+        state->editor.textureInfoCache = ctx->editorArena.Get().Alloc<Core::ArenaFixedMap<Assets::TextureID, Engine::IAssetLoader::EditorTextureInfo> >(
             &ctx->editorArena.Get(), count);
         registry.Service<Engine::AssetManager>().GetAllTextureInfos(*state->editor.textureInfoCache);
     }
@@ -590,7 +590,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
             ImGui::PushID(slot);
             ImGui::TableNextRow();
 
-            const Engine::TextureID& texId = mat.textureRefs[slot];
+            const Assets::TextureID& texId = mat.textureRefs[slot];
             const char* currentTexName = "None";
             if (const Engine::IAssetLoader::EditorTextureInfo* info = texId.IsValid() ? matTexInfoMap.Find(texId) : nullptr) {
                 currentTexName = info->name.c_str();
@@ -636,7 +636,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
 
                 if (ImGui::BeginChild("##texlist", {400.0f, 300.0f}, ImGuiChildFlags_Borders)) {
                     if (ImGui::Selectable("(None)", !texEditPending.IsValid())) {
-                        texEditPending = Engine::TextureID::INVALID;
+                        texEditPending = Assets::TextureID::INVALID;
                     }
                     for (const auto& info : sorted) {
                         if (ImGui::Selectable(info.name.c_str(), texEditPending == info.id)) {
@@ -664,7 +664,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
                 ImGui::EndChild();
 
                 if (ImGui::Button("OK")) {
-                    Engine::Material editMat = mat;
+                    Assets::Material editMat = mat;
                     editMat.textureRefs[slot] = texEditPending;
                     materialManager->UpdateMutableMaterial(id, editMat, true);
                     ImGui::CloseCurrentPopup();
@@ -718,7 +718,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
                 ImGui::DragFloat("Max LOD", &samplerEditPending.maxLod, 0.1f, 0.0f, 1000.0f);
 
                 if (ImGui::Button("OK")) {
-                    Engine::Material editMat = mat;
+                    Assets::Material editMat = mat;
                     editMat.samplerDesc[slot] = samplerEditPending;
                     materialManager->UpdateMutableMaterial(id, editMat, true);
                     ImGui::CloseCurrentPopup();
@@ -736,12 +736,12 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
     // The picker can close itself on Escape, so release on "stopped drawing" rather than on Cancel.
     if (!bPickerDrawn && s_texPreviewId.IsValid()) {
         state->editor.texResidency.Release(s_texPreviewId, ctx);
-        s_texPreviewId = Engine::TextureID::INVALID;
+        s_texPreviewId = Assets::TextureID::INVALID;
     }
 }
 
 template<typename C, typename Tag>
-static void RetagIfUsingMaterial(Engine::EngineState* state, Engine::MaterialID id, Engine::SystemRegistry& registry)
+static void RetagIfUsingMaterial(Engine::EngineState* state, Assets::MaterialID id, Engine::SystemRegistry& registry)
 {
     const Engine::InstanceStore& store = registry.Service<Engine::InstanceStore>();
     for (const auto& [entity, component, runtime] : registry.View<C, Component::MeshRuntime>().each()) {
@@ -755,7 +755,7 @@ static void RetagIfUsingMaterial(Engine::EngineState* state, Engine::MaterialID 
 }
 
 /** The tri-light range is decided at fill time from the material's immutability, so unlocking one has to re-resolve every mesh using it. */
-static void RetagMeshesUsingMaterial(Engine::EngineState* state, Engine::MaterialID id, Engine::SystemRegistry& registry)
+static void RetagMeshesUsingMaterial(Engine::EngineState* state, Assets::MaterialID id, Engine::SystemRegistry& registry)
 {
     RetagIfUsingMaterial<Component::StaticMeshComponent, Component::StaticMeshLoadingFlag>(state, id, registry);
     RetagIfUsingMaterial<Component::StaticMeshPrimitiveComponent, Component::StaticMeshPrimitiveLoadingFlag>(state, id, registry);
@@ -768,14 +768,14 @@ static void RetagMeshesUsingMaterial(Engine::EngineState* state, Engine::Materia
 static void DrawMaterialDetailPane(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     Engine::MaterialManager* materialManager = &registry.ServiceMut<Engine::MaterialManager>();
-    const Engine::Material* selected = materialManager->GetMaterial(state->editor.selectedMaterial);
+    const Assets::Material* selected = materialManager->GetMaterial(state->editor.selectedMaterial);
     if (!selected || selected->bSynthesized) {
         ImGui::TextDisabled("Select a material");
         return;
     }
 
-    const Engine::MaterialID id = state->editor.selectedMaterial;
-    const Engine::Material& mat = *selected;
+    const Assets::MaterialID id = state->editor.selectedMaterial;
+    const Assets::Material& mat = *selected;
 
     ImGui::TextUnformatted(mat.name.c_str());
     ImGui::SameLine();
@@ -786,7 +786,7 @@ static void DrawMaterialDetailPane(Engine::EngineContext* ctx, Engine::EngineSta
         if (ImGui::IsItemHovered()) { ImGui::SetTooltip("%s", mat.sourcePath.c_str()); }
     }
 
-    Engine::Material editMat = mat;
+    Assets::Material editMat = mat;
     MaterialProperties& props = editMat.props;
     bool changed = false;
 
@@ -975,7 +975,7 @@ static void DrawTextMaterialsTab(Engine::EngineContext* ctx, Engine::EngineState
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::InputTextWithHint("##textmatsearch", "Search...", textSearch, sizeof(textSearch));
 
-    Engine::TextMaterialID textMatPendingDelete = Engine::TextMaterialID::INVALID;
+    Assets::TextMaterialID textMatPendingDelete = Assets::TextMaterialID::INVALID;
     if (ImGui::BeginChild("##textmatlist", {0.0f, 0.0f}, ImGuiChildFlags_Borders)) {
         for (const auto& [id, mat] : allTextMaterials) {
             if (!MatchesSearch(mat.name.c_str(), textSearch)) { continue; }
@@ -992,7 +992,7 @@ static void DrawTextMaterialsTab(Engine::EngineContext* ctx, Engine::EngineState
                     if (strcmp(state->editor.materialRenameBuffer, mat.name.c_str()) != 0 && state->editor.materialRenameBuffer[0] != '\0') {
                         materialManager->RenameTextMaterial(id, state->editor.materialRenameBuffer);
                     }
-                    state->editor.renamingTextMaterial = Engine::TextMaterialID::INVALID;
+                    state->editor.renamingTextMaterial = Assets::TextMaterialID::INVALID;
                 }
             }
             else {
@@ -1017,13 +1017,13 @@ static void DrawTextMaterialsTab(Engine::EngineContext* ctx, Engine::EngineState
     ImGui::EndChild();
     if (textMatPendingDelete.IsValid()) {
         materialManager->DeleteTextMaterial(textMatPendingDelete);
-        state->editor.selectedTextMaterial = Engine::TextMaterialID::INVALID;
+        state->editor.selectedTextMaterial = Assets::TextMaterialID::INVALID;
     }
 
     ImGui::TableSetColumnIndex(1);
-    if (const Engine::TextMaterial* selected = materialManager->GetTextMaterial(state->editor.selectedTextMaterial)) {
-        const Engine::TextMaterialID id = state->editor.selectedTextMaterial;
-        Engine::TextMaterial editMat = *selected;
+    if (const Assets::TextMaterial* selected = materialManager->GetTextMaterial(state->editor.selectedTextMaterial)) {
+        const Assets::TextMaterialID id = state->editor.selectedTextMaterial;
+        Assets::TextMaterial editMat = *selected;
         bool changed = false;
 
         ImGui::TextUnformatted(selected->name.c_str());
@@ -1095,16 +1095,16 @@ void DrawMaterialsWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
 
 void DrawTexturesWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    static Engine::TextureID s_previewId = Engine::TextureID::INVALID;
+    static Assets::TextureID s_previewId = Assets::TextureID::INVALID;
     static char s_search[64] = {};
-    Engine::TextureID hoveredId = Engine::TextureID::INVALID;
+    Assets::TextureID hoveredId = Assets::TextureID::INVALID;
 
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_TEXTURES];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_TEXTURES].title, &bOpen)) {
         if (!state->editor.textureInfoCache) {
             const uint32_t count = registry.Assets().GetTextureInfoCount();
-            state->editor.textureInfoCache = ctx->editorArena.Get().Alloc<Core::ArenaFixedMap<Engine::TextureID, Engine::IAssetLoader::EditorTextureInfo> >(
+            state->editor.textureInfoCache = ctx->editorArena.Get().Alloc<Core::ArenaFixedMap<Assets::TextureID, Engine::IAssetLoader::EditorTextureInfo> >(
                 &ctx->editorArena.Get(), count);
             registry.Service<Engine::AssetManager>().GetAllTextureInfos(*state->editor.textureInfoCache);
         }
@@ -1166,7 +1166,7 @@ void DrawTexturesWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
     }
     else if (s_previewId.IsValid()) {
         state->editor.texResidency.Release(s_previewId, ctx);
-        s_previewId = Engine::TextureID::INVALID;
+        s_previewId = Assets::TextureID::INVALID;
     }
     ImGui::End();
 }

@@ -48,7 +48,7 @@ void TextRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* sta
         registry.PushCommand({.type = CommandType::FontRelease, .payload = {.fontHandle = runtime.fontHandle}});
         runtime.fontHandle = {};
     }
-    registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {0, 0, runtime.modelRange.offset, runtime.modelRange.count, StaticModelHandle::INVALID}}});
+    registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {0, 0, runtime.modelRange.offset, runtime.modelRange.count, Assets::StaticModelHandle::INVALID}}});
     runtime.modelRange = {};
 }
 
@@ -74,7 +74,7 @@ void TextComponent::OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState
 {
     auto& comp = registry.GetMut<TextComponent>(entity);
     const auto& runtime = registry.GetOrAdd<TextRuntime>(entity);
-    const Engine::Font* font = runtime.fontHandle.IsValid() ? registry.Assets().GetFont(runtime.fontHandle) : nullptr;
+    const Assets::Font* font = runtime.fontHandle.IsValid() ? registry.Assets().GetFont(runtime.fontHandle) : nullptr;
     const bool bFontCurrent = (font != nullptr && font->fontId == comp.fontId) || registry.Has<TextFontRequest>(entity);
     if (!bFontCurrent) {
         UnloadTextComponent(comp, registry, entity);
@@ -103,7 +103,7 @@ Engine::ComponentEditorResult TextComponent::DrawEditor(Engine::EngineContext* c
     const char* fontLabel = "(none)";
     const Engine::IAssetLoader::CachedFontMetadata* currentMeta = nullptr;
     if (runtime.fontHandle.IsValid()) {
-        const Engine::Font* font = registry.Assets().GetFont(runtime.fontHandle);
+        const Assets::Font* font = registry.Assets().GetFont(runtime.fontHandle);
         if (font) {
             currentMeta = registry.Assets().GetFontMetadata(font->fontId);
             if (currentMeta) { fontLabel = currentMeta->name.c_str(); }
@@ -126,12 +126,12 @@ Engine::ComponentEditorResult TextComponent::DrawEditor(Engine::EngineContext* c
     // TextMaterial picker
     {
         const char* matLabel = "(none)";
-        const Engine::TextMaterial* currentMat = registry.Service<Engine::MaterialManager>().GetTextMaterial(comp.textMaterialId);
+        const Assets::TextMaterial* currentMat = registry.Service<Engine::MaterialManager>().GetTextMaterial(comp.textMaterialId);
         if (currentMat) { matLabel = currentMat->name.c_str(); }
 
         if (ImGui::BeginCombo("Text Material", matLabel)) {
             if (ImGui::Selectable("(none)", !comp.textMaterialId.IsValid())) {
-                edit.Set(&TextComponent::textMaterialId, Engine::TextMaterialID::INVALID);
+                edit.Set(&TextComponent::textMaterialId, Assets::TextMaterialID::INVALID);
             }
             const auto& textMats = registry.Service<Engine::MaterialManager>().GetTextMaterials();
             for (const auto& [matId, mat] : textMats) {
@@ -157,12 +157,12 @@ Engine::ComponentEditorResult TextComponent::DrawEditor(Engine::EngineContext* c
     EditWidgets::DragFloat(edit, "Wrap Width", &TextComponent::wrapWidth, 0.05f, 0.0f, 1000.0f, "%.2f");
 
     if (runtime.fontHandle.IsValid()) {
-        const Engine::Font* font = registry.Assets().GetFont(runtime.fontHandle);
+        const Assets::Font* font = registry.Assets().GetFont(runtime.fontHandle);
         if (font) {
             switch (font->loadState) {
-                case Engine::Font::LoadState::Loading:      ImGui::TextDisabled("Loading..."); break;
-                case Engine::Font::LoadState::FailedToLoad: ImGui::TextColored({1,0,0,1}, "Failed to load"); break;
-                case Engine::Font::LoadState::Loaded:       ImGui::TextDisabled("Ready"); break;
+                case Assets::Font::LoadState::Loading:      ImGui::TextDisabled("Loading..."); break;
+                case Assets::Font::LoadState::FailedToLoad: ImGui::TextColored({1,0,0,1}, "Failed to load"); break;
+                case Assets::Font::LoadState::Loaded:       ImGui::TextDisabled("Ready"); break;
                 default: break;
             }
         }

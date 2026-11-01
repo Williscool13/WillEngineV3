@@ -291,7 +291,7 @@ inline constexpr uint64_t RDG_FRAME_NEVER = UINT64_MAX;
 /** True when frame is within FRAME_BUFFER_COUNT of currentFrame, so work from it may still be in flight. */
 inline bool RdgFrameInFlight(uint64_t currentFrame, uint64_t frame)
 {
-    return frame != RDG_FRAME_NEVER && currentFrame - frame < Core::FRAME_BUFFER_COUNT;
+    return frame != RDG_FRAME_NEVER && currentFrame - frame < Render::FRAME_BUFFER_COUNT;
 }
 
 struct ResourceDimensions
@@ -591,7 +591,7 @@ struct HostBufferSlots
 {
     StringID name{};
     VkBufferUsageFlags usage{};
-    Core::Array<HostBuffer, Core::FRAME_BUFFER_COUNT> slots{};
+    Core::Array<HostBuffer, Render::FRAME_BUFFER_COUNT> slots{};
 
     Core::HeapArray<uint8_t> mirror{};
     bool bMirrored{false};

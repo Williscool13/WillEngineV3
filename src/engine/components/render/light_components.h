@@ -10,12 +10,12 @@
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
 #include "engine/components/common/stable_id_component.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/ids/environment_map_id.h"
+#include "assets/asset_manager_types.h"
+#include "assets/ids/environment_map_id.h"
 #include "engine/resources/model/instance_store.h"
 #include "core/reflection/reflection.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamilyDebugDraws;
 }
@@ -164,7 +164,7 @@ struct AreaLightRuntime
 {
     static constexpr const char* COMPONENT_NAME = "AreaLightRuntime";
     uint32_t lightSlot{Engine::AnalyticLightStore::INVALID_SLOT};
-    Engine::TextureArrayHandle bakedShadow{Engine::TextureArrayHandle::INVALID};
+    Assets::TextureArrayHandle bakedShadow{Assets::TextureArrayHandle::INVALID};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
@@ -173,7 +173,7 @@ struct SphereLightRuntime
 {
     static constexpr const char* COMPONENT_NAME = "SphereLightRuntime";
     uint32_t lightSlot{Engine::AnalyticLightStore::INVALID_SLOT};
-    Engine::TextureArrayHandle bakedShadow{Engine::TextureArrayHandle::INVALID};
+    Assets::TextureArrayHandle bakedShadow{Assets::TextureArrayHandle::INVALID};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
@@ -191,7 +191,7 @@ struct LightSurfaceRuntime
     static constexpr const char* COMPONENT_NAME = "LightSurfaceRuntime";
     Engine::InstanceStore::Range range{};
     Engine::ModelStore::Range modelRange{};
-    Engine::MaterialID materialID{};
+    Assets::MaterialID materialID{};
     uint64_t stableId{StableIdComponent::NO_ID};
 
     static void OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
@@ -230,7 +230,7 @@ struct SkyboxComponent
 {
     static constexpr const char* COMPONENT_NAME = "SkyboxComponent";
 
-    Engine::EnvironmentMapID envMap{};
+    Assets::EnvironmentMapID envMap{};
     float intensity{65536.0f}; // env map texel value to nits
     int32_t priority{0};
     bool bEnabled{true};
@@ -252,7 +252,7 @@ struct SkyboxComponent
 struct SkyboxRuntime
 {
     static constexpr const char* COMPONENT_NAME = "SkyboxRuntime";
-    Engine::CubemapHandle handle{Engine::CubemapHandle::INVALID};
+    Assets::CubemapHandle handle{Assets::CubemapHandle::INVALID};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
@@ -329,7 +329,7 @@ struct FogVolumeComponent
 
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 
-    static void DrawBounds(Core::ViewFamilyDebugDraws& debugDraws, const FogVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected);
+    static void DrawBounds(Render::ViewFamilyDebugDraws& debugDraws, const FogVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected);
 };
 }
 

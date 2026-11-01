@@ -14,8 +14,8 @@
 #include "bc7enc_rdo/rdo_bc_encoder.h"
 #include "core/memory/memory_manager.h"
 #include "utils/compression/compression.h"
-#include "asset-load/resources/texture/texture_format.h"
-#include "asset-load/resources/wimage_format.h"
+#include "assets/resources/texture/texture_format.h"
+#include "assets/resources/wimage_format.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/pipelines/pipeline_manager.h"
@@ -60,9 +60,9 @@ void TextureGenerateSlot::Initialize(
     computeSubmit.Initialize(context, submitFamily);
 }
 
-void TextureGenerateSlot::Launch(TextureGenerateSlotHandle _slotHandle, const Core::Path& _imagePath, const Core::Path& _outputPath, Engine::TextureID _textureId,
+void TextureGenerateSlot::Launch(TextureGenerateSlotHandle _slotHandle, const Core::Path& _imagePath, const Core::Path& _outputPath, Assets::TextureID _textureId,
                                  bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, bool _flipY,
-                                 const Core::InlineString<128>& _declaredName, const Core::InlineString<256>& _recipeSource, Engine::TextureCategory _category,
+                                 const Core::InlineString<128>& _declaredName, const Core::InlineString<256>& _recipeSource, Assets::TextureCategory _category,
                                  uint64_t _ownerModelId, uint32_t _ownerImageIndex)
 {
     slotHandle = _slotHandle;
@@ -88,7 +88,7 @@ void TextureGenerateSlot::Launch(TextureGenerateSlotHandle _slotHandle, const Co
 }
 
 void TextureGenerateSlot::LaunchFromMemory(TextureGenerateSlotHandle _slotHandle, Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel,
-                                           const Core::Path& _outputPath, Engine::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, Engine::TextureCategory _category,
+                                           const Core::Path& _outputPath, Assets::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, Assets::TextureCategory _category,
                                            uint64_t _ownerModelId, uint32_t _ownerImageIndex)
 {
     slotHandle = _slotHandle;
@@ -390,10 +390,10 @@ bool TextureGenerateSlot::WriteWTextureFile()
             break;
     }
 
-    const Engine::WImageDesc desc{targetVkFormat, sourceImage.extent.width, sourceImage.extent.height, mipLevels, 1};
-    const size_t blobSize = Engine::WImageBlobSize(desc);
+    const Assets::WImageDesc desc{targetVkFormat, sourceImage.extent.width, sourceImage.extent.height, mipLevels, 1};
+    const size_t blobSize = Assets::WImageBlobSize(desc);
     auto blob = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, blobSize);
-    if (Engine::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
+    if (Assets::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
         LOG_ERROR(Asset, "Failed to lay out texture image blob");
         return false;
     } {
@@ -435,8 +435,8 @@ bool TextureGenerateSlot::WriteWTextureFile()
                     const void* compressedBlocks = encoder.get_blocks();
                     uint32_t blocksSizeInBytes = encoder.get_total_blocks_size_in_bytes();
 
-                    assert(blocksSizeInBytes == Engine::WImageFaceSize(blob, mip) && "Encoder output does not match blob level size");
-                    memcpy(Engine::WImageFaceData(blob, mip, 0), compressedBlocks, blocksSizeInBytes);
+                    assert(blocksSizeInBytes == Assets::WImageFaceSize(blob, mip) && "Encoder output does not match blob level size");
+                    memcpy(Assets::WImageFaceData(blob, mip, 0), compressedBlocks, blocksSizeInBytes);
                 }
             }
         };
@@ -452,11 +452,11 @@ bool TextureGenerateSlot::WriteWTextureFile()
         scheduler->WaitforTask(&_task);
     }
 
-    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_TEXTURE_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Assets::DEFAULT_TEXTURE_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realCompressedSize = Utils::Compress(Engine::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realCompressedSize = Utils::Compress(Assets::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
-    Engine::WTextureHeader header{};
+    Assets::WTextureHeader header{};
     header.textureId = textureId.id;
     header.contentVersion = contentVersion;
     header.width = sourceImage.extent.width;
@@ -469,12 +469,12 @@ bool TextureGenerateSlot::WriteWTextureFile()
     if (stem.Size() == 0) {
         stem = Core::InlineString<128>(imagePath.IsEmpty() ? outputPath.Stem() : imagePath.Stem());
     }
-    const size_t copyLen = std::min(stem.Size(), Engine::WTEXTURE_NAME_LENGTH - 1);
+    const size_t copyLen = std::min(stem.Size(), Assets::WTEXTURE_NAME_LENGTH - 1);
     memcpy(header.name, stem.c_str(), copyLen);
     header.name[copyLen] = '\0';
 
     if (recipeSource.Size() > 0) {
-        const size_t srcLen = std::min(recipeSource.Size(), Engine::WTEXTURE_GEN_SOURCE_LENGTH - 1);
+        const size_t srcLen = std::min(recipeSource.Size(), Assets::WTEXTURE_GEN_SOURCE_LENGTH - 1);
         memcpy(header.genSource, recipeSource.c_str(), srcLen);
         header.genSource[srcLen] = '\0';
         header.genFormat = static_cast<uint32_t>(targetFormat);
@@ -490,7 +490,7 @@ bool TextureGenerateSlot::WriteWTextureFile()
     const Core::Path tmpPath(Core::InlineString<512>::Format("%s.tmp", outputPath.c_str()).c_str());
     {
         Core::Vector<std::byte> headerOut(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-        Engine::WriteWTextureHeader(headerOut, header);
+        Assets::WriteWTextureHeader(headerOut, header);
         if (!Platform::WriteFile(tmpPath, headerOut.Data(), headerOut.Size()) ||
             !Platform::AppendFile(tmpPath, compressed.Data(), realCompressedSize)) {
             LOG_ERROR(Asset, "Failed to write output file: {}", tmpPath.c_str());

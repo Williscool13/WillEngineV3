@@ -179,7 +179,7 @@ add_subdirectory(src/game)
 add_subdirectory(src/render)
 add_subdirectory(src/audio)
 add_subdirectory(src/physics)
-add_subdirectory(src/asset-load)
+add_subdirectory(src/assets)
 add_subdirectory(src/utils)
 add_subdirectory(src/platform)
 

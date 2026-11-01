@@ -78,9 +78,9 @@ float EV100ToLuminance(float ev100)
     return std::exp2(ev100) * 0.125f;
 }
 
-float CameraEV100(const Core::PostProcessConfiguration& config)
+float CameraEV100(const Render::PostProcessConfiguration& config)
 {
-    if (config.exposureMode == Core::ExposureMode::Physical) {
+    if (config.exposureMode == Render::ExposureMode::Physical) {
         return std::log2(config.cameraAperture * config.cameraAperture * config.cameraShutterInv * 100.0f / config.cameraISO);
     }
     return config.exposureManualEV100;
@@ -102,11 +102,11 @@ RDGTexture PPExposure(PostProcessContext& ctx, RDGTexture input)
 {
     RenderGraph& graph = ctx.graph;
     PipelineManager* pipelines = ctx.pipelines;
-    const Core::PostProcessConfiguration& config = ctx.config;
+    const Render::PostProcessConfiguration& config = ctx.config;
     const SceneResources& scene = ctx.scene;
     float deltaTime = ctx.deltaTime;
 
-    if (config.exposureMode != Core::ExposureMode::Auto) {
+    if (config.exposureMode != Render::ExposureMode::Auto) {
         auto& cameraPass = graph.AddPass("[Exposure] Camera Luminance"_sid, VK_PIPELINE_STAGE_2_CLEAR_BIT, Render::RenderCategory::PostProcessing);
         cameraPass.WriteTransferBuffer(scene.luminance);
         cameraPass.Execute([&scene, luminance = EV100ToLuminance(CameraEV100(config))](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
@@ -206,7 +206,7 @@ RDGTexture PPExposure(PostProcessContext& ctx, RDGTexture input)
     return input;
 }
 
-RDGTexture PPDepthOfField(RenderGraph& graph, PipelineManager* pipelines, const Core::PostProcessConfiguration& config, const RenderTargets& targets, const SceneResources& scene, Core::Extent2D extent,
+RDGTexture PPDepthOfField(RenderGraph& graph, PipelineManager* pipelines, const Render::PostProcessConfiguration& config, const RenderTargets& targets, const SceneResources& scene, Core::Extent2D extent,
                           uint64_t frameNumber, RDGTexture input)
 {
     if (!config.bDepthOfFieldEnabled) { return input; }
@@ -741,7 +741,7 @@ RDGTexture PPBloom(PostProcessContext& ctx, RDGTexture input)
     return input;
 }
 
-PaniniParams ComputePaniniParams(const Core::PostProcessConfiguration& config, float fovRadians, float aspect)
+PaniniParams ComputePaniniParams(const Render::PostProcessConfiguration& config, float fovRadians, float aspect)
 {
     PaniniParams panini{};
     panini.strength = config.bPaniniEnabled ? std::clamp(config.paniniStrength, 0.0f, 1.0f) : 0.0f;
@@ -788,7 +788,7 @@ RDGTexture PPFinalize(PostProcessContext& ctx, RDGTexture input)
     const uint32_t width = ctx.extent.width;
     const uint32_t height = ctx.extent.height;
     PipelineManager* pipelines = ctx.pipelines;
-    const Core::PostProcessConfiguration& config = ctx.config;
+    const Render::PostProcessConfiguration& config = ctx.config;
 
     const bool bBloomEnabled = config.bBloomEnabled;
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
@@ -866,7 +866,7 @@ RDGTexture PPFinalize(PostProcessContext& ctx, RDGTexture input)
 
 RDGTexture PPCompose(PostProcessContext& ctx, RDGTexture input)
 {
-    const Core::PostProcessConfiguration& config = ctx.config;
+    const Render::PostProcessConfiguration& config = ctx.config;
     const float sharpenStrength = config.bSharpeningEnabled ? std::max(config.sharpeningStrength, 0.0f) : 0.0f;
     const float grainStrength = config.bFilmGrainEnabled ? std::max(config.grainStrength, 0.0f) : 0.0f;
     const bool bDisplayResolution = ctx.extent.width == ctx.displayExtent.width && ctx.extent.height == ctx.displayExtent.height;
@@ -909,9 +909,9 @@ RDGTexture PPCompose(PostProcessContext& ctx, RDGTexture input)
     return composeOutput;
 }
 
-RDGTexture PPScreenFade(RenderGraph& graph, PipelineManager* pipelines, const Core::ScreenFadeState& fade, Core::Extent2D extent, RDGTexture input)
+RDGTexture PPScreenFade(RenderGraph& graph, PipelineManager* pipelines, const Render::ScreenFadeState& fade, Core::Extent2D extent, RDGTexture input)
 {
-    if (fade.mode == Core::ScreenFadeMode::None || fade.progress <= 0.0f) { return input; }
+    if (fade.mode == Render::ScreenFadeMode::None || fade.progress <= 0.0f) { return input; }
 
     const uint32_t width = extent.width;
     const uint32_t height = extent.height;

@@ -47,10 +47,10 @@ static InputConfig InputConfigFromText(const Core::TextReader& r)
         const uint32_t value = e.UInt("value");
         BindingSource source{};
         switch (type) {
-            case BindingSourceType::Key: source = BindingSource::FromKey(static_cast<Core::Key>(value)); break;
-            case BindingSourceType::MouseButton: source = BindingSource::FromMouse(static_cast<Core::MouseButton>(value)); break;
-            case BindingSourceType::GamepadButton: source = BindingSource::FromGamepadButton(static_cast<Core::GamepadButton>(value)); break;
-            case BindingSourceType::GamepadAxis: source = BindingSource::FromGamepadAxis(static_cast<Core::GamepadAxis>(value)); break;
+            case BindingSourceType::Key: source = BindingSource::FromKey(static_cast<Engine::Key>(value)); break;
+            case BindingSourceType::MouseButton: source = BindingSource::FromMouse(static_cast<Engine::MouseButton>(value)); break;
+            case BindingSourceType::GamepadButton: source = BindingSource::FromGamepadButton(static_cast<Engine::GamepadButton>(value)); break;
+            case BindingSourceType::GamepadAxis: source = BindingSource::FromGamepadAxis(static_cast<Engine::GamepadAxis>(value)); break;
             default: return;
         }
         config.overrides.PushBack({

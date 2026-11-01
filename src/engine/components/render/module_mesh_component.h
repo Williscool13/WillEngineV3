@@ -9,8 +9,8 @@
 #include <entt/entt.hpp>
 
 #include "engine/core/registry.h"
-#include "asset-load/ids/material_id.h"
-#include "asset-load/resources/model/model_types.h"
+#include "assets/ids/material_id.h"
+#include "assets/resources/model/model_types.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 #include "core/containers/array.h"
@@ -29,8 +29,8 @@ struct ModuleMeshComponent
 {
     static constexpr const char* COMPONENT_NAME = "ModuleMeshComponent";
 
-    Engine::ModuleParams params{};
-    Core::Array<Engine::MaterialID, Engine::MAX_MODULE_SLOTS> slotMaterials{};
+    Assets::ModuleParams params{};
+    Core::Array<Assets::MaterialID, Assets::MAX_MODULE_SLOTS> slotMaterials{};
     glm::vec3 renderOffset{0.0f};
     glm::quat renderRotation{1.0f, 0.0f, 0.0f, 0.0f};
 

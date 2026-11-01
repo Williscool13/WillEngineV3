@@ -7,14 +7,14 @@
 #include <variant>
 #include <type_traits>
 
-#include "asset-load/resources/model/static_model.h"
+#include "assets/resources/model/static_model.h"
 #include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render/static_mesh_component.h"
 #include "engine/components/render/text3d_component.h"
 
 namespace Engine::Component
 {
-void FillSplineParams(Engine::SplineParams& out, const SplineMeshComponent& splm)
+void FillSplineParams(Assets::SplineParams& out, const SplineMeshComponent& splm)
 {
     out.spline = splm.spline;
     out.radius = splm.radius;
@@ -32,7 +32,7 @@ void FillSplineParams(Engine::SplineParams& out, const SplineMeshComponent& splm
     out.tubeThickness = splm.tubeThickness;
 }
 
-PhysicsShapeDesc MakeProceduralShape(const Engine::ProceduralParams& params, const Engine::ProceduralRepeat& repeat, const glm::vec3& scale)
+PhysicsShapeDesc MakeProceduralShape(const Assets::ProceduralParams& params, const Assets::ProceduralRepeat& repeat, const glm::vec3& scale)
 {
     const float maxScale = glm::max(scale.x, glm::max(scale.y, scale.z));
     PhysicsShapeDesc shape{};
@@ -46,18 +46,18 @@ PhysicsShapeDesc MakeProceduralShape(const Engine::ProceduralParams& params, con
     }
     std::visit([&](const auto& p) {
         using T = std::decay_t<decltype(p)>;
-        if constexpr (std::is_same_v<T, Engine::BoxParams>) {
+        if constexpr (std::is_same_v<T, Assets::BoxParams>) {
             const glm::vec3 he = glm::vec3(p.sizeX, p.sizeY, p.sizeZ) * 0.5f * scale;
             shape.geometry = BoxShape{he};
             shape.offset = he; // procedural box uses a corner pivot
         }
-        else if constexpr (std::is_same_v<T, Engine::PlaneParams>) {
+        else if constexpr (std::is_same_v<T, Assets::PlaneParams>) {
             shape.geometry = BoxShape{glm::vec3(p.sizeX * 0.5f, 0.05f, p.sizeZ * 0.5f) * scale};
         }
-        else if constexpr (std::is_same_v<T, Engine::SphereParams> || std::is_same_v<T, Engine::SubdividedSphereParams>) {
+        else if constexpr (std::is_same_v<T, Assets::SphereParams> || std::is_same_v<T, Assets::SubdividedSphereParams>) {
             shape.geometry = SphereShape{p.radius * maxScale};
         }
-        else if constexpr (std::is_same_v<T, Engine::CapsuleParams>) {
+        else if constexpr (std::is_same_v<T, Assets::CapsuleParams>) {
             shape.geometry = CapsuleShape{p.radius * glm::max(scale.x, scale.z), glm::max(0.001f, (p.height * 0.5f - p.radius) * scale.y)};
         }
         else if constexpr (std::is_same_v<T, std::monostate>) {
@@ -122,7 +122,7 @@ void FitMeshShapeToEntity(Engine::SystemRegistry& registry, entt::entity entity,
     shape.rotation = renderRotation;
 }
 
-void FitPrimitiveShapeToEntity(Engine::SystemRegistry& registry, entt::entity entity, PhysicsShapeDesc& shape, const glm::vec3& scale, const Engine::ModelBounds& bounds)
+void FitPrimitiveShapeToEntity(Engine::SystemRegistry& registry, entt::entity entity, PhysicsShapeDesc& shape, const glm::vec3& scale, const Assets::ModelBounds& bounds)
 {
     shape.bakedScale = glm::vec3(1.0f);
 

@@ -20,7 +20,7 @@
 
 namespace Render
 {
-RDGTexture SetupSubpixelMorphologicalAntiAliasing(RenderGraph& graph, PipelineManager* pipelineManager, const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent,
+RDGTexture SetupSubpixelMorphologicalAntiAliasing(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent,
                                                   const RenderTargets& targets, const SceneResources& scene)
 {
     ZoneScoped;
@@ -28,7 +28,7 @@ RDGTexture SetupSubpixelMorphologicalAntiAliasing(RenderGraph& graph, PipelineMa
     const RDGTexture smaaBlend = graph.CreateTexture("smaa_blend"_sid, TextureInfo{COLOR_ATTACHMENT_FORMAT, renderExtent.width, renderExtent.height, 1}, CLEAR_COLOR_EMPTY, true);
     const RDGTexture smaaOutput = graph.CreateTexture("smaa_output"_sid, TextureInfo{COLOR_ATTACHMENT_FORMAT, renderExtent.width, renderExtent.height, 1}, CLEAR_COLOR_EMPTY, true);
 
-    const Core::SMAAConfiguration& smaaConfig = viewFamily.settings.aaConfig.smaa;
+    const Render::SMAAConfiguration& smaaConfig = viewFamily.settings.aaConfig.smaa;
 
     // Pass 1: Edge Detection
     RenderPass& edgePass = graph.AddPass("SMAA Edge Detection"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::AntiAliasing);
@@ -50,9 +50,9 @@ RDGTexture SetupSubpixelMorphologicalAntiAliasing(RenderGraph& graph, PipelineMa
 
             StringID pipelineID;
             switch (smaaConfig.edgeDetectionMode) {
-                case Core::SMAAEdgeDetectionMode::Color: pipelineID = "smaa_color_edge_detection"_sid;
+                case Render::SMAAEdgeDetectionMode::Color: pipelineID = "smaa_color_edge_detection"_sid;
                     break;
-                case Core::SMAAEdgeDetectionMode::Depth: pipelineID = "smaa_depth_edge_detection"_sid;
+                case Render::SMAAEdgeDetectionMode::Depth: pipelineID = "smaa_depth_edge_detection"_sid;
                     break;
                 default: pipelineID = "smaa_luma_edge_detection"_sid;
                     break;
@@ -119,7 +119,7 @@ RDGTexture SetupSubpixelMorphologicalAntiAliasing(RenderGraph& graph, PipelineMa
 
 RDGTexture SetupSMAA_T2X(RenderGraph& graph,
                          PipelineManager* pipelineManager,
-                         const Core::ViewFamily& viewFamily,
+                         const Render::ViewFamily& viewFamily,
                          Core::Extent2D renderExtent,
                          const RenderTargets& targets,
                          const SceneResources& scene)
@@ -132,7 +132,7 @@ RDGTexture SetupSMAA_T2X(RenderGraph& graph,
     const RDGTexture current = currentRing.Current();
     const RDGTexture history = currentRing.Version(1);
 
-    const Core::SMAAConfiguration& smaaConfig = viewFamily.settings.aaConfig.smaa;
+    const Render::SMAAConfiguration& smaaConfig = viewFamily.settings.aaConfig.smaa;
 
     // Pass 1: Edge Detection
     RenderPass& edgePass = graph.AddPass("SMAA T2X Edge Detection"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::AntiAliasing);
@@ -154,9 +154,9 @@ RDGTexture SetupSMAA_T2X(RenderGraph& graph,
 
             StringID pipelineID;
             switch (smaaConfig.edgeDetectionMode) {
-                case Core::SMAAEdgeDetectionMode::Color: pipelineID = "smaa_color_edge_detection"_sid;
+                case Render::SMAAEdgeDetectionMode::Color: pipelineID = "smaa_color_edge_detection"_sid;
                     break;
-                case Core::SMAAEdgeDetectionMode::Depth: pipelineID = "smaa_depth_edge_detection"_sid;
+                case Render::SMAAEdgeDetectionMode::Depth: pipelineID = "smaa_depth_edge_detection"_sid;
                     break;
                 default: pipelineID = "smaa_luma_edge_detection"_sid;
                     break;
@@ -255,7 +255,7 @@ RDGTexture SetupSMAA_T2X(RenderGraph& graph,
 
 RDGTexture SetupTemporalAntiAliasing(RenderGraph& graph,
                                      PipelineManager* pipelineManager,
-                                     const Core::ViewFamily& viewFamily,
+                                     const Render::ViewFamily& viewFamily,
                                      Core::Extent2D renderExtent,
                                      const RenderTargets& targets,
                                      const SceneResources& scene,
@@ -304,7 +304,7 @@ RDGTexture SetupTemporalAntiAliasing(RenderGraph& graph,
     // taa_current doubles as next frame's history, so downstream passes get their own copy written by the same dispatch
     const RDGTexture taaOutput = graph.CreateTexture("taa_output"_sid, TextureInfo{COLOR_ATTACHMENT_FORMAT, renderExtent.width, renderExtent.height, 1}, CLEAR_COLOR_EMPTY, true);
 
-    const Core::TAAConfiguration& taaConfig = viewFamily.settings.aaConfig.taa;
+    const Render::TAAConfiguration& taaConfig = viewFamily.settings.aaConfig.taa;
 
     RenderPass& taaPass = graph.AddPass("TAA Main"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::AntiAliasing);
     taaPass.ReadBuffer(scene.sceneData);
@@ -355,7 +355,7 @@ RDGTexture SetupTemporalAntiAliasing(RenderGraph& graph,
 
 RDGTexture SetupDonutTemporalAntiAliasing(RenderGraph& graph,
                                           PipelineManager* pipelineManager,
-                                          const Core::ViewFamily& viewFamily,
+                                          const Render::ViewFamily& viewFamily,
                                           Core::Extent2D inputExtent,
                                           Core::Extent2D outputExtent,
                                           const RenderTargets& targets,
@@ -369,7 +369,7 @@ RDGTexture SetupDonutTemporalAntiAliasing(RenderGraph& graph,
     const RDGTexture donutOutput = graph.CreateTexture("donut_taa_output"_sid, TextureInfo{COLOR_ATTACHMENT_FORMAT, outputExtent.width, outputExtent.height, 1}, CLEAR_COLOR_EMPTY, true);
 
     const bool bHasHistory = feedbackHistory.IsValid();
-    const Core::DonutTAAConfiguration& donutConfig = viewFamily.settings.aaConfig.donutTaa;
+    const Render::DonutTAAConfiguration& donutConfig = viewFamily.settings.aaConfig.donutTaa;
 
     RenderPass& taaPass = graph.AddPass("Donut TAA Main"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::AntiAliasing);
     taaPass.ReadBuffer(scene.sceneData);
@@ -439,12 +439,12 @@ static void DispatchFsr2Pass(PipelineManager* pipelineManager, VkCommandBuffer c
 
 RDGTexture SetupFsr2(RenderGraph& graph,
                      PipelineManager* pipelineManager,
-                     const Core::ViewFamily& viewFamily,
+                     const Render::ViewFamily& viewFamily,
                      Core::Extent2D renderExtent,
                      Core::Extent2D outputExtent,
                      const RenderTargets& targets,
                      const SceneResources& scene,
-                     const Core::ReflectionConfiguration& reflectionConfig,
+                     const Render::ReflectionConfiguration& reflectionConfig,
                      float deltaTime,
                      float framerateScale,
                      uint64_t frameNumber,
@@ -453,7 +453,7 @@ RDGTexture SetupFsr2(RenderGraph& graph,
 {
     ZoneScoped;
     static constexpr uint32_t INVALID_INDEX = 0xFFFFFFFFu;
-    const Core::Fsr2Configuration& config = viewFamily.settings.aaConfig.fsr2;
+    const Render::Fsr2Configuration& config = viewFamily.settings.aaConfig.fsr2;
     const RDGTexture preOverlayColor = targets.preOverlayColor;
     const bool bHasPreOverlayColor = preOverlayColor.IsValid();
 
@@ -512,8 +512,8 @@ RDGTexture SetupFsr2(RenderGraph& graph,
     const RDGTexture prevDilatedMotion = bHasPrevMotion ? dilatedMotionRing.Version(1) : dilatedMotion;
 
     const glm::mat4& proj = viewFamily.mainView.currentViewData.proj;
-    const uint32_t jitterPhaseCount = ComputeJitterPhaseCount(Core::AntiAliasingMode::FSR2, viewFamily.settings.resolutionScale);
-    const HaltonSample jitterSample = ComputeJitterSample(Core::AntiAliasingMode::FSR2, frameNumber, jitterPhaseCount);
+    const uint32_t jitterPhaseCount = ComputeJitterPhaseCount(Render::AntiAliasingMode::FSR2, viewFamily.settings.resolutionScale);
+    const HaltonSample jitterSample = ComputeJitterSample(Render::AntiAliasingMode::FSR2, frameNumber, jitterPhaseCount);
 
     Fsr2Constants constants{
         .renderSize = {static_cast<float>(renderW), static_cast<float>(renderH)},

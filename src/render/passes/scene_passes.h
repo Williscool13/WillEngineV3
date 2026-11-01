@@ -17,7 +17,7 @@ class PipelineManager;
 
 void SetupSkyboxRendering(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene,
@@ -35,14 +35,14 @@ void SetupSkyboxRendering(RenderGraph& graph,
  */
 void SetupTextForwardPass(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene);
 
 void SetupSpritesPass(RenderGraph& graph,
                       PipelineManager* pipelineManager,
-                      const Core::ViewFamily& viewFamily,
+                      const Render::ViewFamily& viewFamily,
                       Core::Extent2D renderExtent,
                       const RenderTargets& targets,
                       const SceneResources& scene);

@@ -4,7 +4,7 @@
 
 #include "material_manager.h"
 
-#include "asset-load/resources/text_material/text_material.h"
+#include "assets/resources/text_material/text_material.h"
 #include "resources/text_material/text_material_format.h"
 
 #include <chrono>
@@ -27,27 +27,27 @@
 
 namespace Engine
 {
-static bool SaveMaterialFile(Core::TlsfAllocator* scratch, const Core::Path& path, const WMaterialHeader& header, const Material& mat)
+static bool SaveMaterialFile(Core::TlsfAllocator* scratch, const Core::Path& path, const WMaterialHeader& header, const Assets::Material& mat)
 {
     Core::Vector<std::byte> out(scratch, Core::AllocTag::AssetManager);
     WriteWMaterialHeader(out, header);
     Core::TextWriter w(out);
-    SerializeMaterial(mat, w);
+    Assets::SerializeMaterial(mat, w);
     return Platform::WriteFile(path, out.Data(), out.Size());
 }
 
-static bool SaveTextMaterialFile(Core::TlsfAllocator* scratch, const Core::Path& path, const WTextMaterialHeader& header, const TextMaterial& mat)
+static bool SaveTextMaterialFile(Core::TlsfAllocator* scratch, const Core::Path& path, const WTextMaterialHeader& header, const Assets::TextMaterial& mat)
 {
     Core::Vector<std::byte> out(scratch, Core::AllocTag::AssetManager);
     WriteWTextMaterialHeader(out, header);
     Core::TextWriter w(out);
-    SerializeTextMaterial(mat, w);
+    Assets::SerializeTextMaterial(mat, w);
     return Platform::WriteFile(path, out.Data(), out.Size());
 }
 
 void MaterialUploadDirty::Init(Core::TlsfAllocator* alloc, Core::AllocTag tag)
 {
-    bits.Init(Render::BINDLESS_MATERIAL_BUFFER_COUNT, Core::FRAME_BUFFER_COUNT, alloc, tag);
+    bits.Init(Render::BINDLESS_MATERIAL_BUFFER_COUNT, Render::FRAME_BUFFER_COUNT, alloc, tag);
 }
 
 MaterialManager::MaterialManager(Core::MemoryManager& memoryManager, Engine::EngineContext* ctx, IAssetLoader* assetLoader)
@@ -63,7 +63,7 @@ MaterialManager::MaterialManager(Core::MemoryManager& memoryManager, Engine::Eng
     uploadDirty.Init(&memoryManager.Persistent(), Core::AllocTag::AssetManager);
     changedDirty.Init(&memoryManager.Persistent(), Core::AllocTag::AssetManager);
 
-    Material defaultMat{};
+    Assets::Material defaultMat{};
     defaultMat.props = {
         .colorFactor = {1.0f, 1.0f, 1.0f, 1.0f}, // white
         .metalRoughFactors = {0.0f, 1.0f, 0.0f, 0.0f}, // non-metallic, rough
@@ -82,12 +82,12 @@ MaterialManager::MaterialManager(Core::MemoryManager& memoryManager, Engine::Eng
     };
 
     // No texture refs -- factors alone define the default material appearance.
-    defaultMat.samplerDesc[0] = SamplerDesc{};
-    defaultMat.samplerDesc[1] = SamplerDesc{};
-    defaultMat.samplerDesc[2] = SamplerDesc{};
-    defaultMat.samplerDesc[3] = SamplerDesc{};
-    defaultMat.samplerDesc[4] = SamplerDesc{};
-    defaultMat.samplerDesc[5] = SamplerDesc{};
+    defaultMat.samplerDesc[0] = Assets::SamplerDesc{};
+    defaultMat.samplerDesc[1] = Assets::SamplerDesc{};
+    defaultMat.samplerDesc[2] = Assets::SamplerDesc{};
+    defaultMat.samplerDesc[3] = Assets::SamplerDesc{};
+    defaultMat.samplerDesc[4] = Assets::SamplerDesc{};
+    defaultMat.samplerDesc[5] = Assets::SamplerDesc{};
     defaultMaterial = CreateSynthesizedMaterial(defaultMat);
 
     // Default material is always resident
@@ -97,14 +97,14 @@ MaterialManager::MaterialManager(Core::MemoryManager& memoryManager, Engine::Eng
     Scan();
 }
 
-MaterialID MaterialManager::CreateSynthesizedMaterial(const Material& mat)
+Assets::MaterialID MaterialManager::CreateSynthesizedMaterial(const Assets::Material& mat)
 {
-    MaterialID matId = HashMaterial(mat);
+    Assets::MaterialID matId = Assets::HashMaterial(mat);
     if (materials.Contains(matId)) {
         return matId;
     }
 
-    Material m = mat;
+    Assets::Material m = mat;
     m.name = Core::InlineString<128>("__synthesized__");
     m.id = matId;
     m.bSynthesized = true;
@@ -118,9 +118,9 @@ MaterialID MaterialManager::CreateSynthesizedMaterial(const Material& mat)
 }
 
 
-void MaterialManager::AcquireMaterial(MaterialID materialID)
+void MaterialManager::AcquireMaterial(Assets::MaterialID materialID)
 {
-    MaterialEntry* entry{nullptr};
+    Assets::MaterialEntry* entry{nullptr};
     if (idToEntryMap.Contains(materialID)) {
         entry = &activeMaterialBuffer[idToEntryMap[materialID]];
     }
@@ -139,18 +139,18 @@ void MaterialManager::AcquireMaterial(MaterialID materialID)
     auto it = materials.Find(materialID);
     assert(it && "Material acquired but does not exist in the materials map");
 
-    Material& mat = *it;
+    Assets::Material& mat = *it;
 
     // todo material needs to be marked as "in progress". And the model should only be loaded if the material is ready, which should only be true if all the textures and samplers are ready.
     if (!mat.bIsRuntimeLoaded) {
-        auto resolveTexture = [&](TextureID id) -> int32_t {
+        auto resolveTexture = [&](Assets::TextureID id) -> int32_t {
             if (!id.IsValid()) return -1;
-            Texture* tex = assetLoader->LoadTexture(id);
+            Assets::Texture* tex = assetLoader->LoadTexture(id);
             return tex ? static_cast<int32_t>(tex->bindlessHandle.index) : -1;
         };
 
-        auto resolveSampler = [&](SamplerDesc& desc) -> int32_t {
-            Sampler* s = assetLoader->LoadSampler(desc);
+        auto resolveSampler = [&](Assets::SamplerDesc& desc) -> int32_t {
+            Assets::Sampler* s = assetLoader->LoadSampler(desc);
             return s ? static_cast<int32_t>(s->bindlessHandle.index) : ASSET_SAMPLER_LINEAR_BINDLESS_INDEX;
         };
 
@@ -177,12 +177,12 @@ void MaterialManager::AcquireMaterial(MaterialID materialID)
     if (bChanged) { MarkDirtyIndex(entry->handle.index); }
 }
 
-void MaterialManager::ReleaseMaterial(MaterialID materialID)
+void MaterialManager::ReleaseMaterial(Assets::MaterialID materialID)
 {
     // Default material is always resident
     if (materialID == defaultMaterial) { return; }
 
-    MaterialEntry* entry{nullptr};
+    Assets::MaterialEntry* entry{nullptr};
     if (idToEntryMap.Contains(materialID)) {
         entry = &activeMaterialBuffer[idToEntryMap[materialID]];
     }
@@ -195,13 +195,13 @@ void MaterialManager::ReleaseMaterial(MaterialID materialID)
     entry->refCounter--;
 
     if (entry->refCounter == 0) {
-        entry->retireFrame = ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT + 1;
+        entry->retireFrame = ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT + 1;
     }
 }
 
 void MaterialManager::ProcessRetirements()
 {
-    for (MaterialEntry& entry : activeMaterialBuffer) {
+    for (Assets::MaterialEntry& entry : activeMaterialBuffer) {
         if (!entry.handle.IsValid()) {
             continue;
         }
@@ -211,13 +211,13 @@ void MaterialManager::ProcessRetirements()
                 auto it = materials.Find(entry.id);
                 assert(it && "Material released but does not exist in the materials map");
 
-                Material& mat = *it;
-                for (TextureID texID : mat.textureRefs) {
+                Assets::Material& mat = *it;
+                for (Assets::TextureID texID : mat.textureRefs) {
                     if (texID.IsValid()) {
                         assetLoader->UnloadTexture(texID);
                     }
                 }
-                for (SamplerDesc desc : mat.samplerDesc) {
+                for (Assets::SamplerDesc desc : mat.samplerDesc) {
                     assetLoader->UnloadSampler(desc);
                 }
 
@@ -247,7 +247,7 @@ void MaterialManager::ProcessRetirements()
 }
 
 
-void MaterialManager::UpdateMutableMaterial(MaterialID id, const Material& newMat, bool bSerialize)
+void MaterialManager::UpdateMutableMaterial(Assets::MaterialID id, const Assets::Material& newMat, bool bSerialize)
 {
     // todo: snapshot and restore for PIE materials
 
@@ -255,7 +255,7 @@ void MaterialManager::UpdateMutableMaterial(MaterialID id, const Material& newMa
     if (!it) { return; }
     if (it->immutable && newMat.immutable) { return; }
 
-    Material& mat = *it;
+    Assets::Material& mat = *it;
 
     auto serialize = [&]() {
         WMaterialHeader header{};
@@ -319,14 +319,14 @@ void MaterialManager::UpdateMutableMaterial(MaterialID id, const Material& newMa
                 assetLoader->UnloadTexture(mat.textureRefs[i]);
             }
             mat.textureRefs[i] = newMat.textureRefs[i];
-            Texture* tex = newMat.textureRefs[i].IsValid() ? assetLoader->LoadTexture(newMat.textureRefs[i]) : nullptr;
+            Assets::Texture* tex = newMat.textureRefs[i].IsValid() ? assetLoader->LoadTexture(newMat.textureRefs[i]) : nullptr;
             texIdxRef(i) = tex ? static_cast<int32_t>(tex->bindlessHandle.index) : -1;
         }
 
         if (mat.samplerDesc[i] != newMat.samplerDesc[i]) {
             assetLoader->UnloadSampler(mat.samplerDesc[i]);
             mat.samplerDesc[i] = newMat.samplerDesc[i];
-            Sampler* s = assetLoader->LoadSampler(mat.samplerDesc[i]);
+            Assets::Sampler* s = assetLoader->LoadSampler(mat.samplerDesc[i]);
             samplerIdxRef(i) = s ? static_cast<int32_t>(s->bindlessHandle.index) : ASSET_SAMPLER_LINEAR_BINDLESS_INDEX;
         }
     }
@@ -339,7 +339,7 @@ void MaterialManager::ResolveMissingTextures()
 {
     int32_t resolvedCount = 0;
     for (auto pair : materials) {
-        Material& mat = pair.value;
+        Assets::Material& mat = pair.value;
         if (!mat.bIsRuntimeLoaded) { continue; }
 
         auto texIdxRef = [&](int32_t slot) -> int32_t& {
@@ -355,7 +355,7 @@ void MaterialManager::ResolveMissingTextures()
 
         for (int32_t i = 0; i < 6; ++i) {
             if (!mat.textureRefs[i].IsValid() || texIdxRef(i) != -1) { continue; }
-            Texture* tex = assetLoader->LoadTexture(mat.textureRefs[i]);
+            Assets::Texture* tex = assetLoader->LoadTexture(mat.textureRefs[i]);
             if (tex) {
                 texIdxRef(i) = static_cast<int32_t>(tex->bindlessHandle.index);
                 resolvedCount++;
@@ -368,10 +368,10 @@ void MaterialManager::ResolveMissingTextures()
     }
 }
 
-void MaterialManager::RebindTexture(TextureID textureId, int32_t bindlessIndex)
+void MaterialManager::RebindTexture(Assets::TextureID textureId, int32_t bindlessIndex)
 {
     for (auto pair : materials) {
-        Material& mat = pair.value;
+        Assets::Material& mat = pair.value;
         for (int32_t i = 0; i < 6; ++i) {
             if (mat.textureRefs[i] != textureId) { continue; }
             if (i < 4) {
@@ -385,7 +385,7 @@ void MaterialManager::RebindTexture(TextureID textureId, int32_t bindlessIndex)
     }
 }
 
-void MaterialManager::MarkDirty(MaterialID id)
+void MaterialManager::MarkDirty(Assets::MaterialID id)
 {
     const uint32_t* index = idToEntryMap.Find(id);
     if (index) { MarkDirtyIndex(*index); }
@@ -397,19 +397,19 @@ void MaterialManager::MarkDirtyIndex(uint32_t index)
     changedDirty.Mark(index);
 }
 
-MaterialID MaterialManager::FindMutableMaterial(StringID name) const
+Assets::MaterialID MaterialManager::FindMutableMaterial(StringID name) const
 {
     return materialCatalog.FindByName(name);
 }
 
-const Material* MaterialManager::GetMaterial(MaterialID id) const
+const Assets::Material* MaterialManager::GetMaterial(Assets::MaterialID id) const
 {
     return materials.Find(id);
 }
 
-MaterialProperties MaterialManager::GetProperties(MaterialID id) const
+MaterialProperties MaterialManager::GetProperties(Assets::MaterialID id) const
 {
-    const Material* mat = materials.Find(id);
+    const Assets::Material* mat = materials.Find(id);
     if (mat == nullptr) {
         return MaterialProperties();
     }
@@ -417,9 +417,9 @@ MaterialProperties MaterialManager::GetProperties(MaterialID id) const
     return mat->props;
 }
 
-Core::RenderMaterial MaterialManager::GetRenderMaterial(MaterialID id) const
+Render::RenderMaterial MaterialManager::GetRenderMaterial(Assets::MaterialID id) const
 {
-    const Material* mat = materials.Find(id);
+    const Assets::Material* mat = materials.Find(id);
     if (mat == nullptr) {
         return GetDefaultRenderMaterial();
     }
@@ -427,9 +427,9 @@ Core::RenderMaterial MaterialManager::GetRenderMaterial(MaterialID id) const
     return {mat->props, mat->fragmentShader, mat->lightingShader};
 }
 
-bool MaterialManager::MoveMutableMaterial(MaterialID id, std::string_view subDirectory)
+bool MaterialManager::MoveMutableMaterial(Assets::MaterialID id, std::string_view subDirectory)
 {
-    Material* mat = materials.Find(id);
+    Assets::Material* mat = materials.Find(id);
     if (!mat || mat->bSynthesized || mat->sourcePath.IsEmpty()) { return false; }
 
     Core::Path newDir = Platform::GetAssetPath() / "materials";
@@ -448,7 +448,7 @@ bool MaterialManager::MoveMutableMaterial(MaterialID id, std::string_view subDir
     return true;
 }
 
-bool MaterialManager::DeleteMutableMaterial(MaterialID id)
+bool MaterialManager::DeleteMutableMaterial(Assets::MaterialID id)
 {
     auto it = materials.Find(id);
     if (it == nullptr) { return false; }
@@ -465,9 +465,9 @@ bool MaterialManager::DeleteMutableMaterial(MaterialID id)
     return true;
 }
 
-bool MaterialManager::RenameMutableMaterial(MaterialID id, std::string_view newName)
+bool MaterialManager::RenameMutableMaterial(Assets::MaterialID id, std::string_view newName)
 {
-    Material* mat = materials.Find(id);
+    Assets::Material* mat = materials.Find(id);
     if (!mat || mat->bSynthesized) { return false; }
 
     const StringID newSid(newName.data(), newName.size());
@@ -512,9 +512,9 @@ void MaterialManager::CreateMaterial(std::string_view name, std::string_view sub
     fileName.Append(".wmaterial");
     const Core::Path matPath = matDir / fileName.c_str();
 
-    Material mat{};
+    Assets::Material mat{};
     mat.name = Core::InlineString<128>(name);
-    mat.id = MaterialID{Random::NextU64()};
+    mat.id = Assets::MaterialID{Random::NextU64()};
     mat.props = GetDefaultMaterialProperties();
     mat.fragmentShader = GetDefaultMaterialFragmentShader();
     mat.lightingShader = GetDefaultMaterialLightingShader();
@@ -547,22 +547,22 @@ void MaterialManager::Scan()
     }
 
     // In-use materials keep their entry and definition until they retire.
-    materialCatalog.Prune(generation, [this](MaterialID id, const CachedMaterialFile&) { return idToEntryMap.Contains(id); });
-    textMaterialCatalog.Prune(generation, [](TextMaterialID, const CachedMaterialFile&) { return false; });
+    materialCatalog.Prune(generation, [this](Assets::MaterialID id, const CachedMaterialFile&) { return idToEntryMap.Contains(id); });
+    textMaterialCatalog.Prune(generation, [](Assets::TextMaterialID, const CachedMaterialFile&) { return false; });
     materialCatalog.RebuildNames();
     textMaterialCatalog.RebuildNames();
 
-    Core::Vector<MaterialID> goneMaterials(&memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
+    Core::Vector<Assets::MaterialID> goneMaterials(&memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     for (const auto& [id, mat] : materials) {
         if (!mat.bSynthesized && !materialCatalog.Contains(id)) { goneMaterials.PushBack(id); }
     }
-    for (const MaterialID id : goneMaterials) { materials.Remove(id); }
+    for (const Assets::MaterialID id : goneMaterials) { materials.Remove(id); }
 
-    Core::Vector<TextMaterialID> goneTextMaterials(&memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
+    Core::Vector<Assets::TextMaterialID> goneTextMaterials(&memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     for (const auto& [id, mat] : textMaterials) {
         if (!textMaterialCatalog.Contains(id)) { goneTextMaterials.PushBack(id); }
     }
-    for (const TextMaterialID id : goneTextMaterials) { textMaterials.Remove(id); }
+    for (const Assets::TextMaterialID id : goneTextMaterials) { textMaterials.Remove(id); }
 }
 
 void MaterialManager::ScanMaterialFile(const Core::Path& path, uint32_t generation)
@@ -578,7 +578,7 @@ void MaterialManager::ScanMaterialFile(const Core::Path& path, uint32_t generati
         return;
     }
 
-    const MaterialID id{header->materialId};
+    const Assets::MaterialID id{header->materialId};
     const Core::InlineString<128> name{std::string_view{header->name, strnlen(header->name, WMATERIAL_NAME_LENGTH)}};
     const uint64_t contentVersion = Hash(map.data, map.size);
     const auto [file, bExisted, prevVersion] = materialCatalog.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
@@ -589,10 +589,10 @@ void MaterialManager::ScanMaterialFile(const Core::Path& path, uint32_t generati
     
     // TEMPORARY: permanently loads every definition at scan. Moves behind an acquire in the material revamp, leaving Scan catalog-only.
     const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
-    Material mat = DeserializeMaterial(r, path);
+    Assets::Material mat = Assets::DeserializeMaterial(r, path);
     mat.id = id;
 
-    Material* existing = materials.Find(id);
+    Assets::Material* existing = materials.Find(id);
     if (existing == nullptr) {
         materials[id] = mat;
         return;
@@ -618,7 +618,7 @@ void MaterialManager::ScanTextMaterialFile(const Core::Path& path, uint32_t gene
         return;
     }
 
-    const TextMaterialID id{header->textMaterialId};
+    const Assets::TextMaterialID id{header->textMaterialId};
     const Core::InlineString<128> name{std::string_view{header->name, strnlen(header->name, WTEXT_MATERIAL_NAME_LENGTH)}};
     const uint64_t contentVersion = Hash(map.data, map.size);
     const auto [file, bExisted, prevVersion] = textMaterialCatalog.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
@@ -629,10 +629,10 @@ void MaterialManager::ScanTextMaterialFile(const Core::Path& path, uint32_t gene
 
     // TEMPORARY: permanently loads every definition at scan. Moves behind an acquire in the material revamp, leaving Scan catalog-only.
     const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
-    TextMaterial mat = DeserializeTextMaterial(r, path);
+    Assets::TextMaterial mat = Assets::DeserializeTextMaterial(r, path);
     mat.id = id;
 
-    TextMaterial* existing = textMaterials.Find(id);
+    Assets::TextMaterial* existing = textMaterials.Find(id);
     if (existing == nullptr) {
         textMaterials[id] = mat;
         return;
@@ -652,8 +652,8 @@ void MaterialManager::CreateTextMaterial(std::string_view name)
     fileName.Append(".wtextmaterial");
     const Core::Path matPath = matDir / fileName.c_str();
 
-    TextMaterial mat{};
-    mat.id = TextMaterialID{Random::NextU64()};
+    Assets::TextMaterial mat{};
+    mat.id = Assets::TextMaterialID{Random::NextU64()};
     mat.name = Core::InlineString<128>(name);
     mat.sourcePath = matPath;
 
@@ -674,9 +674,9 @@ void MaterialManager::CreateTextMaterial(std::string_view name)
     ctx->rescan.bMaterials.store(true, std::memory_order_release);
 }
 
-void MaterialManager::UpdateTextMaterial(TextMaterialID id, const TextMaterial& newMat, bool bSerialize)
+void MaterialManager::UpdateTextMaterial(Assets::TextMaterialID id, const Assets::TextMaterial& newMat, bool bSerialize)
 {
-    TextMaterial* mat = textMaterials.Find(id);
+    Assets::TextMaterial* mat = textMaterials.Find(id);
     if (!mat) { return; }
 
     mat->colorTint = newMat.colorTint;
@@ -697,9 +697,9 @@ void MaterialManager::UpdateTextMaterial(TextMaterialID id, const TextMaterial& 
     }
 }
 
-bool MaterialManager::DeleteTextMaterial(TextMaterialID id)
+bool MaterialManager::DeleteTextMaterial(Assets::TextMaterialID id)
 {
-    const TextMaterial* mat = textMaterials.Find(id);
+    const Assets::TextMaterial* mat = textMaterials.Find(id);
     if (!mat) { return false; }
 
     if (Platform::FileExists(mat->sourcePath) && !Platform::MoveToRecycleBin(mat->sourcePath)) {
@@ -714,9 +714,9 @@ bool MaterialManager::DeleteTextMaterial(TextMaterialID id)
 }
 
 
-bool MaterialManager::RenameTextMaterial(TextMaterialID id, std::string_view newName)
+bool MaterialManager::RenameTextMaterial(Assets::TextMaterialID id, std::string_view newName)
 {
-    TextMaterial* mat = textMaterials.Find(id);
+    Assets::TextMaterial* mat = textMaterials.Find(id);
     if (!mat) { return false; }
 
     const StringID newSid(newName.data(), newName.size());
@@ -750,19 +750,19 @@ bool MaterialManager::RenameTextMaterial(TextMaterialID id, std::string_view new
     return true;
 }
 
-TextMaterialID MaterialManager::FindTextMaterial(StringID name) const
+Assets::TextMaterialID MaterialManager::FindTextMaterial(StringID name) const
 {
     return textMaterialCatalog.FindByName(name);
 }
 
-const TextMaterial* MaterialManager::GetTextMaterial(TextMaterialID id) const
+const Assets::TextMaterial* MaterialManager::GetTextMaterial(Assets::TextMaterialID id) const
 {
     return textMaterials.Find(id);
 }
 
-TextRenderMaterial MaterialManager::GetRenderTextMaterial(TextMaterialID id) const
+TextRenderMaterial MaterialManager::GetRenderTextMaterial(Assets::TextMaterialID id) const
 {
-    const TextMaterial* mat = textMaterials.Find(id);
+    const Assets::TextMaterial* mat = textMaterials.Find(id);
     if (!mat) {
         return TextRenderMaterial{.colorTint = {1.0f, 1.0f, 1.0f, 1.0f}};
     }

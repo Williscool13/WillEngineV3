@@ -15,7 +15,7 @@
 
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "asset-load/resources/physics/collider_generation.h"
+#include "assets/resources/physics/collider_generation.h"
 #include "engine/engine_api.h"
 #include "engine/reflection/reflection_serialize.h"
 #include "engine/components/core_components.h"
@@ -39,13 +39,13 @@ static bool ShapeIsConcaveExotic(const PhysicsShapeDesc& shape)
     const auto* collider = std::get_if<ColliderShape>(&shape.geometry);
     if (!collider) { return false; }
     if (!std::holds_alternative<std::monostate>(collider->proceduralParams)) {
-        return !Engine::CanBuildProceduralCollider(collider->proceduralParams);
+        return !Assets::CanBuildProceduralCollider(collider->proceduralParams);
     }
     if (collider->meshSourceModelId.IsValid()) {
         return collider->bMeshPrecise;
     }
     if (!collider->splineParams.spline.points.IsEmpty()) {
-        return collider->bSplineHollow && Engine::CanBuildHollowSplineCollider(collider->splineParams);
+        return collider->bSplineHollow && Assets::CanBuildHollowSplineCollider(collider->splineParams);
     }
     return collider->text3DSource.IsValid() && collider->text3DSource.bPrecise;
 }
@@ -54,7 +54,7 @@ static void ReleaseColliders(Engine::SystemRegistry& registry, entt::entity enti
 {
     auto* runtime = registry.TryGetMut<PhysicsShapeRuntime>(entity);
     if (!runtime) { return; }
-    for (const Engine::PhysicsColliderHandle handle : runtime->colliders) {
+    for (const Assets::PhysicsColliderHandle handle : runtime->colliders) {
         if (handle.IsValid()) {
             registry.PushCommand({.type = CommandType::ColliderRelease, .payload = {.colliderHandle = handle}});
         }
@@ -190,7 +190,7 @@ void Component::PhysicsBodyDesc::OnEditCommit(Engine::EngineContext* ctx, Engine
 /** Multi-edit replaces a whole shape list with the primary's, so shapes are edited on single selections only. */
 Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const entt::entity entity = edit.Primary();
     const PhysicsBodyDesc before = edit.Get<PhysicsBodyDesc>();
     PhysicsBodyDesc component = before;
@@ -267,8 +267,8 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
         ImGui::BeginDisabled(edit.IsMulti());
         if (edit.IsMulti()) { ImGui::TextDisabled("Shapes are edited one entity at a time"); }
 
-        const glm::mat4 view = registry.Frame<Core::RenderView>().currentViewData.view;
-        const glm::mat4 proj = registry.Frame<Core::RenderView>().currentViewData.proj;
+        const glm::mat4 view = registry.Frame<Render::RenderView>().currentViewData.view;
+        const glm::mat4 proj = registry.Frame<Render::RenderView>().currentViewData.proj;
         auto* transform = registry.TryGet<TransformComponent>(entity);
 
         auto renderShapeContent = [&](PhysicsShapeDesc& shape) {
@@ -277,15 +277,15 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
 
             bool bRenderSourceExotic = false;
             if (auto* pm = registry.TryGet<ProceduralMeshComponent>(entity)) {
-                bRenderSourceExotic = !std::holds_alternative<std::monostate>(pm->params) && !Engine::CanBuildProceduralCollider(pm->params);
+                bRenderSourceExotic = !std::holds_alternative<std::monostate>(pm->params) && !Assets::CanBuildProceduralCollider(pm->params);
             }
 
-            Engine::StaticModelHandle fitHandle{};
+            Assets::StaticModelHandle fitHandle{};
             if (auto* rt = registry.TryGet<MeshRuntime>(entity)) {
                 fitHandle = rt->modelHandle;
             }
-            const Engine::StaticModel* fitModel = fitHandle.IsValid() ? registry.Assets().GetModel(fitHandle) : nullptr;
-            const bool bModelLoaded = fitModel && fitModel->modelLoadState == Engine::StaticModel::ModelLoadState::Loaded;
+            const Assets::StaticModel* fitModel = fitHandle.IsValid() ? registry.Assets().GetModel(fitHandle) : nullptr;
+            const bool bModelLoaded = fitModel && fitModel->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded;
 
             static constexpr const char* kShapeTypes[] = {"Box", "Sphere", "Capsule", "Collider"};
             static constexpr size_t COLLIDER_INDEX = 3;
@@ -377,10 +377,10 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
                         ImGui::Text("Mesh Source: Procedural %s", kProceduralNames[idx]);
                     }
                     bHasAny = true;
-                    if (auto* terrace = std::get_if<Engine::TerraceParams>(&collider->proceduralParams)) {
-                        bool bRamp = terrace->profile == Engine::TerraceProfile::Ramp;
+                    if (auto* terrace = std::get_if<Assets::TerraceParams>(&collider->proceduralParams)) {
+                        bool bRamp = terrace->profile == Assets::TerraceProfile::Ramp;
                         if (ImGui::Checkbox("Ramp Collision", &bRamp)) {
-                            terrace->profile = bRamp ? Engine::TerraceProfile::Ramp : Engine::TerraceProfile::Steps;
+                            terrace->profile = bRamp ? Assets::TerraceProfile::Ramp : Assets::TerraceProfile::Steps;
                             bAnyChange = true;
                         }
                         if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Collide with the slope through the step nosings, whatever the mesh draws; Auto-Fit copies the mesh's profile back"); }
@@ -390,7 +390,7 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
                     ImGui::Text("Mesh Source: Procedural Spline");
                     bHasAny = true;
 
-                    const bool bHollowEligible = Engine::CanBuildHollowSplineCollider(collider->splineParams);
+                    const bool bHollowEligible = Assets::CanBuildHollowSplineCollider(collider->splineParams);
                     ImGui::BeginDisabled(bIsDynamic || !bHollowEligible);
                     bAnyChange |= ImGui::Checkbox("Hollow (Triangle Mesh)", &collider->bSplineHollow);
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -424,7 +424,7 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
                     const bool bShouldClearMesh = ImGui::SmallButton("X");
                     ImGui::PopStyleColor();
                     if (bShouldClearMesh) {
-                        collider->meshSourceModelId = Engine::ModelID::INVALID;
+                        collider->meshSourceModelId = Assets::ModelID::INVALID;
                         collider->meshSourceNodeIndex = ~0u;
                         collider->proceduralParams = std::monostate{};
                         collider->proceduralRepeat = {};
@@ -465,7 +465,7 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
             const Vec3 entityRight = world.rotation * Vec3(1.0f, 0.0f, 0.0f);
             const Vec3 entityUp = world.rotation * Vec3(0.0f, 1.0f, 0.0f);
             const Vec3 entityForward = world.rotation * Vec3(0.0f, 0.0f, 1.0f);
-            const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+            const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
 
             const Vec4 viewport{
                 static_cast<float>(ctx->windowContext.viewportOffsetX),

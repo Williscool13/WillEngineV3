@@ -27,11 +27,11 @@ ALLOWED = {
     "utils": ["core", "platform"],
     "physics": LOW,
     "render": LOW,
-    "audio": LOW + ["render", "asset-load"],
-    "asset-load": LOW + ["render", "audio"],
-    "editor": LOW + ["render", "asset-load", "audio"],
-    "engine": LOW + ["physics", "render", "asset-load", "audio", "editor"],
-    "game": LOW + ["physics", "render", "asset-load", "audio", "editor", "engine"],
+    "audio": LOW + ["render", "assets"],
+    "assets": LOW + ["render", "audio"],
+    "editor": LOW + ["render", "assets", "audio"],
+    "engine": LOW + ["physics", "render", "assets", "audio", "editor"],
+    "game": LOW + ["physics", "render", "assets", "audio", "editor", "engine"],
 }
 
 # Core reads this one through CORE_ALLOC_TAGS_DIR on purpose, so every module does.

@@ -19,7 +19,7 @@ void UpdateEditorCamera(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
 void BuildViewFamily(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
-Core::ViewData BuildPerspectiveView(glm::vec3 pos, glm::vec3 forward, glm::vec3 up, float aspectRatio, float fovRadians, float nearPlane);
+Render::ViewData BuildPerspectiveView(glm::vec3 pos, glm::vec3 forward, glm::vec3 up, float aspectRatio, float fovRadians, float nearPlane);
 } // Engine
 
 #endif //WILL_ENGINE_CAMERA_SYSTEM_H

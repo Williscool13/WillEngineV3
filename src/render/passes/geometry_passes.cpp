@@ -404,9 +404,9 @@ void AddMeshletCompaction(RenderGraph& graph, PipelineManager* pipelineManager, 
 
 RDGTexture SetupGeometryPass(RenderGraph& graph,
                              PipelineManager* pipelineManager,
-                             const Core::ViewFamily& viewFamily,
+                             const Render::ViewFamily& viewFamily,
                              const SceneBufferSizes& bufferSizes,
-                             const Core::DebugRenderParams& debug,
+                             const Render::DebugRenderParams& debug,
                              Core::Extent2D renderExtent,
                              const RenderTargets& targets,
                              const SceneResources& scene,
@@ -708,12 +708,12 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
 
 GeometryFrame SetupVisibilityBucketingPass(RenderGraph& graph,
                                            PipelineManager* pipelineManager,
-                                           const Core::ViewFamily& viewFamily,
+                                           const Render::ViewFamily& viewFamily,
                                            Core::Extent2D renderExtent,
                                            const RenderTargets& targets,
                                            const SceneResources& scene,
                                            uint32_t sceneIndex,
-                                           Core::BucketDebugMode bucketDebugMode,
+                                           Render::BucketDebugMode bucketDebugMode,
                                            VisibilityBucketTiles& outTiles)
 {
     ZoneScoped;
@@ -729,8 +729,8 @@ GeometryFrame SetupVisibilityBucketingPass(RenderGraph& graph,
     const RDGBuffer lightingTileList = graph.CreateBuffer(LIGHTING_TILE_LIST_BUFFER, static_cast<VkDeviceSize>(lightingCount) * tileCapacity * sizeof(uint32_t));
     outTiles.shadingTileList = shadingTileList;
 
-    const bool bShadeDebug = bucketDebugMode == Core::BucketDebugMode::ShadeBuckets || bucketDebugMode == Core::BucketDebugMode::ShadeHeat;
-    const bool bLightDebug = bucketDebugMode == Core::BucketDebugMode::LightBuckets || bucketDebugMode == Core::BucketDebugMode::LightHeat;
+    const bool bShadeDebug = bucketDebugMode == Render::BucketDebugMode::ShadeBuckets || bucketDebugMode == Render::BucketDebugMode::ShadeHeat;
+    const bool bLightDebug = bucketDebugMode == Render::BucketDebugMode::LightBuckets || bucketDebugMode == Render::BucketDebugMode::LightHeat;
     const GeometryFrame frame{.lightingTileList = lightingTileList};
     if (bShadeDebug || bLightDebug) {
         const uint32_t words = bShadeDebug ? MAX_SHADE_BUCKETS / 32 : MAX_LIGHTING_BUCKETS / 32;
@@ -798,7 +798,7 @@ GeometryFrame SetupVisibilityBucketingPass(RenderGraph& graph,
 
 void SetupVisibilityShadingPass(RenderGraph& graph,
                                 PipelineManager* pipelineManager,
-                                const Core::ViewFamily& viewFamily,
+                                const Render::ViewFamily& viewFamily,
                                 Core::Extent2D renderExtent,
                                 const RenderTargets& targets,
                                 const SceneResources& scene,
@@ -890,22 +890,22 @@ void SetupVisibilityShadingPass(RenderGraph& graph,
 
 void SetupBucketDebugPass(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene,
                           const VisibilityBucketTiles& tiles,
-                          Core::BucketDebugMode bucketDebugMode)
+                          Render::BucketDebugMode bucketDebugMode)
 {
     ZoneScoped;
-    if (bucketDebugMode == Core::BucketDebugMode::Off) {
+    if (bucketDebugMode == Render::BucketDebugMode::Off) {
         return;
     }
     if (!tiles.tileBits.IsValid()) {
         return;
     }
-    const bool bLighting = bucketDebugMode == Core::BucketDebugMode::LightBuckets || bucketDebugMode == Core::BucketDebugMode::LightHeat;
-    const bool bHeat = bucketDebugMode == Core::BucketDebugMode::ShadeHeat || bucketDebugMode == Core::BucketDebugMode::LightHeat;
+    const bool bLighting = bucketDebugMode == Render::BucketDebugMode::LightBuckets || bucketDebugMode == Render::BucketDebugMode::LightHeat;
+    const bool bHeat = bucketDebugMode == Render::BucketDebugMode::ShadeHeat || bucketDebugMode == Render::BucketDebugMode::LightHeat;
     const uint32_t tilesX = (renderExtent.width + BUCKET_TILE_SIZE - 1) / BUCKET_TILE_SIZE;
     const uint32_t tilesY = (renderExtent.height + BUCKET_TILE_SIZE - 1) / BUCKET_TILE_SIZE;
     const RDGTexture debugTarget = graph.CreateTexture(BUCKET_DEBUG_TARGET, TextureInfo{VK_FORMAT_R16G16B16A16_SFLOAT, renderExtent.width, renderExtent.height, 1}, {std::nullopt}, true);

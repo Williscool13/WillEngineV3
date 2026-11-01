@@ -24,7 +24,7 @@
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render/static_mesh_component.h"
 #include "engine/include/engine_context.h"
-#include "asset-load/resources/physics/physics_collider_asset.h"
+#include "assets/resources/physics/physics_collider_asset.h"
 #include "engine/systems/command_queue.h"
 #include "engine/systems/scene_system.h"
 #include "game/ballance/lava/lava_component.h"
@@ -36,11 +36,11 @@
 
 namespace Ballance
 {
-static glm::mat4 NodeModelSpace(const Core::HeapArray<Engine::Node>& nodes, uint32_t nodeIndex)
+static glm::mat4 NodeModelSpace(const Core::HeapArray<Assets::Node>& nodes, uint32_t nodeIndex)
 {
     glm::mat4 m(1.0f);
     for (uint32_t n = nodeIndex; n != ~0u; n = nodes[n].parent) {
-        const Engine::Node& node = nodes[n];
+        const Assets::Node& node = nodes[n];
         m = glm::translate(glm::mat4(1.0f), node.localTranslation) * glm::mat4_cast(node.localRotation) * glm::scale(glm::mat4(1.0f), node.localScale) * m;
     }
     return m;
@@ -62,7 +62,7 @@ static glm::vec3 LimitAlignment(const glm::vec3& v, const glm::vec3& axis, float
 static void ReleaseBreakableRuntime(Engine::IAssetLoader* assetLoader, Component::BreakableRuntime& runtime)
 {
     if (runtime.model.IsValid()) { assetLoader->UnloadModel(runtime.model); }
-    for (const Engine::PhysicsColliderHandle handle : runtime.colliders) {
+    for (const Assets::PhysicsColliderHandle handle : runtime.colliders) {
         if (handle.IsValid()) { assetLoader->UnloadCollider(handle); }
     }
     runtime.model = {};
@@ -136,12 +136,12 @@ void AcquireBreakableAssets(Engine::EngineContext* ctx, Engine::EngineState* sta
         acquired.PushBack(entity);
     }
     for (const entt::entity entity : acquired) {
-        const Engine::ModelID brokenModelId = registry.Get<Component::BreakableComponent>(entity).brokenModelId;
+        const Assets::ModelID brokenModelId = registry.Get<Component::BreakableComponent>(entity).brokenModelId;
         const auto* meta = assetLoader->GetModelMetadata(brokenModelId);
         Component::BreakableRuntime runtime{.model = assetLoader->LoadModel(brokenModelId)};
         for (uint32_t n = 0; n < meta->nodes.Size() && !runtime.colliders.IsFull(); ++n) {
             if (meta->nodes[n].meshIndex == ~0u) { continue; }
-            runtime.colliders.PushBack(assetLoader->LoadModelCollider(brokenModelId, Engine::PhysicsColliderKind::ConvexHull, n));
+            runtime.colliders.PushBack(assetLoader->LoadModelCollider(brokenModelId, Assets::PhysicsColliderKind::ConvexHull, n));
         }
         registry.Set<Component::BreakableRuntime>(entity, runtime);
     }
@@ -183,31 +183,31 @@ void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, En
     }
 }
 
-static const Engine::StaticModel* FindBrokenModel(Engine::EngineContext* ctx, entt::entity entity, const Engine::SystemRegistry& registry)
+static const Assets::StaticModel* FindBrokenModel(Engine::EngineContext* ctx, entt::entity entity, const Engine::SystemRegistry& registry)
 {
     const auto* runtime = registry.Has<Component::BreakableComponent>(entity) ? registry.TryGet<Component::BreakableRuntime>(entity) : nullptr;
     if (!runtime) { return nullptr; }
-    const Engine::StaticModel* brokenModel = registry.Assets().GetModel(runtime->model);
-    return brokenModel && brokenModel->modelLoadState == Engine::StaticModel::ModelLoadState::Loaded ? brokenModel : nullptr;
+    const Assets::StaticModel* brokenModel = registry.Assets().GetModel(runtime->model);
+    return brokenModel && brokenModel->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded ? brokenModel : nullptr;
 }
 
 static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const entt::entity& entity)
 {
     ZoneScoped;
     if (!registry.Valid(entity)) { return; }
-    const Engine::StaticModel* brokenModel = FindBrokenModel(ctx, entity, registry);
+    const Assets::StaticModel* brokenModel = FindBrokenModel(ctx, entity, registry);
     if (!brokenModel) { return; }
     const auto* breakable = registry.TryGet<Component::BreakableComponent>(entity);
 
-    const Core::HeapArray<Engine::Node>& nodes = brokenModel->modelData.nodes;
-    const Core::HeapArray<Engine::MeshInformation>& meshes = brokenModel->modelData.meshes;
+    const Core::HeapArray<Assets::Node>& nodes = brokenModel->modelData.nodes;
+    const Core::HeapArray<Assets::MeshInformation>& meshes = brokenModel->modelData.meshes;
     uint32_t shardCount = 0;
-    for (const Engine::Node& node : nodes) {
+    for (const Assets::Node& node : nodes) {
         if (node.meshIndex < meshes.Size()) { ++shardCount; }
     }
     if (shardCount == 0) { return; }
 
-    const Engine::ModelID brokenModelId = breakable->brokenModelId;
+    const Assets::ModelID brokenModelId = breakable->brokenModelId;
     const float scatterSpeed = breakable->scatterSpeed;
     const float scatterSpin = breakable->scatterSpin;
 
@@ -267,7 +267,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
 
         glm::vec3 boundsMin(1e30f);
         glm::vec3 boundsMax(-1e30f);
-        for (const Engine::PrimitiveProperty& primitive : meshes[meshIndex].primitiveProperties) {
+        for (const Assets::PrimitiveProperty& primitive : meshes[meshIndex].primitiveProperties) {
             boundsMin = glm::min(boundsMin, primitive.boundingBoxMin);
             boundsMax = glm::max(boundsMax, primitive.boundingBoxMax);
         }

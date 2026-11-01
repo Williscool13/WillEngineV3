@@ -10,7 +10,7 @@
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamilyDebugDraws;
 }
@@ -44,7 +44,7 @@ struct LocalDDGIVolumeComponent
     /**
      * Draws the fully-owned interior (the window minus its one-cell fade band); the outer window is never drawn. Face crosses only when bCrosses (selected / editing).
      */
-    static void DrawWindow(Core::ViewFamilyDebugDraws& debugDraws, const Vec3& centre, float spacing, const Vec4& color, float lineWidth, bool bCrosses);
+    static void DrawWindow(Render::ViewFamilyDebugDraws& debugDraws, const Vec3& centre, float spacing, const Vec4& color, float lineWidth, bool bCrosses);
 
     /** Lattice min corner for an authored centre. */
     static Vec3 WindowCorner(const Vec3& centre, float spacing);

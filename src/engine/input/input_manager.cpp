@@ -4,7 +4,7 @@
 
 #include "input_manager.h"
 
-namespace Core
+namespace Engine
 {
 InputManager::InputManager(uint32_t w, uint32_t h)
 {
@@ -178,4 +178,4 @@ void InputManager::UpdateWindowExtent(const uint32_t w, const uint32_t h)
     windowExtents = Vec2(static_cast<float>(w), static_cast<float>(h));
 }
 
-} // Core
+} // Engine

@@ -58,6 +58,11 @@ public: // Thread-Safe
 
     void PushLoadComplete(const PipelineLoadComplete& complete) { loadCompleteQueue.enqueue(complete); }
 
+    [[nodiscard]] int32_t GetRegisteredPipelineCount() const { return registeredComputeCount + registeredGraphicsCount; }
+
+    /** Pipelines with a usable entry, so a hot reload does not count twice. */
+    [[nodiscard]] int32_t GetLoadedPipelineCount() const { return loadedPipelineCount.load(std::memory_order_relaxed); }
+
     PipelineEntry GetPipelineEntrySnapshot(StringID pipelineId);
 
 public:
@@ -120,7 +125,7 @@ public:
     /** Bucket index of a lighting shader. Unregistered ids report 0, matching GetLightingShaderType. */
     uint32_t GetLightingShaderIndex(StringID pipelineId) const;
 
-    StringID ResolveLightingShaderForMode(StringID pipelineId, Core::LightingMode mode) const;
+    StringID ResolveLightingShaderForMode(StringID pipelineId, Render::LightingMode mode) const;
 
     /**
      * Lighting pipelines whose output contract matches the mode, in registration order. Anything outside this set is
@@ -128,7 +133,7 @@ public:
      * @param mode
      * @param arena backs the returned vector
      */
-    Core::ArenaFixedVector<StringID> GetLightingPipelinesForMode(Core::LightingMode mode, Core::Arena& arena) const;
+    Core::ArenaFixedVector<StringID> GetLightingPipelinesForMode(Render::LightingMode mode, Core::Arena& arena) const;
 
 private:
     void SubmitPipelineLoad(PipelineData* data);
@@ -183,6 +188,7 @@ private:
 
     int32_t registeredComputeCount{0};
     int32_t registeredGraphicsCount{0};
+    std::atomic<int32_t> loadedPipelineCount{0};
 
     int32_t pendingPipelineLogCount{0};
     std::chrono::steady_clock::time_point pipelineLastActivity{};

@@ -37,7 +37,7 @@ void ClearFocus(Context& ui, Clay_ElementId id)
 DragResult DragBehavior(Engine::EngineState* state, Clay_ElementId id, DragState& drag, Vec2& value, float dragThresholdPx)
 {
     const bool hovered = Clay_PointerOver(id);
-    const Core::ActionState& pointer = state->input.GetActionState(Engine::Actions::ACTION_UI_POINTER_DOWN);
+    const Engine::ActionState& pointer = state->input.GetActionState(Engine::Actions::ACTION_UI_POINTER_DOWN);
 
     DragResult result{};
 
@@ -69,7 +69,7 @@ DragResult DragBehavior(Engine::EngineState* state, Clay_ElementId id, DragState
 
 // ---- Widgets ----
 
-static int32_t CaretFromLocalX(const Engine::IAssetLoader* assetLoader, Engine::FontHandle font, const char* text, int32_t len, float localX, float fontSize)
+static int32_t CaretFromLocalX(const Engine::IAssetLoader* assetLoader, Assets::FontHandle font, const char* text, int32_t len, float localX, float fontSize)
 {
     float x = 0.0f;
     for (int32_t i = 0; i < len; ++i) {
@@ -293,22 +293,22 @@ Panel::~Panel()
 
 namespace Engine
 {
-static const char* DenoiserModeName(Core::ReSTIRParams::DenoiserMode mode)
+static const char* DenoiserModeName(Render::ReSTIRParams::DenoiserMode mode)
 {
     switch (mode) {
-        case Core::ReSTIRParams::DenoiserMode::None: return "None";
-        case Core::ReSTIRParams::DenoiserMode::ATrous: return "ATrous";
-        case Core::ReSTIRParams::DenoiserMode::ASVGF: return "ASVGF";
-        case Core::ReSTIRParams::DenoiserMode::RELAX: return "RELAX";
-        case Core::ReSTIRParams::DenoiserMode::ReBLUR: return "ReBLUR";
-        case Core::ReSTIRParams::DenoiserMode::NRD: return "NRD";
+        case Render::ReSTIRParams::DenoiserMode::None: return "None";
+        case Render::ReSTIRParams::DenoiserMode::ATrous: return "ATrous";
+        case Render::ReSTIRParams::DenoiserMode::ASVGF: return "ASVGF";
+        case Render::ReSTIRParams::DenoiserMode::RELAX: return "RELAX";
+        case Render::ReSTIRParams::DenoiserMode::ReBLUR: return "ReBLUR";
+        case Render::ReSTIRParams::DenoiserMode::NRD: return "NRD";
     }
     return "None";
 }
 
 static void AppendDiffuseGIModeText(Core::InlineString<48>& out, const Engine::LightingState& lighting)
 {
-    if (lighting.groundTruthMode == Core::GroundTruthMode::GI || lighting.groundTruthMode == Core::GroundTruthMode::Full) {
+    if (lighting.groundTruthMode == Render::GroundTruthMode::GI || lighting.groundTruthMode == Render::GroundTruthMode::Full) {
         out.Append("Ground Truth");
         return;
     }
@@ -324,7 +324,7 @@ static void AppendDiffuseGIModeText(Core::InlineString<48>& out, const Engine::L
 
 void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    const Core::FrameBuffer& frameBuffer = registry.Frame<Core::FrameBuffer>();
+    const Render::FrameBuffer& frameBuffer = registry.Frame<Render::FrameBuffer>();
     Clay_SetLayoutDimensions({static_cast<float>(ctx->windowContext.viewportWidth), static_cast<float>(ctx->windowContext.viewportHeight)});
 
     Clay_UpdateScrollContainers(true, Clay_Vector2{state->input.uiScrollAccum.x, state->input.uiScrollAccum.y}, frameBuffer.timeFrame.deltaTime);
@@ -486,7 +486,7 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
         const auto renderHeight = static_cast<uint32_t>(static_cast<float>(ctx->windowContext.viewportHeight) * state->projectConfig.resolutionScale);
         const auto resText = Core::InlineString<64>::Format("Res: %ux%u (%.0f%%)", renderWidth, renderHeight, state->projectConfig.resolutionScale * 100.0f);
 
-        const Core::PostProcessConfiguration& pp = state->lighting.postProcess;
+        const Render::PostProcessConfiguration& pp = state->lighting.postProcess;
         Core::InlineString<160> ppSummary("PP:");
         bool bAnyPPActive = false;
         auto appendPPTag = [&](bool bEnabled, const char* tag) {
@@ -564,8 +564,8 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
     const auto vpWidth = static_cast<float>(ctx->windowContext.viewportWidth);
     const auto vpHeight = static_cast<float>(ctx->windowContext.viewportHeight);
 
-    Core::ViewFamilyUI& ui = registry.FrameMut<Core::ViewFamilyUI>();
-    const Engine::Font* uiFont = registry.Assets().GetFont(state->uiFont);
+    Render::ViewFamilyUI& ui = registry.FrameMut<Render::ViewFamilyUI>();
+    const Assets::Font* uiFont = registry.Assets().GetFont(state->uiFont);
 
     for (int32_t i = 0; i < renderCommands.length; ++i) {
         const Clay_RenderCommand& cmd = renderCommands.internalArray[i];
@@ -574,27 +574,27 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
             case CLAY_RENDER_COMMAND_TYPE_SCISSOR_START:
             {
                 const Clay_BoundingBox& bb = cmd.boundingBox;
-                Core::UIDrawCommand dc{.type = Core::UICommandType::ScissorPush};
-                dc.scissor = Core::UIScissorCommand{static_cast<int32_t>(bb.x), static_cast<int32_t>(bb.y), static_cast<uint32_t>(bb.width), static_cast<uint32_t>(bb.height)};
+                Render::UIDrawCommand dc{.type = Render::UICommandType::ScissorPush};
+                dc.scissor = Render::UIScissorCommand{static_cast<int32_t>(bb.x), static_cast<int32_t>(bb.y), static_cast<uint32_t>(bb.width), static_cast<uint32_t>(bb.height)};
                 ui.uiDrawList.PushBack(dc);
                 break;
             }
             case CLAY_RENDER_COMMAND_TYPE_SCISSOR_END:
             {
-                ui.uiDrawList.PushBack(Core::UIDrawCommand{.type = Core::UICommandType::ScissorPop});
+                ui.uiDrawList.PushBack(Render::UIDrawCommand{.type = Render::UICommandType::ScissorPop});
                 break;
             }
             case CLAY_RENDER_COMMAND_TYPE_OVERLAY_COLOR_START:
             {
                 const Clay_Color& c = cmd.renderData.overlayColor.color;
-                Core::UIDrawCommand dc{.type = Core::UICommandType::OverlayPush};
-                dc.overlay = Core::UIOverlayColorCommand{.color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f}};
+                Render::UIDrawCommand dc{.type = Render::UICommandType::OverlayPush};
+                dc.overlay = Render::UIOverlayColorCommand{.color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f}};
                 ui.uiDrawList.PushBack(dc);
                 break;
             }
             case CLAY_RENDER_COMMAND_TYPE_OVERLAY_COLOR_END:
             {
-                ui.uiDrawList.PushBack(Core::UIDrawCommand{.type = Core::UICommandType::OverlayPop});
+                ui.uiDrawList.PushBack(Render::UIDrawCommand{.type = Render::UICommandType::OverlayPop});
                 break;
             }
             case CLAY_RENDER_COMMAND_TYPE_RECTANGLE:
@@ -602,8 +602,8 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
                 const Clay_BoundingBox& bb = cmd.boundingBox;
                 const Clay_Color& c = cmd.renderData.rectangle.backgroundColor;
                 const Clay_CornerRadius& cr = cmd.renderData.rectangle.cornerRadius;
-                Core::UIDrawCommand dc{.type = Core::UICommandType::Rect};
-                dc.rect = Core::UIRectDrawCall{
+                Render::UIDrawCommand dc{.type = Render::UICommandType::Rect};
+                dc.rect = Render::UIRectDrawCall{
                     .color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f},
                     .cornerRadius = {cr.topLeft, cr.topRight, cr.bottomLeft, cr.bottomRight},
                     .pxMin = {bb.x, bb.y},
@@ -624,8 +624,8 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
                                       ? Vec4{1.0f, 1.0f, 1.0f, 1.0f}
                                       : Vec4{tc.r / 255.0f, tc.g / 255.0f, tc.b / 255.0f, tc.a / 255.0f};
                 const Clay_CornerRadius& cr = img.cornerRadius;
-                Core::UIDrawCommand dc{.type = Core::UICommandType::Image};
-                dc.image = Core::UIRenderCommandImage{
+                Render::UIDrawCommand dc{.type = Render::UICommandType::Image};
+                dc.image = Render::UIRenderCommandImage{
                     .pxMin = {bb.x, bb.y},
                     .pxMax = {bb.x + bb.width, bb.y + bb.height},
                     .uvMin = {0.0f, 1.0f}, // y flip: viewport Y-flip in SetupUIRender inverts V
@@ -643,8 +643,8 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
                 const Clay_BoundingBox& bb = cmd.boundingBox;
                 const Clay_BorderRenderData& bd = cmd.renderData.border;
                 const Clay_Color& c = bd.color;
-                Core::UIDrawCommand dc{.type = Core::UICommandType::Border};
-                dc.border = Core::UIBorderDrawCall{
+                Render::UIDrawCommand dc{.type = Render::UICommandType::Border};
+                dc.border = Render::UIBorderDrawCall{
                     .color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f},
                     .borderWidths = {
                         static_cast<float>(bd.width.left),
@@ -685,7 +685,7 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
 
                 for (int32_t ci = 0; ci < td.stringContents.length; ++ci) {
                     const uint32_t cp = static_cast<unsigned char>(td.stringContents.chars[ci]);
-                    const Engine::WGlyphInfo* g = registry.Assets().GetGlyph(state->uiFont, cp);
+                    const Assets::WGlyphInfo* g = registry.Assets().GetGlyph(state->uiFont, cp);
                     if (!g) {
                         cursorX += fontSize * 0.25f;
                         continue;
@@ -713,8 +713,8 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
 
                 if (quadCount == 0) { break; }
 
-                Core::UIDrawCommand dc{.type = Core::UICommandType::Text};
-                dc.text = Core::UITextDrawCall{
+                Render::UIDrawCommand dc{.type = Render::UICommandType::Text};
+                dc.text = Render::UITextDrawCall{
                     .quadOffset = quadStart,
                     .quadCount = quadCount,
                     .fontCurveByteOffset = uiFont->curveByteOffset,

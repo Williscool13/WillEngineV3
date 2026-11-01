@@ -9,7 +9,7 @@
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 
 #include "core/containers/inline_vector.h"
-#include "asset-load/asset_manager_types.h"
+#include "assets/asset_manager_types.h"
 #include "engine/core/registry.h"
 
 namespace Engine::Component
@@ -19,7 +19,7 @@ struct PhysicsShapeRuntime
 {
     static constexpr const char* COMPONENT_NAME = "PhysicsShapeRuntime";
 
-    Core::InlineVector<Engine::PhysicsColliderHandle, 8> colliders;
+    Core::InlineVector<Assets::PhysicsColliderHandle, 8> colliders;
     // potentially also store its type (e.g. compound)
     JPH::ShapeRefC shapeRef;
 

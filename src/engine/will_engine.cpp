@@ -33,7 +33,7 @@
 #include "core/time/time_manager.h"
 #include "core/time/frame_stamp.h"
 #include "core/string_id_table.h"
-#include "asset-load/async_asset_load_manager.h"
+#include "assets/async_asset_load_manager.h"
 #include "audio/audio_manager.h"
 #include "core/containers/arena_fixed_vector.h"
 #include "core/containers/inline_string.h"
@@ -415,7 +415,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     {
         ZoneScopedN("Engine Context");
         engineContext = new(memoryManager.PersistentAllocRaw(sizeof(EngineContext), Core::AllocTag::EngineContext)) EngineContext();
-        inputManager = new(memoryManager.PersistentAllocRaw(sizeof(Core::InputManager), Core::AllocTag::InputManager)) Core::InputManager(w, h);
+        inputManager = new(memoryManager.PersistentAllocRaw(sizeof(Engine::InputManager), Core::AllocTag::InputManager)) Engine::InputManager(w, h);
         timeManager = new(memoryManager.PersistentAllocRaw(sizeof(Core::TimeManager), Core::AllocTag::TimeManager)) Core::TimeManager();
     }
 
@@ -425,7 +425,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         Render::VulkanContext::bForceNoREBAR = Args::GetBool(*launchArgs, ARG_NO_REBAR);
         Render::VulkanContext::bEnableSyncValidation = Args::GetBool(*launchArgs, ARG_SYNCVAL);
         ImGui::SetAllocatorFunctions(ImGuiAlloc, ImGuiFree, &memoryManager);
-        engineRenderSynchronization = new(memoryManager.PersistentAllocRaw(sizeof(Core::FrameSync), Core::AllocTag::FrameSync)) Core::FrameSync(memoryManager);
+        engineRenderSynchronization = new(memoryManager.PersistentAllocRaw(sizeof(Render::FrameSync), Core::AllocTag::FrameSync)) Render::FrameSync(memoryManager);
         renderThread = new(memoryManager.PersistentAllocRaw(sizeof(Render::RenderThread), Core::AllocTag::RenderThread)) Render::RenderThread(memoryManager, engineRenderSynchronization, scheduler, window, w, h);
         if (Args::GetBool(*launchArgs, ARG_HEADLESS)) {
             renderThread->DisableRendering();
@@ -443,7 +443,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         ZoneScopedN("CreateAssetLoadThread");
         gpuDispatcher = new(memoryManager.PersistentAllocRaw(sizeof(Render::GPUDispatcher), Core::AllocTag::RenderThread)) Render::GPUDispatcher(
             renderThread->GetVulkanContext(), scheduler);
-        asyncAssetLoadManager = new(memoryManager.PersistentAllocRaw(sizeof(AssetLoad::AsyncAssetLoadManager), Core::AllocTag::AsyncAssetLoadManager)) AssetLoad::AsyncAssetLoadManager(
+        asyncAssetLoadManager = new(memoryManager.PersistentAllocRaw(sizeof(Assets::AsyncAssetLoadManager), Core::AllocTag::AsyncAssetLoadManager)) Assets::AsyncAssetLoadManager(
             memoryManager,
             renderThread->GetVulkanContext(),
             renderThread->GetResourceManager(),
@@ -498,7 +498,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         for (const auto& pair : assetManager->GetTextureRegistry()) {
             const IAssetLoader::CachedTextureMetadata& desc = pair.value;
             if (!desc.bUngenerated) { continue; }
-            auto header = ReadWTextureHeader(desc.source);
+            auto header = Assets::ReadWTextureHeader(desc.source);
             if (!header || header->genSource[0] == '\0') {
                 LOG_WARN(Asset, "Ungenerated texture '{}' has no gen_source; skipping", desc.name.c_str());
                 continue;
@@ -668,16 +668,16 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
 #else
         if (gameDll.Load("game.dll", "game_temp.dll")) {
             engineContext->bGameLoaded = true;
-            gameFunctions.gameGetStateSize = gameDll.GetFunction<Core::GameGetStateSizeFunc>("GameGetStateSize");
-            gameFunctions.gameStartup = gameDll.GetFunction<Core::GameStartUpFunc>("GameStartup");
-            gameFunctions.gameLoad = gameDll.GetFunction<Core::GameLoadFunc>("GameLoad");
-            gameFunctions.gameCollect = gameDll.GetFunction<Core::GameCollectFunc>("GameCollect");
-            gameFunctions.gamePrepareFrame = gameDll.GetFunction<Core::GamePrepareFrameFunc>("GamePrepareFrame");
-            gameFunctions.gameEndFrame = gameDll.GetFunction<Core::GameEndFrameFunc>("GameEndFrame");
-            gameFunctions.gameUnload = gameDll.GetFunction<Core::GameUnloadFunc>("GameUnload");
-            gameFunctions.gameShutdown = gameDll.GetFunction<Core::GameShutdownFunc>("GameShutdown");
-            gameFunctions.gameHotReloadSave = gameDll.GetFunction<Core::GameHotReloadSaveFunc>("GameHotReloadSave");
-            gameFunctions.gameHotReloadLoad = gameDll.GetFunction<Core::GameHotReloadLoadFunc>("GameHotReloadLoad");
+            gameFunctions.gameGetStateSize = gameDll.GetFunction<Engine::GameGetStateSizeFunc>("GameGetStateSize");
+            gameFunctions.gameStartup = gameDll.GetFunction<Engine::GameStartUpFunc>("GameStartup");
+            gameFunctions.gameLoad = gameDll.GetFunction<Engine::GameLoadFunc>("GameLoad");
+            gameFunctions.gameCollect = gameDll.GetFunction<Engine::GameCollectFunc>("GameCollect");
+            gameFunctions.gamePrepareFrame = gameDll.GetFunction<Engine::GamePrepareFrameFunc>("GamePrepareFrame");
+            gameFunctions.gameEndFrame = gameDll.GetFunction<Engine::GameEndFrameFunc>("GameEndFrame");
+            gameFunctions.gameUnload = gameDll.GetFunction<Engine::GameUnloadFunc>("GameUnload");
+            gameFunctions.gameShutdown = gameDll.GetFunction<Engine::GameShutdownFunc>("GameShutdown");
+            gameFunctions.gameHotReloadSave = gameDll.GetFunction<Engine::GameHotReloadSaveFunc>("GameHotReloadSave");
+            gameFunctions.gameHotReloadLoad = gameDll.GetFunction<Engine::GameHotReloadLoadFunc>("GameHotReloadLoad");
         }
         else {
             LOG_WARN(Engine, "game.dll failed to load; running with the stub game");
@@ -765,16 +765,16 @@ void WillEngine::HotReloadGame()
             SPDLOG_DEBUG("Game lib was hot-reloaded");
         // Fallthrough
         case Platform::DllLoadResponse::NoChanges:
-            gameFunctions.gameGetStateSize = gameDll.GetFunction<Core::GameGetStateSizeFunc>("GameGetStateSize");
-            gameFunctions.gameStartup = gameDll.GetFunction<Core::GameStartUpFunc>("GameStartup");
-            gameFunctions.gameLoad = gameDll.GetFunction<Core::GameLoadFunc>("GameLoad");
-            gameFunctions.gameCollect = gameDll.GetFunction<Core::GameCollectFunc>("GameCollect");
-            gameFunctions.gamePrepareFrame = gameDll.GetFunction<Core::GamePrepareFrameFunc>("GamePrepareFrame");
-            gameFunctions.gameEndFrame = gameDll.GetFunction<Core::GameEndFrameFunc>("GameEndFrame");
-            gameFunctions.gameUnload = gameDll.GetFunction<Core::GameUnloadFunc>("GameUnload");
-            gameFunctions.gameShutdown = gameDll.GetFunction<Core::GameShutdownFunc>("GameShutdown");
-            gameFunctions.gameHotReloadSave = gameDll.GetFunction<Core::GameHotReloadSaveFunc>("GameHotReloadSave");
-            gameFunctions.gameHotReloadLoad = gameDll.GetFunction<Core::GameHotReloadLoadFunc>("GameHotReloadLoad");
+            gameFunctions.gameGetStateSize = gameDll.GetFunction<Engine::GameGetStateSizeFunc>("GameGetStateSize");
+            gameFunctions.gameStartup = gameDll.GetFunction<Engine::GameStartUpFunc>("GameStartup");
+            gameFunctions.gameLoad = gameDll.GetFunction<Engine::GameLoadFunc>("GameLoad");
+            gameFunctions.gameCollect = gameDll.GetFunction<Engine::GameCollectFunc>("GameCollect");
+            gameFunctions.gamePrepareFrame = gameDll.GetFunction<Engine::GamePrepareFrameFunc>("GamePrepareFrame");
+            gameFunctions.gameEndFrame = gameDll.GetFunction<Engine::GameEndFrameFunc>("GameEndFrame");
+            gameFunctions.gameUnload = gameDll.GetFunction<Engine::GameUnloadFunc>("GameUnload");
+            gameFunctions.gameShutdown = gameDll.GetFunction<Engine::GameShutdownFunc>("GameShutdown");
+            gameFunctions.gameHotReloadSave = gameDll.GetFunction<Engine::GameHotReloadSaveFunc>("GameHotReloadSave");
+            gameFunctions.gameHotReloadLoad = gameDll.GetFunction<Engine::GameHotReloadLoadFunc>("GameHotReloadLoad");
             break;
         case Platform::DllLoadResponse::FailedToLoad:
             gameFunctions.Stub();
@@ -1051,7 +1051,7 @@ void WillEngine::EditorImgui()
                     Core::Array<Core::VirtualMemoryManager::Reservation, Core::VirtualMemoryManager::MAX_RESERVATIONS> reservations{};
                     const size_t reservationCount = memoryManager.Virtual().GetReservations(reservations.Data(), reservations.Size());
                     Core::InlineVector<const Core::Arena*, 8> arenas;
-                    for (Core::FrameBuffer& fb : engineRenderSynchronization->frameBuffers) { arenas.PushBack(&fb.frameArena.Get()); }
+                    for (Render::FrameBuffer& fb : engineRenderSynchronization->frameBuffers) { arenas.PushBack(&fb.frameArena.Get()); }
                     arenas.PushBack(&engineContext->gameplayArena.Get());
                     arenas.PushBack(&engineContext->editorArena.Get());
                     constexpr ImGuiTableFlags vmTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
@@ -1295,7 +1295,7 @@ void WillEngine::EditorImgui()
                     for (const std::string_view token : NORMAL_TOKENS) {
                         if (stem.Contains(token, Core::CaseSensitivity::Insensitive)) { format = DXGI_FORMAT_BC5_UNORM; }
                     }
-                    if (auto header = ReadWTextureHeaderAnyVersion(output); header && header->genSource[0] != '\0') {
+                    if (auto header = Assets::ReadWTextureHeaderAnyVersion(output); header && header->genSource[0] != '\0') {
                         format = static_cast<DXGI_FORMAT>(header->genFormat);
                         mips = header->bGenMips;
                         flipY = header->bGenFlipY;
@@ -1642,7 +1642,7 @@ void WillEngine::Run()
                     engineState->triLightStore.MarkAllDirty();
                     continue;
                 }
-                const Engine::TextureID reloadedTextureId{reloadedPipeline.id};
+                const Assets::TextureID reloadedTextureId{reloadedPipeline.id};
                 if (!assetManager->IsTextureLoaded(reloadedTextureId) || engineState->assetLoad.pendingHotReloadTextureIds.IsFull()) { continue; }
                 engineState->assetLoad.pendingHotReloadTextureIds.PushBack(reloadedTextureId);
             }
@@ -1719,7 +1719,7 @@ void WillEngine::Run()
         queueHotReloads(engineState->assetLoad.pendingHotReloadFontIds, assetManager->GetChangedFontIds(), "fonts");
         queueHotReloads(engineState->assetLoad.pendingHotReloadTextureIds, assetManager->GetChangedTextureIds(), "textures");
         queueHotReloads(engineState->assetLoad.pendingHotReloadEnvironmentMapIds, assetManager->GetChangedEnvironmentMapIds(), "environment maps");
-        for (const Engine::TextureArrayID& id : assetManager->GetChangedTextureArrayIds()) {
+        for (const Assets::TextureArrayID& id : assetManager->GetChangedTextureArrayIds()) {
             assetManager->ReloadTextureArray(id);
         }
 #endif
@@ -1755,7 +1755,7 @@ void WillEngine::Run()
         //
         {
             ZoneScopedN("GameFrame");
-            const Core::InputFrame& currentInput = inputManager->GetCurrentInput();
+            const Engine::InputFrame& currentInput = inputManager->GetCurrentInput();
             PollCapture(engineState->input, currentInput);
             ResolveInputActions(currentInput, engineState->inputContext, engineState->input);
             if (engineState->input.bBindingsDirty) {
@@ -1809,7 +1809,7 @@ void WillEngine::Run()
                     timeManager->UpdateRender();
                 }
 
-                Core::FrameBuffer* frameBufferFramesInFlightAgo = engineRenderSynchronization->GetFrameBufferMinusFIF();
+                Render::FrameBuffer* frameBufferFramesInFlightAgo = engineRenderSynchronization->GetFrameBufferMinusFIF();
                 engineContext->lastKnownStableIdUnderCursor = frameBufferFramesInFlightAgo->stableIdUnderCursor;
 
                 if (renderThread->IsProbeCaptureReady() && !engineContext->probeCapture.bReady.load(std::memory_order_acquire)) {
@@ -1865,7 +1865,7 @@ void WillEngine::Run()
                     }
                 }
 
-                Core::FrameBuffer* currentFrameBuffer = engineRenderSynchronization->GetCurrentFrameBuffer();
+                Render::FrameBuffer* currentFrameBuffer = engineRenderSynchronization->GetCurrentFrameBuffer();
                 ImDrawDataSnapshot* currentImguiSnapshot = engineRenderSynchronization->GetCurrentImguiSnapshot();
                 currentFrameBuffer->currentFrameBuffer = engineRenderSynchronization->currentRenderFrame;
                 currentFrameBuffer->bLogRDG = bLogRDG || engineState->requests.bLogRDG;
@@ -1932,7 +1932,7 @@ void WillEngine::Run()
                 {
                     ZoneScopedN("PrepareFrame");
                     engineState->timeFrame = &engineState->renderTimeFrame;
-                    Core::FrameBuffer* frameBuffer = engineRenderSynchronization->GetCurrentFrameBuffer();
+                    Render::FrameBuffer* frameBuffer = engineRenderSynchronization->GetCurrentFrameBuffer();
                     engineContext->services.frameBuffer = frameBuffer;
                     systemGraph.BeginPhase(SystemPhase::PrepareFrame, CurrentSystemConditions(engineState));
                     CollectPrepareFrame(engineContext, engineState, systemGraph);

@@ -9,13 +9,13 @@
 #include <TaskScheduler.h>
 
 #include "asset_generation_types.h"
-#include "asset-load/asset_load_types.h"
+#include "assets/asset_load_types.h"
 #include "core/containers/inline_function.h"
 
 #include "core/containers/inline_path.h"
 #include "core/containers/span.h"
 #include "core/memory/memory_manager.h"
-#include "asset-load/resources/model/model_types.h"
+#include "assets/resources/model/model_types.h"
 
 namespace Editor
 {
@@ -73,7 +73,7 @@ private:
      * @param nodes
      * @param oldToNew used to remap animations so the nodes make sense.
      */
-    void TopologicalSortNodes(Core::Span<Engine::Node> nodes, Core::Span<uint32_t> oldToNew);
+    void TopologicalSortNodes(Core::Span<Assets::Node> nodes, Core::Span<uint32_t> oldToNew);
 
     static VkFilter ExtractFilter(cgltf_filter_type filter);
 
@@ -88,7 +88,7 @@ private:
 
     static void LoadTextureIndicesAndUV(const cgltf_texture_view& textureView, const cgltf_data& gltf, int& imageIndex, int& samplerIndex, glm::vec4& uvTransform);
 
-    static Vec4 GenerateBoundingSphere(Core::Span<Engine::FullVertex> vertices);
+    static Vec4 GenerateBoundingSphere(Core::Span<Assets::FullVertex> vertices);
 
     Core::MemoryManager* memoryManager{};
     enki::TaskScheduler* scheduler{};

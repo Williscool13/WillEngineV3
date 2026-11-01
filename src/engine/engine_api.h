@@ -19,10 +19,10 @@
 #include "core/types/math.h"
 #include "engine/core/action_handle.h"
 #include "engine/core/registry.h"
-#include "asset-load/ids/environment_map_id.h"
-#include "asset-load/ids/font_id.h"
-#include "asset-load/ids/model_id.h"
-#include "asset-load/ids/texture_id.h"
+#include "assets/ids/environment_map_id.h"
+#include "assets/ids/font_id.h"
+#include "assets/ids/model_id.h"
+#include "assets/ids/texture_id.h"
 #include "render/interface/render_interface.h"
 #include "physics/physics_config.h"
 #include "resources/scene/scene.h"
@@ -77,7 +77,7 @@ struct LocalShadowSelection
     static constexpr const char* COMPONENT_NAME = "LocalShadowSelection";
     static constexpr uint32_t FREE_TILE = ~0u;
 
-    Core::Array<Core::LocalShadowLight, LOCAL_SHADOW_MAX_VIEWS> lights{};
+    Core::Array<Render::LocalShadowLight, LOCAL_SHADOW_MAX_VIEWS> lights{};
     uint32_t lightCount{0};
     Core::Array<ShadowViewGPU, LOCAL_SHADOW_MAX_VIEWS> views{};
     Core::Array<uint32_t, LOCAL_SHADOW_MAX_VIEWS> tileOwners{};
@@ -93,23 +93,23 @@ struct LocalShadowSelection
 
 struct LightingState
 {
-    Core::LightingMode lightingMode{Core::LightingMode::Analytic};
-    Core::GroundTruthMode groundTruthMode{Core::GroundTruthMode::None};
+    Render::LightingMode lightingMode{Render::LightingMode::Analytic};
+    Render::GroundTruthMode groundTruthMode{Render::GroundTruthMode::None};
     bool bResetGroundTruth{false};
     int32_t groundTruthSpp{1};
     float groundTruthDofAperture{0.0f};
 
-    Core::GTAOConfiguration gtaoConfig{};
-    Core::AntiAliasingConfiguration aaConfig{};
-    Core::PostProcessConfiguration postProcess{};
-    Core::SIGMAParams sigmaParams{};
-    Core::SunShadowMode sunShadowMode{Core::SunShadowMode::RayTraced};
-    Core::CSMParams csm{};
-    Core::LocalShadowParams localShadows{};
+    Render::GTAOConfiguration gtaoConfig{};
+    Render::AntiAliasingConfiguration aaConfig{};
+    Render::PostProcessConfiguration postProcess{};
+    Render::SIGMAParams sigmaParams{};
+    Render::SunShadowMode sunShadowMode{Render::SunShadowMode::RayTraced};
+    Render::CSMParams csm{};
+    Render::LocalShadowParams localShadows{};
 
-    Core::DDGIParams ddgi{};
-    Core::ReflectionConfiguration reflection{};
-    Core::ReflectionProbeConfiguration reflectionProbe{};
+    Render::DDGIParams ddgi{};
+    Render::ReflectionConfiguration reflection{};
+    Render::ReflectionProbeConfiguration reflectionProbe{};
     float iblIntensity{1.0f};
     float indirectIntensity{1.0f};
     int32_t skyboxLOD{0};
@@ -131,7 +131,7 @@ struct EmissiveDebugEntry
     uint32_t materialIndex{0};
     uint32_t modelSlot{0};
     glm::vec4 emissiveFactor{0.0f};
-    MaterialID materialID{};
+    Assets::MaterialID materialID{};
     EmissiveDispatchState dispatchState{EmissiveDispatchState::Live};
 };
 
@@ -210,7 +210,7 @@ struct DebugState
 {
     static constexpr uint32_t MAX_ACTIVE_POST_PROCESS_VOLUMES = 64;
 
-    Core::DebugRenderParams render{};
+    Render::DebugRenderParams render{};
 
     /** Master GI freeze */
     bool bGIFreeze{false};
@@ -222,7 +222,7 @@ struct DebugState
 
     bool bVerifyStoresOnce{false};
 
-    Core::ReSTIRParams restir{};
+    Render::ReSTIRParams restir{};
     DiagnosticsState diagnostics{};
     PickPixelState pick{};
     EmissiveDebugState emissive{};
@@ -233,7 +233,7 @@ struct DebugState
     StringID lightingShaderOverride{};
     Core::InlineString<> resourceName{};
     DebugTransformationType transformationType{};
-    Core::DebugViewAspect viewAspect{};
+    Render::DebugViewAspect viewAspect{};
 
     int32_t profileCameraSlot{-1};
 };
@@ -266,9 +266,9 @@ struct FrameRequests
     bool bLogRDG{false};
     /** One shot: the next dirty pass teleports kinematic bodies instead of sweeping them. */
     bool bTeleportPhysics{false};
-    Core::RenderReset renderReset{Core::RenderReset::None};
+    Render::RenderReset renderReset{Render::RenderReset::None};
 
-    void RequestRenderReset(Core::RenderReset reset)
+    void RequestRenderReset(Render::RenderReset reset)
     {
         if (reset > renderReset) { renderReset = reset; }
     }
@@ -278,10 +278,10 @@ struct AssetLoadState
 {
     static constexpr int32_t SETTLED_QUIET_FRAMES = 30;
 
-    Core::InlineVector<ModelID, 256> pendingHotReloadModelIds{};
-    Core::InlineVector<FontID, 256> pendingHotReloadFontIds{};
-    Core::InlineVector<TextureID, 256> pendingHotReloadTextureIds{};
-    Core::InlineVector<EnvironmentMapID, 256> pendingHotReloadEnvironmentMapIds{};
+    Core::InlineVector<Assets::ModelID, 256> pendingHotReloadModelIds{};
+    Core::InlineVector<Assets::FontID, 256> pendingHotReloadFontIds{};
+    Core::InlineVector<Assets::TextureID, 256> pendingHotReloadTextureIds{};
+    Core::InlineVector<Assets::EnvironmentMapID, 256> pendingHotReloadEnvironmentMapIds{};
 
     int32_t pendingModelWaitCount{0};
     std::chrono::steady_clock::time_point modelWaitLastActivity{};
@@ -342,7 +342,7 @@ struct EngineState
     MCP::ToolRegistry mcpTools{};
     Clay_Arena clayArena{};
     // todo: remove
-    FontHandle uiFont{FontHandle::INVALID};
+    Assets::FontHandle uiFont{Assets::FontHandle::INVALID};
 
 private:
     InstanceStore instanceStore{};
@@ -361,7 +361,7 @@ public:
 
     // Gameplay
     SceneState scene{};
-    Core::ScreenFadeState screenFade{};
+    Render::ScreenFadeState screenFade{};
 
     PhysicsState physics;
     LightingState lighting;

@@ -51,7 +51,7 @@ void CreateDefaultCameras(EngineState* state)
 struct UIFontContext
 {
     const IAssetLoader* assetLoader{nullptr};
-    FontHandle handle{FontHandle::INVALID};
+    Assets::FontHandle handle{Assets::FontHandle::INVALID};
 };
 
 static UIFontContext gUI_FONT_CONTEXT{};
@@ -59,7 +59,7 @@ static UIFontContext gUI_FONT_CONTEXT{};
 void LoadUIFont(EngineContext* ctx, EngineState* state)
 {
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Lifecycle/LoadUIFont"};
-    const FontID robotoId = registry.Assets().FindFontByName("Roboto");
+    const Assets::FontID robotoId = registry.Assets().FindFontByName("Roboto");
     if (robotoId.IsValid()) {
         state->uiFont = registry.Assets().LoadFont(robotoId);
     }

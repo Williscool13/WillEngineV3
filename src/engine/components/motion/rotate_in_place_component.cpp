@@ -20,7 +20,7 @@ namespace Engine::Component
 {
 Engine::ComponentEditorResult RotateInPlaceComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const entt::entity entity = edit.Primary();
     const auto& component = edit.Get<RotateInPlaceComponent>();
 
@@ -48,7 +48,7 @@ Engine::ComponentEditorResult RotateInPlaceComponent::DrawEditor(Engine::EngineC
             const glm::vec3 localAxis = axisLen > DIVISION_EPSILON ? component.axis / axisLen : glm::vec3(0.0f, 1.0f, 0.0f);
             const glm::vec3 worldAxis = component.bWorldSpace ? localAxis : transform->rotation * localAxis;
 
-            DEBUG_ADD_ARROW(debugDraws.debugArrows, Core::DebugArrow{
+            DEBUG_ADD_ARROW(debugDraws.debugArrows, Render::DebugArrow{
                 .start = center - worldAxis * kAxisLength,
                 .end = center + worldAxis * kAxisLength,
                 .color = kAxisColor,

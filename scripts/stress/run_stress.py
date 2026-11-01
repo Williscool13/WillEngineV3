@@ -174,6 +174,7 @@ class Engine:
             raise StressFailure("will-engine never started")
         self.log_offset = 0
         self.wait_settled(180)
+        self.wait_pipelines(60)
 
     def alive(self):
         return self.handle is not None and kernel32.WaitForSingleObject(self.handle, 0) != 0
@@ -219,6 +220,21 @@ class Engine:
                 pass
             time.sleep(0.3)
         raise StressFailure(f"not settled after {seconds}s")
+
+    def wait_pipelines(self, seconds):
+        """Headless never runs the render graph, so nothing else fails when a pipeline never loads."""
+        deadline = time.time() + seconds
+        loaded = registered = None
+        while time.time() < deadline:
+            if not self.alive():
+                raise StressFailure(f"engine died waiting for pipelines, exit code {self.exit_code():#x}")
+            status = mcp_call("get_engine_status", timeout=10)
+            registered = int(re.search(r"pipelinesRegistered[^0-9]+(\d+)", status)[1])
+            loaded = int(re.search(r"pipelinesLoaded[^0-9]+(\d+)", status)[1])
+            if registered > 0 and loaded == registered:
+                return
+            time.sleep(0.3)
+        raise StressFailure(f"{loaded} of {registered} pipelines loaded after {seconds}s")
 
     def read_new_log(self):
         """Log text since the last read. Info lines may still be buffered; warnings and errors flush at once."""

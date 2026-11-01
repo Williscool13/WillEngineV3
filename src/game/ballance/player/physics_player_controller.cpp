@@ -37,11 +37,11 @@ void PhysicsPlayerController::Update(Engine::EngineContext* ctx, Engine::EngineS
 
     if (state->inputContext == Engine::InputContext::Gameplay) {
         if (!bOverride) {
-            const Core::ActionState& lookAction = state->input.GetActionState(Game::Actions::ACTION_LOOK);
+            const Engine::ActionState& lookAction = state->input.GetActionState(Game::Actions::ACTION_LOOK);
             lookYaw += glm::radians(-lookAction.axis.x * lookSpeed) * deltaTime;
             lookPitch += glm::radians(-lookAction.axis.y * lookSpeed) * deltaTime;
 
-            const Core::ActionState& gamepadLookAction = state->input.GetActionState(Game::Actions::ACTION_LOOK_GAMEPAD);
+            const Engine::ActionState& gamepadLookAction = state->input.GetActionState(Game::Actions::ACTION_LOOK_GAMEPAD);
             lookYaw += glm::radians(-gamepadLookAction.axis.x * gamepadLookSpeed) * deltaTime;
             lookPitch += glm::radians(gamepadLookAction.axis.y * gamepadLookSpeed) * deltaTime;
 
@@ -59,7 +59,7 @@ void PhysicsPlayerController::Update(Engine::EngineContext* ctx, Engine::EngineS
         }
         const glm::vec3 right = glm::cross(forward, WORLD_UP);
 
-        const Core::ActionState& moveAction = state->input.GetActionState(Game::Actions::ACTION_MOVE);
+        const Engine::ActionState& moveAction = state->input.GetActionState(Game::Actions::ACTION_MOVE);
         moveInput += forward * moveAction.axis.y;
         moveInput += right * moveAction.axis.x;
 
@@ -77,7 +77,7 @@ void PhysicsPlayerController::Update(Engine::EngineContext* ctx, Engine::EngineS
     const float aspectRatio = state->projectConfig.ResolvedGameAspect(static_cast<float>(ctx->windowContext.viewportWidth) / static_cast<float>(ctx->windowContext.viewportHeight));
     const float fov = glm::radians(state->projectConfig.gameCameraFovDegrees);
     const float nearPlane = state->projectConfig.gameCameraNearPlane;
-    Core::ViewData viewData{};
+    Render::ViewData viewData{};
     if (camOverride.mode == Engine::CameraOverride::Mode::Held) {
         viewData = Engine::BuildPerspectiveView(camOverride.translation, camOverride.rotation * WORLD_FORWARD, WORLD_UP, aspectRatio, fov, nearPlane);
     }

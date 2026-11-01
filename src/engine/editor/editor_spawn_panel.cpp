@@ -13,7 +13,7 @@
 #include "engine/include/engine_context.h"
 #include "engine/engine_api.h"
 #include "engine/asset_manager.h"
-#include "asset-load/ids/model_id.h"
+#include "assets/ids/model_id.h"
 #include "core/containers/arena_fixed_vector.h"
 #include "engine/components/common_components.h"
 #include "engine/components/core_components.h"
@@ -33,7 +33,7 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_SPAWN];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_SPAWN].title, &bOpen)) {
-        const auto& viewData = registry.Frame<Core::RenderView>().currentViewData;
+        const auto& viewData = registry.Frame<Render::RenderView>().currentViewData;
         const glm::vec3 spawnPos = viewData.cameraPos + normalize(viewData.cameraForward) * 5.0f;
         const bool bHasScene = state->scene.currentSceneId.IsValid();
         if (!bHasScene) {
@@ -56,7 +56,7 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
         struct ModelPair
         {
             Core::InlineString<128> name;
-            Engine::ModelID id;
+            Assets::ModelID id;
         };
 
         if (modelCache.IsEmpty()) { ImGui::TextDisabled("No models loaded"); }

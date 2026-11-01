@@ -36,7 +36,7 @@
 
 namespace Engine
 {
-static bool AuthoredMaterialExists(const Engine::SystemRegistry& registry, const MaterialManager* materialManager, entt::entity entity, MaterialID material)
+static bool AuthoredMaterialExists(const Engine::SystemRegistry& registry, const MaterialManager* materialManager, entt::entity entity, Assets::MaterialID material)
 {
     if (!material.IsValid()) { return false; }
     if (materialManager->DoesMutableMaterialExist(material)) { return true; }
@@ -150,16 +150,16 @@ void ModelHotReload(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
     if (state->assetLoad.pendingHotReloadModelIds.IsEmpty()) { return; }
 
     // Freeze + release refs so the model drains, then re-arm; the load resolves re-acquire the fresh version after ResolveUnloads unfreezes on reclaim.
-    auto isHot = [&](Engine::ModelID id) {
+    auto isHot = [&](Assets::ModelID id) {
         if (!registry.Assets().IsModelFrozen(id)) { return false; }
-        for (const Engine::ModelID& hotId : state->assetLoad.pendingHotReloadModelIds) {
+        for (const Assets::ModelID& hotId : state->assetLoad.pendingHotReloadModelIds) {
             if (id == hotId) { return true; }
         }
         return false;
     };
 
     // Only resident models need freezing; a non-resident one's fresh load already reads the regenerated file.
-    for (const Engine::ModelID& hotId : state->assetLoad.pendingHotReloadModelIds) {
+    for (const Assets::ModelID& hotId : state->assetLoad.pendingHotReloadModelIds) {
         if (registry.Assets().IsModelResident(hotId)) {
             registry.ServiceMut<Engine::AssetManager>().FreezeModel(hotId);
         }
@@ -199,19 +199,19 @@ void FontHotReload(Engine::EngineContext* ctx, Engine::EngineState* state, Engin
     if (state->assetLoad.pendingHotReloadFontIds.IsEmpty()) { return; }
 
     // The UI font is engine-held (no component owns it) so it can never drain; reject its hot-reload and require a restart.
-    Engine::FontID uiFontId{};
-    if (const Engine::Font* uiFont = registry.Assets().GetFont(state->uiFont)) { uiFontId = uiFont->fontId; }
+    Assets::FontID uiFontId{};
+    if (const Assets::Font* uiFont = registry.Assets().GetFont(state->uiFont)) { uiFontId = uiFont->fontId; }
 
     // Freeze + release refs so the font drains, then re-arm; the resolve systems re-acquire the fresh version after ResolveUnloads unfreezes on reclaim.
-    auto isHot = [&](Engine::FontID id) {
+    auto isHot = [&](Assets::FontID id) {
         if (!registry.Assets().IsFontFrozen(id)) { return false; }
-        for (const Engine::FontID& hotId : state->assetLoad.pendingHotReloadFontIds) {
+        for (const Assets::FontID& hotId : state->assetLoad.pendingHotReloadFontIds) {
             if (id == hotId) { return true; }
         }
         return false;
     };
 
-    for (const Engine::FontID& hotId : state->assetLoad.pendingHotReloadFontIds) {
+    for (const Assets::FontID& hotId : state->assetLoad.pendingHotReloadFontIds) {
         if (uiFontId.IsValid() && hotId == uiFontId) {
             LOG_WARN(Engine, "UI font hot-reload ignored; restart required to apply changes to the UI font.");
             continue;
@@ -280,15 +280,15 @@ void CubemapHotReload(Engine::EngineContext* ctx, Engine::EngineState* state, En
     state->assetLoad.pendingHotReloadEnvironmentMapIds.Clear();
 }
 
-static void StageModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Component::MeshRuntime& runtime, Engine::StaticModelHandle handle)
+static void StageModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Component::MeshRuntime& runtime, Assets::StaticModelHandle handle)
 {
     if (runtime.pendingModelHandle.IsValid()) { registry.Assets().UnloadModel(runtime.pendingModelHandle); }
-    runtime.pendingModelHandle = Engine::StaticModelHandle::INVALID;
+    runtime.pendingModelHandle = Assets::StaticModelHandle::INVALID;
     if (runtime.modelHandle.IsValid()) { runtime.pendingModelHandle = handle; }
     else { runtime.modelHandle = handle; }
 }
 
-static void StageModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, Engine::StaticModelHandle handle)
+static void StageModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, Assets::StaticModelHandle handle)
 {
     if (auto* existing = registry.TryGetMut<Component::MeshRuntime>(entity)) {
         StageModel(ctx, state, registry, *existing, handle);
@@ -299,7 +299,7 @@ static void StageModel(Engine::EngineContext* ctx, Engine::EngineState* state, E
     registry.Set<Component::MeshRuntime>(entity, runtime);
 }
 
-static Engine::StaticModelHandle TargetModel(const Component::MeshRuntime& runtime)
+static Assets::StaticModelHandle TargetModel(const Component::MeshRuntime& runtime)
 {
     return runtime.pendingModelHandle.IsValid() ? runtime.pendingModelHandle : runtime.modelHandle;
 }
@@ -308,7 +308,7 @@ static bool DropPendingModel(Engine::EngineContext* ctx, Engine::EngineState* st
 {
     if (!runtime.pendingModelHandle.IsValid()) { return false; }
     registry.Assets().UnloadModel(runtime.pendingModelHandle);
-    runtime.pendingModelHandle = Engine::StaticModelHandle::INVALID;
+    runtime.pendingModelHandle = Assets::StaticModelHandle::INVALID;
     return true;
 }
 
@@ -317,7 +317,7 @@ static void PromotePendingModel(Engine::EngineContext* ctx, Engine::EngineState*
     if (!runtime.pendingModelHandle.IsValid()) { return; }
     if (runtime.modelHandle.IsValid()) { registry.Assets().UnloadModel(runtime.modelHandle); }
     runtime.modelHandle = runtime.pendingModelHandle;
-    runtime.pendingModelHandle = Engine::StaticModelHandle::INVALID;
+    runtime.pendingModelHandle = Assets::StaticModelHandle::INVALID;
 }
 
 /** Records Apply for each entity whose target model finished loading (or failed, or is gone); returns how many are still loading. */
@@ -328,8 +328,8 @@ static int32_t PollModelResolves(Engine::SystemRegistry& registry)
     size_t budget = Engine::MAX_ASSET_RESOLVES_PER_TICK;
     for (const auto& [entity, component, runtime] : registry.View<TComponent, TLoadingFlag, Component::MeshRuntime>().each()) {
         if (budget == 0) { break; }
-        const Engine::StaticModel* model = registry.Assets().GetModel(TargetModel(runtime));
-        if (model && model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded && model->modelLoadState != Engine::StaticModel::ModelLoadState::FailedToLoad) {
+        const Assets::StaticModel* model = registry.Assets().GetModel(TargetModel(runtime));
+        if (model && model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded && model->modelLoadState != Assets::StaticModel::ModelLoadState::FailedToLoad) {
             ++waiting;
             continue;
         }
@@ -342,7 +342,7 @@ static int32_t PollModelResolves(Engine::SystemRegistry& registry)
 struct ModelKickoff
 {
     entt::entity entity{entt::null};
-    Engine::StaticModelHandle handle{Engine::StaticModelHandle::INVALID};
+    Assets::StaticModelHandle handle{Assets::StaticModelHandle::INVALID};
 };
 
 /** The kickoff system took the model ref; this stages it, or gives it back if the entity went away in the same wave. */
@@ -372,7 +372,7 @@ void StaticMeshPendingKickoff(Engine::EngineContext* ctx, Engine::EngineState* s
     for (const auto& [entity, meshComponent] : registry.View<Component::StaticMeshComponent, Component::StaticMeshLoadRequest>().each()) {
         if (budget == 0) { break; }
         if (registry.Assets().IsModelFrozen(meshComponent.modelId)) { continue; } // stay pending while frozen
-        const Engine::StaticModelHandle handle = registry.Assets().LoadModel(meshComponent.modelId);
+        const Assets::StaticModelHandle handle = registry.Assets().LoadModel(meshComponent.modelId);
         if (!handle.IsValid()) { continue; }
         registry.RunExclusive<&ApplyModelKickoff<Component::StaticMeshComponent, Component::StaticMeshLoadRequest, Component::StaticMeshLoadingFlag>>(ModelKickoff{entity, handle});
         --budget;
@@ -382,7 +382,7 @@ void StaticMeshPendingKickoff(Engine::EngineContext* ctx, Engine::EngineState* s
 struct ReflectionProbeKickoff
 {
     entt::entity entity{entt::null};
-    Engine::CubemapHandle handle{Engine::CubemapHandle::INVALID};
+    Assets::CubemapHandle handle{Assets::CubemapHandle::INVALID};
     Component::ReflectionProbeComponent::ContentSource source{Component::ReflectionProbeComponent::ContentSource::None};
 };
 
@@ -410,8 +410,8 @@ void ReflectionProbePendingKickoff(Engine::EngineContext* ctx, Engine::EngineSta
     for (const auto& [entity, probe, runtime] : registry.View<Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::ReflectionProbeLoadRequest>().each()) {
         if (budget == 0) { break; }
         ReflectionProbeKickoff kickoff{.entity = entity};
-        if (registry.Assets().GetProbeInfo(Engine::ProbeID{probe.probeId})) {
-            kickoff.handle = registry.Assets().LoadProbe(Engine::ProbeID{probe.probeId});
+        if (registry.Assets().GetProbeInfo(Assets::ProbeID{probe.probeId})) {
+            kickoff.handle = registry.Assets().LoadProbe(Assets::ProbeID{probe.probeId});
             kickoff.source = Component::ReflectionProbeComponent::ContentSource::Baked;
         }
         else if (probe.standInEnvMap.IsValid()) {
@@ -466,7 +466,7 @@ void ReflectionProbeBakeUpgrade(Engine::EngineContext* ctx, Engine::EngineState*
             probe.probeId = fresh;
             if (runtime.contentHandle.IsValid()) {
                 registry.Assets().UnloadCubemap(runtime.contentHandle);
-                runtime.contentHandle = Engine::CubemapHandle::INVALID;
+                runtime.contentHandle = Assets::CubemapHandle::INVALID;
             }
             runtime.contentSource = Component::ReflectionProbeComponent::ContentSource::None;
             registry.Remove<Component::ReflectionProbeLoadingFlag>(entity);
@@ -484,10 +484,10 @@ void ReflectionProbeBakeUpgrade(Engine::EngineContext* ctx, Engine::EngineState*
 
     for (auto [entity, probe, runtime] : registry.View<Component::ReflectionProbeComponent, Engine::Mut<Component::ReflectionProbeRuntime>>().each()) {
         if (runtime.contentSource == Component::ReflectionProbeComponent::ContentSource::Baked) { continue; }
-        if (!registry.Assets().GetProbeInfo(Engine::ProbeID{probe.probeId})) { continue; }
+        if (!registry.Assets().GetProbeInfo(Assets::ProbeID{probe.probeId})) { continue; }
         if (runtime.contentHandle.IsValid()) {
             registry.Assets().UnloadCubemap(runtime.contentHandle);
-            runtime.contentHandle = Engine::CubemapHandle::INVALID;
+            runtime.contentHandle = Assets::CubemapHandle::INVALID;
         }
         registry.Remove<Component::ReflectionProbeLoadingFlag>(entity);
         registry.Set<Component::ReflectionProbeLoadRequest>(entity);
@@ -503,12 +503,12 @@ void ReflectionProbeLoadResolve(Engine::EngineContext* ctx, Engine::EngineState*
     auto resolved = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), budget);
     for (const auto& [entity, runtime] : view.each()) {
         if (resolved.Size() >= budget) { break; }
-        const Cubemap* cubemap = registry.Assets().GetCubemap(runtime.contentHandle);
+        const Assets::Cubemap* cubemap = registry.Assets().GetCubemap(runtime.contentHandle);
         if (!cubemap) {
             resolved.PushBack(entity);
             continue;
         }
-        if (cubemap->loadState == Cubemap::LoadState::Loading) { continue; }
+        if (cubemap->loadState == Assets::Cubemap::LoadState::Loading) { continue; }
         resolved.PushBack(entity);
     }
     for (const entt::entity entity : resolved) {
@@ -576,9 +576,9 @@ void EvaluateAllInstanceRenderStates(Engine::EngineState* state, Engine::SystemR
     }
 }
 
-static glm::mat4 ComposeNodeModelSpace(const Core::HeapArray<Engine::Node>& nodes, uint32_t nodeIndex)
+static glm::mat4 ComposeNodeModelSpace(const Core::HeapArray<Assets::Node>& nodes, uint32_t nodeIndex)
 {
-    auto local = [](const Engine::Node& n) -> glm::mat4 {
+    auto local = [](const Assets::Node& n) -> glm::mat4 {
         return glm::translate(glm::mat4(1.0f), n.localTranslation) * glm::mat4_cast(n.localRotation) * glm::scale(glm::mat4(1.0f), n.localScale);
     };
     glm::mat4 m = local(nodes[nodeIndex]);
@@ -594,7 +594,7 @@ static void ApplyLightSurfaceResolve(Engine::EngineContext* ctx, Engine::EngineS
 {
     if (!registry.Valid(entity) || !registry.Has<Component::LightSurfaceRequest>(entity)) { return; }
 
-    const Engine::Material* defaultMaterial = registry.Service<Engine::MaterialManager>().GetMaterial(registry.Service<Engine::MaterialManager>().GetDefaultMaterialID());
+    const Assets::Material* defaultMaterial = registry.Service<Engine::MaterialManager>().GetMaterial(registry.Service<Engine::MaterialManager>().GetDefaultMaterialID());
     if (!defaultMaterial) { return; }
 
     const auto* areaLight = registry.TryGet<Component::AreaLightComponent>(entity);
@@ -604,16 +604,16 @@ static void ApplyLightSurfaceResolve(Engine::EngineContext* ctx, Engine::EngineS
         return;
     }
 
-    const Engine::StaticModelHandle handle = areaLight
+    const Assets::StaticModelHandle handle = areaLight
         ? (areaLight->bDisk ? state->builtinAssets.GetUnitDisk(&registry.Assets()) : state->builtinAssets.GetUnitQuad(&registry.Assets()))
         : state->builtinAssets.GetUnitSphere(&registry.Assets());
-    Engine::StaticModel* model = registry.Assets().GetModel(handle);
-    if (!model || model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) { return; }
+    Assets::StaticModel* model = registry.Assets().GetModel(handle);
+    if (!model || model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) { return; }
 
-    Engine::Material emissive = *defaultMaterial; // black albedo so only emission shows
+    Assets::Material emissive = *defaultMaterial; // black albedo so only emission shows
     emissive.props.colorFactor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
     emissive.props.emissiveFactor = areaLight ? glm::vec4(areaLight->color, areaLight->intensity) : glm::vec4(sphereLight->color, sphereLight->intensity);
-    const Engine::MaterialID materialID = registry.ServiceMut<Engine::MaterialManager>().CreateSynthesizedMaterial(emissive);
+    const Assets::MaterialID materialID = registry.ServiceMut<Engine::MaterialManager>().CreateSynthesizedMaterial(emissive);
 
     glm::mat4 m(1.0f);
     if (registry.Has<Component::TransformComponent>(entity)) {
@@ -662,19 +662,19 @@ static void ApplyStaticMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
     };
 
     auto model = registry.Assets().GetModel(TargetModel(*runtime));
-    if (!model || model->modelLoadState == Engine::StaticModel::ModelLoadState::FailedToLoad) {
+    if (!model || model->modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad) {
         if (!model) { LOG_ERROR(Engine, "Model ({}) is not in the asset manager after a load request.", TargetModel(*runtime).index); }
         if (!DropPendingModel(ctx, state, registry, *runtime)) { releaseExisting(); }
         registry.Remove<Component::StaticMeshLoadingFlag>(entity);
         return;
     }
-    if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+    if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
         return;
     }
     PromotePendingModel(ctx, state, registry, *runtime);
 
-    const Core::HeapArray<Engine::Node>& nodes = model->modelData.nodes;
-    Core::HeapArray<Engine::MeshInformation>& meshes = model->modelData.meshes;
+    const Core::HeapArray<Assets::Node>& nodes = model->modelData.nodes;
+    Core::HeapArray<Assets::MeshInformation>& meshes = model->modelData.meshes;
 
     const auto* overrides = registry.TryGet<Component::StaticMeshOverridesComponent>(entity);
 
@@ -736,7 +736,7 @@ static void ApplyStaticMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
         return;
     }
 
-    auto applyShaderOverrides = [&](Engine::Material mat) -> Engine::Material {
+    auto applyShaderOverrides = [&](Assets::Material mat) -> Assets::Material {
         if (meshComponent.shadingShaderOverride) { mat.fragmentShader = meshComponent.shadingShaderOverride; }
         if (meshComponent.lightingShaderOverride) { mat.lightingShader = meshComponent.lightingShaderOverride; }
         return mat;
@@ -751,7 +751,7 @@ static void ApplyStaticMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
         if (mi == ~0u || mi >= meshes.Size()) { continue; }
 
         const glm::mat4 nodeModelSpace = rootInverse * ComposeNodeModelSpace(nodes, n);
-        Engine::MeshInformation& mesh = meshes[mi];
+        Assets::MeshInformation& mesh = meshes[mi];
         const bool bNodeIn = inSubtree(n);
 
         bool bNodeSlotAssigned = false;
@@ -763,14 +763,14 @@ static void ApplyStaticMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
                 bNodeSlotAssigned = true;
             }
 
-            Engine::PrimitiveProperty& primitive = mesh.primitiveProperties[j];
+            Assets::PrimitiveProperty& primitive = mesh.primitiveProperties[j];
 
-            Engine::MaterialID matID;
+            Assets::MaterialID matID;
             if (primitive.materialIndex == -1) {
                 matID = materialManager->GetDefaultMaterialID();
             }
             else {
-                Engine::MaterialID materialOverride = overrides ? overrides->GetMaterialOverride(static_cast<uint32_t>(primitive.materialIndex)) : Engine::MaterialID::INVALID;
+                Assets::MaterialID materialOverride = overrides ? overrides->GetMaterialOverride(static_cast<uint32_t>(primitive.materialIndex)) : Assets::MaterialID::INVALID;
                 if (AuthoredMaterialExists(registry, materialManager, entity, materialOverride)) {
                     matID = materialOverride;
                 }
@@ -819,7 +819,7 @@ void StaticMeshPrimitivePendingKickoff(Engine::EngineContext* ctx, Engine::Engin
     for (const auto& [entity, meshComponent] : registry.View<Component::StaticMeshPrimitiveComponent, Component::StaticMeshPrimitiveLoadRequest>().each()) {
         if (budget == 0) { break; }
         if (registry.Assets().IsModelFrozen(meshComponent.modelId)) { continue; }
-        const Engine::StaticModelHandle handle = registry.Assets().LoadModel(meshComponent.modelId);
+        const Assets::StaticModelHandle handle = registry.Assets().LoadModel(meshComponent.modelId);
         if (!handle.IsValid()) { continue; }
         registry.RunExclusive<&ApplyModelKickoff<Component::StaticMeshPrimitiveComponent, Component::StaticMeshPrimitiveLoadRequest, Component::StaticMeshPrimitiveLoadingFlag>>(ModelKickoff{entity, handle});
         --budget;
@@ -842,27 +842,27 @@ static void ApplyStaticMeshPrimitiveResolve(Engine::EngineContext* ctx, Engine::
     };
 
     auto model = registry.Assets().GetModel(TargetModel(*runtime));
-    if (!model || model->modelLoadState == Engine::StaticModel::ModelLoadState::FailedToLoad) {
+    if (!model || model->modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad) {
         if (!model) { LOG_ERROR(Engine, "Model ({}) is not in the asset manager after a load request.", TargetModel(*runtime).index); }
         if (!DropPendingModel(ctx, state, registry, *runtime)) { releaseExisting(); }
         registry.Remove<Component::StaticMeshPrimitiveLoadingFlag>(entity);
         return;
     }
-    if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+    if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
         return;
     }
     PromotePendingModel(ctx, state, registry, *runtime);
 
-    const Core::HeapArray<Engine::Node>& nodes = model->modelData.nodes;
-    Core::HeapArray<Engine::MeshInformation>& meshes = model->modelData.meshes;
+    const Core::HeapArray<Assets::Node>& nodes = model->modelData.nodes;
+    Core::HeapArray<Assets::MeshInformation>& meshes = model->modelData.meshes;
 
     uint32_t ordinal = 0;
     uint32_t targetNode = ~0u;
-    Engine::PrimitiveProperty* targetPrim = nullptr;
+    Assets::PrimitiveProperty* targetPrim = nullptr;
     for (uint32_t n = 0; n < nodes.Size() && !targetPrim; ++n) {
         const uint32_t mi = nodes[n].meshIndex;
         if (mi == ~0u || mi >= meshes.Size()) { continue; }
-        Engine::MeshInformation& mesh = meshes[mi];
+        Assets::MeshInformation& mesh = meshes[mi];
         for (size_t j = 0; j < mesh.primitiveProperties.Size(); ++j) {
             if (ordinal == meshComponent.primitiveOrdinal) {
                 targetNode = n;
@@ -881,13 +881,13 @@ static void ApplyStaticMeshPrimitiveResolve(Engine::EngineContext* ctx, Engine::
 
     releaseExisting();
 
-    auto applyShaderOverrides = [&](Engine::Material mat) -> Engine::Material {
+    auto applyShaderOverrides = [&](Assets::Material mat) -> Assets::Material {
         if (meshComponent.shadingShaderOverride) { mat.fragmentShader = meshComponent.shadingShaderOverride; }
         if (meshComponent.lightingShaderOverride) { mat.lightingShader = meshComponent.lightingShaderOverride; }
         return mat;
     };
 
-    Engine::MaterialID matID;
+    Assets::MaterialID matID;
     if (AuthoredMaterialExists(registry, materialManager, entity, meshComponent.materialOverride)) {
         matID = meshComponent.materialOverride;
     }
@@ -938,7 +938,7 @@ void ProceduralMeshPendingKickoff(Engine::EngineContext* ctx, Engine::EngineStat
     size_t budget = Engine::MAX_ASSET_RESOLVES_PER_TICK;
     for (const auto& [entity, meshComponent] : registry.View<Component::ProceduralMeshComponent, Component::ProceduralMeshLoadRequest>().each()) {
         if (budget == 0) { break; }
-        const Engine::StaticModelHandle handle = registry.Assets().LoadProceduralModel(meshComponent.params, meshComponent.repeat);
+        const Assets::StaticModelHandle handle = registry.Assets().LoadProceduralModel(meshComponent.params, meshComponent.repeat);
         if (!handle.IsValid()) { continue; }
         registry.RunExclusive<&ApplyModelKickoff<Component::ProceduralMeshComponent, Component::ProceduralMeshLoadRequest, Component::ProceduralMeshLoadingFlag>>(ModelKickoff{entity, handle});
         --budget;
@@ -959,18 +959,18 @@ static void ApplyProceduralMeshResolve(Engine::EngineContext* ctx, Engine::Engin
     };
 
     auto model = registry.Assets().GetModel(TargetModel(*runtime));
-    if (!model || model->modelLoadState == Engine::StaticModel::ModelLoadState::FailedToLoad) {
+    if (!model || model->modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad) {
         if (!model) { LOG_ERROR(Engine, "Procedural model ({}) is not in the asset manager, it should have been requested to load during scene load.", TargetModel(*runtime).index); }
         if (!DropPendingModel(ctx, state, registry, *runtime)) { releaseExisting(); }
         registry.Remove<Component::ProceduralMeshLoadingFlag>(entity);
         return;
     }
-    if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+    if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
         return;
     }
     PromotePendingModel(ctx, state, registry, *runtime);
 
-    Engine::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
+    Assets::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
     if (AuthoredMaterialExists(registry, &registry.Service<Engine::MaterialManager>(), entity, meshComponent.material)) {
         matID = meshComponent.material;
     }
@@ -999,13 +999,13 @@ void ProceduralMeshLoadResolve(Engine::EngineContext* ctx, Engine::EngineState* 
     }
 }
 
-static void FillModuleMeshRange(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Component::MeshRuntime* runtime, Engine::StaticModel* model, const Component::ModuleMeshComponent& meshComponent, bool bEmissiveLight)
+static void FillModuleMeshRange(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Component::MeshRuntime* runtime, Assets::StaticModel* model, const Component::ModuleMeshComponent& meshComponent, bool bEmissiveLight)
 {
     registry.ServiceMut<Engine::InstanceStore>().ReleaseAndFree(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), runtime->range);
     registry.ServiceMut<Engine::ModelStore>().Free(runtime->modelRange);
 
     if (model->modelData.meshes.IsEmpty()) { return; }
-    Engine::MeshInformation& mesh = model->modelData.meshes[0];
+    Assets::MeshInformation& mesh = model->modelData.meshes[0];
     const auto count = static_cast<uint32_t>(mesh.primitiveProperties.Size());
     if (count == 0) { return; }
 
@@ -1022,11 +1022,11 @@ static void FillModuleMeshRange(Engine::EngineContext* ctx, Engine::EngineState*
 
     uint32_t writeIndex = range.offset;
     for (uint32_t j = 0; j < count; ++j) {
-        Engine::PrimitiveProperty& primitive = mesh.primitiveProperties[j];
+        Assets::PrimitiveProperty& primitive = mesh.primitiveProperties[j];
         // materialIndex carries the module slot (see FinalizeGeometryGroups)
-        Engine::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
-        if (primitive.materialIndex >= 0 && primitive.materialIndex < Engine::MAX_MODULE_SLOTS) {
-            const Engine::MaterialID slotMat = meshComponent.slotMaterials[primitive.materialIndex];
+        Assets::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
+        if (primitive.materialIndex >= 0 && primitive.materialIndex < Assets::MAX_MODULE_SLOTS) {
+            const Assets::MaterialID slotMat = meshComponent.slotMaterials[primitive.materialIndex];
             if (slotMat.IsValid() && registry.Service<Engine::MaterialManager>().DoesMutableMaterialExist(slotMat)) {
                 matID = slotMat;
             }
@@ -1051,7 +1051,7 @@ void ModuleMeshPendingKickoff(Engine::EngineContext* ctx, Engine::EngineState* s
     for (const auto& [entity, meshComponent] : registry.View<Component::ModuleMeshComponent, Component::ModuleMeshLoadRequest>().each()) {
         if (budget == 0) { break; }
         if (meshComponent.params.parts.IsEmpty()) { continue; }
-        const Engine::StaticModelHandle handle = registry.Assets().LoadModuleModel(meshComponent.params);
+        const Assets::StaticModelHandle handle = registry.Assets().LoadModuleModel(meshComponent.params);
         if (!handle.IsValid()) { continue; }
         registry.RunExclusive<&ApplyModelKickoff<Component::ModuleMeshComponent, Component::ModuleMeshLoadRequest, Component::ModuleMeshLoadingFlag>>(ModelKickoff{entity, handle});
         --budget;
@@ -1072,13 +1072,13 @@ static void ApplyModuleMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
     };
 
     auto model = registry.Assets().GetModel(TargetModel(*runtime));
-    if (!model || model->modelLoadState == Engine::StaticModel::ModelLoadState::FailedToLoad) {
+    if (!model || model->modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad) {
         if (!model) { LOG_ERROR(Engine, "Module model ({}) is not in the asset manager.", TargetModel(*runtime).index); }
         if (!DropPendingModel(ctx, state, registry, *runtime)) { releaseExisting(); }
         registry.Remove<Component::ModuleMeshLoadingFlag>(entity);
         return;
     }
-    if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+    if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
         return;
     }
     PromotePendingModel(ctx, state, registry, *runtime);
@@ -1096,7 +1096,7 @@ void ModuleMeshLoadResolve(Engine::EngineContext* ctx, Engine::EngineState* stat
 }
 
 /** A railing with no lanes and no posts generates nothing; cross planks need two lanes. */
-static bool SplineHasGeometry(const Engine::SplineParams& params)
+static bool SplineHasGeometry(const Assets::SplineParams& params)
 {
     return !params.railing.bEnabled || !params.railing.lanes.IsEmpty() || params.railing.bPosts;
 }
@@ -1106,13 +1106,13 @@ void SplineMeshPendingKickoff(Engine::EngineContext* ctx, Engine::EngineState* s
     size_t budget = Engine::MAX_ASSET_RESOLVES_PER_TICK;
     for (const auto& [entity, meshComponent] : registry.View<Component::SplineMeshComponent, Component::SplineMeshLoadRequest>().each()) {
         if (budget == 0) { break; }
-        const Engine::SplineParams params = Component::ToSplineParams(meshComponent);
+        const Assets::SplineParams params = Component::ToSplineParams(meshComponent);
         if (!SplineHasGeometry(params)) {
             registry.RunExclusive<&ApplyMeshCleared<Component::SplineMeshLoadRequest>>(entity);
             --budget;
             continue;
         }
-        const Engine::StaticModelHandle handle = registry.Assets().LoadSplineModel(params);
+        const Assets::StaticModelHandle handle = registry.Assets().LoadSplineModel(params);
         if (!handle.IsValid()) { continue; }
         registry.RunExclusive<&ApplyModelKickoff<Component::SplineMeshComponent, Component::SplineMeshLoadRequest, Component::SplineMeshLoadingFlag>>(ModelKickoff{entity, handle});
         --budget;
@@ -1133,18 +1133,18 @@ static void ApplySplineMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
     };
 
     auto model = registry.Assets().GetModel(TargetModel(*runtime));
-    if (!model || model->modelLoadState == Engine::StaticModel::ModelLoadState::FailedToLoad) {
+    if (!model || model->modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad) {
         if (!model) { LOG_ERROR(Engine, "Spline model ({}) is not in the asset manager.", TargetModel(*runtime).index); }
         if (!DropPendingModel(ctx, state, registry, *runtime)) { releaseExisting(); }
         registry.Remove<Component::SplineMeshLoadingFlag>(entity);
         return;
     }
-    if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+    if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
         return;
     }
     PromotePendingModel(ctx, state, registry, *runtime);
 
-    Engine::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
+    Assets::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
     if (AuthoredMaterialExists(registry, &registry.Service<Engine::MaterialManager>(), entity, meshComponent.material)) {
         matID = meshComponent.material;
     }
@@ -1171,9 +1171,9 @@ void Text3DGeneratePendingKickoff(Engine::EngineContext* ctx, Engine::EngineStat
         if (budget == 0) { break; }
         // Stay pending while the font is missing or frozen (e.g. mid hot-reload drain). The generated mesh takes its own font ref, so we hold none here.
         if (!textComponent.fontId.IsValid() || registry.Assets().IsFontFrozen(textComponent.fontId)) { continue; }
-        const Engine::StaticModelHandle handle = textComponent.text.Size() > 0
+        const Assets::StaticModelHandle handle = textComponent.text.Size() > 0
             ? registry.Assets().LoadText3DModel(textComponent.fontId, textComponent.text, textComponent.depth, textComponent.flatness, textComponent.tracking, textComponent.scale, textComponent.bSmoothNormals, textComponent.align, textComponent.anchor, textComponent.wrapWidth, textComponent.bendRadius)
-            : Engine::StaticModelHandle::INVALID;
+            : Assets::StaticModelHandle::INVALID;
         if (handle.IsValid()) {
             registry.RunExclusive<&ApplyModelKickoff<Component::Text3DComponent, Component::Text3DGenerateRequest, Component::Text3DLoadingFlag>>(ModelKickoff{entity, handle});
         }
@@ -1204,7 +1204,7 @@ static void ApplyText3DResolve(Engine::EngineContext* ctx, Engine::EngineState* 
         LOG_ERROR(Engine, "Text3D model ({}) is not in the asset manager.", TargetModel(*runtime).index);
         return;
     }
-    if (model->modelLoadState == Engine::StaticModel::ModelLoadState::FailedToLoad) {
+    if (model->modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad) {
         if (!DropPendingModel(ctx, state, registry, *runtime)) {
             registry.ServiceMut<Engine::InstanceStore>().ReleaseAndFree(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), runtime->range);
             registry.ServiceMut<Engine::ModelStore>().Free(runtime->modelRange);
@@ -1212,12 +1212,12 @@ static void ApplyText3DResolve(Engine::EngineContext* ctx, Engine::EngineState* 
         registry.Remove<Component::Text3DLoadingFlag>(entity); // generation failed (e.g. empty/whitespace text); stop waiting so editing unlocks
         return;
     }
-    if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+    if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
         return;
     }
     PromotePendingModel(ctx, state, registry, *runtime);
 
-    Engine::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
+    Assets::MaterialID matID = registry.Service<Engine::MaterialManager>().GetDefaultMaterialID();
     if (AuthoredMaterialExists(registry, &registry.Service<Engine::MaterialManager>(), entity, textComponent.material)) {
         matID = textComponent.material;
     }
@@ -1241,7 +1241,7 @@ void Text3DLoadResolve(Engine::EngineContext* ctx, Engine::EngineState* state, E
 struct TextFontKickoff
 {
     entt::entity entity{entt::null};
-    Engine::FontHandle handle{Engine::FontHandle::INVALID};
+    Assets::FontHandle handle{Assets::FontHandle::INVALID};
 };
 
 static void ApplyTextFontKickoff(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const TextFontKickoff& kickoff)
@@ -1266,18 +1266,18 @@ void TextFontPendingKickoff(Engine::EngineContext* ctx, Engine::EngineState* sta
         // Load here (not at construct) so the freeze can hold it pending.
         if (!runtime.fontHandle.IsValid()) {
             if (!textComp.fontId.IsValid() || registry.Assets().IsFontFrozen(textComp.fontId)) { continue; }
-            const Engine::FontHandle handle = registry.Assets().LoadFont(textComp.fontId);
+            const Assets::FontHandle handle = registry.Assets().LoadFont(textComp.fontId);
             if (handle.IsValid()) { registry.RunExclusive<&ApplyTextFontKickoff>(TextFontKickoff{entity, handle}); }
             continue;
         }
 
-        const Engine::Font* font = registry.Assets().GetFont(runtime.fontHandle);
+        const Assets::Font* font = registry.Assets().GetFont(runtime.fontHandle);
         if (!font) { continue; }
-        if (font->loadState == Engine::Font::LoadState::FailedToLoad) {
+        if (font->loadState == Assets::Font::LoadState::FailedToLoad) {
             resolved.PushBack(entity);
             continue;
         }
-        if (font->loadState != Engine::Font::LoadState::Loaded) { continue; }
+        if (font->loadState != Assets::Font::LoadState::Loaded) { continue; }
 
         resolved.PushBack(entity);
     }

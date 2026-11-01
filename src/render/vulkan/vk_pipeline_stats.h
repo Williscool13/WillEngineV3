@@ -67,9 +67,9 @@ private:
     VkQueryPipelineStatisticFlags statFlags{};
     uint32_t statCount{};
     bool bMeshShaderQueriesEnabled{};
-    Core::Array<VkQueryPool, Core::FRAME_BUFFER_COUNT> pools{};
-    Core::Array<bool, Core::FRAME_BUFFER_COUNT> poolRunning{};
-    Core::Array<bool, Core::FRAME_BUFFER_COUNT> poolReady{};
+    Core::Array<VkQueryPool, Render::FRAME_BUFFER_COUNT> pools{};
+    Core::Array<bool, Render::FRAME_BUFFER_COUNT> poolRunning{};
+    Core::Array<bool, Render::FRAME_BUFFER_COUNT> poolReady{};
 };
 } // Render
 

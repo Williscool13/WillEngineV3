@@ -13,8 +13,8 @@ namespace Engine::Component
 struct CameraRuntime
 {
     static constexpr const char* COMPONENT_NAME = "CameraRuntime";
-    Core::ViewData currentViewData;
-    Core::ViewData previousViewData;
+    Render::ViewData currentViewData;
+    Render::ViewData previousViewData;
 };
 
 struct GameCameraTag

@@ -479,7 +479,7 @@ bool LoadSceneExclusive(Engine::EngineContext* ctx, Engine::EngineState* state, 
     return result.bSuccess;
 }
 
-Core::ArenaVector<entt::entity> SpawnModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::ModelID modelId, const glm::vec3& offset)
+Core::ArenaVector<entt::entity> SpawnModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Assets::ModelID modelId, const glm::vec3& offset)
 {
     ZoneScoped;
     const Engine::IAssetLoader::CachedModelMetadata* cached = registry.Assets().GetModelMetadata(modelId);
@@ -552,13 +552,13 @@ uint32_t SplitAllMeshPrimitives(Engine::EngineContext* ctx, Engine::EngineState*
     if (!runtime || runtime->range.count == 0) {
         return 0;
     }
-    const Engine::StaticModel* model = registry.Assets().GetModel(runtime->modelHandle);
+    const Assets::StaticModel* model = registry.Assets().GetModel(runtime->modelHandle);
     if (!model) {
         return 0;
     }
     const auto& nodes = model->modelData.nodes;
     const auto& meshes = model->modelData.meshes;
-    const Engine::ModelID modelId = registry.Get<Component::StaticMeshComponent>(parent).modelId;
+    const Assets::ModelID modelId = registry.Get<Component::StaticMeshComponent>(parent).modelId;
     const Component::RenderFlagsComponent parentFlags = registry.GetOrAdd<Component::RenderFlagsComponent>(parent);
     const Engine::InstanceStore::Range range = runtime->range;
 
@@ -602,7 +602,7 @@ uint32_t SplitAllMeshPrimitives(Engine::EngineContext* ctx, Engine::EngineState*
         if (source.sourceNodeIndex >= nodes.Size()) {
             continue;
         }
-        const Engine::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(source.materialID);
+        const Assets::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(source.materialID);
         const bool bEmissive = material && material->props.emissiveFactor.w * glm::max(material->props.emissiveFactor.x, glm::max(material->props.emissiveFactor.y, material->props.emissiveFactor.z)) > 0.0f;
 
         const entt::entity nodeEntity = ensureNodeEntity(source.sourceNodeIndex);
@@ -1167,7 +1167,7 @@ void PlayStop(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::Sy
             auto& transform = registry.GetMut<Component::TransformComponent>(camEntity);
             transform.translation = state->editor.pieCameraTranslation;
             transform.rotation = state->editor.pieCameraRotation;
-            state->requests.RequestRenderReset(Core::RenderReset::Cut);
+            state->requests.RequestRenderReset(Render::RenderReset::Cut);
         }
     }
 }

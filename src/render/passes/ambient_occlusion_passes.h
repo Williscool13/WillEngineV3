@@ -17,7 +17,7 @@ class PipelineManager;
 
 GTAOFrame SetupGroundTruthAmbientOcclusion(RenderGraph& graph,
                                            PipelineManager* pipelineManager,
-                                           const Core::ViewFamily& viewFamily,
+                                           const Render::ViewFamily& viewFamily,
                                            Core::Extent2D renderExtent,
                                            const SceneResources& scene,
                                            const RenderTargets& targets,

@@ -13,18 +13,18 @@
 #include "core/threading/semaphore.h"
 #include "render/interface/render_interface.h"
 
-namespace Core
+namespace Render
 {
 struct FrameSync
 {
     FrameSync() = default;
 
-    explicit FrameSync(MemoryManager& memoryManager);
+    explicit FrameSync(Core::MemoryManager& memoryManager);
 
     ~FrameSync() = default;
 
-    Array<FrameBuffer, FRAME_BUFFER_COUNT + 1> frameBuffers{};
-    Array<ImDrawDataSnapshot, FRAME_BUFFER_COUNT + 1> imguiDataSnapshots{};
+    Core::Array<FrameBuffer, FRAME_BUFFER_COUNT + 1> frameBuffers{};
+    Core::Array<ImDrawDataSnapshot, FRAME_BUFFER_COUNT + 1> imguiDataSnapshots{};
 public: // Engine Thread
     /**
      * Gets the frame buffer from 3 FIFs ago, used to collect readbacks.
@@ -50,14 +50,14 @@ public: // Render Thread
     /**
      * The frameBuffer index to use for each render FIF
      */
-    Array<uint32_t, FRAME_BUFFER_COUNT> renderFrameBuffer{};
+    Core::Array<uint32_t, FRAME_BUFFER_COUNT> renderFrameBuffer{};
 
 
     /** Tokens for the game thread: render releases one per rendered frame, game acquires one per published snapshot. Seeded to pipeline depth. */
-    Semaphore gameFrames{FRAME_BUFFER_COUNT};
+    Core::Semaphore gameFrames{FRAME_BUFFER_COUNT};
     /** Tokens for the render thread: game releases one per published snapshot. */
-    Semaphore renderFrames{};
+    Core::Semaphore renderFrames{};
 };
-} // Core
+} // Render
 
 #endif //WILL_ENGINE_FRAME_SYNC_H

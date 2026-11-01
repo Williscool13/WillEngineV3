@@ -72,27 +72,27 @@ static void AddColorCopyPass(RenderGraph& graph, PipelineManager* pipelineManage
     });
 }
 
-static FrameRenderingPath ResolveFrameRenderingPath(const Core::ViewFamily& viewFamily)
+static FrameRenderingPath ResolveFrameRenderingPath(const Render::ViewFamily& viewFamily)
 {
-    if (viewFamily.settings.groundTruthMode != Core::GroundTruthMode::None) {
+    if (viewFamily.settings.groundTruthMode != Render::GroundTruthMode::None) {
         return FrameRenderingPath::GroundTruth;
     }
     switch (viewFamily.settings.lightingMode) {
-        case Core::LightingMode::Analytic: return FrameRenderingPath::Analytic;
-        case Core::LightingMode::ReSTIR: return FrameRenderingPath::ReSTIR;
-        case Core::LightingMode::PathTracing: return FrameRenderingPath::PathTracing;
+        case Render::LightingMode::Analytic: return FrameRenderingPath::Analytic;
+        case Render::LightingMode::ReSTIR: return FrameRenderingPath::ReSTIR;
+        case Render::LightingMode::PathTracing: return FrameRenderingPath::PathTracing;
     }
     return FrameRenderingPath::Analytic;
 }
 
-static FrameFeatures ComputeFrameFeatures(const Core::FrameBuffer& frameBuffer, const Core::ViewFamily& viewFamily, FrameRenderingPath path, bool bHasScene)
+static FrameFeatures ComputeFrameFeatures(const Render::FrameBuffer& frameBuffer, const Render::ViewFamily& viewFamily, FrameRenderingPath path, bool bHasScene)
 {
     FrameFeatures f{};
     if (!bHasScene || path == FrameRenderingPath::GroundTruth) {
         return f;
     }
 
-    const Core::DDGIParams& ddgi = frameBuffer.ddgi;
+    const Render::DDGIParams& ddgi = frameBuffer.ddgi;
     f.ddgi = !ddgi.bEnabled ? DDGIUsage::Off : ddgi.bApplyToLighting ? DDGIUsage::Applied : DDGIUsage::ProbesOnly;
     f.bGIGather = ddgi.bEnabled && ((ddgi.bFinalGather && f.ddgi == DDGIUsage::Applied) || frameBuffer.debug.giGatherDebugMode != 0);
     f.bGTAO = viewFamily.settings.gtaoConfig.bEnabled;
@@ -105,12 +105,12 @@ static FrameFeatures ComputeFrameFeatures(const Core::FrameBuffer& frameBuffer, 
         f.sunShadow = SunShadowSource::ReSTIR;
     }
     else if (viewFamily.lights.directionalLight.bEnabled && viewFamily.lights.directionalLight.intensity > 0.0f) {
-        f.sunShadow = viewFamily.settings.sunShadowMode == Core::SunShadowMode::ShadowMap ? SunShadowSource::ShadowMap : SunShadowSource::RayTraced;
+        f.sunShadow = viewFamily.settings.sunShadowMode == Render::SunShadowMode::ShadowMap ? SunShadowSource::ShadowMap : SunShadowSource::RayTraced;
     }
     return f;
 }
 
-static FrameNeeds ComputeFrameNeeds(const Core::FrameBuffer& frameBuffer, const Core::ViewFamily& viewFamily, FrameRenderingPath path, const FrameFeatures& features, bool bCanRender, bool bHasScene)
+static FrameNeeds ComputeFrameNeeds(const Render::FrameBuffer& frameBuffer, const Render::ViewFamily& viewFamily, FrameRenderingPath path, const FrameFeatures& features, bool bCanRender, bool bHasScene)
 {
     FrameNeeds n{};
     if (!bCanRender) {
@@ -119,23 +119,23 @@ static FrameNeeds ComputeFrameNeeds(const Core::FrameBuffer& frameBuffer, const 
     const bool bReSTIR = path == FrameRenderingPath::ReSTIR;
     if (bHasScene && path != FrameRenderingPath::GroundTruth) {
         n.bWorldGrid = path == FrameRenderingPath::Analytic
-                       || (bReSTIR && (frameBuffer.reflection.bEnabled || frameBuffer.restir.lightProposal == Core::ReSTIRParams::LightProposal::WorldGridBin))
+                       || (bReSTIR && (frameBuffer.reflection.bEnabled || frameBuffer.restir.lightProposal == Render::ReSTIRParams::LightProposal::WorldGridBin))
                        || features.ddgi != DDGIUsage::Off
                        || viewFamily.probes.reflectionProbes.Size() > 0u
                        || features.bVolumetricFog;
     }
 
     // A remodulate debug output is not the lit scene, so it must not feed back as history
-    const bool bLitColorIsScene = (path == FrameRenderingPath::Analytic || bReSTIR) && frameBuffer.restir.remodulateOutput == Core::ReSTIRParams::RemodulateOutput::Both;
+    const bool bLitColorIsScene = (path == FrameRenderingPath::Analytic || bReSTIR) && frameBuffer.restir.remodulateOutput == Render::ReSTIRParams::RemodulateOutput::Both;
     const bool bReflectionScreenSpace = bReSTIR && frameBuffer.reflection.bEnabled && frameBuffer.reflection.bScreenSpaceLighting;
     n.bLitHistory = bHasScene && bLitColorIsScene && (bReflectionScreenSpace || features.bGIGather);
 
-    const bool bFsr2Reactive = viewFamily.settings.aaConfig.mode == Core::AntiAliasingMode::FSR2 && viewFamily.settings.aaConfig.fsr2.bReactiveMask;
-    n.bPreOverlayColor = bFsr2Reactive || viewFamily.settings.postProcessConfig.exposureMode == Core::ExposureMode::Auto;
+    const bool bFsr2Reactive = viewFamily.settings.aaConfig.mode == Render::AntiAliasingMode::FSR2 && viewFamily.settings.aaConfig.fsr2.bReactiveMask;
+    n.bPreOverlayColor = bFsr2Reactive || viewFamily.settings.postProcessConfig.exposureMode == Render::ExposureMode::Auto;
     return n;
 }
 
-RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, VkCommandBuffer cmd, VkCommandBuffer asyncCmd, Core::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
+RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, VkCommandBuffer cmd, VkCommandBuffer asyncCmd, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
 {
     ZoneScoped;
 
@@ -192,15 +192,15 @@ RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, 
     return bRenderRequestsRecreate ? RENDER_REQUESTED_RECREATE : SUCCESS;
 }
 
-void RenderThread::ApplyRenderReset(Core::RenderReset reset)
+void RenderThread::ApplyRenderReset(Render::RenderReset reset)
 {
-    if (reset != Core::RenderReset::None) {
+    if (reset != Render::RenderReset::None) {
         nrdDenoiser->RequestHistoryClear();
     }
-    if (reset == Core::RenderReset::Cut) {
+    if (reset == Render::RenderReset::Cut) {
         renderGraph->InvalidateViewportHistory();
     }
-    else if (reset == Core::RenderReset::Flush) {
+    else if (reset == Render::RenderReset::Flush) {
         vkQueueWaitIdle(context->graphicsQueue);
         gpuDispatcher->WaitAsyncComputeIdle();
         renderGraph->InvalidateAllVersioned();
@@ -215,9 +215,9 @@ void RenderThread::ApplyRenderReset(Core::RenderReset reset)
     }
 }
 
-FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Core::FrameBuffer& frameBuffer)
+FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Render::FrameBuffer& frameBuffer)
 {
-    Core::ViewFamily& viewFamily = frameBuffer.mainViewFamily;
+    Render::ViewFamily& viewFamily = frameBuffer.mainViewFamily;
 
     FrameContext ctx{
         .frameBuffer = frameBuffer,
@@ -250,9 +250,9 @@ FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Core::FrameBuffer& fr
         }
         statisticsManager.scratch.shadingDispatches = readbackData->shadingDispatches;
 
-        const Core::PostProcessConfiguration& ppConfig = viewFamily.settings.postProcessConfig;
+        const Render::PostProcessConfiguration& ppConfig = viewFamily.settings.postProcessConfig;
         prevPreExposure = preExposure;
-        if (ppConfig.exposureMode != Core::ExposureMode::Auto) {
+        if (ppConfig.exposureMode != Render::ExposureMode::Auto) {
             preExposure = ppConfig.exposureTargetLuminance / EV100ToLuminance(CameraEV100(ppConfig));
         }
         else {
@@ -296,7 +296,7 @@ FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Core::FrameBuffer& fr
 
 void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer cmd, VkCommandBuffer asyncCmd)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
     const Core::Extent2D renderExtent = ctx.renderExtent;
 
     //
@@ -428,8 +428,8 @@ void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer cmd, VkCo
 
 void RenderThread::RecordSceneServices(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     const RenderTargets& targets = ctx.targets;
     const Core::Extent2D renderExtent = ctx.renderExtent;
 
@@ -526,8 +526,8 @@ void RenderThread::RecordSceneServices(FrameContext& ctx)
 
 void RenderThread::RecordDDGI(FrameContext& ctx, const DDGICascades& ddgiCascades)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
 
     const SceneResources& scene = ctx.scene;
     ctx.radianceCache = SetupRadianceCacheBegin(*renderGraph, pipelineManager, frameNumber, viewFamily.mainView.currentViewData.cameraPos, frameBuffer.debug.bFreezeGIField,
@@ -571,7 +571,7 @@ void RenderThread::RecordLighting(FrameContext& ctx)
         return;
     }
 
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     if (ctx.features.bGIGather) {
         ctx.gather = SetupFinalGather(*renderGraph, pipelineManager, ctx.viewFamily, ctx.renderExtent, ctx.scene, ctx.targets, ctx.radianceCache, ctx.ddgi, ctx.worldGrid, ctx.gtao, 0, frameNumber,
                                       frameBuffer.ddgi.bFinalGatherDenoise,
@@ -600,9 +600,9 @@ void RenderThread::RecordLighting(FrameContext& ctx)
 
 void RenderThread::RecordGroundTruth(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
     switch (viewFamily.settings.groundTruthMode) {
-        case Core::GroundTruthMode::DI:
+        case Render::GroundTruthMode::DI:
         {
             if (viewFamily.settings.bResetGroundTruth) { rtGroundTruthDIAccumCount = 0; }
             if (SetupRTGroundTruthDI(*renderGraph, pipelineManager, viewFamily, ctx.renderExtent, ctx.targets, ctx.scene, 0, viewFamily.settings.bResetGroundTruth, rtGroundTruthDIAccumCount, frameNumber)) {
@@ -610,7 +610,7 @@ void RenderThread::RecordGroundTruth(FrameContext& ctx)
             }
             break;
         }
-        case Core::GroundTruthMode::GI:
+        case Render::GroundTruthMode::GI:
         {
             if (viewFamily.settings.bResetGroundTruth) { rtGroundTruthGIAccumCount = 0; }
             if (SetupRTGroundTruthGI(*renderGraph, pipelineManager, viewFamily, ctx.renderExtent, ctx.targets, ctx.scene, 0, viewFamily.settings.bResetGroundTruth, rtGroundTruthGIAccumCount, frameNumber)) {
@@ -618,7 +618,7 @@ void RenderThread::RecordGroundTruth(FrameContext& ctx)
             }
             break;
         }
-        case Core::GroundTruthMode::Full:
+        case Render::GroundTruthMode::Full:
         {
             if (viewFamily.settings.bResetGroundTruth) { rtGroundTruthFullAccumCount = 0; }
             const uint32_t gtSpp = glm::max(1u, viewFamily.settings.groundTruthSpp);
@@ -627,15 +627,15 @@ void RenderThread::RecordGroundTruth(FrameContext& ctx)
             }
             break;
         }
-        case Core::GroundTruthMode::None:
+        case Render::GroundTruthMode::None:
             break;
     }
 }
 
 void RenderThread::RecordLightingAnalytic(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     const RenderTargets& targets = ctx.targets;
     const Core::Extent2D renderExtent = ctx.renderExtent;
 
@@ -662,13 +662,13 @@ void RenderThread::RecordLightingAnalytic(FrameContext& ctx)
         memset(data->lightShadow, 0xFF, viewFamily.lights.analyticLightCount * sizeof(uint32_t));
         memset(data->lightOverlay, 0xFF, viewFamily.lights.analyticLightCount * sizeof(uint32_t));
         for (uint32_t i = 0; i < viewFamily.lights.localShadowLightCount; ++i) {
-            const Core::LocalShadowLight& light = viewFamily.lights.localShadowLights[i];
+            const Render::LocalShadowLight& light = viewFamily.lights.localShadowLights[i];
             const auto strength = static_cast<uint32_t>(glm::clamp(light.strength, 0.0f, 1.0f) * static_cast<float>(LOCAL_SHADOW_STRENGTH_MAX) + 0.5f);
             data->faceTiles[i] = light.faceTiles;
             uint32_t* entries = light.bOverlay ? data->lightOverlay : data->lightShadow;
             entries[light.lightIndex] = i | (light.faceMask << LOCAL_SHADOW_FACE_SHIFT) | (strength << LOCAL_SHADOW_STRENGTH_SHIFT);
         }
-        for (const Core::BakedShadowLight& baked : viewFamily.bakedShadows.bakedShadowLights) {
+        for (const Render::BakedShadowLight& baked : viewFamily.bakedShadows.bakedShadowLights) {
             if (baked.lightIndex < viewFamily.lights.analyticLightCount) {
                 data->lightShadow[baked.lightIndex] = LOCAL_SHADOW_BAKED_BIT | baked.textureArrayIndex | (LOCAL_SHADOW_STRENGTH_MAX << LOCAL_SHADOW_STRENGTH_SHIFT);
             }
@@ -685,23 +685,23 @@ void RenderThread::RecordLightingAnalytic(FrameContext& ctx)
 
 void RenderThread::RecordLightingReSTIR(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     const RenderTargets& targets = ctx.targets;
     const Core::Extent2D renderExtent = ctx.renderExtent;
     const bool bDDGIApply = ctx.features.DDGIApplied();
     const uint32_t giGatherMode = ctx.giGatherMode;
 
-    const Core::ReSTIRParams& restir = frameBuffer.restir;
-    Core::RELAXParams relax = restir.relax;
-    Core::ReBLURParams reblur = restir.reblur;
+    const Render::ReSTIRParams& restir = frameBuffer.restir;
+    Render::RELAXParams relax = restir.relax;
+    Render::ReBLURParams reblur = restir.reblur;
     relax.framerateScale = framerateScale;
     reblur.framerateScale = framerateScale;
 
     const uint32_t restirCheckerboardField = restir.bCheckerboard ? ((static_cast<uint32_t>(frameNumber) & 1u) ? 1u : 2u) : 0u;
     ctx.restirCheckerboardField = restirCheckerboardField;
     const bool bRestirFullRateResolve = restirCheckerboardField != 0u && restir.bCheckerboardFullRateResolve;
-    const bool bRestirDenoised = restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::RELAX || restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::ReBLUR;
+    const bool bRestirDenoised = restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::RELAX || restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::ReBLUR;
     const uint32_t restirCheckerboardPacked = (!bRestirFullRateResolve && bRestirDenoised) ? 1u : 0u;
     const float renderFps = frameBuffer.timeFrame.renderFps;
     const float restirCheckerboardResolveSpeed = ComputeCheckerboardResolveAccumSpeed(viewFamily.settings.aaConfig.mode, frameNumber, renderFps, viewFamily.settings.resolutionScale);
@@ -729,17 +729,17 @@ void RenderThread::RecordLightingReSTIR(FrameContext& ctx)
     const uint32_t remodulateOutputMode = static_cast<uint32_t>(restir.remodulateOutput);
     const bool bDirectSun = ctx.features.sunShadow == SunShadowSource::RayTraced || ctx.features.sunShadow == SunShadowSource::ShadowMap;
 
-    if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::RELAX) {
+    if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::RELAX) {
         ctx.targets.reflectionVirtualMotion = SetupRELAXDenoiser(*renderGraph, pipelineManager, viewFamily, renderExtent, targets, scene, ctx.restir, ctx.reflection, ctx.gather, ctx.ddgi,
                                                                  ctx.worldGrid, relax, frameNumber, remodulateOutputMode, viewFamily.settings.iblIntensity, denoiserCheckerboardField,
                            denoiserCheckerboardResolveSpeed, bDDGIApply, frameBuffer.reflection, giGatherMode, preExposure / prevPreExposure, bDirectSun);
     }
-    else if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::ReBLUR) {
+    else if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::ReBLUR) {
         SetupReBLURDenoiser(*renderGraph, pipelineManager, viewFamily, renderExtent, targets, scene, ctx.restir, ctx.reflection, ctx.gather, ctx.ddgi, ctx.worldGrid, reblur, frameNumber, remodulateOutputMode, viewFamily.settings.iblIntensity, denoiserCheckerboardField,
                             denoiserCheckerboardResolveSpeed, bDDGIApply, frameBuffer.reflection, giGatherMode, preExposure / prevPreExposure, bDirectSun);
     }
-    else if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRD || restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRDReBLUR) {
-        const NrdBackend nrdBackend = restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRDReBLUR ? NrdBackend::Reblur : NrdBackend::Relax;
+    else if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRD || restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRDReBLUR) {
+        const NrdBackend nrdBackend = restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRDReBLUR ? NrdBackend::Reblur : NrdBackend::Relax;
         // Declaration order defines the RDG read/write sequence: prep writes -> dispatch -> writeback
         const NrdFrame nrd = nrdDenoiser->Prepare(*renderGraph, viewFamily, renderExtent, ctx.restir, nrdBackend, relax, reblur, frameNumber, ctx.frameIndex, renderFps);
         if (nrd.IsValid()) {
@@ -758,7 +758,7 @@ void RenderThread::RecordLightingReSTIR(FrameContext& ctx)
 
 void RenderThread::RecordSunShadows(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
     const Core::Extent2D renderExtent = ctx.renderExtent;
     if (ctx.features.sunShadow == SunShadowSource::ShadowMap) {
         const CSMFrame frame = ComputeCSMFrame(viewFamily.settings.csm, viewFamily.settings.csmAnchor, viewFamily.lights.directionalLight.direction, viewFamily.mainView.currentViewData.nearPlane);
@@ -787,8 +787,8 @@ void RenderThread::RecordSunShadows(FrameContext& ctx)
 
 void RenderThread::RecordPostLighting(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     const RenderTargets& targets = ctx.targets;
     const Core::Extent2D renderExtent = ctx.renderExtent;
 
@@ -830,8 +830,8 @@ void RenderThread::RecordPostLighting(FrameContext& ctx)
 
 void RenderThread::RecordPresentation(FrameContext& ctx)
 {
-    Core::ViewFamily& viewFamily = ctx.viewFamily;
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::ViewFamily& viewFamily = ctx.viewFamily;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     RenderTargets& targets = ctx.targets;
     const Core::Extent2D renderExtent = ctx.renderExtent;
     const Core::Extent2D outputExtent = ctx.outputExtent;
@@ -841,25 +841,25 @@ void RenderThread::RecordPresentation(FrameContext& ctx)
     }
 
     switch (viewFamily.settings.aaConfig.mode) {
-        case Core::AntiAliasingMode::SMAA:
+        case Render::AntiAliasingMode::SMAA:
             targets.colorOutput = SetupSubpixelMorphologicalAntiAliasing(*renderGraph, pipelineManager, viewFamily, renderExtent, targets, ctx.scene);
             break;
-        case Core::AntiAliasingMode::TAA:
+        case Render::AntiAliasingMode::TAA:
             targets.colorOutput = SetupTemporalAntiAliasing(*renderGraph, pipelineManager, viewFamily, renderExtent, targets, ctx.scene, frameNumber, "taa_main"_sid);
             break;
-        case Core::AntiAliasingMode::NaiveTAA:
+        case Render::AntiAliasingMode::NaiveTAA:
             targets.colorOutput = SetupTemporalAntiAliasing(*renderGraph, pipelineManager, viewFamily, renderExtent, targets, ctx.scene, frameNumber, "taa_naive"_sid);
             break;
-        case Core::AntiAliasingMode::DonutTAA:
+        case Render::AntiAliasingMode::DonutTAA:
             targets.colorOutput = SetupDonutTemporalAntiAliasing(*renderGraph, pipelineManager, viewFamily, renderExtent, outputExtent, targets, ctx.scene);
             ctx.postAaExtent = outputExtent;
             break;
-        case Core::AntiAliasingMode::FSR2:
+        case Render::AntiAliasingMode::FSR2:
             targets.colorOutput = SetupFsr2(*renderGraph, pipelineManager, viewFamily, renderExtent, outputExtent, targets, ctx.scene, frameBuffer.reflection,
                                             frameBuffer.timeFrame.renderDeltaTime, framerateScale, frameNumber, preExposure, prevPreExposure);
             ctx.postAaExtent = outputExtent;
             break;
-        case Core::AntiAliasingMode::SMAAT2X:
+        case Render::AntiAliasingMode::SMAAT2X:
             targets.colorOutput = SetupSMAA_T2X(*renderGraph, pipelineManager, viewFamily, renderExtent, targets, ctx.scene);
             break;
         default: break;
@@ -945,7 +945,7 @@ void RenderThread::RecordProbeCapture(FrameContext& ctx)
 
 void RenderThread::RecordShadowBake(FrameContext& ctx)
 {
-    const Core::ShadowBakeRequest& request = ctx.frameBuffer.shadowBake;
+    const Render::ShadowBakeRequest& request = ctx.frameBuffer.shadowBake;
     const uint32_t faceTiles = IsLocalShadowSpot(request.light) ? 1u : 6u;
     if (request.face >= faceTiles || request.resolution < 2) {
         return;
@@ -958,7 +958,7 @@ void RenderThread::RecordShadowBake(FrameContext& ctx)
 #if WILL_EDITOR
 void RenderThread::RecordDiagnostics(FrameContext& ctx)
 {
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
     const RenderTargets& targets = ctx.targets;
     const Core::Extent2D renderExtent = ctx.renderExtent;
     const Core::Extent2D outputExtent = ctx.outputExtent;
@@ -972,10 +972,10 @@ void RenderThread::RecordDiagnostics(FrameContext& ctx)
         debugCursorReadback.pixel[0] = cursorPixel[0];
         debugCursorReadback.pixel[1] = cursorPixel[1];
         if (GPU_STATS_ENABLED) {
-            if (frameBuffer.debug.bWorldGridCursorCell && frameBuffer.restir.lightProposal == Core::ReSTIRParams::LightProposal::WorldGridBin) {
+            if (frameBuffer.debug.bWorldGridCursorCell && frameBuffer.restir.lightProposal == Render::ReSTIRParams::LightProposal::WorldGridBin) {
                 SetupDebugWorldGridCursorCellPass(*renderGraph, pipelineManager, ctx.scene, ctx.worldGrid, 0, targets.depthCopy, renderExtent, {debugCursorReadback.pixel[0], debugCursorReadback.pixel[1]});
             }
-            if (frameBuffer.debug.bReGIRCursorCell && frameBuffer.restir.lightProposal == Core::ReSTIRParams::LightProposal::ReGIR) {
+            if (frameBuffer.debug.bReGIRCursorCell && frameBuffer.restir.lightProposal == Render::ReSTIRParams::LightProposal::ReGIR) {
                 SetupDebugReGIRCursorCellPass(*renderGraph, pipelineManager, ctx.scene, ctx.restir, 0, targets.depthCopy, renderExtent, {debugCursorReadback.pixel[0], debugCursorReadback.pixel[1]});
             }
         }
@@ -998,7 +998,7 @@ void RenderThread::RecordDiagnostics(FrameContext& ctx)
 
 void RenderThread::RecordDebugVisualize(FrameContext& ctx)
 {
-    const Core::ViewFamily& viewFamily = ctx.viewFamily;
+    const Render::ViewFamily& viewFamily = ctx.viewFamily;
     const SceneResources& scene = ctx.scene;
     const ReSTIRFrame& restir = ctx.restir;
     const RDGTexture debugTarget = renderGraph->FindTexture(StringID(viewFamily.settings.debugResourceName.c_str(), viewFamily.settings.debugResourceName.Size()));
@@ -1060,16 +1060,16 @@ void RenderThread::RecordDebugVisualize(FrameContext& ctx)
     }
     debugVisPass.WriteStorageImage(ctx.targets.colorOutput);
     debugVisPass.Execute([this, &ctx, debugTarget, colorOutput = ctx.targets.colorOutput](VkCommandBuffer _cmd, VulkanContext*, RenderGraph& graph) {
-        const Core::ViewFamily& viewFamily = ctx.viewFamily;
+        const Render::ViewFamily& viewFamily = ctx.viewFamily;
         const ResourceDimensions& dims = renderGraph->GetImageDimensions(debugTarget);
         if (dims.Is3D()) { return; }
         VkImageAspectFlags aspect = renderGraph->GetImageAspect(debugTarget);
 
         VkImageAspectFlags viewAspect = aspect;
-        if (viewFamily.settings.debugViewAspect == Core::DebugViewAspect::Depth) {
+        if (viewFamily.settings.debugViewAspect == Render::DebugViewAspect::Depth) {
             viewAspect = VK_IMAGE_ASPECT_DEPTH_BIT;
         }
-        else if (viewFamily.settings.debugViewAspect == Core::DebugViewAspect::Stencil) {
+        else if (viewFamily.settings.debugViewAspect == Render::DebugViewAspect::Stencil) {
             viewAspect = VK_IMAGE_ASPECT_STENCIL_BIT;
         }
 
@@ -1097,10 +1097,10 @@ void RenderThread::RecordDebugVisualize(FrameContext& ctx)
         }
 
         uint32_t textureIndexInArray = renderGraph->GetSampledImageViewDescriptorIndex(debugTarget);
-        if (viewFamily.settings.debugViewAspect == Core::DebugViewAspect::Depth) {
+        if (viewFamily.settings.debugViewAspect == Render::DebugViewAspect::Depth) {
             textureIndexInArray = renderGraph->GetDepthOnlySampledImageViewDescriptorIndex(debugTarget);
         }
-        else if (viewFamily.settings.debugViewAspect == Core::DebugViewAspect::Stencil) {
+        else if (viewFamily.settings.debugViewAspect == Render::DebugViewAspect::Stencil) {
             // uint storage descriptor array
             textureArrayIndex = 7;
             textureIndexInArray = renderGraph->GetStencilOnlyStorageImageViewDescriptorIndex(debugTarget);
@@ -1156,7 +1156,7 @@ void RenderThread::RecordDebugVisualize(FrameContext& ctx)
 
 void RenderThread::RecordFrameExport(FrameContext& ctx)
 {
-    Core::FrameBuffer& frameBuffer = ctx.frameBuffer;
+    Render::FrameBuffer& frameBuffer = ctx.frameBuffer;
 
     // Leaves the color output in TRANSFER_SRC for RecordPresent, which blits it after the swapchain acquire.
     presentSourceTexture = ctx.targets.colorOutput;

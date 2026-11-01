@@ -101,7 +101,7 @@ void PathMoverComponent::Sanitize(PathMoverComponent& comp)
 
 Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const entt::entity entity = edit.Primary();
     const PathMoverComponent before = edit.Get<PathMoverComponent>();
     PathMoverComponent component = before;
@@ -250,8 +250,8 @@ Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineConte
         if (hasGizmoClaim && editPointIdx < cpCount) {
             auto* transform = registry.TryGet<TransformComponent>(entity);
             if (transform) {
-                const glm::mat4 view = registry.Frame<Core::RenderView>().currentViewData.view;
-                const glm::mat4 proj = registry.Frame<Core::RenderView>().currentViewData.proj;
+                const glm::mat4 view = registry.Frame<Render::RenderView>().currentViewData.view;
+                const glm::mat4 proj = registry.Frame<Render::RenderView>().currentViewData.proj;
                 const glm::mat4 entityMat = glm::translate(glm::mat4(1.0f), transform->translation) * glm::mat4_cast(transform->rotation);
                 const glm::mat4 entityMatInv = glm::inverse(entityMat);
                 const int idx = editPointIdx;

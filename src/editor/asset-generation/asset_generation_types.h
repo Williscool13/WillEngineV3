@@ -7,10 +7,10 @@
 
 #include "core/containers/inline_string.h"
 #include "core/containers/vector.h"
-#include "asset-load/resources/material/material.h"
-#include "asset-load/resources/model/model_types.h"
-#include "asset-load/resources/model/static_model.h"
-#include "asset-load/resources/sampler/sampler.h"
+#include "assets/resources/material/material.h"
+#include "assets/resources/model/model_types.h"
+#include "assets/resources/model/static_model.h"
+#include "assets/resources/sampler/sampler.h"
 
 namespace Editor
 {
@@ -47,23 +47,23 @@ struct RawStaticModel
     Core::InlineString<128> name{};
 
     // Only used when writing model, during read-time it's already embedded in materials
-    Core::HeapArray<Engine::SamplerDesc> samplerInfos{};
+    Core::HeapArray<Assets::SamplerDesc> samplerInfos{};
     Core::HeapArray<RawImage> images{};
 
     // Vector instead of HeapArray because this accumulates over all submeshes in a gltf, so we can't preallocate for all at the beginning.
-    Core::Vector<Engine::Vertex> vertices{};
+    Core::Vector<Assets::Vertex> vertices{};
     Core::Vector<uint32_t> indices{};
     Core::Vector<uint32_t> meshletVertices{};
     Core::Vector<uint8_t> meshletTriangles{};
     Core::Vector<Meshlet> meshlets{};
 
     Core::HeapArray<Primitive> primitives{};
-    Core::HeapArray<Engine::Material> materials{};
+    Core::HeapArray<Assets::Material> materials{};
 
-    Core::HeapArray<Engine::MeshInformation> allMeshes{};
-    Core::HeapArray<Engine::Node> nodes{};
+    Core::HeapArray<Assets::MeshInformation> allMeshes{};
+    Core::HeapArray<Assets::Node> nodes{};
 
-    Engine::ModelBounds modelBounds{};
+    Assets::ModelBounds modelBounds{};
 
     RawStaticModel() = default;
 
@@ -77,7 +77,7 @@ struct RawStaticModel
 
     void Init(Core::TlsfAllocator* alloc)
     {
-        vertices = Core::Vector<Engine::Vertex>(alloc, Core::AllocTag::AssetModel);
+        vertices = Core::Vector<Assets::Vertex>(alloc, Core::AllocTag::AssetModel);
         indices = Core::Vector<uint32_t>(alloc, Core::AllocTag::AssetModel);
         meshletVertices = Core::Vector<uint32_t>(alloc, Core::AllocTag::AssetModel);
         meshletTriangles = Core::Vector<uint8_t>(alloc, Core::AllocTag::AssetModel);

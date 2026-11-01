@@ -57,15 +57,15 @@ void PruneStaticMeshOverrides(Engine::SystemRegistry& registry, entt::entity ent
     }
 }
 
-Engine::MaterialID StaticMeshOverridesComponent::GetMaterialOverride(uint32_t slot) const
+Assets::MaterialID StaticMeshOverridesComponent::GetMaterialOverride(uint32_t slot) const
 {
     for (const auto& ov : materialOverrides) {
         if (ov.slot == slot) { return ov.id; }
     }
-    return Engine::MaterialID::INVALID;
+    return Assets::MaterialID::INVALID;
 }
 
-void StaticMeshOverridesComponent::SetMaterialOverride(uint32_t slot, Engine::MaterialID id)
+void StaticMeshOverridesComponent::SetMaterialOverride(uint32_t slot, Assets::MaterialID id)
 {
     for (size_t i = 0; i < materialOverrides.Size(); ++i) {
         if (materialOverrides[i].slot == slot) {
@@ -135,7 +135,7 @@ void Component::StaticMeshComponent::OnEditCommit(Engine::EngineContext* ctx, En
         return;
     }
     const auto* runtime = registry.TryGet<MeshRuntime>(entity);
-    const Engine::StaticModel* current = nullptr;
+    const Assets::StaticModel* current = nullptr;
     if (runtime) {
         current = registry.Assets().GetModel(runtime->pendingModelHandle.IsValid() ? runtime->pendingModelHandle : runtime->modelHandle);
     }
@@ -236,11 +236,11 @@ Engine::ComponentEditorResult Component::StaticMeshComponent::DrawEditor(Engine:
                 return finish({.bRequestRemoval = remove});
             }
             LOG_WARN(Engine, "modelId specified but model handle is invalid, resetting to unset");
-            registry.GetMut<StaticMeshComponent>(entity).modelId =Engine::ModelID::INVALID;
+            registry.GetMut<StaticMeshComponent>(entity).modelId =Assets::ModelID::INVALID;
             return {.bRequestRemoval = remove};
         }
-        const Engine::StaticModel* model = registry.Assets().GetModel(runtime->modelHandle);
-        if (model->modelLoadState != Engine::StaticModel::ModelLoadState::Loaded) {
+        const Assets::StaticModel* model = registry.Assets().GetModel(runtime->modelHandle);
+        if (model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) {
             ImGui::Text("Loading Model...");
             return finish({.bRequestRemoval = remove});
         }
@@ -318,12 +318,12 @@ Engine::ComponentEditorResult Component::StaticMeshComponent::DrawEditor(Engine:
 
             if (!slots.IsEmpty() && ImGui::TreeNode("Material Overrides")) {
                 int32_t pendingChangeIdx = -1;
-                Engine::MaterialID pendingChangeMat{};
+                Assets::MaterialID pendingChangeMat{};
 
                 for (const auto& slot : slots) {
                     ImGui::PushID(slot.origIdx);
 
-                    Engine::MaterialID current = overrides ? overrides->GetMaterialOverride(static_cast<uint32_t>(slot.origIdx)) : Engine::MaterialID::INVALID;
+                    Assets::MaterialID current = overrides ? overrides->GetMaterialOverride(static_cast<uint32_t>(slot.origIdx)) : Assets::MaterialID::INVALID;
                     ImGui::Text("%s", slot.name.c_str());
                     ImGui::SameLine();
 
@@ -331,10 +331,10 @@ Engine::ComponentEditorResult Component::StaticMeshComponent::DrawEditor(Engine:
                         if (ImGui::Selectable("__synthesized__", !current.IsValid())) {
                             if (current.IsValid()) {
                                 pendingChangeIdx = slot.origIdx;
-                                pendingChangeMat = Engine::MaterialID::INVALID;
+                                pendingChangeMat = Assets::MaterialID::INVALID;
                             }
                         }
-                        const Engine::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, current);
+                        const Assets::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, current);
                         if (picked.IsValid() && picked != current) {
                             pendingChangeIdx = slot.origIdx;
                             pendingChangeMat = picked;
@@ -361,7 +361,7 @@ Engine::ComponentEditorResult Component::StaticMeshComponent::DrawEditor(Engine:
             auto* pm = ctx->pipelineManager;
             Core::Span<const StringID> shadingPipelines = pm->GetShadingPipelines();
             Core::Arena& arena = ctx->editorArena.Get();
-            Core::ArenaFixedVector<StringID> lightingPipelines = pm->GetLightingPipelinesForMode(registry.Frame<Core::ViewFamilySettings>().lightingMode, arena);
+            Core::ArenaFixedVector<StringID> lightingPipelines = pm->GetLightingPipelinesForMode(registry.Frame<Render::ViewFamilySettings>().lightingMode, arena);
 
             {
                 const int32_t pipelineCount = static_cast<int32_t>(shadingPipelines.Size());
@@ -465,8 +465,8 @@ Engine::ComponentEditorResult Component::StaticMeshComponent::DrawEditor(Engine:
             const Mat4 entityMatInv = glm::inverse(entityMat);
             const Vec3 pivotWorld = Vec3(entityMat * Vec4(component.renderOffset, 1.0f));
 
-            const Mat4 view = registry.Frame<Core::RenderView>().currentViewData.view;
-            const Mat4 proj = registry.Frame<Core::RenderView>().currentViewData.proj;
+            const Mat4 view = registry.Frame<Render::RenderView>().currentViewData.view;
+            const Mat4 proj = registry.Frame<Render::RenderView>().currentViewData.proj;
 
             float snapArr[3] = {};
             float* snap = nullptr;

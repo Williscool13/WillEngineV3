@@ -13,7 +13,7 @@
 #include "render/renderer_types.h"
 #include "core/types/extent.h"
 
-namespace Core
+namespace Render
 {
 struct PostProcessConfiguration;
 struct ScreenFadeState;
@@ -28,10 +28,10 @@ class PipelineManager;
 struct PostProcessContext
 {
     RenderGraph& graph;
-    const Core::PostProcessConfiguration& config;
+    const Render::PostProcessConfiguration& config;
     const RenderTargets& targets;
     const SceneResources& scene;
-    const Core::ViewFamily& view;
+    const Render::ViewFamily& view;
     Core::Extent2D extent;
     Core::Extent2D preAaExtent;
     Core::Extent2D displayExtent;
@@ -51,7 +51,7 @@ struct PaniniParams
 };
 
 /** @returns the Panini constants PPFinalize uses; strength 0 is rectilinear. */
-PaniniParams ComputePaniniParams(const Core::PostProcessConfiguration& config, float fovRadians, float aspect);
+PaniniParams ComputePaniniParams(const Render::PostProcessConfiguration& config, float fovRadians, float aspect);
 
 /**
  * Maps a displayed-image UV to the rectilinear source UV the finalize pass samples there.
@@ -63,7 +63,7 @@ bool PaniniDisplayToSourceUv(const PaniniParams& panini, float aspect, float& u,
 float EV100ToLuminance(float ev100);
 
 /** @returns the EV100 of the manual or physical camera; auto mode meters instead. */
-float CameraEV100(const Core::PostProcessConfiguration& config);
+float CameraEV100(const Render::PostProcessConfiguration& config);
 
 // Sideband passes: produce named side resources, return input unchanged
 RDGTexture PPExposure(PostProcessContext& ctx, RDGTexture input);
@@ -77,8 +77,8 @@ RDGTexture PPFinalize(PostProcessContext& ctx, RDGTexture input);
 RDGTexture PPCompose(PostProcessContext& ctx, RDGTexture input);
 // Gameplay screen cover (fade/iris/wipe/dissolve/letterbox); skipped entirely when inactive.
 // Outside the chain above because ScreenFadeState::bDrawOverUI decides whether it runs before or after UI compositing.
-RDGTexture PPScreenFade(RenderGraph& graph, PipelineManager* pipelines, const Core::ScreenFadeState& fade, Core::Extent2D extent, RDGTexture input);
-RDGTexture PPDepthOfField(RenderGraph& graph, PipelineManager* pipelines, const Core::PostProcessConfiguration& config, const RenderTargets& targets, const SceneResources& scene, Core::Extent2D extent,
+RDGTexture PPScreenFade(RenderGraph& graph, PipelineManager* pipelines, const Render::ScreenFadeState& fade, Core::Extent2D extent, RDGTexture input);
+RDGTexture PPDepthOfField(RenderGraph& graph, PipelineManager* pipelines, const Render::PostProcessConfiguration& config, const RenderTargets& targets, const SceneResources& scene, Core::Extent2D extent,
                           uint64_t frameNumber, RDGTexture input);
 } // Render
 

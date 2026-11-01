@@ -12,7 +12,7 @@ struct EngineState;
 class SystemRegistry;
 }
 
-namespace Core
+namespace Render
 {
 struct PostProcessConfiguration;
 }
@@ -46,7 +46,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
  * @param profileState when set, groups get Save/Revert against the active post-process profile; pp must be its live config
  * @return true if any value changed this frame.
  */
-bool DrawPostProcessConfig(Core::PostProcessConfiguration& pp, Engine::EngineState* profileState = nullptr);
+bool DrawPostProcessConfig(Render::PostProcessConfiguration& pp, Engine::EngineState* profileState = nullptr);
 
 /**
  * Draws the "Post-Processing" window: per-tab save + post-process profile picker and the per-config image effects via DrawPostProcessConfig.

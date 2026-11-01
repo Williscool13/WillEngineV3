@@ -80,7 +80,7 @@ static void CopyEnvironmentSection(const LightingBundle& from, LightingBundle& t
     to.indirectIntensity = from.indirectIntensity;
 }
 
-static void CopyReSTIRDenoiserFields(const Core::ReSTIRParams& from, Core::ReSTIRParams& to)
+static void CopyReSTIRDenoiserFields(const Render::ReSTIRParams& from, Render::ReSTIRParams& to)
 {
     to.denoiserMode = from.denoiserMode;
     to.confidenceStrength = from.confidenceStrength;
@@ -96,7 +96,7 @@ static void CopyReSTIRDenoiserFields(const Core::ReSTIRParams& from, Core::ReSTI
 
 static void CopyDirectLightingSection(const LightingBundle& from, LightingBundle& to)
 {
-    Core::ReSTIRParams restir = from.restir;
+    Render::ReSTIRParams restir = from.restir;
     CopyReSTIRDenoiserFields(to.restir, restir);
     restir.remodulateOutput = to.restir.remodulateOutput;
     restir.bTemporalSearch = to.restir.bTemporalSearch;
@@ -115,7 +115,7 @@ static void CopyGTAOSection(const LightingBundle& from, LightingBundle& to)
 
 static void CopyDDGISection(const LightingBundle& from, LightingBundle& to)
 {
-    Core::DDGIParams ddgi = from.ddgi;
+    Render::DDGIParams ddgi = from.ddgi;
     ddgi.bCascadeSampling = to.ddgi.bCascadeSampling;
     ddgi.bWorldVolumeGridCull = to.ddgi.bWorldVolumeGridCull;
     to.ddgi = ddgi;
@@ -128,7 +128,7 @@ static void CopyReflectionsSection(const LightingBundle& from, LightingBundle& t
 
 static void CopyReflectionProbesSection(const LightingBundle& from, LightingBundle& to)
 {
-    Core::ReflectionProbeConfiguration probe = from.reflectionProbe;
+    Render::ReflectionProbeConfiguration probe = from.reflectionProbe;
     probe.bBruteForcePick = to.reflectionProbe.bBruteForcePick;
     to.reflectionProbe = probe;
 }
@@ -208,11 +208,11 @@ static void SaveLightingTab(Engine::EngineState* state)
     Engine::WriteProjectConfig(cfg, state->allocator);
 }
 
-using PostProcessSectionCopy = void(*)(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to);
+using PostProcessSectionCopy = void(*)(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to);
 
 struct PostProcessBaseline
 {
-    Core::PostProcessConfiguration config{};
+    Render::PostProcessConfiguration config{};
     Core::InlineString<> name{};
     bool bValid{false};
 };
@@ -231,7 +231,7 @@ static void RefreshPostProcessBaseline(Engine::EngineState* state)
     postProcessBaseline.bValid = Engine::Profiles::LoadPostProcessProfile(name.c_str(), postProcessBaseline.config);
 }
 
-static void CopyExposureSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyExposureSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.exposureMode = from.exposureMode;
     to.exposureTargetLuminance = from.exposureTargetLuminance;
@@ -247,7 +247,7 @@ static void CopyExposureSection(const Core::PostProcessConfiguration& from, Core
     to.cameraISO = from.cameraISO;
 }
 
-static void CopyDepthOfFieldSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyDepthOfFieldSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bDepthOfFieldEnabled = from.bDepthOfFieldEnabled;
     to.dofFocusDistance = from.dofFocusDistance;
@@ -258,7 +258,7 @@ static void CopyDepthOfFieldSection(const Core::PostProcessConfiguration& from, 
     to.dofFarRadiusPx = from.dofFarRadiusPx;
 }
 
-static void CopyMotionBlurSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyMotionBlurSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bMotionBlurEnabled = from.bMotionBlurEnabled;
     to.motionBlurVelocityScale = from.motionBlurVelocityScale;
@@ -272,7 +272,7 @@ static void CopyMotionBlurSection(const Core::PostProcessConfiguration& from, Co
     to.motionBlurCameraMaxRadiusPx = from.motionBlurCameraMaxRadiusPx;
 }
 
-static void CopyBloomSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyBloomSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bBloomEnabled = from.bBloomEnabled;
     to.bloomThreshold = from.bloomThreshold;
@@ -282,19 +282,19 @@ static void CopyBloomSection(const Core::PostProcessConfiguration& from, Core::P
     to.bloomClamp = from.bloomClamp;
 }
 
-static void CopyPaniniSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyPaniniSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bPaniniEnabled = from.bPaniniEnabled;
     to.paniniStrength = from.paniniStrength;
 }
 
-static void CopyChromaticAberrationSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyChromaticAberrationSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bChromaticAberrationEnabled = from.bChromaticAberrationEnabled;
     to.chromaticAberrationStrength = from.chromaticAberrationStrength;
 }
 
-static void CopyColorGradingSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyColorGradingSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bColorGradingEnabled = from.bColorGradingEnabled;
     to.colorGradingExposure = from.colorGradingExposure;
@@ -304,7 +304,7 @@ static void CopyColorGradingSection(const Core::PostProcessConfiguration& from, 
     to.colorGradingTint = from.colorGradingTint;
 }
 
-static void CopyTonemappingSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyTonemappingSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.tonemapOperator = from.tonemapOperator;
     to.uchimuraParams = from.uchimuraParams;
@@ -314,7 +314,7 @@ static void CopyTonemappingSection(const Core::PostProcessConfiguration& from, C
     to.khronosParams = from.khronosParams;
 }
 
-static void CopyVignetteSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyVignetteSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bVignetteEnabled = from.bVignetteEnabled;
     to.vignetteStrength = from.vignetteStrength;
@@ -323,13 +323,13 @@ static void CopyVignetteSection(const Core::PostProcessConfiguration& from, Core
     to.vignetteRoundness = from.vignetteRoundness;
 }
 
-static void CopySharpeningSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopySharpeningSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bSharpeningEnabled = from.bSharpeningEnabled;
     to.sharpeningStrength = from.sharpeningStrength;
 }
 
-static void CopyFilmGrainSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyFilmGrainSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bFilmGrainEnabled = from.bFilmGrainEnabled;
     to.grainStrength = from.grainStrength;
@@ -337,7 +337,7 @@ static void CopyFilmGrainSection(const Core::PostProcessConfiguration& from, Cor
     to.grainResponse = from.grainResponse;
 }
 
-static void CopyDitherSection(const Core::PostProcessConfiguration& from, Core::PostProcessConfiguration& to)
+static void CopyDitherSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
 {
     to.bDitherEnabled = from.bDitherEnabled;
     to.ditherStrength = from.ditherStrength;
@@ -349,7 +349,7 @@ static void HandlePostProcessSectionAction(Engine::EngineState* state, const Wid
 
     if (header.action == Widgets::SectionAction::Save) {
         const char* name = state->projectConfig.activePostProcessProfile.c_str();
-        Core::PostProcessConfiguration config = postProcessBaseline.config;
+        Render::PostProcessConfiguration config = postProcessBaseline.config;
         Engine::Profiles::LoadPostProcessProfile(name, config);
         copy(state->lighting.postProcess, config);
         if (Engine::Profiles::SavePostProcessProfile(name, config, state->allocator)) {
@@ -388,7 +388,7 @@ static void DrawLightingProfiles(Engine::EngineState* state)
                 Engine::Profiles::LightingProfileBundle bundle = Engine::Profiles::CaptureLightingProfile(*state);
                 if (Engine::Profiles::LoadLightingProfile(names[i].c_str(), bundle)) {
                     Engine::Profiles::ApplyLightingProfile(*state, bundle);
-                    state->requests.RequestRenderReset(Core::RenderReset::Flush);
+                    state->requests.RequestRenderReset(Render::RenderReset::Flush);
                 }
                 Engine::WriteProjectConfig(cfg, state->allocator);
             }
@@ -478,24 +478,24 @@ void DrawProjectConfigWindow(Engine::EngineContext* ctx, Engine::EngineState* st
         const char* aaModes[] = {"None", "SMAA (reference)", "TAA (reference)", "SMAA T2X (reference)", "Naive TAA (reference)", "Donut TAA (reference)", "FSR 2"};
         int currentAA = static_cast<int>(state->lighting.aaConfig.mode);
         if (ImGui::Combo("Anti-Aliasing", &currentAA, aaModes, IM_ARRAYSIZE(aaModes))) {
-            state->lighting.aaConfig.mode = static_cast<Core::AntiAliasingMode>(currentAA);
+            state->lighting.aaConfig.mode = static_cast<Render::AntiAliasingMode>(currentAA);
             changed = true;
         }
 
-        const Core::AntiAliasingMode aaMode = state->lighting.aaConfig.mode;
-        const bool bSMAA = aaMode == Core::AntiAliasingMode::SMAA || aaMode == Core::AntiAliasingMode::SMAAT2X;
-        const bool bTAA = aaMode == Core::AntiAliasingMode::TAA || aaMode == Core::AntiAliasingMode::NaiveTAA;
-        const bool bDonutTAA = aaMode == Core::AntiAliasingMode::DonutTAA;
-        const bool bFsr2 = aaMode == Core::AntiAliasingMode::FSR2;
+        const Render::AntiAliasingMode aaMode = state->lighting.aaConfig.mode;
+        const bool bSMAA = aaMode == Render::AntiAliasingMode::SMAA || aaMode == Render::AntiAliasingMode::SMAAT2X;
+        const bool bTAA = aaMode == Render::AntiAliasingMode::TAA || aaMode == Render::AntiAliasingMode::NaiveTAA;
+        const bool bDonutTAA = aaMode == Render::AntiAliasingMode::DonutTAA;
+        const bool bFsr2 = aaMode == Render::AntiAliasingMode::FSR2;
 
         if (bSMAA) {
             ImGui::SeparatorText("SMAA");
-            Core::SMAAConfiguration& smaa = state->lighting.aaConfig.smaa;
-            constexpr Core::SMAAConfiguration defaultSMAA{};
+            Render::SMAAConfiguration& smaa = state->lighting.aaConfig.smaa;
+            constexpr Render::SMAAConfiguration defaultSMAA{};
             const char* edgeModes[] = {"Luma", "Color", "Depth"};
             int currentMode = static_cast<int>(smaa.edgeDetectionMode);
             if (ImGui::Combo("Edge Detection##smaa", &currentMode, edgeModes, IM_ARRAYSIZE(edgeModes))) {
-                smaa.edgeDetectionMode = static_cast<Core::SMAAEdgeDetectionMode>(currentMode);
+                smaa.edgeDetectionMode = static_cast<Render::SMAAEdgeDetectionMode>(currentMode);
                 changed = true;
             }
             if (Widgets::SliderFloat("Threshold##smaa", &smaa.threshold, 0.01f, 0.5f, {.format = "%.3f"})) { changed = true; }
@@ -510,8 +510,8 @@ void DrawProjectConfigWindow(Engine::EngineContext* ctx, Engine::EngineState* st
 
         if (bTAA) {
             ImGui::SeparatorText("TAA");
-            Core::TAAConfiguration& taa = state->lighting.aaConfig.taa;
-            constexpr Core::TAAConfiguration defaultTAA{};
+            Render::TAAConfiguration& taa = state->lighting.aaConfig.taa;
+            constexpr Render::TAAConfiguration defaultTAA{};
             if (Widgets::SliderFloat("Base Blend Alpha##taa", &taa.baseBlendAlpha, 0.01f, 0.5f, {.format = "%.4f"})) { changed = true; }
             if (Widgets::SliderFloat("Disocclusion Threshold##taa", &taa.disocclusionThreshold, 0.001f, 0.2f, {.format = "%.3f"})) { changed = true; }
             if (Widgets::SliderFloat("Variance Gamma Luma##taa", &taa.varianceGammaLuma, 0.25f, 2.5f, {.format = "%.2f"})) { changed = true; }
@@ -528,8 +528,8 @@ void DrawProjectConfigWindow(Engine::EngineContext* ctx, Engine::EngineState* st
 
         if (bDonutTAA) {
             ImGui::SeparatorText("Donut TAA");
-            Core::DonutTAAConfiguration& donutTaa = state->lighting.aaConfig.donutTaa;
-            constexpr Core::DonutTAAConfiguration defaultDonutTaa{};
+            Render::DonutTAAConfiguration& donutTaa = state->lighting.aaConfig.donutTaa;
+            constexpr Render::DonutTAAConfiguration defaultDonutTaa{};
             if (Widgets::SliderFloat("Clamping Factor##donuttaa", &donutTaa.clampingFactor, -1.0f, 4.0f, {.format = "%.2f"})) { changed = true; }
             if (Widgets::SliderFloat("New Frame Weight##donuttaa", &donutTaa.newFrameWeight, 0.01f, 1.0f, {.format = "%.3f"})) { changed = true; }
             if (Widgets::SliderFloat("Max Radiance (pqC)##donuttaa", &donutTaa.maxRadiance, 1.0f, 10000.0f, {.format = "%.1f"})) { changed = true; }
@@ -542,8 +542,8 @@ void DrawProjectConfigWindow(Engine::EngineContext* ctx, Engine::EngineState* st
 
         if (bFsr2) {
             ImGui::SeparatorText("FSR 2");
-            Core::Fsr2Configuration& fsr2 = state->lighting.aaConfig.fsr2;
-            constexpr Core::Fsr2Configuration defaultFsr2{};
+            Render::Fsr2Configuration& fsr2 = state->lighting.aaConfig.fsr2;
+            constexpr Render::Fsr2Configuration defaultFsr2{};
             if (ImGui::Checkbox("Sharpen (RCAS)##fsr2", &fsr2.bSharpen)) { changed = true; }
             if (Widgets::SliderFloat("Sharpness##fsr2", &fsr2.sharpness, 0.0f, 1.0f, {.format = "%.2f"})) { changed = true; }
             if (ImGui::Checkbox("Reactive Mask From Overlays##fsr2", &fsr2.bReactiveMask)) { changed = true; }
@@ -691,14 +691,14 @@ static void SetDebugViewTarget(Engine::EngineState* state, const char* resourceN
     if (bEnabled) {
         state->debug.resourceName = Core::InlineString(resourceName);
         state->debug.transformationType = DebugTransformationType::None;
-        state->debug.viewAspect = Core::DebugViewAspect::None;
+        state->debug.viewAspect = Render::DebugViewAspect::None;
     }
     else if (state->debug.resourceName == resourceName) {
         state->debug.resourceName.Clear();
     }
 }
 
-static void DebugViewButton(Engine::EngineState* state, const char* label, const char* resourceName, DebugTransformationType transform, Core::DebugViewAspect aspect)
+static void DebugViewButton(Engine::EngineState* state, const char* label, const char* resourceName, DebugTransformationType transform, Render::DebugViewAspect aspect)
 {
     const bool bActive = state->debug.resourceName == resourceName && state->debug.transformationType == transform && state->debug.viewAspect == aspect;
     if (!Widgets::ToggleButton(label, bActive)) { return; }
@@ -717,19 +717,19 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_DEBUG_VIEW];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_DEBUG_VIEW].title, &bOpen)) {
-        Core::DebugRenderParams& render = state->debug.render;
-        const Core::ReSTIRParams& restir = state->debug.restir;
-        const bool bReSTIRMode = state->lighting.lightingMode == Core::LightingMode::ReSTIR;
-        const bool bSunShadowSlot = state->lighting.lightingMode == Core::LightingMode::Analytic || (bReSTIRMode && !restir.bSunLight);
-        const bool bSigmaActive = bSunShadowSlot && state->lighting.sunShadowMode == Core::SunShadowMode::RayTraced;
-        const bool bCSMActive = bSunShadowSlot && state->lighting.sunShadowMode == Core::SunShadowMode::ShadowMap;
-        const Core::AntiAliasingMode aaMode = state->lighting.aaConfig.mode;
+        Render::DebugRenderParams& render = state->debug.render;
+        const Render::ReSTIRParams& restir = state->debug.restir;
+        const bool bReSTIRMode = state->lighting.lightingMode == Render::LightingMode::ReSTIR;
+        const bool bSunShadowSlot = state->lighting.lightingMode == Render::LightingMode::Analytic || (bReSTIRMode && !restir.bSunLight);
+        const bool bSigmaActive = bSunShadowSlot && state->lighting.sunShadowMode == Render::SunShadowMode::RayTraced;
+        const bool bCSMActive = bSunShadowSlot && state->lighting.sunShadowMode == Render::SunShadowMode::ShadowMap;
+        const Render::AntiAliasingMode aaMode = state->lighting.aaConfig.mode;
 
-        auto view = [&](const char* label, const char* resourceName, DebugTransformationType transform = DebugTransformationType::None, Core::DebugViewAspect aspect = Core::DebugViewAspect::None) {
+        auto view = [&](const char* label, const char* resourceName, DebugTransformationType transform = DebugTransformationType::None, Render::DebugViewAspect aspect = Render::DebugViewAspect::None) {
             DebugViewButton(state, label, resourceName, transform, aspect);
         };
         auto depthView = [&](const char* label, DebugTransformationType transform) {
-            DebugViewButton(state, label, "depth_target", transform, Core::DebugViewAspect::Depth);
+            DebugViewButton(state, label, "depth_target", transform, Render::DebugViewAspect::Depth);
         };
 
         ImGui::Checkbox("Enable UI", &state->debug.bEnableUI);
@@ -862,24 +862,24 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::SameLine();
             view("Triangle##visbuffer", "visibility_target", DebugTransformationType::VisBuffTriangle);
 
-            auto bucketView = [&](const char* label, Core::BucketDebugMode mode, const char* tooltip = nullptr) {
+            auto bucketView = [&](const char* label, Render::BucketDebugMode mode, const char* tooltip = nullptr) {
                 const bool bActive = render.bucketDebugMode == mode && state->debug.resourceName == "bucket_debug_target";
                 if (!Widgets::ToggleButton(label, bActive, tooltip)) { return; }
-                render.bucketDebugMode = bActive ? Core::BucketDebugMode::Off : mode;
+                render.bucketDebugMode = bActive ? Render::BucketDebugMode::Off : mode;
                 SetDebugViewTarget(state, "bucket_debug_target", !bActive);
             };
             constexpr const char* BUCKET_TOOLTIP = "Tiles: fill = the pixel's own bucket (dim), one bright ring per bucket dispatched to the tile, outermost = lowest index; a ring hue with no matching fill is over-dispatch. Heat: tile color by bucket count, black 0, blue 1, cyan 2, green 3, yellow 4, orange 5, red 6, magenta 7+.";
-            bucketView("Bucket Tiles (Shading)", Core::BucketDebugMode::ShadeBuckets, BUCKET_TOOLTIP);
+            bucketView("Bucket Tiles (Shading)", Render::BucketDebugMode::ShadeBuckets, BUCKET_TOOLTIP);
             Widgets::SameLine();
-            bucketView("Bucket Heat (Shading)", Core::BucketDebugMode::ShadeHeat, BUCKET_TOOLTIP);
-            bucketView("Bucket Tiles (Lighting)", Core::BucketDebugMode::LightBuckets, BUCKET_TOOLTIP);
+            bucketView("Bucket Heat (Shading)", Render::BucketDebugMode::ShadeHeat, BUCKET_TOOLTIP);
+            bucketView("Bucket Tiles (Lighting)", Render::BucketDebugMode::LightBuckets, BUCKET_TOOLTIP);
             Widgets::SameLine();
-            bucketView("Bucket Heat (Lighting)", Core::BucketDebugMode::LightHeat, BUCKET_TOOLTIP);
+            bucketView("Bucket Heat (Lighting)", Render::BucketDebugMode::LightHeat, BUCKET_TOOLTIP);
 
             Widgets::SubHeader("Surface");
             depthView("Depth", DebugTransformationType::DepthRemap);
             Widgets::SameLine();
-            view("Stencil", "depth_target", DebugTransformationType::StencilRemap, Core::DebugViewAspect::Stencil);
+            view("Stencil", "depth_target", DebugTransformationType::StencilRemap, Render::DebugViewAspect::Stencil);
             Widgets::SameLine();
             depthView("View Space Position", DebugTransformationType::ViewSpacePosition);
             view("Albedo", "gbuffer_two", DebugTransformationType::GBufferAlbedo);
@@ -918,7 +918,7 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::SameLine();
             depthView("History W", DebugTransformationType::ReservoirHistoryW);
 
-            if (restir.lightProposal == Core::ReSTIRParams::LightProposal::ReGIR) {
+            if (restir.lightProposal == Render::ReSTIRParams::LightProposal::ReGIR) {
                 Widgets::SubHeader("ReGIR");
                 depthView("ReGIR Cell (hue) / Entry Count (brightness)", DebugTransformationType::ReGIRCell);
                 depthView("ReGIR Cell Total Mass (log)", DebugTransformationType::ReGIRCellMass);
@@ -955,8 +955,8 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::EndSection();
         }
 
-        if (state->lighting.lightingMode == Core::LightingMode::Analytic && state->lighting.localShadows.bEnabled && Widgets::BeginSection("Local Light Shadows")) {
-            view("Atlas Depth##localshadow", "local_shadow_atlas", DebugTransformationType::None, Core::DebugViewAspect::Depth);
+        if (state->lighting.lightingMode == Render::LightingMode::Analytic && state->lighting.localShadows.bEnabled && Widgets::BeginSection("Local Light Shadows")) {
+            view("Atlas Depth##localshadow", "local_shadow_atlas", DebugTransformationType::None, Render::DebugViewAspect::Depth);
             Widgets::Checkbox("Draw Views##localshadow", &state->debug.localShadow.bDrawViews, "Draws each shadowed light's view frustum, coloured like its atlas tile order.");
             Widgets::SameLine();
             Widgets::Checkbox("Redrawn Only##localshadow", &state->debug.localShadow.bRedrawnOnly, "Only the views whose tile is redrawn this frame; a static scene draws none.");
@@ -970,7 +970,7 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
         }
 
         if (bCSMActive && Widgets::BeginSection("Sun Shadow (CSM)")) {
-            view("Atlas Depth", "csm_atlas", DebugTransformationType::None, Core::DebugViewAspect::Depth);
+            view("Atlas Depth", "csm_atlas", DebugTransformationType::None, Render::DebugViewAspect::Depth);
             Widgets::SameLine();
             view("Visibility", "csm_shadow", DebugTransformationType::SunShadowVisibility);
             Widgets::SameLine();
@@ -980,7 +980,7 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::EndSection();
         }
 
-        if (bReSTIRMode && restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::RELAX && Widgets::BeginSection("Denoiser (RELAX)")) {
+        if (bReSTIRMode && restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::RELAX && Widgets::BeginSection("Denoiser (RELAX)")) {
             view("Tiles##relax", "relax_tiles");
             Widgets::SameLine();
             view("History Length##relax", "relax_history_length");
@@ -1013,7 +1013,7 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::EndSection();
         }
 
-        if (bReSTIRMode && restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::ReBLUR && Widgets::BeginSection("Denoiser (ReBLUR)")) {
+        if (bReSTIRMode && restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::ReBLUR && Widgets::BeginSection("Denoiser (ReBLUR)")) {
             view("Frames (DATA1)", "reblur_data1");
             Widgets::SameLine();
             view("Carried Frames", "reblur_internal_data", DebugTransformationType::ReblurInternalData);
@@ -1138,8 +1138,8 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::EndSection();
         }
 
-        const bool bTAAViews = aaMode == Core::AntiAliasingMode::TAA || aaMode == Core::AntiAliasingMode::NaiveTAA || aaMode == Core::AntiAliasingMode::SMAAT2X;
-        const bool bSMAAViews = aaMode == Core::AntiAliasingMode::SMAA || aaMode == Core::AntiAliasingMode::SMAAT2X;
+        const bool bTAAViews = aaMode == Render::AntiAliasingMode::TAA || aaMode == Render::AntiAliasingMode::NaiveTAA || aaMode == Render::AntiAliasingMode::SMAAT2X;
+        const bool bSMAAViews = aaMode == Render::AntiAliasingMode::SMAA || aaMode == Render::AntiAliasingMode::SMAAT2X;
         if ((bTAAViews || bSMAAViews) && Widgets::BeginSection("Anti-Aliasing")) {
             if (bTAAViews) {
                 view("TAA Current", "taa_current");
@@ -1258,10 +1258,10 @@ void DrawDiagnosticsWindow(Engine::EngineContext* ctx, Engine::EngineState* stat
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_DIAGNOSTICS].title, &bOpen)) {
         Engine::DiagnosticsState& diagnostics = state->debug.diagnostics;
-        const Core::ReSTIRParams& restir = state->debug.restir;
-        const bool bReSTIRMode = state->lighting.lightingMode == Core::LightingMode::ReSTIR;
-        const bool bReGIR = bReSTIRMode && restir.lightProposal == Core::ReSTIRParams::LightProposal::ReGIR;
-        const bool bWorldGridBin = bReSTIRMode && restir.lightProposal == Core::ReSTIRParams::LightProposal::WorldGridBin;
+        const Render::ReSTIRParams& restir = state->debug.restir;
+        const bool bReSTIRMode = state->lighting.lightingMode == Render::LightingMode::ReSTIR;
+        const bool bReGIR = bReSTIRMode && restir.lightProposal == Render::ReSTIRParams::LightProposal::ReGIR;
+        const bool bWorldGridBin = bReSTIRMode && restir.lightProposal == Render::ReSTIRParams::LightProposal::WorldGridBin;
 
         if (BeginDiagnosticZone("Radiance Cache Occupancy", &diagnostics.bRadianceCache, state->lighting.ddgi.bEnabled, "needs DDGI enabled", 6.0f)) {
             // Read-only; multi-frame readback latency, so values trail the live cache by 2-3 frames.
@@ -1367,11 +1367,11 @@ void DrawDiagnosticsWindow(Engine::EngineContext* ctx, Engine::EngineState* stat
     ImGui::End();
 }
 
-static void DrawRELAXParamsUI(bool& changed, Core::RELAXParams& relax, const char* idScope, bool bShowChromaAtrous, bool bNrdMode = false)
+static void DrawRELAXParamsUI(bool& changed, Render::RELAXParams& relax, const char* idScope, bool bShowChromaAtrous, bool bNrdMode = false)
 {
     ImGui::PushID(idScope);
 
-    static const Core::RELAXParams relaxDefaults{};
+    static const Render::RELAXParams relaxDefaults{};
     auto relaxF = [&](const char* label, float* v, float def, float mn, float mx, const char* fmt = "%.4f", const char* tip = nullptr) {
         changed |= Widgets::SliderFloat(label, v, mn, mx, {.format = fmt, .tooltip = tip, .reset = true, .resetTo = def});
     };
@@ -1442,16 +1442,16 @@ static void DrawRELAXParamsUI(bool& changed, Core::RELAXParams& relax, const cha
 
     ImGui::Spacing();
     if (Widgets::Button("Reset RELAX")) {
-        relax = Core::RELAXParams{};
+        relax = Render::RELAXParams{};
         changed = true;
     }
 
     ImGui::PopID();
 }
 
-static void DrawReBLURParamsUI(bool& changed, Core::ReBLURParams& reblur, bool bNrdMode = false)
+static void DrawReBLURParamsUI(bool& changed, Render::ReBLURParams& reblur, bool bNrdMode = false)
 {
-    static const Core::ReBLURParams reblurDefaults{};
+    static const Render::ReBLURParams reblurDefaults{};
     auto reblurF = [&](const char* label, float* v, float def, float mn, float mx, const char* fmt = "%.4f", const char* tip = nullptr) {
         changed |= Widgets::SliderFloat(label, v, mn, mx, {.format = fmt, .tooltip = tip, .reset = true, .resetTo = def});
     };
@@ -1522,7 +1522,7 @@ static void DrawReBLURParamsUI(bool& changed, Core::ReBLURParams& reblur, bool b
 
     ImGui::Spacing();
     if (Widgets::Button("Reset ReBLUR")) {
-        reblur = Core::ReBLURParams{};
+        reblur = Render::ReBLURParams{};
         changed = true;
     }
 }
@@ -1697,23 +1697,23 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         const char* lightingModeLabels[] = {"Analytic", "ReSTIR", "Path Tracing"};
         int32_t lightingModeIndex = static_cast<int32_t>(state->lighting.lightingMode);
         if (ImGui::Combo("Lighting Mode", &lightingModeIndex, lightingModeLabels, IM_ARRAYSIZE(lightingModeLabels))) {
-            state->lighting.lightingMode = static_cast<Core::LightingMode>(lightingModeIndex);
+            state->lighting.lightingMode = static_cast<Render::LightingMode>(lightingModeIndex);
             changed = true;
         }
 
         ImGui::SeparatorText("Ground-Truth Reference"); {
-            auto gtToggle = [&](const char* label, Core::GroundTruthMode mode) {
+            auto gtToggle = [&](const char* label, Render::GroundTruthMode mode) {
                 const bool active = state->lighting.groundTruthMode == mode;
                 if (Widgets::ToggleButton(label, active)) {
-                    state->lighting.groundTruthMode = active ? Core::GroundTruthMode::None : mode;
+                    state->lighting.groundTruthMode = active ? Render::GroundTruthMode::None : mode;
                     state->lighting.bResetGroundTruth = true;
                 }
             };
-            gtToggle("DI", Core::GroundTruthMode::DI);
+            gtToggle("DI", Render::GroundTruthMode::DI);
             ImGui::SameLine();
-            gtToggle("GI", Core::GroundTruthMode::GI);
+            gtToggle("GI", Render::GroundTruthMode::GI);
             ImGui::SameLine();
-            gtToggle("Full", Core::GroundTruthMode::Full);
+            gtToggle("Full", Render::GroundTruthMode::Full);
             Widgets::SliderInt("GT Samples/Frame##gt", &state->lighting.groundTruthSpp, 1, 32,
                                {.tooltip = "Path-traced samples per pixel per frame; Full mode only, DI/GI stay 1. The probe bake overrides this with its own GT Samples/Frame while baking."});
             Widgets::SliderFloat("GT DoF Aperture##gt", &state->lighting.groundTruthDofAperture, 0.0f, 0.25f,
@@ -1727,9 +1727,9 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         ImGui::Separator();
 
-        const bool bIsGroundTruth = state->lighting.groundTruthMode != Core::GroundTruthMode::None;
-        const bool bAnalyticMode = state->lighting.lightingMode == Core::LightingMode::Analytic;
-        const bool bReSTIRMode = state->lighting.lightingMode == Core::LightingMode::ReSTIR;
+        const bool bIsGroundTruth = state->lighting.groundTruthMode != Render::GroundTruthMode::None;
+        const bool bAnalyticMode = state->lighting.lightingMode == Render::LightingMode::Analytic;
+        const bool bReSTIRMode = state->lighting.lightingMode == Render::LightingMode::ReSTIR;
 
         RefreshLightingBaseline(state);
         const LightingBundle liveLighting = Engine::Profiles::CaptureLightingProfile(*state);
@@ -1750,7 +1750,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         Widgets::SectionHeader directHeader = MakeLightingSectionHeader(liveLighting, CopyDirectLightingSection);
         if (bReSTIRMode && Widgets::BeginSection("Direct Lighting (ReSTIR)", &directHeader)) {
-            Core::ReSTIRParams& restir = state->debug.restir;
+            Render::ReSTIRParams& restir = state->debug.restir;
 
             // Sections compiled out via restir_features_macros.h are greyed: the toggle does nothing until the macro is 1 and shaders are rebuilt.
             Widgets::SubHeader("Candidate Generation");
@@ -1758,7 +1758,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
             int proposalIdx = static_cast<int>(restir.lightProposal);
             if (Widgets::Combo("Light Proposal", &proposalIdx, proposalModes, IM_ARRAYSIZE(proposalModes),
                                "Candidate source for ReSTIR DI. World Grid Bin: cascaded strongest-K analytic bin (sparse analytic scenes). ReGIR: per-cell deterministic entry table over a world hash grid (dense/emissive-triangle scenes).")) {
-                restir.lightProposal = static_cast<Core::ReSTIRParams::LightProposal>(proposalIdx);
+                restir.lightProposal = static_cast<Render::ReSTIRParams::LightProposal>(proposalIdx);
                 changed = true;
             }
             ImGui::BeginDisabled(!RESTIR_ENABLE_INITIAL_VISIBILITY);
@@ -1850,13 +1850,13 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 static constexpr const char* SUN_SHADOW_MODES[] = {"Ray Traced", "Shadow Map"};
                 int mode = static_cast<int>(state->lighting.sunShadowMode);
                 if (Widgets::Combo("Source##sunshadow", &mode, SUN_SHADOW_MODES, 2, "Ray traced + SIGMA, or cascaded shadow maps.")) {
-                    state->lighting.sunShadowMode = static_cast<Core::SunShadowMode>(mode);
+                    state->lighting.sunShadowMode = static_cast<Render::SunShadowMode>(mode);
                     changed = true;
                 }
 
-                if (state->lighting.sunShadowMode == Core::SunShadowMode::RayTraced) {
-                    Core::SIGMAParams& sigma = state->lighting.sigmaParams;
-                    static const Core::SIGMAParams sigmaDefaults{};
+                if (state->lighting.sunShadowMode == Render::SunShadowMode::RayTraced) {
+                    Render::SIGMAParams& sigma = state->lighting.sigmaParams;
+                    static const Render::SIGMAParams sigmaDefaults{};
 
                     if (Widgets::Checkbox("Half Res##sigma", &sigma.bHalfRes, "Trace + denoise the sun shadow at half resolution, then bilaterally upsample. Cuts the trace/temporal cost; softens contact shadows. Matches half-res ReSTIR.")) { changed = true; }
                     if (Widgets::Checkbox("Alpha Test Cutout##sigma", &sigma.bAlphaTest, "Sun shadow rays alpha-test cutout surfaces (foliage, fences) instead of treating them as solid. Costs a texture fetch per cutout candidate along the ray.")) { changed = true; }
@@ -1870,13 +1870,13 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                     sigmaF("Penumbra Scale##sigma", &sigma.penumbraScale, sigmaDefaults.penumbraScale, 0.0f, 4.0f, "%.2f", "Artistic multiplier on the estimated penumbra. >1 softer, <1 sharper. Default 1.0.");
 
                     if (Widgets::Button("Reset SIGMA")) {
-                        sigma = Core::SIGMAParams{};
+                        sigma = Render::SIGMAParams{};
                         changed = true;
                     }
                 }
                 else {
-                    Core::CSMParams& csm = state->lighting.csm;
-                    static const Core::CSMParams csmDefaults{};
+                    Render::CSMParams& csm = state->lighting.csm;
+                    static const Render::CSMParams csmDefaults{};
 
                     if (Widgets::Checkbox("PCSS##csm", &csm.bPCSS, "Contact-hardening penumbra sized from the sun's angular radius. Off: fixed one-texel filter, no blocker search.")) { changed = true; }
                     if (Widgets::Checkbox("Ray Trace Beyond##csm", &csm.bRayTraceBeyond, "Past the last cascade, one hard shadow ray per pixel instead of fading to unshadowed. Alpha test follows the SIGMA setting.")) { changed = true; }
@@ -1903,7 +1903,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                     csmF("Cascade Blend##csm", &csm.blendBand, csmDefaults.blendBand, 0.0f, 0.5f, "%.2f", "Fraction of each cascade's edge dithered into the next; on the last cascade, the fade to unshadowed. Default 0.1.");
 
                     if (Widgets::Button("Reset CSM")) {
-                        csm = Core::CSMParams{};
+                        csm = Render::CSMParams{};
                         changed = true;
                     }
 
@@ -1921,8 +1921,8 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
             if (bAnalyticMode) {
                 Widgets::SubHeader("Local Lights");
-                Core::LocalShadowParams& local = state->lighting.localShadows;
-                static const Core::LocalShadowParams localDefaults{};
+                Render::LocalShadowParams& local = state->lighting.localShadows;
+                static const Render::LocalShadowParams localDefaults{};
 
                 if (Widgets::Checkbox("Enabled##localshadow", &local.bEnabled, "Shadow maps for the most important shadow-casting local lights.")) { changed = true; }
                 if (Widgets::Checkbox("PCSS##localshadow", &local.bPCSS, "Contact-hardening penumbra sized from each light's source size. Off: fixed one-texel filter, no blocker search.")) { changed = true; }
@@ -1941,7 +1941,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 if (Widgets::SliderFloat("Slope Bias##localshadow", &local.slopeBias, 0.0f, 8.0f, {.format = "%.2f", .tooltip = "Rasterizer slope-scaled depth bias. Default 2.", .reset = true, .resetTo = localDefaults.slopeBias})) { changed = true; }
                 if (Widgets::SliderFloat("Normal Offset##localshadow", &local.normalOffset, 0.0f, 4.0f, {.format = "%.2f texels", .tooltip = "Receiver offset along the normal, in shadow texels at the receiver. Default 3.", .reset = true, .resetTo = localDefaults.normalOffset})) { changed = true; }
                 if (Widgets::Button("Reset Local Shadows")) {
-                    local = Core::LocalShadowParams{};
+                    local = Render::LocalShadowParams{};
                     changed = true;
                 }
             }
@@ -1950,15 +1950,15 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         Widgets::SectionHeader denoiserHeader = MakeLightingSectionHeader(liveLighting, CopyReSTIRDenoiserSection);
         if (bReSTIRMode && Widgets::BeginSection("ReSTIR Denoiser", &denoiserHeader)) {
-            Core::ReSTIRParams& restir = state->debug.restir;
+            Render::ReSTIRParams& restir = state->debug.restir;
 
             const char* denoiserModes[] = {"None", "RELAX", "ReBLUR", "NRD RELAX (reference)", "NRD ReBLUR (reference)"};
-            constexpr Core::ReSTIRParams::DenoiserMode DENOISER_MODE_ORDER[] = {
-                Core::ReSTIRParams::DenoiserMode::None,
-                Core::ReSTIRParams::DenoiserMode::RELAX,
-                Core::ReSTIRParams::DenoiserMode::ReBLUR,
-                Core::ReSTIRParams::DenoiserMode::NRD,
-                Core::ReSTIRParams::DenoiserMode::NRDReBLUR,
+            constexpr Render::ReSTIRParams::DenoiserMode DENOISER_MODE_ORDER[] = {
+                Render::ReSTIRParams::DenoiserMode::None,
+                Render::ReSTIRParams::DenoiserMode::RELAX,
+                Render::ReSTIRParams::DenoiserMode::ReBLUR,
+                Render::ReSTIRParams::DenoiserMode::NRD,
+                Render::ReSTIRParams::DenoiserMode::NRDReBLUR,
             };
             int denoiserIdx = 0;
             for (int i = 0; i < IM_ARRAYSIZE(denoiserModes); i++) {
@@ -1969,7 +1969,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 changed = true;
             }
 
-            const bool bConfidenceDenoiser = restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::RELAX || restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRD || restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRDReBLUR;
+            const bool bConfidenceDenoiser = restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::RELAX || restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRD || restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRDReBLUR;
             if (RESTIR_ENABLE_CONFIDENCE && bConfidenceDenoiser && Widgets::BeginSection("Confidence (Moving-Shadow Antilag)")) {
                 {
                     if (Widgets::SliderFloat("History Confidence##restir", &restir.confidenceStrength, 0.0f, 1.0f,
@@ -1998,19 +1998,19 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 Widgets::EndSection();
             }
 
-            if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::RELAX) {
+            if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::RELAX) {
                 DrawRELAXParamsUI(changed, restir.relax, "main_relax", true);
             }
 
-            if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRD) {
+            if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRD) {
                 DrawRELAXParamsUI(changed, restir.relax, "main_relax", true, true);
             }
 
-            if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::ReBLUR) {
+            if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::ReBLUR) {
                 DrawReBLURParamsUI(changed, restir.reblur);
             }
 
-            if (restir.denoiserMode == Core::ReSTIRParams::DenoiserMode::NRDReBLUR) {
+            if (restir.denoiserMode == Render::ReSTIRParams::DenoiserMode::NRDReBLUR) {
                 DrawReBLURParamsUI(changed, restir.reblur, true);
             }
             Widgets::EndSection();
@@ -2019,8 +2019,8 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         Widgets::SectionHeader gtaoHeader = MakeLightingSectionHeader(liveLighting, CopyGTAOSection);
         if (Widgets::BeginSection("Ambient Occlusion (GTAO)", &gtaoHeader)) {
-            Core::GTAOConfiguration& gtao = state->lighting.gtaoConfig;
-            static const Core::GTAOConfiguration gtaoDefaults{};
+            Render::GTAOConfiguration& gtao = state->lighting.gtaoConfig;
+            static const Render::GTAOConfiguration gtaoDefaults{};
 
             if (Widgets::Checkbox("Enable GTAO", &gtao.bEnabled)) { changed = true; }
 
@@ -2044,7 +2044,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
             ImGui::Spacing();
             if (Widgets::Button("Reset GTAO")) {
-                gtao = Core::GTAOConfiguration{};
+                gtao = Render::GTAOConfiguration{};
                 changed = true;
             }
             Widgets::EndSection();
@@ -2053,8 +2053,8 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         Widgets::SectionHeader ddgiHeader = MakeLightingSectionHeader(liveLighting, CopyDDGISection);
         if (Widgets::BeginSection("Diffuse GI (DDGI)", &ddgiHeader)) {
-            Core::DDGIParams& ddgi = state->lighting.ddgi;
-            static const Core::DDGIParams ddgiDefaults{};
+            Render::DDGIParams& ddgi = state->lighting.ddgi;
+            static const Render::DDGIParams ddgiDefaults{};
 
             auto ddgiF = [&](const char* label, float* v, float def, float mn, float mx, const char* fmt, const char* tip) {
                 if (Widgets::SliderFloat(label, v, mn, mx, {.format = fmt, .tooltip = tip, .reset = true, .resetTo = def})) { changed = true; }
@@ -2180,7 +2180,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
             ImGui::Spacing();
             if (Widgets::Button("Reset DDGI")) {
-                ddgi = Core::DDGIParams{};
+                ddgi = Render::DDGIParams{};
                 changed = true;
             }
             Widgets::EndSection();
@@ -2189,8 +2189,8 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         Widgets::SectionHeader reflectionsHeader = MakeLightingSectionHeader(liveLighting, CopyReflectionsSection);
         if (Widgets::BeginSection("Reflections", &reflectionsHeader)) {
-            Core::ReflectionConfiguration& reflection = state->lighting.reflection;
-            static const Core::ReflectionConfiguration reflectionDefaults{};
+            Render::ReflectionConfiguration& reflection = state->lighting.reflection;
+            static const Render::ReflectionConfiguration reflectionDefaults{};
 
             if (Widgets::Checkbox("Enable Reflections", &reflection.bEnabled)) { changed = true; }
             if (bReSTIRMode) {
@@ -2210,7 +2210,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
             int reflectionSunMode = static_cast<int>(reflection.sunMode);
             if (Widgets::Combo("Hit Sun Mode##reflection", &reflectionSunMode, reflectionSunModes, IM_ARRAYSIZE(reflectionSunModes),
                                "Sun term when a reflection hit falls back to analytic shading (screen-space reuse missed). Shadow Ray traces sun visibility at the hit; Always Lit skips the ray and assumes visible; Always Unlit drops the sun entirely (indoor scenes).")) {
-                reflection.sunMode = static_cast<Core::ReflectionConfiguration::SunMode>(reflectionSunMode);
+                reflection.sunMode = static_cast<Render::ReflectionConfiguration::SunMode>(reflectionSunMode);
                 changed = true;
             }
 
@@ -2232,7 +2232,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
             ImGui::Spacing();
             if (Widgets::Button("Reset RT Reflections")) {
-                reflection = Core::ReflectionConfiguration{};
+                reflection = Render::ReflectionConfiguration{};
                 changed = true;
             }
             Widgets::EndSection();
@@ -2241,14 +2241,14 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         Widgets::SectionHeader probesHeader = MakeLightingSectionHeader(liveLighting, CopyReflectionProbesSection);
         if (Widgets::BeginSection("Reflection Probes", &probesHeader)) {
-            Core::ReflectionProbeConfiguration& reflectionProbe = state->lighting.reflectionProbe;
+            Render::ReflectionProbeConfiguration& reflectionProbe = state->lighting.reflectionProbe;
 
             if (Widgets::Checkbox("Enable Reflection Probes", &reflectionProbe.bEnabled)) { changed = true; }
             if (Widgets::SliderFloat("Probe Intensity##reflectionprobe", &reflectionProbe.intensity, 0.0f, 2.0f, {.format = "%.2f", .reset = true, .resetTo = 1.0})) { changed = true; }
 
             ImGui::Spacing();
             if (Widgets::Button("Reset Reflection Probes")) {
-                reflectionProbe = Core::ReflectionProbeConfiguration{};
+                reflectionProbe = Render::ReflectionProbeConfiguration{};
                 changed = true;
             }
             Widgets::EndSection();
@@ -2309,11 +2309,11 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
             Widgets::SubHeader("Render Cache Reset");
             if (Widgets::Button("Full Renderer Clear")) {
-                state->requests.RequestRenderReset(Core::RenderReset::Flush);
+                state->requests.RequestRenderReset(Render::RenderReset::Flush);
             }
             Widgets::SameLine();
             if (Widgets::Button("Reset Screen History")) {
-                state->requests.RequestRenderReset(Core::RenderReset::Cut);
+                state->requests.RequestRenderReset(Render::RenderReset::Cut);
             }
 
             Widgets::SubHeader("Probes");
@@ -2324,13 +2324,13 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
                                   "Off = the sampler walks every resident world volume instead of the world grid's per-cell overlap list. Same result, slower; a difference means the bin is dropping volumes.")) { changed = true; }
 
             if (bReSTIRMode) {
-                Core::ReSTIRParams& restir = state->debug.restir;
+                Render::ReSTIRParams& restir = state->debug.restir;
 
                 Widgets::SubHeader("ReSTIR");
                 const char* remodulateOutputModes[] = {"Both", "Diffuse Only", "Specular Only", "Indirect Diffuse (DDGI)"};
                 int currentRemodulateOutput = static_cast<int>(restir.remodulateOutput);
                 if (Widgets::Combo("Remodulate Output##restir", &currentRemodulateOutput, remodulateOutputModes, IM_ARRAYSIZE(remodulateOutputModes))) {
-                    restir.remodulateOutput = static_cast<Core::ReSTIRParams::RemodulateOutput>(currentRemodulateOutput);
+                    restir.remodulateOutput = static_cast<Render::ReSTIRParams::RemodulateOutput>(currentRemodulateOutput);
                     changed = true;
                 }
             }
@@ -2347,9 +2347,9 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
     ImGui::End();
 }
 
-bool DrawPostProcessConfig(Core::PostProcessConfiguration& pp, Engine::EngineState* profileState)
+bool DrawPostProcessConfig(Render::PostProcessConfiguration& pp, Engine::EngineState* profileState)
 {
-    constexpr Core::PostProcessConfiguration defaults{};
+    constexpr Render::PostProcessConfiguration defaults{};
     bool changed = false;
 
     auto ppF = [&](const char* label, float* v, float def, float mn, float mx, const char* fmt = "%.3f", const char* tip = nullptr) {
@@ -2359,8 +2359,8 @@ bool DrawPostProcessConfig(Core::PostProcessConfiguration& pp, Engine::EngineSta
     if (profileState != nullptr) {
         RefreshPostProcessBaseline(profileState);
     }
-    const Core::PostProcessConfiguration live = pp;
-    const Core::PostProcessConfiguration* baseline = postProcessBaseline.bValid ? &postProcessBaseline.config : nullptr;
+    const Render::PostProcessConfiguration live = pp;
+    const Render::PostProcessConfiguration* baseline = postProcessBaseline.bValid ? &postProcessBaseline.config : nullptr;
 
     auto section = [&](const char* title, bool* enabled, PostProcessSectionCopy copy, auto&& body) {
         Widgets::SectionHeader header = profileState != nullptr ? MakeProfileSectionHeader(baseline, live, copy) : Widgets::SectionHeader{};
@@ -2379,12 +2379,12 @@ bool DrawPostProcessConfig(Core::PostProcessConfiguration& pp, Engine::EngineSta
         const char* exposureModes[] = {"Auto", "Manual EV100", "Physical Camera"};
         int exposureMode = static_cast<int>(pp.exposureMode);
         if (Widgets::Combo("Mode##exposure", &exposureMode, exposureModes, IM_ARRAYSIZE(exposureModes))) {
-            pp.exposureMode = static_cast<Core::ExposureMode>(exposureMode);
+            pp.exposureMode = static_cast<Render::ExposureMode>(exposureMode);
             changed = true;
         }
         ppF("Target Luminance", &pp.exposureTargetLuminance, defaults.exposureTargetLuminance, 0.005f, 1.0f, "%.3f", "Post-exposure key the metered scene average maps to. 0.18 = standard mid-gray.");
         switch (pp.exposureMode) {
-            case Core::ExposureMode::Auto:
+            case Render::ExposureMode::Auto:
                 ppF("Speed Brighten", &pp.exposureSpeedBrighten, defaults.exposureSpeedBrighten, 0.1f, 10.0f, "%.1f", "Adaptation speed (1/s) while the image brightens (entering darkness). Slower than darken, like the eye.");
                 ppF("Speed Darken", &pp.exposureSpeedDarken, defaults.exposureSpeedDarken, 0.1f, 10.0f, "%.1f", "Adaptation speed (1/s) while the image darkens (entering light).");
                 ppF("Min EV100", &pp.exposureMinEV100, defaults.exposureMinEV100, -10.0f, 30.0f, "%.1f", "Darkest scene exposure adapts to; darker scenes stop brightening here instead of amplifying GI noise to mid-gray. EV100 = log2(average luminance * 8).");
@@ -2392,10 +2392,10 @@ bool DrawPostProcessConfig(Core::PostProcessConfiguration& pp, Engine::EngineSta
                 ppF("Low Percentile", &pp.exposureLowPercentile, defaults.exposureLowPercentile, 0.0f, 0.9f, "%.2f", "Fraction of the darkest non-black pixels excluded from metering.");
                 ppF("High Percentile", &pp.exposureHighPercentile, defaults.exposureHighPercentile, 0.1f, 1.0f, "%.2f", "Metering cutoff for the brightest pixels; keeps fireflies, emissives, and the sun from steering exposure.");
                 break;
-            case Core::ExposureMode::Manual:
+            case Render::ExposureMode::Manual:
                 ppF("EV100##exposure", &pp.exposureManualEV100, defaults.exposureManualEV100, -10.0f, 30.0f, "%.2f", "Fixed exposure; the same image auto exposure produces when the scene meters at this EV100.");
                 break;
-            case Core::ExposureMode::Physical:
+            case Render::ExposureMode::Physical:
                 ppF("Aperture (f)", &pp.cameraAperture, defaults.cameraAperture, 1.0f, 32.0f, "%.1f");
                 ppF("Shutter (1/s)", &pp.cameraShutterInv, defaults.cameraShutterInv, 1.0f, 8000.0f, "%.0f", "Shutter speed denominator: 100 = 1/100 s.");
                 ppF("ISO", &pp.cameraISO, defaults.cameraISO, 50.0f, 12800.0f, "%.0f");
@@ -2539,14 +2539,14 @@ void DrawPostProcessingWindow(Engine::EngineState* state, Engine::SystemRegistry
 
         ImGui::Separator();
         if (ImGui::Button("Reset All to Defaults")) {
-            state->lighting.postProcess = Core::PostProcessConfiguration{};
+            state->lighting.postProcess = Render::PostProcessConfiguration{};
             changed = true;
         }
         ImGui::SameLine();
         if (ImGui::Button("Disable All Effects")) {
-            Core::PostProcessConfiguration& pp = state->lighting.postProcess;
+            Render::PostProcessConfiguration& pp = state->lighting.postProcess;
             pp.tonemapOperator = -1;
-            pp.exposureMode = Core::ExposureMode::Manual;
+            pp.exposureMode = Render::ExposureMode::Manual;
             pp.bBloomEnabled = false;
             pp.bDepthOfFieldEnabled = false;
             pp.bMotionBlurEnabled = false;

@@ -38,9 +38,9 @@ struct LightingPipelineInfo
     uint32_t index{};
 };
 
-inline LightingShaderType RequiredLightingShaderType(Core::LightingMode mode)
+inline LightingShaderType RequiredLightingShaderType(Render::LightingMode mode)
 {
-    return mode == Core::LightingMode::ReSTIR ? LightingShaderType::ReSTIR : LightingShaderType::Default;
+    return mode == Render::LightingMode::ReSTIR ? LightingShaderType::ReSTIR : LightingShaderType::Default;
 }
 
 class PipelineData

@@ -29,9 +29,9 @@
 
 namespace Engine::Component
 {
-Engine::SplineParams ToSplineParams(const SplineMeshComponent& component)
+Assets::SplineParams ToSplineParams(const SplineMeshComponent& component)
 {
-    Engine::SplineParams params{};
+    Assets::SplineParams params{};
     params.spline = component.spline;
     params.radius = component.radius;
     params.rollAngle = component.rollAngle;
@@ -111,7 +111,7 @@ void Component::SplineMeshComponent::OnEditCommit(Engine::EngineContext* ctx, En
 
 Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const entt::entity entity = edit.Primary();
     const SplineMeshComponent before = edit.Get<SplineMeshComponent>();
     SplineMeshComponent component = before;
@@ -152,12 +152,12 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
         int profileTypeInt = static_cast<int>(component.profile.type);
         ImGui::SetNextItemWidth(140.0f);
         if (ImGui::Combo("Profile##sm", &profileTypeInt, splineProfileNames, IM_ARRAYSIZE(splineProfileNames))) {
-            component.profile.type = static_cast<Engine::SplineProfileType>(profileTypeInt);
+            component.profile.type = static_cast<Assets::SplineProfileType>(profileTypeInt);
             dirty = true;
         }
 
-        const Engine::SplineProfileType pt = component.profile.type;
-        if (pt == Engine::SplineProfileType::Tube) {
+        const Assets::SplineProfileType pt = component.profile.type;
+        if (pt == Assets::SplineProfileType::Tube) {
             ImGui::DragFloat("Radius", &component.radius, 0.01f, 0.001f, 50.0f);
             dirty |= ImGui::IsItemDeactivatedAfterEdit();
             ImGui::DragInt("Sides", &component.sides, 1, 3, 64);
@@ -174,33 +174,33 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
             dirty |= ImGui::IsItemDeactivatedAfterEdit();
             ImGui::DragFloat("Height", &component.profile.height, 0.01f, 0.001f, 50.0f);
             dirty |= ImGui::IsItemDeactivatedAfterEdit();
-            if (pt == Engine::SplineProfileType::RoundedRect) {
+            if (pt == Assets::SplineProfileType::RoundedRect) {
                 ImGui::DragFloat("Corner Radius", &component.profile.cornerRadius, 0.005f, 0.0f, 25.0f);
                 dirty |= ImGui::IsItemDeactivatedAfterEdit();
             }
-            if (pt == Engine::SplineProfileType::Wall) {
+            if (pt == Assets::SplineProfileType::Wall) {
                 ImGui::DragFloat("Chamfer", &component.profile.cornerRadius, 0.005f, 0.0f, 25.0f);
                 dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 if (ImGui::IsItemHovered()) { ImGui::SetTooltip("The wall stands on the path"); }
                 const char* chamferSides[] = {"Both", "Left", "Right"};
                 int sides = static_cast<int>(component.profile.wallChamfer);
                 if (ImGui::Combo("Chamfer Sides", &sides, chamferSides, IM_ARRAYSIZE(chamferSides))) {
-                    component.profile.wallChamfer = static_cast<Engine::SplineWallChamfer>(sides);
+                    component.profile.wallChamfer = static_cast<Assets::SplineWallChamfer>(sides);
                     dirty = true;
                 }
                 const char* chamferEdges[] = {"Top", "Bottom", "Both"};
                 int edges = static_cast<int>(component.profile.wallChamferEdge);
                 if (ImGui::Combo("Chamfer Edges", &edges, chamferEdges, IM_ARRAYSIZE(chamferEdges))) {
-                    component.profile.wallChamferEdge = static_cast<Engine::SplineWallChamferEdge>(edges);
+                    component.profile.wallChamferEdge = static_cast<Assets::SplineWallChamferEdge>(edges);
                     dirty = true;
                 }
             }
-            if (pt == Engine::SplineProfileType::RoundedRect || pt == Engine::SplineProfileType::Handrail || pt == Engine::SplineProfileType::Wall) {
+            if (pt == Assets::SplineProfileType::RoundedRect || pt == Assets::SplineProfileType::Handrail || pt == Assets::SplineProfileType::Wall) {
                 ImGui::DragInt("Corner Segments", &component.profile.cornerSegments, 1, 1, 16);
                 dirty |= ImGui::IsItemDeactivatedAfterEdit();
             }
-            if (pt == Engine::SplineProfileType::IBeam || pt == Engine::SplineProfileType::UChannel
-                || pt == Engine::SplineProfileType::LAngle || pt == Engine::SplineProfileType::RailHead) {
+            if (pt == Assets::SplineProfileType::IBeam || pt == Assets::SplineProfileType::UChannel
+                || pt == Assets::SplineProfileType::LAngle || pt == Assets::SplineProfileType::RailHead) {
                 ImGui::DragFloat("Thickness", &component.profile.thickness, 0.005f, 0.001f, 25.0f);
                 dirty |= ImGui::IsItemDeactivatedAfterEdit();
             }
@@ -309,16 +309,16 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
                 ImGui::DragFloat("Post Top", &rail.postTop, 0.01f, -10.0f, 10.0f);
                 dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 // Cap post cross-section at the rail width so the post never pokes out from under the rail it meets.
-                const float railWidth = ((component.profile.type == Engine::SplineProfileType::Tube)
+                const float railWidth = ((component.profile.type == Assets::SplineProfileType::Tube)
                                              ? 2.0f * component.radius
                                              : std::max(component.profile.width, component.profile.height)) * rail.MinLaneScale();
                 const char* postShapeNames[] = {"Box", "Cylinder", "Capsule"};
                 int postShapeInt = static_cast<int>(rail.postShape);
                 if (ImGui::Combo("Post Shape", &postShapeInt, postShapeNames, IM_ARRAYSIZE(postShapeNames))) {
-                    rail.postShape = static_cast<Engine::SplinePostShape>(postShapeInt);
+                    rail.postShape = static_cast<Assets::SplinePostShape>(postShapeInt);
                     dirty = true;
                 }
-                if (rail.postShape == Engine::SplinePostShape::Box) {
+                if (rail.postShape == Assets::SplinePostShape::Box) {
                     float postSize[2] = {std::min(rail.postSize.x, railWidth), std::min(rail.postSize.y, railWidth)};
                     if (ImGui::DragFloat2("Post Size", postSize, 0.005f, 0.001f, railWidth, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                         rail.postSize = Vec2{postSize[0], postSize[1]};
@@ -437,8 +437,8 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
 
         if (editPointIdx == -1) { hasGizmoClaim = false; }
         if (hasGizmoClaim && transform && editPointIdx < liveCpCount) {
-            const glm::mat4 view = registry.Frame<Core::RenderView>().currentViewData.view;
-            const glm::mat4 proj = registry.Frame<Core::RenderView>().currentViewData.proj;
+            const glm::mat4 view = registry.Frame<Render::RenderView>().currentViewData.view;
+            const glm::mat4 proj = registry.Frame<Render::RenderView>().currentViewData.proj;
             const int idx = editPointIdx;
 
             const auto& points = component.spline.points;
@@ -512,10 +512,10 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
         {
             if (Engine::BeginMaterialCombo(ctx, state, registry, "Material##spline", component.material, "(none)", edit.IsMixed(&SplineMeshComponent::material))) {
                 if (ImGui::Selectable("(none)", !component.material.IsValid())) {
-                    component.material = Engine::MaterialID{};
+                    component.material = Assets::MaterialID{};
                     dirty = true;
                 }
-                const Engine::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.material);
+                const Assets::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.material);
                 if (picked.IsValid() && picked != component.material) {
                     component.material = picked;
                     dirty = true;

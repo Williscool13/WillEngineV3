@@ -76,7 +76,7 @@ void MeshRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* sta
     registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {runtime.range.offset, runtime.range.count, runtime.modelRange.offset, runtime.modelRange.count, runtime.modelHandle, runtime.pendingModelHandle}}});
     runtime.range = {};
     runtime.modelRange = {};
-    runtime.modelHandle = StaticModelHandle::INVALID;
-    runtime.pendingModelHandle = StaticModelHandle::INVALID;
+    runtime.modelHandle = Assets::StaticModelHandle::INVALID;
+    runtime.pendingModelHandle = Assets::StaticModelHandle::INVALID;
 }
 }

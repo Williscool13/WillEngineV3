@@ -19,7 +19,7 @@ void GPUTimestampQueryPool::Init(VulkanContext* context)
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
     info.queryCount = 2 * kMaxPasses;
 
-    for (uint32_t i = 0; i < Core::FRAME_BUFFER_COUNT; ++i) {
+    for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; ++i) {
         VK_CHECK(vkCreateQueryPool(context->device, &info, context->HostAllocCallbacks(), &pools[i]));
         passCount[i] = 0;
     }
@@ -27,7 +27,7 @@ void GPUTimestampQueryPool::Init(VulkanContext* context)
 
 void GPUTimestampQueryPool::Destroy(VkDevice device, const VkAllocationCallbacks* hostAllocCallbacks)
 {
-    for (uint32_t i = 0; i < Core::FRAME_BUFFER_COUNT; ++i) {
+    for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; ++i) {
         if (pools[i] != VK_NULL_HANDLE) {
             vkDestroyQueryPool(device, pools[i], hostAllocCallbacks);
             pools[i] = VK_NULL_HANDLE;

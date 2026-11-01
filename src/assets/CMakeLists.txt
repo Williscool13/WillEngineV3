@@ -1,0 +1,95 @@
+add_library(assets STATIC
+        asset_load_types.cpp
+        asset_load_types.h
+        asset_load_config.h
+
+        load-jobs/static_model_load_slot.cpp
+        load-jobs/static_model_load_slot.h
+        load-jobs/texture_load_slot.cpp
+        load-jobs/texture_load_slot.h
+
+        load-jobs/pipeline_load_slot.cpp
+        load-jobs/pipeline_load_slot.h
+        load-jobs/audio_load_slot.cpp
+        load-jobs/audio_load_slot.h
+        async_asset_load_manager.cpp
+        async_asset_load_manager.h
+        load-jobs/cubemap_load_slot.cpp
+        load-jobs/cubemap_load_slot.h
+        load-jobs/texture_array_load_slot.cpp
+        load-jobs/texture_array_load_slot.h
+        load-jobs/wimage_layer_upload.cpp
+        load-jobs/wimage_layer_upload.h
+        load-jobs/font_curve_load_slot.cpp
+        load-jobs/font_curve_load_slot.h
+        load-jobs/procedural_model_load_slot.cpp
+        load-jobs/procedural_model_load_slot.h
+        load-jobs/physics_collider_load_slot.cpp
+        load-jobs/physics_collider_load_slot.h
+        load-jobs/par_shapes_impl.cpp
+        asset_load_utils.cpp
+        asset_load_utils.h
+        load-jobs/procedural_texture_load_slot.cpp
+        load-jobs/procedural_texture_load_slot.h
+        load-jobs/text3d_geometry.cpp
+        load-jobs/text3d_geometry.h
+        load-jobs/procedural_geometry.cpp
+        load-jobs/procedural_geometry.h
+
+        asset_manager_types.h
+        ids/environment_map_id.h
+        ids/font_id.h
+        ids/material_id.h
+        ids/model_id.h
+        ids/physics_collider_id.h
+        ids/probe_id.h
+        ids/sampler_id.h
+        ids/text_material_id.h
+        ids/texture_array_id.h
+        ids/texture_id.h
+        resources/asset_binary.h
+        resources/wimage_format.cpp
+        resources/wimage_format.h
+        resources/environment_map/cubemap.h
+        resources/environment_map/environment_map_format.cpp
+        resources/environment_map/environment_map_format.h
+        resources/environment_map/probe_format.cpp
+        resources/environment_map/probe_format.h
+        resources/font/font.h
+        resources/font/font_format.cpp
+        resources/font/font_format.h
+        resources/font/text3d_layout.cpp
+        resources/font/text3d_layout.h
+        resources/material/material.cpp
+        resources/material/material.h
+        resources/model/model_format.cpp
+        resources/model/model_format.h
+        resources/model/model_types.cpp
+        resources/model/model_types.h
+        resources/model/static_model.h
+        resources/physics/collider_generation.cpp
+        resources/physics/collider_generation.h
+        resources/physics/physics_collider_asset.h
+        resources/sampler/sampler.h
+        resources/text_material/text_material.cpp
+        resources/text_material/text_material.h
+        resources/texture/texture.h
+        resources/texture/texture_array.h
+        resources/texture/texture_format.cpp
+        resources/texture/texture_format.h
+)
+
+target_include_directories(assets PUBLIC
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/extern
+)
+
+target_link_libraries(assets PUBLIC
+        core
+        render
+        audio
+        platform
+        enkiTS
+        tracy_interface
+        meshoptimizer
+)

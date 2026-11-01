@@ -13,7 +13,7 @@
 #include "engine/editor/probe_bake_system.h"
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "asset-load/ids/probe_id.h"
+#include "assets/ids/probe_id.h"
 #include "engine/input/engine_actions.h"
 #include "render/interface/render_interface.h"
 
@@ -24,13 +24,13 @@ static void RequestReflectionProbeLoad(Engine::EngineContext* ctx, Engine::Engin
     auto& comp = registry.Get<ReflectionProbeComponent>(entity);
 
     registry.Remove<ReflectionProbeLoadingFlag>(entity);
-    const bool bHasBaked = registry.Assets().GetProbeInfo(Engine::ProbeID{comp.probeId}) != nullptr;
+    const bool bHasBaked = registry.Assets().GetProbeInfo(Assets::ProbeID{comp.probeId}) != nullptr;
     if (bHasBaked || comp.standInEnvMap.IsValid()) {
         registry.Set<ReflectionProbeLoadRequest>(entity);
     }
 }
 
-bool ReflectionProbeComponent::IsBakeStale(const Transform& world, const ReflectionProbeComponent& comp, const Engine::ProbeBakeSnapshot& snap, uint32_t bakedResolutionPx)
+bool ReflectionProbeComponent::IsBakeStale(const Transform& world, const ReflectionProbeComponent& comp, const Assets::ProbeBakeSnapshot& snap, uint32_t bakedResolutionPx)
 {
     constexpr float kEpsilon = 1e-3f;
 
@@ -68,14 +68,14 @@ void ReflectionProbeComponent::OnEditCommit(Engine::EngineContext* ctx, Engine::
     }
     if (runtime->contentHandle.IsValid()) {
         registry.Assets().UnloadCubemap(runtime->contentHandle);
-        runtime->contentHandle = Engine::CubemapHandle::INVALID;
+        runtime->contentHandle = Assets::CubemapHandle::INVALID;
     }
     RequestReflectionProbeLoad(ctx, state, registry, entity);
 }
 
 Engine::ComponentEditorResult ReflectionProbeComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const entt::entity entity = edit.Primary();
     static entt::entity editEntity = entt::null;
     static bool bEditing = false;
@@ -119,7 +119,7 @@ Engine::ComponentEditorResult ReflectionProbeComponent::DrawEditor(Engine::Engin
         if (ImGui::BeginCombo("Stand-in Env Map##rp", preview)) {
             for (const auto& [id, meta] : registry.Assets().GetCubemapCache()) {
                 if (ImGui::Selectable(meta.name.c_str(), id == comp.standInEnvMap)) {
-                    edit.Set(&ReflectionProbeComponent::standInEnvMap, Engine::EnvironmentMapID{id});
+                    edit.Set(&ReflectionProbeComponent::standInEnvMap, Assets::EnvironmentMapID{id});
                 }
             }
             ImGui::EndCombo();
@@ -157,7 +157,7 @@ Engine::ComponentEditorResult ReflectionProbeComponent::DrawEditor(Engine::Engin
         }
         ImGui::Text("Content: %s", sourceLabel);
 
-        const Engine::IAssetLoader::ProbeInfo* probeInfo = registry.Assets().GetProbeInfo(Engine::ProbeID{comp.probeId});
+        const Engine::IAssetLoader::ProbeInfo* probeInfo = registry.Assets().GetProbeInfo(Assets::ProbeID{comp.probeId});
         if (!probeInfo) {
             ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "Not baked");
         } else if (const auto* worldTransform = registry.TryGet<WorldTransformRuntime>(entity); worldTransform && IsBakeStale(*worldTransform, comp, probeInfo->snapshot, probeInfo->resolution)) {
@@ -176,7 +176,7 @@ Engine::ComponentEditorResult ReflectionProbeComponent::DrawEditor(Engine::Engin
     const auto* transform = registry.TryGet<TransformComponent>(entity);
     if (transform && bEditing) {
         const auto& comp = edit.Get<ReflectionProbeComponent>();
-        const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+        const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
         const Vec3 center = transform->translation;
         const Quat rot = transform->rotation;
         const bool bSphere = comp.shape == Shape::Sphere;

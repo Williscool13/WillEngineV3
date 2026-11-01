@@ -127,17 +127,17 @@ Engine::ComponentEditorResult StaticMeshPrimitiveComponent::DrawEditor(Engine::E
         ImGui::SameLine();
         if (ImGui::SmallButton("X##deselect_model")) {
             edit.Modify<StaticMeshPrimitiveComponent>([](StaticMeshPrimitiveComponent& c) {
-                c.modelId = Engine::ModelID::INVALID;
+                c.modelId = Assets::ModelID::INVALID;
                 c.primitiveOrdinal = ~0u;
             });
             return {.bRequestRemoval = remove};
         }
 
         auto* meshRuntime = registry.TryGet<MeshRuntime>(entity);
-        const Engine::StaticModel* model = meshRuntime ? registry.Assets().GetModel(meshRuntime->modelHandle) : nullptr;
-        if (model && model->modelLoadState == Engine::StaticModel::ModelLoadState::Loaded) {
-            const Core::HeapArray<Engine::Node>& nodes = model->modelData.nodes;
-            const Core::HeapArray<Engine::MeshInformation>& meshes = model->modelData.meshes;
+        const Assets::StaticModel* model = meshRuntime ? registry.Assets().GetModel(meshRuntime->modelHandle) : nullptr;
+        if (model && model->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded) {
+            const Core::HeapArray<Assets::Node>& nodes = model->modelData.nodes;
+            const Core::HeapArray<Assets::MeshInformation>& meshes = model->modelData.meshes;
 
             uint32_t totalPrimitives = 0;
             for (uint32_t n = 0; n < nodes.Size(); ++n) {
@@ -170,14 +170,14 @@ Engine::ComponentEditorResult StaticMeshPrimitiveComponent::DrawEditor(Engine::E
             ImGui::Text("Primitive Ordinal: %u", component.primitiveOrdinal);
         }
 
-        Engine::MaterialID pendingMat{};
+        Assets::MaterialID pendingMat{};
         bool changed = false;
         bool clear = false;
         if (Engine::BeginMaterialCombo(ctx, state, registry, "Material", component.materialOverride, "__synthesized__")) {
             if (ImGui::Selectable("__synthesized__", !component.materialOverride.IsValid())) {
                 if (component.materialOverride.IsValid()) { clear = true; }
             }
-            const Engine::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.materialOverride);
+            const Assets::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, component.materialOverride);
             if (picked.IsValid() && picked != component.materialOverride) {
                 pendingMat = picked;
                 changed = true;
@@ -185,7 +185,7 @@ Engine::ComponentEditorResult StaticMeshPrimitiveComponent::DrawEditor(Engine::E
             ImGui::EndCombo();
         }
         if (changed || clear) {
-            edit.Set(&StaticMeshPrimitiveComponent::materialOverride, clear ? Engine::MaterialID::INVALID : pendingMat);
+            edit.Set(&StaticMeshPrimitiveComponent::materialOverride, clear ? Assets::MaterialID::INVALID : pendingMat);
         }
 
         ImGui::SeparatorText("Shader Overrides");
@@ -193,7 +193,7 @@ Engine::ComponentEditorResult StaticMeshPrimitiveComponent::DrawEditor(Engine::E
             auto* pm = ctx->pipelineManager;
             Core::Span<const StringID> shadingPipelines = pm->GetShadingPipelines();
             Core::Arena& arena = ctx->editorArena.Get();
-            Core::ArenaFixedVector<StringID> lightingPipelines = pm->GetLightingPipelinesForMode(registry.Frame<Core::ViewFamilySettings>().lightingMode, arena);
+            Core::ArenaFixedVector<StringID> lightingPipelines = pm->GetLightingPipelinesForMode(registry.Frame<Render::ViewFamilySettings>().lightingMode, arena);
 
             {
                 const int32_t pipelineCount = static_cast<int32_t>(shadingPipelines.Size());

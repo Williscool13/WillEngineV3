@@ -15,16 +15,20 @@
 #include "core/memory/range_allocator.h"
 #include "core/types/math.h"
 #include "engine/core/access_set.h"
-#include "asset-load/ids/material_id.h"
+#include "assets/ids/material_id.h"
 #include "render/shaders/flags_interop.h"
 #include "render/shaders/model_interop.h"
+
+namespace Assets
+{
+struct PrimitiveProperty;
+struct StaticModel;
+}
 
 namespace Engine
 {
 class MaterialManager;
 class TriLightStore;
-struct StaticModel;
-struct PrimitiveProperty;
 
 /**
  * Persistent per-slot source data one GPU Instance is derived from each frame.
@@ -37,7 +41,7 @@ struct InstanceSource
     uint32_t modelSlot{~0u};
     int32_t materialSlot{-1};
     uint32_t materialIndex{~0u};
-    MaterialID materialID{};
+    Assets::MaterialID materialID{};
     uint64_t blasDeviceAddress{0};
     Mat4 modelSpaceTransform{1.0f};
     // Primitive bounding sphere in its node's space
@@ -56,7 +60,7 @@ struct InstanceSource
  */
 struct InstanceFill
 {
-    MaterialID material{};
+    Assets::MaterialID material{};
     uint32_t modelSlot{~0u};
     int32_t materialSlot{-1};
     uint32_t sourceNodeIndex{0};
@@ -183,14 +187,14 @@ public:
 
     Range Allocate(uint32_t count);
 
-    Range AllocateSingleMeshRange(MaterialManager* materialManager, TriLightStore* triLightStore, StaticModel* model, MaterialID material, uint32_t modelSlot, bool bEmissiveLight);
+    Range AllocateSingleMeshRange(MaterialManager* materialManager, TriLightStore* triLightStore, Assets::StaticModel* model, Assets::MaterialID material, uint32_t modelSlot, bool bEmissiveLight);
 
     void ReleaseAndFree(MaterialManager* materialManager, TriLightStore* triLightStore, Range& range);
 
     // Writes
-    void FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, StaticModel* model, const PrimitiveProperty& primitive, const InstanceFill& fill);
+    void FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::StaticModel* model, const Assets::PrimitiveProperty& primitive, const InstanceFill& fill);
 
-    void SetMaterial(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, MaterialID material);
+    void SetMaterial(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::MaterialID material);
 
     void SetLightIndex(uint32_t slot, TriLightStore* triLightStore, uint32_t lightIndex);
 

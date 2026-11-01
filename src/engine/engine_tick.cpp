@@ -305,7 +305,7 @@ void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& grap
 
 static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
 #if WILL_EDITOR
     {
         frameBuffer.selectedStableId = 0;
@@ -318,8 +318,8 @@ static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemR
     }
 #endif
 
-    Core::ViewFamilySettings& settings = registry.FrameMut<Core::ViewFamilySettings>();
-    const Core::RenderView& mainView = registry.Frame<Core::RenderView>();
+    Render::ViewFamilySettings& settings = registry.FrameMut<Render::ViewFamilySettings>();
+    const Render::RenderView& mainView = registry.Frame<Render::RenderView>();
 
     frameBuffer.debug = state->debug.render;
     frameBuffer.debug.bReGIRCursorCell = state->debug.diagnostics.bReGIRCursor;
@@ -340,8 +340,8 @@ static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemR
     settings.bResetGroundTruth = state->lighting.bResetGroundTruth;
     settings.groundTruthSpp = static_cast<uint32_t>(glm::max(1, state->lighting.groundTruthSpp));
     settings.groundTruthDofAperture = state->lighting.groundTruthDofAperture;
-    if (settings.groundTruthMode != Core::GroundTruthMode::None) {
-        const Core::RenderView& rv = mainView;
+    if (settings.groundTruthMode != Render::GroundTruthMode::None) {
+        const Render::RenderView& rv = mainView;
         if (rv.currentViewData.view != rv.previousViewData.view) {
             settings.bResetGroundTruth = true;
         }
@@ -357,7 +357,7 @@ static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemR
 
     state->lighting.bResetGroundTruth = false;
     frameBuffer.renderReset = state->requests.renderReset;
-    state->requests.renderReset = Core::RenderReset::None;
+    state->requests.renderReset = Render::RenderReset::None;
     settings.shadingShaderOverride = state->debug.shadingShaderOverride;
     settings.lightingShaderOverride = state->debug.lightingShaderOverride;
     settings.postProcessConfig = state->lighting.postProcess;
@@ -393,7 +393,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
             DDGIConvergeBoostTick(state->ddgiConvergeBoost, state->lighting.ddgi);
         },
         Access<
-            Writes<Core::DDGIParams>>());
+            Writes<Render::DDGIParams>>());
     graph.Add("PlaytestTick",
         &PlaytestTick,
         AccessSet::EXCLUSIVE);
@@ -405,18 +405,18 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
     graph.Add("FunctionKeyRenderUpdate",
         &FunctionKeyRenderUpdate,
         Access<
-            Writes<Core::FrameBuffer>>());
+            Writes<Render::FrameBuffer>>());
 
     graph.Add("BuildViewFamily",
         &BuildViewFamily,
         Access<
             Reads<Component::GameCameraTag, Component::EditorCameraTag, Component::TransformComponent, FrameRequests>,
-            Writes<Component::CameraRuntime, Core::RenderView>>());
+            Writes<Component::CameraRuntime, Render::RenderView>>());
     graph.Add("PublishFrameSettings",
         &PublishFrameSettings,
         Access<
-            Reads<Component::StableIdComponent, Core::RenderView, Core::DDGIParams>,
-            Writes<Core::FrameBuffer, Core::ViewFamilySettings, FrameRequests>>());
+            Reads<Component::StableIdComponent, Render::RenderView, Render::DDGIParams>,
+            Writes<Render::FrameBuffer, Render::ViewFamilySettings, FrameRequests>>());
 
     graph.Add("ResolveRenderTransforms",
         &ResolveRenderTransforms,
@@ -443,47 +443,47 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
         &ResolveBakedShadows,
         Access<
             Reads<Component::AreaLightComponent, Component::SphereLightComponent, AnalyticLightStore>,
-            Writes<Component::AreaLightRuntime, Component::SphereLightRuntime, Core::ViewFamilyBakedShadows>>());
+            Writes<Component::AreaLightRuntime, Component::SphereLightRuntime, Render::ViewFamilyBakedShadows>>());
     graph.Add("GatherSkyAndFog",
         &GatherSkyAndFog,
         Access<
             Reads<Component::SkyboxComponent, Component::SkyboxRuntime, Component::VolumetricFogComponent>,
-            Writes<Core::ViewFamilySettings, Core::ViewFamilyFog>>());
+            Writes<Render::ViewFamilySettings, Render::ViewFamilyFog>>());
     graph.Add("GatherRenderables",
         &GatherRenderables,
         Access<
             Reads<IMaterialStore, InstanceRecords>,
-            Writes<InstanceDirty, ModelStore, MaterialUploadDirty, Core::ViewFamilyRenderables>>());
+            Writes<InstanceDirty, ModelStore, MaterialUploadDirty, Render::ViewFamilyRenderables>>());
     graph.Add("GatherLights",
         &GatherLights,
         Access<
-            Reads<Component::MeshRuntime, Component::ProbeBakeHiddenFlag, Component::DirectionalLightComponent, Component::RenderWorldTransformRuntime, Component::AreaLightComponent, Component::AreaLightRuntime, Component::SphereLightComponent, Component::SphereLightRuntime, IMaterialStore, InstanceRecords, InstanceWorldBounds, Core::ViewFamilyBakedShadows, Core::RenderView>,
-            Writes<AnalyticLightStore, TriLightStore, MaterialChangedDirty, Core::ViewFamilyLights, LocalShadowSelection, InstanceBoundsChanges>>());
+            Reads<Component::MeshRuntime, Component::ProbeBakeHiddenFlag, Component::DirectionalLightComponent, Component::RenderWorldTransformRuntime, Component::AreaLightComponent, Component::AreaLightRuntime, Component::SphereLightComponent, Component::SphereLightRuntime, IMaterialStore, InstanceRecords, InstanceWorldBounds, Render::ViewFamilyBakedShadows, Render::RenderView>,
+            Writes<AnalyticLightStore, TriLightStore, MaterialChangedDirty, Render::ViewFamilyLights, LocalShadowSelection, InstanceBoundsChanges>>());
     graph.Add("GatherTextRenderables",
         &GatherTextRenderables,
         Access<
             Reads<Component::TextComponent, Component::TextRuntime, Component::RenderTransformRuntime, Component::TextFontRequest, Component::StableIdComponent, IMaterialStore>,
-            Writes<Core::ViewFamilyText>>());
+            Writes<Render::ViewFamilyText>>());
     graph.Add("GatherReflectionProbes",
         &GatherReflectionProbes,
         Access<
             Reads<Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::RenderWorldTransformRuntime>,
-            Writes<Core::ViewFamilyProbes>>());
+            Writes<Render::ViewFamilyProbes>>());
     graph.Add("GatherLocalDDGIVolumes",
         &GatherLocalDDGIVolumes,
         Access<
-            Reads<Component::LocalDDGIVolumeComponent, Component::RenderWorldTransformRuntime, Core::DDGIParams>,
-            Writes<Core::ViewFamilyDDGIVolumes>>());
+            Reads<Component::LocalDDGIVolumeComponent, Component::RenderWorldTransformRuntime, Render::DDGIParams>,
+            Writes<Render::ViewFamilyDDGIVolumes>>());
     graph.Add("ApplyPostProcessVolumes",
         &ApplyPostProcessVolumes,
         Access<
-            Reads<Component::PostProcessVolumeComponent, Component::RenderWorldTransformRuntime, Core::RenderView>,
-            Writes<Core::ViewFamilyFog, Core::ViewFamilySettings>>());
+            Reads<Component::PostProcessVolumeComponent, Component::RenderWorldTransformRuntime, Render::RenderView>,
+            Writes<Render::ViewFamilyFog, Render::ViewFamilySettings>>());
     graph.Add("GatherFogVolumes",
         &GatherFogVolumes,
         Access<
-            Reads<Component::FogVolumeComponent, Component::RenderWorldTransformRuntime, Core::RenderView>,
-            Writes<Core::ViewFamilyFog>>());
+            Reads<Component::FogVolumeComponent, Component::RenderWorldTransformRuntime, Render::RenderView>,
+            Writes<Render::ViewFamilyFog>>());
     if (state->debug.bVerifyStoresOnce) {
         graph.Add("VerifyStores",
             [](EngineContext* ctx, EngineState* state, SystemRegistry& registry) {
@@ -507,30 +507,30 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
         &GatherEditorSprites,
         Access<
             Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::DirectionalLightComponent, Component::ReflectionProbeComponent, Component::LocalDDGIVolumeComponent, Component::PostProcessVolumeComponent, Component::FogVolumeComponent, Component::RenderWorldTransformRuntime, Component::StableIdComponent>,
-            Writes<Core::ViewFamilySprites>>());
+            Writes<Render::ViewFamilySprites>>());
     graph.Add("GatherLightDebugDraws",
         &GatherLightDebugDraws,
         Access<
             Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::DirectionalLightComponent, Component::LocalDDGIVolumeComponent, Component::PostProcessVolumeComponent, Component::FogVolumeComponent, Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::RenderWorldTransformRuntime>,
-            Writes<Core::ViewFamilyDebugDraws>>());
+            Writes<Render::ViewFamilyDebugDraws>>());
     graph.Add("GatherCSMDebugDraws",
         &GatherCSMDebugDraws,
         Access<
-            Reads<Core::RenderView, Core::ViewFamilyLights, Core::ViewFamilySettings>,
-            Writes<Core::ViewFamilyDebugDraws>>());
+            Reads<Render::RenderView, Render::ViewFamilyLights, Render::ViewFamilySettings>,
+            Writes<Render::ViewFamilyDebugDraws>>());
     graph.Add("GatherLocalShadowDebugDraws",
         &GatherLocalShadowDebugDraws,
         Access<
             Reads<LocalShadowSelection>,
-            Writes<Core::ViewFamilyDebugDraws>>());
+            Writes<Render::ViewFamilyDebugDraws>>());
 #endif
 
 #ifdef WDEBUG
     graph.Add("DebugRenderPhysics",
         &DebugRenderPhysics,
         Access<
-            Reads<Component::MeshRuntime, Component::MultiframeDirtyRequest, Component::PhysicsBodyRuntime, Component::PhysicsBodyDesc, Component::DrawPhysicsDebugTag, Core::RenderView>,
-            Writes<Physics::PhysicsWorld, Core::ViewFamilyDebugDraws>>());
+            Reads<Component::MeshRuntime, Component::MultiframeDirtyRequest, Component::PhysicsBodyRuntime, Component::PhysicsBodyDesc, Component::DrawPhysicsDebugTag, Render::RenderView>,
+            Writes<Physics::PhysicsWorld, Render::ViewFamilyDebugDraws>>());
 #endif
 }
 

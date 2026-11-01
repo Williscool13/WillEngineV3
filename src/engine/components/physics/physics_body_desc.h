@@ -10,10 +10,10 @@
 #include <glm/detail/type_quat.hpp>
 
 #include "core/containers/inline_vector.h"
-#include "asset-load/ids/model_id.h"
-#include "asset-load/ids/font_id.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/resources/model/model_types.h"
+#include "assets/ids/model_id.h"
+#include "assets/ids/font_id.h"
+#include "assets/asset_manager_types.h"
+#include "assets/resources/model/model_types.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 
@@ -39,7 +39,7 @@ inline constexpr uint16_t NO_LAYER_OVERRIDE = 0xFFFF;
 /** Identity needed to re-derive a 3D-text collision mesh on load (mirrors the component's fields). Valid when fontId is set and text is non-empty. */
 struct Text3DShapeSource
 {
-    Engine::FontID fontId{};
+    Assets::FontID fontId{};
     Core::InlineString<256> text{};
     float depth{0.2f};
     float flatness{0.005f};
@@ -48,8 +48,8 @@ struct Text3DShapeSource
     float wrapWidth{0.0f};
     float bendRadius{0.0f};
     bool bSmoothNormals{true};
-    Engine::Text3DAlign align{Engine::Text3DAlign::Left};
-    Engine::Text3DAnchor anchor{Engine::Text3DAnchor::Baseline};
+    Assets::Text3DAlign align{Assets::Text3DAlign::Left};
+    Assets::Text3DAnchor anchor{Assets::Text3DAnchor::Baseline};
     bool bPrecise{false};
 
     WILL_REFLECT(Text3DShapeSource, WILL_FIELD(fontId), WILL_FIELD(text), WILL_FIELD(depth), WILL_FIELD(flatness), WILL_FIELD(tracking), WILL_FIELD(scale),
@@ -84,11 +84,11 @@ struct CapsuleShape
 /** Mutually exclusive sources: modelId has priority, then procedural, spline, text3D. */
 struct ColliderShape
 {
-    Engine::ModelID meshSourceModelId{};
+    Assets::ModelID meshSourceModelId{};
     bool bMeshPrecise{false};
-    Engine::ProceduralParams proceduralParams{};
-    Engine::ProceduralRepeat proceduralRepeat{};
-    Engine::SplineParams splineParams{};
+    Assets::ProceduralParams proceduralParams{};
+    Assets::ProceduralRepeat proceduralRepeat{};
+    Assets::SplineParams splineParams{};
     Text3DShapeSource text3DSource{};
     bool bSplineHollow{false};
     uint32_t meshSourceNodeIndex{~0u};

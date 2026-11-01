@@ -25,14 +25,14 @@ void PipelineStatsQueryPool::Init(VulkanContext* context)
     info.queryCount = 1;
     info.pipelineStatistics = statFlags;
 
-    for (uint32_t i = 0; i < Core::FRAME_BUFFER_COUNT; ++i) {
+    for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; ++i) {
         VK_CHECK(vkCreateQueryPool(context->device, &info, context->HostAllocCallbacks(), &pools[i]));
     }
 }
 
 void PipelineStatsQueryPool::Destroy(VkDevice device, const VkAllocationCallbacks* hostAllocCallbacks)
 {
-    for (uint32_t i = 0; i < Core::FRAME_BUFFER_COUNT; ++i) {
+    for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; ++i) {
         if (pools[i] != VK_NULL_HANDLE) {
             vkDestroyQueryPool(device, pools[i], hostAllocCallbacks);
             pools[i] = VK_NULL_HANDLE;

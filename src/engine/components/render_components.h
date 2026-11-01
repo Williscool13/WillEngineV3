@@ -13,8 +13,8 @@
 #include "engine/core/registry.h"
 #include "engine/components/common/stable_id_component.h"
 #include "engine/material_manager.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/resources/model/model_types.h"
+#include "assets/asset_manager_types.h"
+#include "assets/resources/model/model_types.h"
 #include "engine/resources/model/instance_store.h"
 #include "engine/resources/model/model_store.h"
 #include "core/reflection/reflection.h"
@@ -32,7 +32,7 @@ struct MultiframeDirtyRequest
     static constexpr const char* COMPONENT_NAME = "MultiframeDirtyRequest";
 
     // FRAME_BUFFER_COUNT to update all 3 host buffers. +1 for prevModeLmatrix
-    int32_t counter{Core::FRAME_BUFFER_COUNT + 1};
+    int32_t counter{Render::FRAME_BUFFER_COUNT + 1};
 };
 
 struct RenderFlagsComponent
@@ -97,8 +97,8 @@ struct MeshRuntime
      * Entity's model matrix slots in EngineState::modelStore
      */
     Engine::ModelStore::Range modelRange{};
-    Engine::StaticModelHandle modelHandle{};
-    Engine::StaticModelHandle pendingModelHandle{};
+    Assets::StaticModelHandle modelHandle{};
+    Assets::StaticModelHandle pendingModelHandle{};
 
     uint64_t stableId{StableIdComponent::NO_ID};
 

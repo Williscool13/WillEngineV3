@@ -47,7 +47,7 @@ RDGTexture SetupObjectMotion(RenderGraph& graph, PipelineManager* pipelineManage
     return objectMotion;
 }
 
-FinalGatherFrame SetupFinalGather(RenderGraph& graph, PipelineManager* pipelineManager, const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, const SceneResources& scene, const RenderTargets& targets,
+FinalGatherFrame SetupFinalGather(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, const SceneResources& scene, const RenderTargets& targets,
     const RadianceCacheFrame& radianceCache, const DDGIFrame& ddgi, const WorldGridFrame& worldGrid, const GTAOFrame& gtao, uint32_t sceneIndex, uint64_t frameNumber,
     bool bDenoise, bool bTemporalFilter, uint32_t raysPerPixel, bool bDebugView, bool bDisableScreenTier, bool bQuarterRes, float bounceIntensity, float maxRayRadiance)
 {

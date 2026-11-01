@@ -6,7 +6,7 @@
 
 #include "spdlog/include/spdlog/spdlog.h"
 
-namespace Core
+namespace Engine
 {
 
 size_t StubGetStateSize()
@@ -49,4 +49,4 @@ void StubShutdown(Engine::EngineContext* ctx, Engine::EngineState* state)
     SPDLOG_WARN("Game DLL not loaded - stub GameShutdown");
 }
 
-} // Core
+} // Engine

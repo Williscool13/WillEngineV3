@@ -29,27 +29,27 @@ static float RadicalInverse(uint32_t index, uint32_t base)
     return r;
 }
 
-uint32_t ComputeJitterPhaseCount(Core::AntiAliasingMode aaMode, float resolutionScale)
+uint32_t ComputeJitterPhaseCount(Render::AntiAliasingMode aaMode, float resolutionScale)
 {
-    if (aaMode == Core::AntiAliasingMode::FSR2) {
+    if (aaMode == Render::AntiAliasingMode::FSR2) {
         const float scale = glm::max(resolutionScale, 0.1f);
         return glm::max(1u, static_cast<uint32_t>(std::ceil(8.0f / (scale * scale))));
     }
     return HALTON_SEQUENCE_COUNT;
 }
 
-HaltonSample ComputeJitterSample(Core::AntiAliasingMode aaMode, uint64_t frameNumber, uint32_t jitterPhaseCount)
+HaltonSample ComputeJitterSample(Render::AntiAliasingMode aaMode, uint64_t frameNumber, uint32_t jitterPhaseCount)
 {
     switch (aaMode) {
-        case Core::AntiAliasingMode::TAA:
-        case Core::AntiAliasingMode::NaiveTAA:
-        case Core::AntiAliasingMode::DonutTAA:
+        case Render::AntiAliasingMode::TAA:
+        case Render::AntiAliasingMode::NaiveTAA:
+        case Render::AntiAliasingMode::DonutTAA:
             return HALTON_SEQUENCE[(frameNumber + 1) % HALTON_SEQUENCE_COUNT];
-        case Core::AntiAliasingMode::SMAAT2X: {
+        case Render::AntiAliasingMode::SMAAT2X: {
             constexpr HaltonSample SMAA_T2X_OFFSETS[2] = {{-0.25f, -0.25f}, {0.25f, 0.25f}};
             return SMAA_T2X_OFFSETS[frameNumber % 2];
         }
-        case Core::AntiAliasingMode::FSR2: {
+        case Render::AntiAliasingMode::FSR2: {
             // Halton(2,3) from index 1
             const uint32_t index = static_cast<uint32_t>(frameNumber % jitterPhaseCount) + 1u;
             return HaltonSample{RadicalInverse(index, 2) - 0.5f, RadicalInverse(index, 3) - 0.5f};
@@ -59,9 +59,9 @@ HaltonSample ComputeJitterSample(Core::AntiAliasingMode aaMode, uint64_t frameNu
     }
 }
 
-SceneData GenerateSceneData(const Core::RenderView& view, const Core::AntiAliasingConfiguration& aaConfig, Core::Extent2D renderExtent, uint64_t frameNumber, float deltaTime, float resolutionScale)
+SceneData GenerateSceneData(const Render::RenderView& view, const Render::AntiAliasingConfiguration& aaConfig, Core::Extent2D renderExtent, uint64_t frameNumber, float deltaTime, float resolutionScale)
 {
-    const Core::AntiAliasingMode aaMode = aaConfig.mode;
+    const Render::AntiAliasingMode aaMode = aaConfig.mode;
     const glm::mat4 viewMatrix = view.currentViewData.view;
     const glm::mat4 projMatrix = view.currentViewData.proj;
 
@@ -93,7 +93,7 @@ SceneData GenerateSceneData(const Core::RenderView& view, const Core::AntiAliasi
     sceneData.prevJitter = {prevJitterX, prevJitterY};
     sceneData.proj = jitteredProj;
     sceneData.prevProj = jitteredPrevProj;
-    sceneData.uvDerivativeScale = aaMode == Core::AntiAliasingMode::FSR2 ? resolutionScale * std::exp2(aaConfig.fsr2.mipBias) : 1.0f;
+    sceneData.uvDerivativeScale = aaMode == Render::AntiAliasingMode::FSR2 ? resolutionScale * std::exp2(aaConfig.fsr2.mipBias) : 1.0f;
 
 
     sceneData.viewProj = sceneData.proj * sceneData.view;
@@ -133,9 +133,9 @@ SceneData GenerateSceneData(const Core::RenderView& view, const Core::AntiAliasi
     return sceneData;
 }
 
-float ComputeRelaxJitterDelta(Core::AntiAliasingMode aaMode, uint64_t frameNumber, float resolutionScale)
+float ComputeRelaxJitterDelta(Render::AntiAliasingMode aaMode, uint64_t frameNumber, float resolutionScale)
 {
-    if (aaMode == Core::AntiAliasingMode::TAA || aaMode == Core::AntiAliasingMode::NaiveTAA || aaMode == Core::AntiAliasingMode::DonutTAA || aaMode == Core::AntiAliasingMode::FSR2) {
+    if (aaMode == Render::AntiAliasingMode::TAA || aaMode == Render::AntiAliasingMode::NaiveTAA || aaMode == Render::AntiAliasingMode::DonutTAA || aaMode == Render::AntiAliasingMode::FSR2) {
         const uint32_t jitterPhaseCount = ComputeJitterPhaseCount(aaMode, resolutionScale);
         const HaltonSample curr = ComputeJitterSample(aaMode, frameNumber, jitterPhaseCount);
         const HaltonSample prev = ComputeJitterSample(aaMode, frameNumber - 1, jitterPhaseCount);
@@ -144,7 +144,7 @@ float ComputeRelaxJitterDelta(Core::AntiAliasingMode aaMode, uint64_t frameNumbe
     return 0.0f;
 }
 
-float ComputeCheckerboardResolveAccumSpeed(Core::AntiAliasingMode aaMode, uint64_t frameNumber, float renderFps, float resolutionScale)
+float ComputeCheckerboardResolveAccumSpeed(Render::AntiAliasingMode aaMode, uint64_t frameNumber, float renderFps, float resolutionScale)
 {
     const float jitterDelta = ComputeRelaxJitterDelta(aaMode, frameNumber, resolutionScale);
     const float fps = glm::max(renderFps, 30.0f);
@@ -152,7 +152,7 @@ float ComputeCheckerboardResolveAccumSpeed(Core::AntiAliasingMode aaMode, uint64
     return glm::mix(nonLinearAccumSpeed, 0.5f, jitterDelta);
 }
 
-void SanitizeViewFamily(Core::ViewFamily& viewFamily, PipelineManager* pipelineManager, Core::Arena* arena)
+void SanitizeViewFamily(Render::ViewFamily& viewFamily, PipelineManager* pipelineManager, Core::Arena* arena)
 {
     // Verify that shading shaders exist. If not use the default error unlit.
     Core::ArenaFixedMap<StringID, bool> pipelineExists{arena, 1024};
@@ -163,7 +163,7 @@ void SanitizeViewFamily(Core::ViewFamily& viewFamily, PipelineManager* pipelineM
         return exists;
     };
 
-    for (Core::ActiveMaterial& active : viewFamily.renderables.activeMaterials) {
+    for (Render::ActiveMaterial& active : viewFamily.renderables.activeMaterials) {
         if (!checkExists(active.material.fragmentShader)) {
             active.material.fragmentShader = "error_unlit"_sid;
         }
@@ -174,7 +174,7 @@ void SanitizeViewFamily(Core::ViewFamily& viewFamily, PipelineManager* pipelineM
     }
 }
 
-void PrepareRenderFamily(Core::ViewFamily& viewFamily)
+void PrepareRenderFamily(Render::ViewFamily& viewFamily)
 {
     // Text finalization
     {
@@ -182,8 +182,8 @@ void PrepareRenderFamily(Core::ViewFamily& viewFamily)
         auto& quads = viewFamily.text.worldGlyphQuads;
         const auto& cpuInsts = viewFamily.text.textInstances;
         std::sort(quads.Data(), quads.Data() + quads.Size(), [&](const WorldGlyphQuad& a, const WorldGlyphQuad& b) {
-            const Core::TextInstanceDataFull& ia = cpuInsts[a.drawCallIndex];
-            const Core::TextInstanceDataFull& ib = cpuInsts[b.drawCallIndex];
+            const Render::TextInstanceDataFull& ia = cpuInsts[a.drawCallIndex];
+            const Render::TextInstanceDataFull& ib = cpuInsts[b.drawCallIndex];
             if (ia.fontCurveByteOffset != ib.fontCurveByteOffset) {
                 return ia.fontCurveByteOffset < ib.fontCurveByteOffset;
             }
@@ -193,9 +193,9 @@ void PrepareRenderFamily(Core::ViewFamily& viewFamily)
         auto& drawCalls = viewFamily.text.textDrawCalls;
         if (!quads.IsEmpty()) {
             uint32_t runStart = 0;
-            const Core::TextInstanceDataFull* prev = &cpuInsts[quads[0].drawCallIndex];
+            const Render::TextInstanceDataFull* prev = &cpuInsts[quads[0].drawCallIndex];
             for (uint32_t i = 1; i < quads.Size(); ++i) {
-                const Core::TextInstanceDataFull& cur = cpuInsts[quads[i].drawCallIndex];
+                const Render::TextInstanceDataFull& cur = cpuInsts[quads[i].drawCallIndex];
                 if (cur.fontCurveByteOffset != prev->fontCurveByteOffset || cur.textMaterialIndex != prev->textMaterialIndex) {
                     drawCalls.PushBack({runStart, i - runStart, prev->fontCurveByteOffset, prev->textMaterialIndex, prev->fontAtlasIndex, prev->sdfGridDims});
                     runStart = i;
@@ -209,7 +209,7 @@ void PrepareRenderFamily(Core::ViewFamily& viewFamily)
     // Sprite batch finalization
     {
         auto& sprites = viewFamily.spriteDraws.sprites;
-        std::sort(sprites.Data(), sprites.Data() + sprites.Size(), [](const Core::Sprite& a, const Core::Sprite& b) {
+        std::sort(sprites.Data(), sprites.Data() + sprites.Size(), [](const Render::Sprite& a, const Render::Sprite& b) {
             if (a.textureIndex != b.textureIndex) { return a.textureIndex < b.textureIndex; }
             return a.samplerIndex < b.samplerIndex;
         });
@@ -259,7 +259,7 @@ static MeshletCullBufferSizes ComputeMeshletCullBufferSizes(size_t elementCapaci
     return sizes;
 }
 
-SceneBufferSizes ComputeSceneBufferSizes(Core::ViewFamily& viewFamily, ReadbackStruct* readbackData, PipelineManager* _pipelineManager, FrameResourceLimits& _limits)
+SceneBufferSizes ComputeSceneBufferSizes(Render::ViewFamily& viewFamily, ReadbackStruct* readbackData, PipelineManager* _pipelineManager, FrameResourceLimits& _limits)
 {
     SceneBufferSizes sizes{};
 

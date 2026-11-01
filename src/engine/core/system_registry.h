@@ -28,21 +28,21 @@ namespace Physics
 class PhysicsWorld;
 }
 
-namespace Core
+namespace Render
 {
 struct FrameBuffer;
 struct RenderView;
 struct ViewFamily;
-struct ViewFamilyRenderables;
-struct ViewFamilyText;
-struct ViewFamilySprites;
+struct ViewFamilyBakedShadows;
+struct ViewFamilyDDGIVolumes;
+struct ViewFamilyDebugDraws;
 struct ViewFamilyFog;
 struct ViewFamilyLights;
-struct ViewFamilyBakedShadows;
 struct ViewFamilyProbes;
-struct ViewFamilyDDGIVolumes;
+struct ViewFamilyRenderables;
 struct ViewFamilySettings;
-struct ViewFamilyDebugDraws;
+struct ViewFamilySprites;
+struct ViewFamilyText;
 struct ViewFamilyUI;
 }
 
@@ -368,21 +368,21 @@ private:
     static T& FrameSlot(Context& ctx)
     {
         assert(ctx.services.frameBuffer != nullptr && "The frame buffer is only available during PrepareFrame");
-        auto& family = ctx.services.frameBuffer->mainViewFamily;
-        if constexpr (std::is_same_v<T, Core::FrameBuffer>) { return *ctx.services.frameBuffer; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamily>) { return family; }
-        else if constexpr (std::is_same_v<T, Core::RenderView>) { return family.mainView; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyRenderables>) { return family.renderables; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyText>) { return family.text; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilySprites>) { return family.spriteDraws; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyFog>) { return family.fog; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyLights>) { return family.lights; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyBakedShadows>) { return family.bakedShadows; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyProbes>) { return family.probes; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyDDGIVolumes>) { return family.ddgiVolumes; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilySettings>) { return family.settings; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyDebugDraws>) { return family.debugDraws; }
-        else if constexpr (std::is_same_v<T, Core::ViewFamilyUI>) { return family.ui; }
+        auto& family = MainViewFamily(*ctx.services.frameBuffer);
+        if constexpr (std::is_same_v<T, Render::FrameBuffer>) { return *ctx.services.frameBuffer; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamily>) { return family; }
+        else if constexpr (std::is_same_v<T, Render::RenderView>) { return family.mainView; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyRenderables>) { return family.renderables; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyText>) { return family.text; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilySprites>) { return family.spriteDraws; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyFog>) { return family.fog; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyLights>) { return family.lights; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyBakedShadows>) { return family.bakedShadows; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyProbes>) { return family.probes; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyDDGIVolumes>) { return family.ddgiVolumes; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilySettings>) { return family.settings; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyDebugDraws>) { return family.debugDraws; }
+        else if constexpr (std::is_same_v<T, Render::ViewFamilyUI>) { return family.ui; }
         else { static_assert(sizeof(T) == 0, "not part of the frame buffer"); }
     }
 

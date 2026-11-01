@@ -78,7 +78,7 @@ ReflectionFrame SetupSSRTracePass(RenderGraph& graph,
                                   uint32_t sceneIndex,
                                   uint64_t frameNumber,
                                   uint32_t activeCheckerboardField,
-                                  const Core::ReflectionConfiguration& reflectionConfig)
+                                  const Render::ReflectionConfiguration& reflectionConfig)
 {
     ZoneScoped;
     ReflectionFrame reflection{};
@@ -123,7 +123,7 @@ ReflectionFrame SetupSSRTracePass(RenderGraph& graph,
 
 ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
                                          PipelineManager* pipelineManager,
-                                         const Core::ViewFamily& viewFamily,
+                                         const Render::ViewFamily& viewFamily,
                                          Core::Extent2D renderExtent,
                                          const RenderTargets& targets,
                                          const SceneResources& scene,
@@ -133,7 +133,7 @@ ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
                                          uint32_t sceneIndex,
                                          uint64_t frameNumber,
                                          uint32_t activeCheckerboardField,
-                                         const Core::ReflectionConfiguration& reflectionConfig,
+                                         const Render::ReflectionConfiguration& reflectionConfig,
                                          bool bDDGIApply,
                                          bool bCheckerboardPacked,
                                          bool bDisableScreenTier)
@@ -206,8 +206,8 @@ ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
 
     const uint32_t reflectionProbeCount = static_cast<uint32_t>(viewFamily.probes.reflectionProbes.Size());
 
-    const uint32_t sunMode = (!bHasTLAS && reflectionConfig.sunMode == Core::ReflectionConfiguration::SunMode::ShadowRay)
-        ? static_cast<uint32_t>(Core::ReflectionConfiguration::SunMode::AlwaysLit)
+    const uint32_t sunMode = (!bHasTLAS && reflectionConfig.sunMode == Render::ReflectionConfiguration::SunMode::ShadowRay)
+        ? static_cast<uint32_t>(Render::ReflectionConfiguration::SunMode::AlwaysLit)
         : static_cast<uint32_t>(reflectionConfig.sunMode);
     pass.Execute([&, pipelineManager, sceneIndex, renderExtent, frameNumber, bHasTLAS, bDDGI, bWorldGrid, bScreenSpace, bHitDelta, skyboxIndex, reflectionRoughnessMax, intensity = reflectionConfig.intensity, iblIntensity = viewFamily.settings.iblIntensity, bCheckerboardPacked, sunMode,
             field = activeCheckerboardField, gbufferOne = targets.gbufferOne, gbufferTwo = targets.gbufferTwo, depth = targets.depthCopy, reflectionProbeCount, litHistory, depthHistory, gbufferOneHistory,

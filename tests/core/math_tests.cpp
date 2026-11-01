@@ -13,7 +13,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "asset-load/asset_load_utils.h"
+#include "assets/asset_load_utils.h"
 #include "core/types/math.h"
 #include "core/types/transform.h"
 #include "engine/components/core_components.h"
@@ -185,20 +185,20 @@ TEST_CASE("OctEncode/OctDecode round-trips unit vectors", "[math][oct]")
 
 TEST_CASE("CompressVertex position round-trips within quantization step", "[math][vertex]")
 {
-    Engine::MeshBounds bounds{};
+    Assets::MeshBounds bounds{};
     bounds.aabb.min = {-8.0f, -4.0f, -2.0f};
     bounds.aabb.max = {8.0f, 4.0f, 2.0f};
     bounds.aabbExtents = bounds.aabb.max - bounds.aabb.min;
 
     Lcg rng;
     for (int i = 0; i < 200; ++i) {
-        Engine::FullVertex v{};
+        Assets::FullVertex v{};
         v.position = {rng.NextFloat(8.0f), rng.NextFloat(4.0f), rng.NextFloat(2.0f)};
         v.normal = glm::normalize(rng.NextVec3(1.0f) + glm::vec3{0.01f, 0.0f, 0.0f});
         v.tangent = glm::vec4{glm::normalize(rng.NextVec3(1.0f) + glm::vec3{0.0f, 0.01f, 0.0f}), 1.0f};
 
-        const Engine::Vertex packed = AssetLoad::CompressVertex(v, bounds);
-        const Vec3 decoded = AssetLoad::DequantizeVertexPosition(packed, bounds.aabb.min, bounds.aabbExtents);
+        const Assets::Vertex packed = Assets::CompressVertex(v, bounds);
+        const Vec3 decoded = Assets::DequantizeVertexPosition(packed, bounds.aabb.min, bounds.aabbExtents);
         // Half a unorm16 step per axis
         CHECK(std::fabs(decoded.x - v.position.x) <= bounds.aabbExtents.x / 65535.0f);
         CHECK(std::fabs(decoded.y - v.position.y) <= bounds.aabbExtents.y / 65535.0f);
@@ -213,18 +213,18 @@ TEST_CASE("CompressVertex position round-trips within quantization step", "[math
 
 TEST_CASE("CompressVertex color and tangent sign pack exactly", "[math][vertex]")
 {
-    Engine::MeshBounds bounds{};
+    Assets::MeshBounds bounds{};
     bounds.aabb.min = {0.0f, 0.0f, 0.0f};
     bounds.aabb.max = {1.0f, 1.0f, 1.0f};
     bounds.aabbExtents = {1.0f, 1.0f, 1.0f};
 
-    Engine::FullVertex v{};
+    Assets::FullVertex v{};
     v.position = {0.5f, 0.5f, 0.5f};
     v.normal = {0.0f, 1.0f, 0.0f};
     v.tangent = {1.0f, 0.0f, 0.0f, -1.0f};
     v.color = {1.0f, 0.0f, 0.5f, 1.0f};
 
-    const Engine::Vertex packed = AssetLoad::CompressVertex(v, bounds);
+    const Assets::Vertex packed = Assets::CompressVertex(v, bounds);
     CHECK((packed.color & 0xFF) == 255);
     CHECK((packed.color >> 8 & 0xFF) == 0);
     CHECK((packed.color >> 16 & 0xFF) == 127);
@@ -232,7 +232,7 @@ TEST_CASE("CompressVertex color and tangent sign pack exactly", "[math][vertex]"
     CHECK((packed.tangentOct >> 30 & 0x1) == 0);
 
     v.tangent.w = 1.0f;
-    CHECK((AssetLoad::CompressVertex(v, bounds).tangentOct >> 30 & 0x1) == 1);
+    CHECK((Assets::CompressVertex(v, bounds).tangentOct >> 30 & 0x1) == 1);
 }
 
 // ================================================================================

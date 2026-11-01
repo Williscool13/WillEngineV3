@@ -25,7 +25,7 @@ void CheckpointComponent::OnConstruct(Engine::EngineContext* ctx, Engine::Engine
 
 Engine::ComponentEditorResult CheckpointComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
-    Core::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Core::ViewFamilyDebugDraws>();
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     const entt::entity entity = edit.Primary();
     const auto& component = edit.Get<CheckpointComponent>();
     bool open = ImGui::CollapsingHeader("Checkpoint", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
@@ -58,7 +58,7 @@ Engine::ComponentEditorResult CheckpointComponent::DrawEditor(Engine::EngineCont
         constexpr float kSphereRadius = 0.15f;
         constexpr float kArrowLength = 1.0f;
 
-        DEBUG_ADD_SPHERE(debugDraws.debugSpheres, Core::DebugSphere{
+        DEBUG_ADD_SPHERE(debugDraws.debugSpheres, Render::DebugSphere{
             .center = spawnPos,
             .radius = kSphereRadius,
             .color = kSpawnColor,

@@ -2799,7 +2799,7 @@ void RenderGraph::RetireBuffer(VkBuffer buffer, VmaAllocation allocation)
     RetiredBuffer& retired = retiredBuffers.EmplaceBack();
     retired.buffer = buffer;
     retired.allocation = allocation;
-    retired.framesRemaining = Core::FRAME_BUFFER_COUNT + 1;
+    retired.framesRemaining = Render::FRAME_BUFFER_COUNT + 1;
 }
 
 HostBufferWrite RenderGraph::OpenHostBufferMirrored(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage)

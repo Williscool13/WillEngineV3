@@ -16,7 +16,7 @@ namespace Render
 {
 void SetupSkyboxRendering(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene,
@@ -65,7 +65,7 @@ void SetupSkyboxRendering(RenderGraph& graph,
 
 void SetupTextForwardPass(RenderGraph& graph,
                           PipelineManager* pipelineManager,
-                          const Core::ViewFamily& viewFamily,
+                          const Render::ViewFamily& viewFamily,
                           Core::Extent2D renderExtent,
                           const RenderTargets& targets,
                           const SceneResources& scene)
@@ -119,7 +119,7 @@ void SetupTextForwardPass(RenderGraph& graph,
         VkDeviceAddress matAddr = graph.GetBufferAddress(scene.textMaterials);
         VkDeviceAddress fontCurveAddr = graph.GetBufferAddress(scene.fontCurves);
 
-        for (const Core::TextDrawCall& dc : viewFamily.text.textDrawCalls) {
+        for (const Render::TextDrawCall& dc : viewFamily.text.textDrawCalls) {
             uint32_t groupCount = (dc.quadCount + 15) / 16;
             TextRenderPushConstant pc{
                 .sceneData = sceneDataAddr,
@@ -143,7 +143,7 @@ void SetupTextForwardPass(RenderGraph& graph,
     });
 }
 
-void SetupSpritesPass(RenderGraph& graph, PipelineManager* pipelineManager, const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, const RenderTargets& targets, const SceneResources& scene)
+void SetupSpritesPass(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, const RenderTargets& targets, const SceneResources& scene)
 {
     ZoneScoped;
     if (viewFamily.spriteDraws.spriteBatches.IsEmpty()) {
@@ -181,7 +181,7 @@ void SetupSpritesPass(RenderGraph& graph, PipelineManager* pipelineManager, cons
         const VkDeviceAddress sceneDataAddr = graph.GetBufferAddress(scene.sceneData);
         const VkDeviceAddress spritesAddr = graph.GetBufferAddress(scene.sprites);
 
-        for (const Core::SpriteBatch& batch : viewFamily.spriteDraws.spriteBatches) {
+        for (const Render::SpriteBatch& batch : viewFamily.spriteDraws.spriteBatches) {
             SpritePushConstant pc{
                 .sceneData = sceneDataAddr,
                 .sprites = spritesAddr,

@@ -5,12 +5,12 @@
 #include "engine/resources/light/tri_light_store.h"
 
 #include "utils/logging/log.h"
-#include "asset-load/resources/model/static_model.h"
+#include "assets/resources/model/static_model.h"
 #include "render/interface/render_interface.h"
 
 namespace Engine
 {
-static_assert(TriLightStore::REUSE_DELAY_FRAMES >= Core::FRAME_BUFFER_COUNT, "A dead write must reach every host slot before the reservation is reused");
+static_assert(TriLightStore::REUSE_DELAY_FRAMES >= Render::FRAME_BUFFER_COUNT, "A dead write must reach every host slot before the reservation is reused");
 
 void TriLightStore::Init(uint32_t capacity, Core::TlsfAllocator* alloc, Core::AllocTag tag)
 {
@@ -18,7 +18,7 @@ void TriLightStore::Init(uint32_t capacity, Core::TlsfAllocator* alloc, Core::Al
     meshes_.Init(MAX_EMISSIVE_MESHES, alloc, tag, "TriLightMeshes");
     meshlets_.Init(MAX_EMISSIVE_MESHLETS, alloc, tag, "TriLightMeshlets");
     reservations_ = Core::HeapArray<Reservation>(alloc, tag, MAX_EMISSIVE_MESHES);
-    dirty_.Init(MAX_EMISSIVE_MESHES, Core::FRAME_BUFFER_COUNT, alloc, tag);
+    dirty_.Init(MAX_EMISSIVE_MESHES, Render::FRAME_BUFFER_COUNT, alloc, tag);
     pendingFrees_ = Core::Vector<PendingFree>(alloc, tag);
 }
 

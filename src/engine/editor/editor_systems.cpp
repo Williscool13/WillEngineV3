@@ -38,8 +38,8 @@
 #include "engine/engine_api.h"
 #include "engine/material_manager.h"
 #include "engine/asset_manager.h"
-#include "asset-load/ids/model_id.h"
-#include "asset-load/resources/texture/texture.h"
+#include "assets/ids/model_id.h"
+#include "assets/resources/texture/texture.h"
 #include "engine/components/fwd_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/editor_components.h"
@@ -599,8 +599,8 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
 
     DrawViewManipulatorAndOverlay(ctx, state, registry);
 
-    const glm::mat4 view = registry.FrameMut<Core::RenderView>().currentViewData.view;
-    const glm::mat4 proj = registry.FrameMut<Core::RenderView>().currentViewData.proj;
+    const glm::mat4 view = registry.FrameMut<Render::RenderView>().currentViewData.view;
+    const glm::mat4 proj = registry.FrameMut<Render::RenderView>().currentViewData.proj;
 
     DrawToolbar(ctx, state, registry);
     DrawScenesPanel(ctx, state, registry);
@@ -739,12 +739,12 @@ static void HandleEditorHotkeys(Engine::EngineContext* ctx, Engine::EngineState*
 
             if (!popupOpen && state->input.GetActionState(Actions::ACTION_BEGIN_RENAME).pressed) {
                 if (state->editor.bMaterialListFocused) {
-                    if (const Engine::Material* mat = registry.Service<Engine::MaterialManager>().GetMaterial(state->editor.selectedMaterial)) {
+                    if (const Assets::Material* mat = registry.Service<Engine::MaterialManager>().GetMaterial(state->editor.selectedMaterial)) {
                         state->editor.renamingMaterial = state->editor.selectedMaterial;
                         state->editor.bMaterialRenameRequestFocus = true;
                         strncpy_s(state->editor.materialRenameBuffer, mat->name.c_str(), sizeof(state->editor.materialRenameBuffer) - 1);
                     }
-                    else if (const Engine::TextMaterial* textMat = registry.Service<Engine::MaterialManager>().GetTextMaterial(state->editor.selectedTextMaterial)) {
+                    else if (const Assets::TextMaterial* textMat = registry.Service<Engine::MaterialManager>().GetTextMaterial(state->editor.selectedTextMaterial)) {
                         state->editor.renamingTextMaterial = state->editor.selectedTextMaterial;
                         state->editor.bMaterialRenameRequestFocus = true;
                         strncpy_s(state->editor.materialRenameBuffer, textMat->name.c_str(), sizeof(state->editor.materialRenameBuffer) - 1);
@@ -781,14 +781,14 @@ static void HandleEditorHotkeys(Engine::EngineContext* ctx, Engine::EngineState*
                         glm::vec3 focusPoint = targetTransform ? Component::ComputeWorldTransform(registry, target).translation : glm::vec3(0.0f);
                         float focusDist = 1.0f;
 
-                        Engine::StaticModelHandle modelHandle = Engine::StaticModelHandle::INVALID;
+                        Assets::StaticModelHandle modelHandle = Assets::StaticModelHandle::INVALID;
                         if (const auto* rt = registry.TryGet<Component::MeshRuntime>(target)) {
                             modelHandle = rt->modelHandle;
                         }
 
                         if (modelHandle.IsValid()) {
-                            if (const Engine::StaticModel* model = registry.Assets().GetModel(modelHandle)) {
-                                if (model->modelLoadState == Engine::StaticModel::ModelLoadState::Loaded) {
+                            if (const Assets::StaticModel* model = registry.Assets().GetModel(modelHandle)) {
+                                if (model->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded) {
                                     AABB aabb = model->bounds.aabb;
                                     // Single primitive instead of whole model
                                     if (const auto* prim = registry.TryGet<Component::StaticMeshPrimitiveComponent>(target)) {
@@ -800,7 +800,7 @@ static void HandleEditorHotkeys(Engine::EngineContext* ctx, Engine::EngineState*
                                             if (mi == ~0u || mi >= meshes.Size()) { continue; }
                                             const auto& props = meshes[mi].primitiveProperties;
                                             if (prim->primitiveOrdinal >= ordinal && prim->primitiveOrdinal < ordinal + props.Size()) {
-                                                const Engine::PrimitiveProperty& p = props[prim->primitiveOrdinal - ordinal];
+                                                const Assets::PrimitiveProperty& p = props[prim->primitiveOrdinal - ordinal];
                                                 aabb = AABB{p.boundingBoxMin, p.boundingBoxMax};
                                                 break;
                                             }
@@ -842,23 +842,23 @@ static void HandleEditorHotkeys(Engine::EngineContext* ctx, Engine::EngineState*
     }
 }
 
-static void DrawScreenFadeConfig(Core::ScreenFadeState& fade)
+static void DrawScreenFadeConfig(Render::ScreenFadeState& fade)
 {
     const char* modes[] = {"None", "Fade", "Iris", "Wipe", "Dissolve", "Letterbox"};
     int currentMode = static_cast<int>(fade.mode);
     if (ImGui::Combo("Fade Mode", &currentMode, modes, IM_ARRAYSIZE(modes))) {
-        fade.mode = static_cast<Core::ScreenFadeMode>(currentMode);
+        fade.mode = static_cast<Render::ScreenFadeMode>(currentMode);
     }
-    if (fade.mode == Core::ScreenFadeMode::None) { return; }
+    if (fade.mode == Render::ScreenFadeMode::None) { return; }
 
     Engine::Widgets::SliderFloat("Progress", &fade.progress, 0.0f, 1.0f, {.reset = true, .resetTo = 0.0f});
     Engine::Widgets::SliderFloat("Softness", &fade.softness, 0.0f, 0.5f, {.reset = true, .resetTo = 0.03f});
     ImGui::ColorEdit3("Fade Color", &fade.color.x);
     ImGui::Checkbox("Draw Over UI", &fade.bDrawOverUI);
-    if (fade.mode == Core::ScreenFadeMode::Iris || fade.mode == Core::ScreenFadeMode::Dissolve) {
+    if (fade.mode == Render::ScreenFadeMode::Iris || fade.mode == Render::ScreenFadeMode::Dissolve) {
         ImGui::DragFloat2("Center", &fade.center.x, 0.01f, -1.0f, 2.0f);
     }
-    if (fade.mode == Core::ScreenFadeMode::Wipe) {
+    if (fade.mode == Render::ScreenFadeMode::Wipe) {
         ImGui::DragFloat2("Direction", &fade.direction.x, 0.01f, -1.0f, 1.0f);
     }
 }
@@ -884,7 +884,7 @@ static void DrawGameplayWindow(Engine::EngineState* state)
 
 static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    const Core::FrameBuffer& frameBuffer = registry.Frame<Core::FrameBuffer>();
+    const Render::FrameBuffer& frameBuffer = registry.Frame<Render::FrameBuffer>();
     auto editorCameraView = registry.View<Component::FreeCameraComponent, Engine::Mut<Component::TransformComponent>, Component::EditorCameraTag>();
     assert(editorCameraView.size_hint() > 0);
     auto& editorCameraTransform = editorCameraView.get<Component::TransformComponent>(editorCameraView.front());
@@ -896,7 +896,7 @@ static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::En
         const auto vpTop = static_cast<float>(ctx->windowContext.viewportOffsetY);
 
         // Determine orbit pivot: selected object's world pos, or 8 units ahead of camera
-        glm::vec3 orbitPivot = editorCameraTransform.translation + registry.FrameMut<Core::RenderView>().currentViewData.cameraForward * 8.0f;
+        glm::vec3 orbitPivot = editorCameraTransform.translation + registry.FrameMut<Render::RenderView>().currentViewData.cameraForward * 8.0f;
         float orbitDist = 8.0f;
         bool orbitAroundObject = false;
 
@@ -911,10 +911,10 @@ static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::En
             }
         }
 
-        glm::mat4 viewCopy = registry.FrameMut<Core::RenderView>().currentViewData.view;
+        glm::mat4 viewCopy = registry.FrameMut<Render::RenderView>().currentViewData.view;
         ImGuizmo::ViewManipulate(glm::value_ptr(viewCopy), orbitDist, ImVec2(vpRight - gizmoSize, vpTop), ImVec2(gizmoSize, gizmoSize), 0x10101080);
 
-        if (viewCopy != registry.FrameMut<Core::RenderView>().currentViewData.view) {
+        if (viewCopy != registry.FrameMut<Render::RenderView>().currentViewData.view) {
             const glm::mat4 invView = glm::inverse(viewCopy);
             const glm::vec3 newForward = -glm::normalize(glm::vec3(invView[2]));
             const glm::vec3 newUp = glm::normalize(glm::vec3(invView[1]));
@@ -925,9 +925,9 @@ static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::En
                 editorCameraTransform.translation = orbitPivot - newForward * orbitDist;
             }
 
-            registry.FrameMut<Core::RenderView>().currentViewData.cameraForward = newForward;
-            registry.FrameMut<Core::RenderView>().currentViewData.cameraLookAt = editorCameraTransform.translation + newForward;
-            registry.FrameMut<Core::RenderView>().currentViewData.view = glm::lookAt(editorCameraTransform.translation, editorCameraTransform.translation + newForward, newUp);
+            registry.FrameMut<Render::RenderView>().currentViewData.cameraForward = newForward;
+            registry.FrameMut<Render::RenderView>().currentViewData.cameraLookAt = editorCameraTransform.translation + newForward;
+            registry.FrameMut<Render::RenderView>().currentViewData.view = glm::lookAt(editorCameraTransform.translation, editorCameraTransform.translation + newForward, newUp);
         }
 
         constexpr ImGuiWindowFlags fpsFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -1047,7 +1047,7 @@ static void DrawBookmarks(Engine::EngineContext* ctx, Engine::EngineState* state
             else if (preset.bSet) {
                 tf.translation = preset.translation;
                 tf.rotation = preset.rotation;
-                state->requests.RequestRenderReset(Core::RenderReset::Cut);
+                state->requests.RequestRenderReset(Render::RenderReset::Cut);
             }
         }
         if (bOccupied) {
@@ -1405,7 +1405,7 @@ static void DrawDetailsPanel(Engine::EngineContext* ctx, Engine::EngineState* st
                 ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), "Prefab: %s", meta ? meta->prefabName.c_str() : prefabInst->prefabId.ToString());
                 ImGui::BeginDisabled(!meta || IsEditingPrefab(state, registry) || IsRunning(state) || !ctx->bGameLoaded);
                 if (ImGui::Button("Edit Prefab")) {
-                    const auto& viewData = registry.FrameMut<Core::RenderView>().currentViewData;
+                    const auto& viewData = registry.FrameMut<Render::RenderView>().currentViewData;
                     const entt::entity copy = BeginPrefabEdit(ctx, state, registry, prefabInst->prefabId, viewData.cameraPos + glm::normalize(viewData.cameraForward) * 5.0f);
                     if (copy != entt::null) {
                         state->editor.selectedFolders.Clear();

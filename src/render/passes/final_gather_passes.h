@@ -10,7 +10,7 @@
 #include "render/renderer_types.h"
 #include "core/types/extent.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamily;
 }
@@ -74,7 +74,7 @@ RDGTexture SetupObjectMotion(RenderGraph& graph, PipelineManager* pipelineManage
  * @param maxRayRadiance DDGI ray firefly cap, shared by gather samples; 0 = off
  * @return invalid when a required input is missing
  */
-FinalGatherFrame SetupFinalGather(RenderGraph& graph, PipelineManager* pipelineManager, const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, const SceneResources& scene, const RenderTargets& targets,
+FinalGatherFrame SetupFinalGather(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, const SceneResources& scene, const RenderTargets& targets,
     const RadianceCacheFrame& radianceCache, const DDGIFrame& ddgi, const WorldGridFrame& worldGrid, const GTAOFrame& gtao, uint32_t sceneIndex, uint64_t frameNumber,
     bool bDenoise, bool bTemporalFilter, uint32_t raysPerPixel, bool bDebugView, bool bDisableScreenTier, bool bQuarterRes, float bounceIntensity, float maxRayRadiance);
 

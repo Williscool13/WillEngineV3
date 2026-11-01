@@ -20,6 +20,7 @@
 #include "render/shaders/restir_interop.h"
 #include "render/shaders/world_grid_interop.h"
 #include "engine/include/engine_context.h"
+#include "render/pipelines/pipeline_manager.h"
 #include "utils/logging/category_logger.h"
 #include "utils/logging/log_category.h"
 #include "engine/systems/scene_system.h"
@@ -540,7 +541,7 @@ static ToolResult SetCamera(EngineContext*, EngineState* state, Call& call)
 
     transform.translation = translation;
     transform.rotation = rotation;
-    state->requests.RequestRenderReset(Core::RenderReset::Cut);
+    state->requests.RequestRenderReset(Render::RenderReset::Cut);
     return GetCamera(nullptr, state, call);
 }
 
@@ -648,7 +649,7 @@ static ToolResult PickPixel(EngineContext* ctx, EngineState* state, Call& call)
         const auto* name = registry.TryGet<Component::NameComponent>(entity);
         call.SetString("name", name ? name->name.c_str() : "");
         const auto* runtime = registry.TryGet<Component::MeshRuntime>(entity);
-        const StaticModel* model = runtime ? registry.Assets().GetModel(runtime->modelHandle) : nullptr;
+        const Assets::StaticModel* model = runtime ? registry.Assets().GetModel(runtime->modelHandle) : nullptr;
         if (model) { call.SetString("modelName", model->name.c_str()); } else { call.SetNull("modelName"); }
     }
     else {
@@ -662,7 +663,7 @@ static ToolResult PickPixel(EngineContext* ctx, EngineState* state, Call& call)
     call.SetInt("modelSlot", source.modelSlot);
     call.SetString("materialId", HexId(source.materialID.id).c_str());
     call.SetInt("materialIndex", source.materialIndex);
-    const Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(source.materialID);
+    const Assets::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(source.materialID);
     if (material) {
         call.SetString("materialName", material->name.c_str());
         call.BeginArray("emissiveFactor");
@@ -768,6 +769,8 @@ static ToolResult GetEngineStatus(EngineContext* ctx, EngineState* state, Call& 
     call.SetInt("loadingEntities", static_cast<int64_t>(CountLoadingEntities(state, registry)));
     call.SetBool("pendingAssetLoads", registry.Service<Engine::AssetManager>().HasPendingLoads());
     call.SetBool("assetGenerationPending", ctx->frameStatus.bAssetGenerationPending);
+    call.SetInt("pipelinesRegistered", ctx->pipelineManager->GetRegisteredPipelineCount());
+    call.SetInt("pipelinesLoaded", ctx->pipelineManager->GetLoadedPipelineCount());
     call.SetBool("rescanResources", ctx->rescan.bResources);
     call.SetBool("screenshotInFlight", ctx->frameStatus.bScreenshotInFlight || state->requests.bWantsScreenshot || state->requests.screenshotBurstRemaining > 0);
     call.SetString("sceneId", HexId(state->scene.currentSceneId.id).c_str());
@@ -827,7 +830,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "get_engine_status"_sid,
         .name = "get_engine_status",
-        .description = "Readiness of the running scene: settled (no loads in flight for 30 frames), loading entity count, pending asset work, current scene, input context, physics body counts (awake and asleep by motion type). Poll this after any mutation before trusting a screenshot or query.",
+        .description = "Readiness of the running scene: settled (no loads in flight for 30 frames), loading entity count, pending asset work, pipelines registered and loaded, current scene, input context, physics body counts (awake and asleep by motion type). Poll this after any mutation before trusting a screenshot or query.",
         .inputSchemaJson = nullptr,
         .invoke = &GetEngineStatus,
         .origin = Origin::Engine,

@@ -27,7 +27,7 @@ static constexpr float REBLUR_MAX_ACCUM_FRAME_NUM = 63.0f;
 
 RDGTexture SetupRELAXDenoiser(RenderGraph& graph,
                         PipelineManager* pipelineManager,
-                        const Core::ViewFamily& viewFamily,
+                        const Render::ViewFamily& viewFamily,
                         Core::Extent2D renderExtent,
                         const RenderTargets& targets,
                         const SceneResources& scene,
@@ -36,14 +36,14 @@ RDGTexture SetupRELAXDenoiser(RenderGraph& graph,
                         const FinalGatherFrame& finalGather,
                         const DDGIFrame& ddgi,
                         const WorldGridFrame& worldGrid,
-                        const Core::RELAXParams& params,
+                        const Render::RELAXParams& params,
                         uint64_t frameNumber,
                         uint32_t remodulateOutputMode,
                         float iblIntensity,
                         uint32_t activeCheckerboardField,
                         float checkerboardResolveAccumSpeed,
                         bool bDDGIApply,
-                        const Core::ReflectionConfiguration& reflectionConfig,
+                        const Render::ReflectionConfiguration& reflectionConfig,
                         uint32_t giGatherMode,
                         float historyExposureRatio,
                         bool bDirectSun)
@@ -298,7 +298,7 @@ RDGTexture SetupRELAXDenoiser(RenderGraph& graph,
     const RDGTexture diffFast = graph.CreateTexture("relax_diff_fast"_sid, colorInfo, {std::nullopt}, true);
     const RDGTexture specReprojConfidence = graph.CreateTexture("relax_spec_reproj_confidence"_sid, reprConfInfo, {std::nullopt}, true);
 
-    const bool bVirtualMotion = (viewFamily.settings.postProcessConfig.bMotionBlurEnabled || viewFamily.settings.aaConfig.mode == Core::AntiAliasingMode::FSR2) && reflectionConfig.bEnabled;
+    const bool bVirtualMotion = (viewFamily.settings.postProcessConfig.bMotionBlurEnabled || viewFamily.settings.aaConfig.mode == Render::AntiAliasingMode::FSR2) && reflectionConfig.bEnabled;
     RDGTexture virtualMotion{};
     if (bVirtualMotion) {
         virtualMotion = graph.CreateTexture("reflection_virtual_motion"_sid,TextureInfo{VK_FORMAT_R16G16_SFLOAT, width, height, 1}, {std::nullopt}, true);
@@ -711,7 +711,7 @@ RDGTexture SetupRELAXDenoiser(RenderGraph& graph,
 
 void SetupReBLURDenoiser(RenderGraph& graph,
                          PipelineManager* pipelineManager,
-                         const Core::ViewFamily& viewFamily,
+                         const Render::ViewFamily& viewFamily,
                          Core::Extent2D renderExtent,
                          const RenderTargets& targets,
                          const SceneResources& scene,
@@ -720,14 +720,14 @@ void SetupReBLURDenoiser(RenderGraph& graph,
                          const FinalGatherFrame& finalGather,
                          const DDGIFrame& ddgi,
                          const WorldGridFrame& worldGrid,
-                         const Core::ReBLURParams& params,
+                         const Render::ReBLURParams& params,
                          uint64_t frameNumber,
                          uint32_t remodulateOutputMode,
                          float iblIntensity,
                          uint32_t activeCheckerboardField,
                          float checkerboardResolveAccumSpeed,
                          bool bDDGIApply,
-                         const Core::ReflectionConfiguration& reflectionConfig,
+                         const Render::ReflectionConfiguration& reflectionConfig,
                           uint32_t giGatherMode,
                           float historyExposureRatio,
                           bool bDirectSun)

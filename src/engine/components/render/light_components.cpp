@@ -199,7 +199,7 @@ Engine::ComponentEditorResult Component::AreaLightComponent::DrawEditor(Engine::
     const auto* transform = registry.TryGet<WorldTransformRuntime>(entity);
     if (transform && bEditing) {
         const auto& comp = edit.Get<AreaLightComponent>();
-        const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+        const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
         const Vec3 center = transform->translation;
         const Quat rot = transform->rotation;
         const Vec3 right = rot * Vec3(1.0f, 0.0f, 0.0f);
@@ -427,7 +427,7 @@ void Component::LightSurfaceRuntime::OnDestroy(Engine::EngineContext* ctx, Engin
     auto& runtime = registry.GetMut<LightSurfaceRuntime>(entity);
     if (!runtime.range.IsValid() && !runtime.modelRange.IsValid()) { return; }
 
-    registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {runtime.range.offset, runtime.range.count, runtime.modelRange.offset, runtime.modelRange.count, StaticModelHandle::INVALID}}});
+    registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {runtime.range.offset, runtime.range.count, runtime.modelRange.offset, runtime.modelRange.count, Assets::StaticModelHandle::INVALID}}});
     runtime.range = {};
     runtime.modelRange = {};
 }
@@ -458,7 +458,7 @@ Engine::ComponentEditorResult Component::SkyboxComponent::DrawEditor(Engine::Eng
             for (const auto& [id, meta] : registry.Assets().GetCubemapCache()) {
                 if (!bShowProbes && meta.source.Extension() == ".wprobe" && id != comp.envMap) { continue; }
                 if (ImGui::Selectable(meta.name.c_str(), id == comp.envMap)) {
-                    edit.Set(&SkyboxComponent::envMap, Engine::EnvironmentMapID{id});
+                    edit.Set(&SkyboxComponent::envMap, Assets::EnvironmentMapID{id});
                 }
             }
             ImGui::EndCombo();
@@ -498,7 +498,7 @@ Engine::ComponentEditorResult Component::VolumetricFogComponent::DrawEditor(Engi
 // World-space face handles. Plain drag moves one face with the opposite face fixed; Shift scales X and Z together about the centre, Ctrl scales all axes together.
 static void DrawFogVolumeFaceHandles(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, entt::entity entity)
 {
-    const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+    const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
     const Vec4 viewport{
         static_cast<float>(ctx->windowContext.viewportOffsetX),
         static_cast<float>(ctx->windowContext.viewportOffsetY),
@@ -603,13 +603,13 @@ Engine::ComponentEditorResult Component::FogVolumeComponent::DrawEditor(Engine::
     if (bEditing && registry.Has<TransformComponent>(entity)) {
         DrawFogVolumeFaceHandles(ctx, state, registry, edit, entity);
         const Transform world = ComputeWorldTransform(registry, entity);
-        DrawBounds(registry.FrameMut<Core::ViewFamilyDebugDraws>(), edit.Get<FogVolumeComponent>(), world.translation, world.rotation, world.scale, state->projectConfig.reflectionProbeLineWidth, true);
+        DrawBounds(registry.FrameMut<Render::ViewFamilyDebugDraws>(), edit.Get<FogVolumeComponent>(), world.translation, world.rotation, world.scale, state->projectConfig.reflectionProbeLineWidth, true);
     }
 
     return {.bRequestRemoval = remove};
 }
 
-void Component::FogVolumeComponent::DrawBounds(Core::ViewFamilyDebugDraws& debugDraws, const FogVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected)
+void Component::FogVolumeComponent::DrawBounds(Render::ViewFamilyDebugDraws& debugDraws, const FogVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected)
 {
     constexpr Vec4 color{0.55f, 0.75f, 0.85f, 1.0f};
     constexpr Vec4 disabledColor{0.45f, 0.45f, 0.45f, 1.0f};

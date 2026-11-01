@@ -12,11 +12,15 @@
 #include "render/shaders/ddgi_interop.h"
 #include "core/types/extent.h"
 
+namespace Render
+{
+struct ReflectionConfiguration;
+struct ViewFamily;
+}
+
 namespace Core
 {
-struct ViewFamily;
 struct Arena;
-struct ReflectionConfiguration;
 }
 
 namespace Render
@@ -30,7 +34,7 @@ class PipelineManager;
  */
 ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
                               PipelineManager* pipelineManager,
-                              const Core::ViewFamily& viewFamily,
+                              const Render::ViewFamily& viewFamily,
                               Core::Extent2D renderExtent,
                               const RenderTargets& targets,
                               const SceneResources& scene,
@@ -38,9 +42,9 @@ ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
                               uint32_t sceneIndex,
                               Core::Arena& arena,
                               uint64_t frameNumber,
-                              const Core::ReSTIRParams& restirParams,
+                              const Render::ReSTIRParams& restirParams,
                               uint32_t activeCheckerboardField,
-                              const Core::ReflectionConfiguration& reflectionConfig,
+                              const Render::ReflectionConfiguration& reflectionConfig,
                               bool bResetHistory,
                               bool bSkipReflectionPiggyback,
                               float preExposure,
@@ -48,7 +52,7 @@ ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
 
 void SetupReSTIRLightingResolvePass(RenderGraph& graph,
                                     PipelineManager* pipelineManager,
-                                    const Core::ViewFamily& viewFamily,
+                                    const Render::ViewFamily& viewFamily,
                                     Core::Extent2D renderExtent,
                                     const RenderTargets& targets,
                                     const SceneResources& scene,
@@ -60,11 +64,11 @@ void SetupReSTIRLightingResolvePass(RenderGraph& graph,
                                     uint32_t activeCheckerboardField,
                                     uint32_t bCheckerboardPacked,
                                     uint32_t bFullRateResolve,
-                                    const Core::ReflectionConfiguration& reflectionConfig);
+                                    const Render::ReflectionConfiguration& reflectionConfig);
 
 void SetupReSTIRRemodulatePass(RenderGraph& graph,
                                PipelineManager* pipelineManager,
-                               const Core::ViewFamily& viewFamily,
+                               const Render::ViewFamily& viewFamily,
                                Core::Extent2D renderExtent,
                                const RenderTargets& targets,
                                const SceneResources& scene,
@@ -77,7 +81,7 @@ void SetupReSTIRRemodulatePass(RenderGraph& graph,
                                float iblIntensity,
                                uint64_t frameNumber,
                                bool bDDGIApply,
-                               const Core::ReflectionConfiguration& reflectionConfig,
+                               const Render::ReflectionConfiguration& reflectionConfig,
                                uint32_t giGatherMode,
                                bool bDirectSun);
 } // Render

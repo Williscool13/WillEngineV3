@@ -6,7 +6,7 @@
 
 #include "asset_manager.h"
 #include "engine/include/engine_context.h"
-#include "asset-load/resources/texture/texture.h"
+#include "assets/resources/texture/texture.h"
 
 namespace Engine
 {
@@ -29,7 +29,7 @@ void EditorTextureResidency::Tick(EngineContext* ctx, EngineState* state, System
     }
 }
 
-void EditorTextureResidency::Acquire(EngineContext* ctx, EngineState* state, SystemRegistry& registry, TextureID id)
+void EditorTextureResidency::Acquire(EngineContext* ctx, EngineState* state, SystemRegistry& registry, Assets::TextureID id)
 {
     if (entries.Contains(id)) { return; }
 
@@ -43,7 +43,7 @@ void EditorTextureResidency::Acquire(EngineContext* ctx, EngineState* state, Sys
     }
 
     if (!sampler) {
-        SamplerDesc desc{};
+        Assets::SamplerDesc desc{};
         desc.minFilter = VK_FILTER_NEAREST;
         desc.magFilter = VK_FILTER_NEAREST;
         sampler = registry.Assets().LoadSampler(desc);
@@ -52,14 +52,14 @@ void EditorTextureResidency::Acquire(EngineContext* ctx, EngineState* state, Sys
     entries[id].texture = registry.Assets().LoadTexture(id);
 }
 
-uint64_t EditorTextureResidency::GetDescSet(TextureID id, EngineContext* ctx)
+uint64_t EditorTextureResidency::GetDescSet(Assets::TextureID id, EngineContext* ctx)
 {
-    if (sampler->loadState != Sampler::LoadState::Loaded) { return 0; }
+    if (sampler->loadState != Assets::Sampler::LoadState::Loaded) { return 0; }
 
     auto it = entries.Find(id);
     if (!it) { return 0; }
     Entry& e = *it;
-    if (e.texture && e.texture->loadState == Texture::LoadState::Loaded && !e.descSet) {
+    if (e.texture && e.texture->loadState == Assets::Texture::LoadState::Loaded && !e.descSet) {
         e.descSet = ctx->addImguiTextureFn(
             reinterpret_cast<uint64_t>(sampler->sampler.handle),
             reinterpret_cast<uint64_t>(e.texture->imageView.handle));
@@ -67,12 +67,12 @@ uint64_t EditorTextureResidency::GetDescSet(TextureID id, EngineContext* ctx)
     return e.descSet;
 }
 
-void EditorTextureResidency::Release(TextureID id, EngineContext* ctx)
+void EditorTextureResidency::Release(Assets::TextureID id, EngineContext* ctx)
 {
     auto it = entries.Find(id);
     if (!it) { return; }
     Entry& e = *it;
-    e.freeOnFrame = ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 2;
+    e.freeOnFrame = ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT * 2;
     pendingRemoval.PushBack(e);
     entries.Remove(id);
 }
@@ -80,7 +80,7 @@ void EditorTextureResidency::Release(TextureID id, EngineContext* ctx)
 void EditorTextureResidency::ReleaseAll(EngineContext* ctx)
 {
     for (const auto& [id, e] : entries) {
-        e.freeOnFrame = ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 2;
+        e.freeOnFrame = ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT * 2;
         pendingRemoval.PushBack(e);
     }
     entries.Clear();

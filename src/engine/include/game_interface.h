@@ -13,7 +13,7 @@ struct EngineState;
 class SystemGraph;
 }
 
-namespace Core
+namespace Engine
 {
 
 using GameGetStateSizeFunc = size_t(*)();
@@ -70,7 +70,7 @@ struct GameAPI
         gameHotReloadLoad = StubLoad;
     }
 };
-} // Core
+} // Engine
 
 #ifdef GAME_STATIC
 #define GAME_API

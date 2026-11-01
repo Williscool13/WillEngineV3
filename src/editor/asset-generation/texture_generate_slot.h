@@ -9,15 +9,15 @@
 #include <TaskScheduler.h>
 
 #include "asset_generation_types.h"
-#include "asset-load/asset_load_types.h"
+#include "assets/asset_load_types.h"
 #include "dds_defs.h"
 #include "core/containers/array.h"
 #include "core/containers/inline_function.h"
 #include "core/containers/inline_path.h"
 #include "core/memory/handle.h"
 #include "core/memory/linear_allocator.h"
-#include "asset-load/ids/texture_id.h"
-#include "asset-load/resources/texture/texture_format.h"
+#include "assets/ids/texture_id.h"
+#include "assets/resources/texture/texture_format.h"
 #include "render/descriptors/procedural_texture_generate_resources.h"
 #include "render/vulkan/vk_resources.h"
 
@@ -57,12 +57,12 @@ struct TextureGenerateSlot
         Core::InlineFunction<void(bool success, TextureGenerateSlotHandle slotHandle)> notifyCallback
     );
 
-    void Launch(TextureGenerateSlotHandle _slotHandle, const Core::Path& _imagePath, const Core::Path& _outputPath, Engine::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, bool _flipY = true,
-                const Core::InlineString<128>& _declaredName = {}, const Core::InlineString<256>& _recipeSource = {}, Engine::TextureCategory _category = Engine::TextureCategory::Standalone,
+    void Launch(TextureGenerateSlotHandle _slotHandle, const Core::Path& _imagePath, const Core::Path& _outputPath, Assets::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, bool _flipY = true,
+                const Core::InlineString<128>& _declaredName = {}, const Core::InlineString<256>& _recipeSource = {}, Assets::TextureCategory _category = Assets::TextureCategory::Standalone,
                 uint64_t _ownerModelId = 0, uint32_t _ownerImageIndex = UINT32_MAX);
 
     void LaunchFromMemory(TextureGenerateSlotHandle _slotHandle, Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& _outputPath,
-                          Engine::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, Engine::TextureCategory _category = Engine::TextureCategory::Standalone,
+                          Assets::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, Assets::TextureCategory _category = Assets::TextureCategory::Standalone,
                           uint64_t _ownerModelId = 0, uint32_t _ownerImageIndex = UINT32_MAX);
 
     void Clear();
@@ -81,7 +81,7 @@ struct TextureGenerateSlot
 
     Core::Path imagePath;
     Core::Path outputPath;
-    Engine::TextureID textureId{};
+    Assets::TextureID textureId{};
     uint64_t contentVersion{1};
 
 private:
@@ -94,7 +94,7 @@ private:
     Render::PipelineManager* pipelineManager{nullptr};
     Core::MemoryManager* memoryManager{nullptr};
     AssetGenerator* assetGenerator{nullptr};
-    AssetLoad::SubmitContext computeSubmit{};
+    Assets::SubmitContext computeSubmit{};
     Render::ProceduralTextureGenerateResources downsampleResources{};
     Core::InlineFunction<void(VkCommandBuffer cmd, VkFence fence, std::binary_semaphore* completionSignal)> _dispatchCallback;
     Core::InlineFunction<void(bool success, TextureGenerateSlotHandle slotHandle)> _notifyCallback;
@@ -105,7 +105,7 @@ private:
     DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM;
     Core::InlineString<128> declaredName{};
     Core::InlineString<256> recipeSource{};
-    Engine::TextureCategory category{Engine::TextureCategory::Standalone};
+    Assets::TextureCategory category{Assets::TextureCategory::Standalone};
     uint64_t ownerModelId{0};
     uint32_t ownerImageIndex{UINT32_MAX};
 

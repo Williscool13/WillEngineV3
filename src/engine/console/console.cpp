@@ -199,7 +199,7 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
     });
 
     Register(state, Origin::Engine, "r.reset", "Full renderer cache clear", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*>) {
-        state->requests.RequestRenderReset(Core::RenderReset::Flush);
+        state->requests.RequestRenderReset(Render::RenderReset::Flush);
     });
 
     Register(state, Origin::Engine, "r.lights.verify", "Checks every analytic light slot against its component (stale), and lists non-zero slots no entity owns (orphan)", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*>) {
@@ -263,7 +263,7 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
             bool bMatched = false;
             for (uint32_t i = 0; i < 4; ++i) {
                 if (strcmp(args[1], MODE_NAMES[i]) != 0) { continue; }
-                lighting.groundTruthMode = static_cast<Core::GroundTruthMode>(i);
+                lighting.groundTruthMode = static_cast<Render::GroundTruthMode>(i);
                 bMatched = true;
             }
             if (!bMatched) {
@@ -299,7 +299,7 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         auto& transform = camView.get<Component::TransformComponent>(camEntity);
         transform.translation = preset.translation;
         transform.rotation = preset.rotation;
-        state->requests.RequestRenderReset(Core::RenderReset::Cut);
+        state->requests.RequestRenderReset(Render::RenderReset::Cut);
         Print(state, Core::InlineString<64>::Format("  cam %d", slot + 1).c_str());
     });
 
@@ -442,10 +442,10 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         else {
             state->debug.resourceName = Core::InlineString(args[1]);
             state->debug.transformationType = args.Size() > 2 ? static_cast<DebugTransformationType>(std::strtoul(args[2], nullptr, 10)) : DebugTransformationType::None;
-            state->debug.viewAspect = Core::DebugViewAspect::None;
+            state->debug.viewAspect = Render::DebugViewAspect::None;
             if (args.Size() > 3) {
-                if (strcmp(args[3], "depth") == 0) { state->debug.viewAspect = Core::DebugViewAspect::Depth; }
-                else if (strcmp(args[3], "stencil") == 0) { state->debug.viewAspect = Core::DebugViewAspect::Stencil; }
+                if (strcmp(args[3], "depth") == 0) { state->debug.viewAspect = Render::DebugViewAspect::Depth; }
+                else if (strcmp(args[3], "stencil") == 0) { state->debug.viewAspect = Render::DebugViewAspect::Stencil; }
             }
         }
         Print(state, state->debug.resourceName.IsEmpty() ? "  view off" : Core::InlineString<256>::Format("  view %s", state->debug.resourceName.c_str()).c_str());
@@ -672,7 +672,7 @@ static void PrintPickResult(Engine::EngineContext* ctx, Engine::EngineState* sta
     const Engine::InstanceSource& source = registry.Service<Engine::InstanceStore>()[pick.instanceIndex];
     const entt::entity found = Engine::FindEntity(state, StringID(source.stableId), registry);
     const auto* name = found != entt::null ? registry.TryGet<Engine::Component::NameComponent>(found) : nullptr;
-    const Engine::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(source.materialID);
+    const Assets::Material* material = registry.Service<Engine::MaterialManager>().GetMaterial(source.materialID);
     Print(state, Core::InlineString<256>::Format("  pick: %s, primitive ordinal %u (index %u, node %u), instance %u", name ? name->name.c_str() : "(no entity)", source.modelPrimitiveOrdinal, source.primitiveIndex, source.sourceNodeIndex, pick.instanceIndex).c_str());
     if (material) {
         const auto& e = material->props.emissiveFactor;

@@ -26,22 +26,22 @@ struct FrameResourceLimits;
  * @param deltaTime
  * @return
  */
-SceneData GenerateSceneData(const Core::RenderView& view, const Core::AntiAliasingConfiguration& aaConfig, Core::Extent2D renderExtent, uint64_t frameNumber, float deltaTime, float resolutionScale);
+SceneData GenerateSceneData(const Render::RenderView& view, const Render::AntiAliasingConfiguration& aaConfig, Core::Extent2D renderExtent, uint64_t frameNumber, float deltaTime, float resolutionScale);
 
-uint32_t ComputeJitterPhaseCount(Core::AntiAliasingMode aaMode, float resolutionScale);
+uint32_t ComputeJitterPhaseCount(Render::AntiAliasingMode aaMode, float resolutionScale);
 
-HaltonSample ComputeJitterSample(Core::AntiAliasingMode aaMode, uint64_t frameNumber, uint32_t jitterPhaseCount);
+HaltonSample ComputeJitterSample(Render::AntiAliasingMode aaMode, uint64_t frameNumber, uint32_t jitterPhaseCount);
 
 /**
  * NRD's checkerboard resolve accumulation speed (InstanceImpl.cpp): lerp(nonLinearAccumSpeed, 0.5, jitterDelta),
  * where nonLinearAccumSpeed is FPS-driven and jitterDelta is the per-frame camera-jitter movement in pixels (0 when not jittering).
  */
-float ComputeCheckerboardResolveAccumSpeed(Core::AntiAliasingMode aaMode, uint64_t frameNumber, float renderFps, float resolutionScale);
+float ComputeCheckerboardResolveAccumSpeed(Render::AntiAliasingMode aaMode, uint64_t frameNumber, float renderFps, float resolutionScale);
 
 /**
  * NRD's per-frame max camera-jitter delta in pixels (0 when not jittering).
  */
-float ComputeRelaxJitterDelta(Core::AntiAliasingMode aaMode, uint64_t frameNumber, float resolutionScale);
+float ComputeRelaxJitterDelta(Render::AntiAliasingMode aaMode, uint64_t frameNumber, float resolutionScale);
 
 /**
  * Clean up some invalid fields in the view family. E.g. materials w/out compiled shaders (at the time of draw)
@@ -49,13 +49,13 @@ float ComputeRelaxJitterDelta(Core::AntiAliasingMode aaMode, uint64_t frameNumbe
  * @param pipelineManager used to validate shader pipeline existence
  * @param arena scratch arena for the per-call resolved-shader cache
  */
-void SanitizeViewFamily(Core::ViewFamily& viewFamily, PipelineManager* pipelineManager, Core::Arena* arena);
+void SanitizeViewFamily(Render::ViewFamily& viewFamily, PipelineManager* pipelineManager, Core::Arena* arena);
 
 /**
  * Prepare render family with transient data needed for rendering down the lime. E.g. text draw call batching.
  * @param viewFamily
  */
-void PrepareRenderFamily(Core::ViewFamily& viewFamily);
+void PrepareRenderFamily(Render::ViewFamily& viewFamily);
 
 /**
  * Calculate limits for geometry and rendering buffers
@@ -65,7 +65,7 @@ void PrepareRenderFamily(Core::ViewFamily& viewFamily);
  * @param _limits
  * @return
  */
-SceneBufferSizes ComputeSceneBufferSizes(Core::ViewFamily& viewFamily, ReadbackStruct* readbackData, PipelineManager* _pipelineManager, FrameResourceLimits& _limits);
+SceneBufferSizes ComputeSceneBufferSizes(Render::ViewFamily& viewFamily, ReadbackStruct* readbackData, PipelineManager* _pipelineManager, FrameResourceLimits& _limits);
 
 } // Render
 

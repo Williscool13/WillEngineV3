@@ -3,7 +3,7 @@
 
 # 1. Every static library the engine links, directly or through another library. The .def is generated from this list, so it decides what the game can call.
 set(ENGINE_RUNTIME_LIBRARIES
-        engine core render asset-load audio physics platform utils
+        engine core render assets audio physics platform utils
         imgui imguizmo clay harfbuzz spdlog fmt enkiTS meshoptimizer volk vk-bootstrap offsetAllocator
         miniz lz4 zstd bc7enc_rdo NRD ShaderMakeBlob
 )

@@ -33,17 +33,12 @@
 #include "render/shaders/text_interop.h"
 
 
-namespace Engine
-{
-class SystemRegistry;
-}
-
 namespace Render
 {
 class RenderThread;
 }
 
-namespace Core
+namespace Render
 {
 constexpr uint32_t FRAME_BUFFER_COUNT = 3;
 
@@ -169,14 +164,14 @@ struct ActiveMaterial
 
 struct CustomShaderDraw
 {
-    InlineString<> prefix;
+    Core::InlineString<> prefix;
     StringID pipelineId;
 
-    Array<uint32_t, 38> pushConstantCustomData;
+    Core::Array<uint32_t, 38> pushConstantCustomData;
     /**
      * Allocated when added to custom draw map in ViewFamily
      */
-    Vector<PrimitiveInstanceData> primitiveInstances;
+    Core::Vector<PrimitiveInstanceData> primitiveInstances;
 
     int32_t stencilValue{-1}; // if >=0 will be set with dynamic state
 
@@ -464,38 +459,38 @@ struct ViewFamilyRenderables
     static constexpr const char* COMPONENT_NAME = "ViewFamilyRenderables";
 
     uint32_t instanceCount{0};
-    ArenaVector<Instance> instancePayload{};
-    ArenaVector<DirtyRun> instanceRuns{};
+    Core::ArenaVector<Instance> instancePayload{};
+    Core::ArenaVector<Core::DirtyRun> instanceRuns{};
 
     uint32_t modelCount{0};
-    ArenaVector<Model> modelPayload{};
-    ArenaVector<DirtyRun> modelRuns{};
+    Core::ArenaVector<Model> modelPayload{};
+    Core::ArenaVector<Core::DirtyRun> modelRuns{};
 
     uint32_t materialCount{0};
-    ArenaVector<MaterialProperties> materialPayload{};
-    ArenaVector<DirtyRun> materialRuns{};
+    Core::ArenaVector<MaterialProperties> materialPayload{};
+    Core::ArenaVector<Core::DirtyRun> materialRuns{};
 
-    ArenaVector<ActiveMaterial> activeMaterials{};
+    Core::ArenaVector<ActiveMaterial> activeMaterials{};
 };
 
 struct ViewFamilyText
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilyText";
 
-    ArenaVector<WorldGlyphQuad> worldGlyphQuads{};
-    ArenaVector<TextInstanceDataFull> textInstances{};
+    Core::ArenaVector<WorldGlyphQuad> worldGlyphQuads{};
+    Core::ArenaVector<TextInstanceDataFull> textInstances{};
     /** Indexes into text materials vector */
-    ArenaMap<Render::TextMaterialID, uint32_t> activeTextMaterials{};
-    ArenaVector<TextRenderMaterial> textMaterials{};
-    ArenaVector<TextDrawCall> textDrawCalls{};
+    Core::ArenaMap<Render::TextMaterialID, uint32_t> activeTextMaterials{};
+    Core::ArenaVector<TextRenderMaterial> textMaterials{};
+    Core::ArenaVector<TextDrawCall> textDrawCalls{};
 };
 
 struct ViewFamilySprites
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilySprites";
 
-    ArenaVector<Sprite> sprites{};
-    ArenaVector<SpriteBatch> spriteBatches{};
+    Core::ArenaVector<Sprite> sprites{};
+    Core::ArenaVector<SpriteBatch> spriteBatches{};
 };
 
 struct ViewFamilyFog
@@ -504,7 +499,7 @@ struct ViewFamilyFog
 
     VolumetricFog volumetricFog{};
     /** Camera-culled local fog volumes, nearest first. */
-    InlineVector<FogVolumeGPU, VOLUMETRIC_FOG_MAX_VOLUMES> fogVolumes{};
+    Core::InlineVector<FogVolumeGPU, VOLUMETRIC_FOG_MAX_VOLUMES> fogVolumes{};
 };
 
 struct ViewFamilyLights
@@ -514,14 +509,14 @@ struct ViewFamilyLights
     DirectionalLight directionalLight{};
     uint32_t analyticLightCount{0};
     /** Only the analytic slots that changed, concatenated in lightRuns order. */
-    ArenaVector<LightInfo> lightPayload{};
-    ArenaVector<DirtyRun> lightRuns{};
+    Core::ArenaVector<LightInfo> lightPayload{};
+    Core::ArenaVector<Core::DirtyRun> lightRuns{};
     uint32_t triLightCount{0};
 
     /** Meshlet and mesh watermarks of the TriLightStore; LightData reads meshlets/meshes below them. */
     uint32_t emissiveMeshletCount{0};
     uint32_t emissiveMeshCount{0};
-    ArenaFixedVector<EmissiveTriLightWork> emissiveTriWork{};
+    Core::ArenaFixedVector<EmissiveTriLightWork> emissiveTriWork{};
 
     uint32_t localShadowLightCount{0};
     Core::Array<LocalShadowLight, LOCAL_SHADOW_MAX_VIEWS> localShadowLights{};
@@ -530,7 +525,7 @@ struct ViewFamilyLights
     uint32_t localShadowActiveTiles{0};
     uint32_t localShadowDirtyTiles{0};
     glm::uvec2 localShadowAtlasExtent{0};
-    ArenaFixedVector<glm::vec4> boundsChanges{};
+    Core::ArenaFixedVector<glm::vec4> boundsChanges{};
     bool bBoundsChangesOverflow{false};
 };
 
@@ -538,16 +533,16 @@ struct ViewFamilyBakedShadows
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilyBakedShadows";
 
-    InlineVector<BakedShadowLight, MAX_BAKED_SHADOW_LIGHTS> bakedShadowLights{};
+    Core::InlineVector<BakedShadowLight, MAX_BAKED_SHADOW_LIGHTS> bakedShadowLights{};
 };
 
 struct ViewFamilyProbes
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilyProbes";
 
-    ArenaFixedVector<ReflectionProbeGPU> reflectionProbes{};
+    Core::ArenaFixedVector<ReflectionProbeGPU> reflectionProbes{};
     ProbePreviewSettings probePreviewSettings{};
-    ArenaFixedVector<ProbePreviewSphere> probePreviews{};
+    Core::ArenaFixedVector<ProbePreviewSphere> probePreviews{};
     bool bReflectionProbeBruteForce{false};
 };
 
@@ -555,7 +550,7 @@ struct ViewFamilyDDGIVolumes
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilyDDGIVolumes";
 
-    ArenaFixedVector<LocalDDGIVolume> localDDGIVolumes{};
+    Core::ArenaFixedVector<LocalDDGIVolume> localDDGIVolumes{};
 };
 
 /** Includes post process settings; volume overrides reach any of it by field name. */
@@ -580,7 +575,7 @@ struct ViewFamilySettings
     float resolutionScale{1.0f};
 
     // Debugging
-    InlineString<> debugResourceName{};
+    Core::InlineString<> debugResourceName{};
     DebugTransformationType debugTransformationType{};
     DebugViewAspect debugViewAspect{};
 
@@ -598,13 +593,13 @@ struct ViewFamilyDebugDraws
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilyDebugDraws";
 
-    ArenaVector<DebugLine> debugLines{};
-    ArenaVector<DebugBox> debugBoxes{};
-    ArenaVector<DebugSphere> debugSpheres{};
-    ArenaVector<DebugRect> debugRects{};
-    ArenaVector<DebugArrow> debugArrows{};
-    ArenaVector<DebugCapsule> debugCapsules{};
-    ArenaVector<DebugCylinder> debugCylinders{};
+    Core::ArenaVector<Core::DebugLine> debugLines{};
+    Core::ArenaVector<DebugBox> debugBoxes{};
+    Core::ArenaVector<DebugSphere> debugSpheres{};
+    Core::ArenaVector<DebugRect> debugRects{};
+    Core::ArenaVector<DebugArrow> debugArrows{};
+    Core::ArenaVector<DebugCapsule> debugCapsules{};
+    Core::ArenaVector<DebugCylinder> debugCylinders{};
 };
 
 /** UI: ordered draw list mirrors Clay's command sequence for correct scissor interleaving */
@@ -612,18 +607,18 @@ struct ViewFamilyUI
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamilyUI";
 
-    ArenaVector<UIDrawCommand> uiDrawList{};
-    ArenaVector<UIGlyphQuad> uiGlyphQuads{};
+    Core::ArenaVector<UIDrawCommand> uiDrawList{};
+    Core::ArenaVector<UIGlyphQuad> uiGlyphQuads{};
 };
 
 struct ViewFamily
 {
     static constexpr const char* COMPONENT_NAME = "ViewFamily";
-    using ACCESS_PARTS = AccessParts<RenderView, ViewFamilyRenderables, ViewFamilyText, ViewFamilySprites, ViewFamilyFog, ViewFamilyLights, ViewFamilyBakedShadows, ViewFamilyProbes, ViewFamilyDDGIVolumes, ViewFamilySettings, ViewFamilyDebugDraws, ViewFamilyUI>;
+    using ACCESS_PARTS = Core::AccessParts<RenderView, ViewFamilyRenderables, ViewFamilyText, ViewFamilySprites, ViewFamilyFog, ViewFamilyLights, ViewFamilyBakedShadows, ViewFamilyProbes, ViewFamilyDDGIVolumes, ViewFamilySettings, ViewFamilyDebugDraws, ViewFamilyUI>;
 
     ViewFamily() = default;
 
-    explicit ViewFamily(Arena& arena, const ViewFamilyWatermarks& wm = {});
+    explicit ViewFamily(Core::Arena& arena, const ViewFamilyWatermarks& wm = {});
 
     ~ViewFamily() = default;
 
@@ -692,11 +687,11 @@ struct FrameBuffer
     static constexpr uint32_t FRAME_ARENA_SHRINK_WINDOW = 120;
     static constexpr size_t FRAME_ARENA_SHRINK_RATIO = 2;
 
-    void Initialize(VirtualMemoryManager& vm, AllocTag tag, const char* name);
+    void Initialize(Core::VirtualMemoryManager& vm, Core::AllocTag tag, const char* name);
 
     void Reinitialize();
 
-    VirtualArena frameArena{};
+    Core::VirtualArena frameArena{};
     bool bArenaPeakWarned{false};
     size_t shrinkWindowPeak{0};
     uint32_t shrinkWindowFrames{0};
@@ -704,13 +699,13 @@ struct FrameBuffer
     ViewFamilyWatermarks maxWatermarks{};
     ViewFamilyWatermarks windowWatermarks{};
 
-    TimeFrame timeFrame{};
+    Core::TimeFrame timeFrame{};
     uint32_t currentFrameBuffer{};
-    Array<uint32_t, 2> currentMousePosition{};
+    Core::Array<uint32_t, 2> currentMousePosition{};
     SwapchainRecreateCommand swapchainRecreateCommand{};
     ViewportResizeCommand viewportResizeCommand{};
 
-    ArenaVector<ImageAcquireOperation> imageAcquireOperations;
+    Core::ArenaVector<ImageAcquireOperation> imageAcquireOperations;
 
     /** The one member that flows render -> game; read FRAMES_IN_FLIGHT frames later, so always stale. */
     uint64_t stableIdUnderCursor{0};
@@ -729,7 +724,7 @@ struct FrameBuffer
     ReflectionProbeConfiguration reflectionProbe{};
 
     bool bTakeScreenshot{false};
-    InlineString<512> screenshotPath{};
+    Core::InlineString<512> screenshotPath{};
     bool bCaptureProbeFace{false};
 
     uint32_t probeCaptureCropSize{0};
@@ -740,9 +735,11 @@ private:
     /** Systems reach it through SystemRegistry::Frame, so access is checked. */
     ViewFamily mainViewFamily{};
 
-    friend class Engine::SystemRegistry;
+    /** For the access-checked path only (SystemRegistry::Frame); anything else bypasses the check. */
+    friend ViewFamily& MainViewFamily(FrameBuffer& frameBuffer) { return frameBuffer.mainViewFamily; }
+
     friend class Render::RenderThread;
 };
-} // Core
+} // Render
 
 #endif //WILL_ENGINE_RENDER_INTERFACE_H

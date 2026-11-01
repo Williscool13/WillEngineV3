@@ -14,8 +14,8 @@
 #include "core/memory/memory_manager.h"
 #include "utils/compression/compression.h"
 #include "utils/logging/log.h"
-#include "asset-load/resources/texture/texture_format.h"
-#include "asset-load/resources/wimage_format.h"
+#include "assets/resources/texture/texture_format.h"
+#include "assets/resources/wimage_format.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/resource_manager.h"
@@ -29,37 +29,37 @@
 
 namespace Editor
 {
-bool WriteRawBytesWTexture(Core::MemoryManager* memoryManager, const char* outputPath, Engine::TextureID id, const char* name,
+bool WriteRawBytesWTexture(Core::MemoryManager* memoryManager, const char* outputPath, Assets::TextureID id, const char* name,
                            VkFormat format, uint32_t w, uint32_t h, const uint8_t* data, size_t dataBytes)
 {
-    const Engine::WImageDesc desc{format, w, h, 1, 1};
-    const size_t blobSize = Engine::WImageBlobSize(desc);
+    const Assets::WImageDesc desc{format, w, h, 1, 1};
+    const size_t blobSize = Assets::WImageBlobSize(desc);
     auto blob = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, blobSize);
-    if (Engine::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
+    if (Assets::WImageBlobInit(blob.Data(), blob.Size(), desc) == 0) {
         LOG_ERROR(Asset, "Failed to lay out image blob for {}", name);
         return false;
     }
-    assert(dataBytes == Engine::WImageFaceSize(blob.Data(), 0) && "Raw data does not match blob level size");
-    memcpy(Engine::WImageFaceData(blob.Data(), 0, 0), data, dataBytes);
+    assert(dataBytes == Assets::WImageFaceSize(blob.Data(), 0) && "Raw data does not match blob level size");
+    memcpy(Assets::WImageFaceData(blob.Data(), 0, 0), data, dataBytes);
 
-    auto maxCompressedSize = Utils::CompressMaxSize(Engine::DEFAULT_TEXTURE_COMPRESSION, blobSize);
+    auto maxCompressedSize = Utils::CompressMaxSize(Assets::DEFAULT_TEXTURE_COMPRESSION, blobSize);
     auto compressed = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
-    size_t realSize = Utils::Compress(Engine::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
+    size_t realSize = Utils::Compress(Assets::DEFAULT_TEXTURE_COMPRESSION, blob.Data(), blobSize, compressed.Data(), compressed.Size());
 
-    Engine::WTextureHeader header{};
+    Assets::WTextureHeader header{};
     header.textureId = id.id;
     header.width = w;
     header.height = h;
     header.mipCount = 1;
     header.uncompressedSize = blobSize;
     header.dataSize = realSize;
-    header.compressionType = Engine::DEFAULT_TEXTURE_COMPRESSION;
-    header.category = Engine::TextureCategory::Builtin;
-    strncpy_s(header.name, name, Engine::WTEXTURE_NAME_LENGTH - 1);
+    header.compressionType = Assets::DEFAULT_TEXTURE_COMPRESSION;
+    header.category = Assets::TextureCategory::Builtin;
+    strncpy_s(header.name, name, Assets::WTEXTURE_NAME_LENGTH - 1);
 
     const Core::Path path(outputPath);
     Core::Vector<std::byte> headerOut(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator);
-    Engine::WriteWTextureHeader(headerOut, header);
+    Assets::WriteWTextureHeader(headerOut, header);
     if (!Platform::WriteFile(path, headerOut.Data(), headerOut.Size()) ||
         !Platform::AppendFile(path, compressed.Data(), realSize)) {
         LOG_ERROR(Asset, "Failed to write .wtexture: {}", outputPath);
@@ -70,7 +70,7 @@ bool WriteRawBytesWTexture(Core::MemoryManager* memoryManager, const char* outpu
     return true;
 }
 
-bool WriteSimpleRGBA8WTexture(Core::MemoryManager* memoryManager, const char* outputPath, Engine::TextureID id, const char* name, uint32_t w, uint32_t h, const uint8_t* rgba)
+bool WriteSimpleRGBA8WTexture(Core::MemoryManager* memoryManager, const char* outputPath, Assets::TextureID id, const char* name, uint32_t w, uint32_t h, const uint8_t* rgba)
 {
     return WriteRawBytesWTexture(memoryManager, outputPath, id, name, VK_FORMAT_R8G8B8A8_SRGB, w, h, rgba, static_cast<size_t>(w) * h * 4);
 }
@@ -80,8 +80,8 @@ static bool BuiltinUpToDate(const Core::Path& path)
     if (!Platform::FileExists(path)) {
         return false;
     }
-    std::optional<Engine::WTextureHeader> header = Engine::ReadWTextureHeader(path);
-    return header && header->category == Engine::TextureCategory::Builtin;
+    std::optional<Assets::WTextureHeader> header = Assets::ReadWTextureHeader(path);
+    return header && header->category == Assets::TextureCategory::Builtin;
 }
 
 void CreateCriticalEngineResources(Core::MemoryManager* memoryManager)
@@ -94,7 +94,7 @@ void CreateCriticalEngineResources(Core::MemoryManager* memoryManager)
         WriteSimpleRGBA8WTexture(
             memoryManager,
             whitePath.c_str(),
-            Engine::TextureID(14905071471194202630ULL), "engine_default_white", 1, 1, pixels
+            Assets::TextureID(14905071471194202630ULL), "engine_default_white", 1, 1, pixels
         );
     }
 
@@ -112,7 +112,7 @@ void CreateCriticalEngineResources(Core::MemoryManager* memoryManager)
         WriteSimpleRGBA8WTexture(
             memoryManager,
             errorPath.c_str(),
-            Engine::TextureID(11489899660447141169ULL), "engine_default_error", 4, 4, pixels
+            Assets::TextureID(11489899660447141169ULL), "engine_default_error", 4, 4, pixels
         );
     }
 }
@@ -120,7 +120,7 @@ void CreateCriticalEngineResources(Core::MemoryManager* memoryManager)
 void CreateBRDFLookupTable(
     Core::MemoryManager* memoryManager,
     Core::Path outputPath,
-    Engine::TextureID textureId,
+    Assets::TextureID textureId,
     Render::VulkanContext* context,
     Render::ResourceManager* resourceManager,
     Render::PipelineManager* pipelineManager,
@@ -369,10 +369,10 @@ static void GenerateSTBNRanks(uint32_t seed, Core::MemoryManager* memoryManager,
     }
 }
 
-void CreateBlueNoiseTexture(Core::MemoryManager* memoryManager, Core::Path outputPath, Engine::TextureID textureId)
+void CreateBlueNoiseTexture(Core::MemoryManager* memoryManager, Core::Path outputPath, Assets::TextureID textureId)
 {
     if (BuiltinUpToDate(outputPath)) {
-        std::optional<Engine::WTextureHeader> header = Engine::ReadWTextureHeader(outputPath);
+        std::optional<Assets::WTextureHeader> header = Assets::ReadWTextureHeader(outputPath);
         if (header && header->width == STBN_ATLAS_SIZE && header->height == STBN_ATLAS_SIZE) {
             LOG_INFO(Asset, "Skipping blue noise generation, file already up to date: {}", outputPath.c_str());
             return;
@@ -391,8 +391,8 @@ void CreateBlueNoiseTexture(Core::MemoryManager* memoryManager, Core::Path outpu
 void CreateSMAATextures(Core::MemoryManager* memoryManager,
                         Core::Path outputAreaPath,
                         Core::Path outputSearchPath,
-                        Engine::TextureID areaTextureId,
-                        Engine::TextureID searchTextureId)
+                        Assets::TextureID areaTextureId,
+                        Assets::TextureID searchTextureId)
 {
     if (BuiltinUpToDate(outputAreaPath) && BuiltinUpToDate(outputSearchPath)) {
         LOG_INFO(Asset, "Skipping SMAA texture generation, files already up to date: {} {}", outputAreaPath.c_str(), outputSearchPath.c_str());

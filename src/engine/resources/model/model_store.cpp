@@ -13,7 +13,7 @@ void ModelStore::Init(uint32_t capacity, Core::TlsfAllocator* alloc, Core::Virtu
 {
     models_ = Core::VirtualArray<Model>(vm, tag, capacity, "ModelStore");
     ranges_.Init(capacity, alloc, tag, "ModelStore");
-    dirty_.Init(capacity, Core::FRAME_BUFFER_COUNT, alloc, tag);
+    dirty_.Init(capacity, Render::FRAME_BUFFER_COUNT, alloc, tag);
 }
 
 ModelStore::Range ModelStore::Allocate(uint32_t count)

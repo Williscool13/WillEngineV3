@@ -7,10 +7,10 @@
 #include "core/containers/vector.h"
 #include "core/memory/memory_manager.h"
 #include "utils/logging/log.h"
-#include "asset-load/resources/environment_map/environment_map_format.h"
-#include "asset-load/resources/font/font_format.h"
-#include "asset-load/resources/model/model_format.h"
-#include "asset-load/resources/texture/texture_format.h"
+#include "assets/resources/environment_map/environment_map_format.h"
+#include "assets/resources/font/font_format.h"
+#include "assets/resources/model/model_format.h"
+#include "assets/resources/texture/texture_format.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 
@@ -67,23 +67,23 @@ static AssetOutputState ComputeOutputState(AssetSourceKind kind, const Core::Pat
 
     switch (kind) {
         case AssetSourceKind::Texture: {
-            auto header = Engine::ReadWTextureHeaderAnyVersion(output);
-            if (!header || header->major != Engine::TEXTURE_MAJOR_VERSION) { return AssetOutputState::Outdated; }
+            auto header = Assets::ReadWTextureHeaderAnyVersion(output);
+            if (!header || header->major != Assets::TEXTURE_MAJOR_VERSION) { return AssetOutputState::Outdated; }
             break;
         }
         case AssetSourceKind::EnvironmentMap: {
-            auto header = Engine::ReadWEnvMapHeaderAnyVersion(output);
-            if (!header || header->major != Engine::ENV_MAP_MAJOR_VERSION) { return AssetOutputState::Outdated; }
+            auto header = Assets::ReadWEnvMapHeaderAnyVersion(output);
+            if (!header || header->major != Assets::ENV_MAP_MAJOR_VERSION) { return AssetOutputState::Outdated; }
             break;
         }
         case AssetSourceKind::Font: {
-            auto header = Engine::ReadWFontHeaderAnyVersion(output);
-            if (!header || header->major != Engine::FONT_MAJOR_VERSION || header->minor > Engine::FONT_MINOR_VERSION) { return AssetOutputState::Outdated; }
+            auto header = Assets::ReadWFontHeaderAnyVersion(output);
+            if (!header || header->major != Assets::FONT_MAJOR_VERSION || header->minor > Assets::FONT_MINOR_VERSION) { return AssetOutputState::Outdated; }
             break;
         }
         case AssetSourceKind::Model: {
-            auto header = Engine::ReadWStaticModelHeaderAnyVersion(output);
-            if (!header || header->version != Engine::STATICMODEL_VERSION) { return AssetOutputState::Outdated; }
+            auto header = Assets::ReadWStaticModelHeaderAnyVersion(output);
+            if (!header || header->version != Assets::STATICMODEL_VERSION) { return AssetOutputState::Outdated; }
             break;
         }
         default: {
@@ -182,12 +182,12 @@ void AssetSourceCatalog::Scan(Core::MemoryManager& memoryManager)
         if (path.Extension() != ".wtexture") {
             continue;
         }
-        auto header = Engine::ReadWTextureHeaderAnyVersion(path);
+        auto header = Assets::ReadWTextureHeaderAnyVersion(path);
         if (!header) {
             continue;
         }
 
-        if (header->major != Engine::TEXTURE_MAJOR_VERSION && header->category == Engine::TextureCategory::Model) {
+        if (header->major != Assets::TEXTURE_MAJOR_VERSION && header->category == Assets::TextureCategory::Model) {
             staleModelTextureCount++;
             if (header->ownerModelId != 0) {
                 staleTextureOwners.PushBack(header->ownerModelId);
@@ -209,7 +209,7 @@ void AssetSourceCatalog::Scan(Core::MemoryManager& memoryManager)
         const Core::Path output = OutputPathFor(entry);
         entry.state = ComputeOutputState(kind, source, output);
         if (kind == AssetSourceKind::Model && entry.state != AssetOutputState::Missing && !staleTextureOwners.IsEmpty()) {
-            if (auto modelHeader = Engine::ReadWStaticModelHeaderAnyVersion(output)) {
+            if (auto modelHeader = Assets::ReadWStaticModelHeaderAnyVersion(output)) {
                 for (const uint64_t owner : staleTextureOwners) {
                     if (owner == modelHeader->modelId) {
                         entry.state = entry.state == AssetOutputState::Outdated ? AssetOutputState::OutdatedAndDerivativeContent : AssetOutputState::DerivativeContentOutdated;

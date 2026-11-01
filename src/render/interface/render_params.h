@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace Core
+namespace Render
 {
 enum class ExposureMode : int32_t
 {
@@ -622,6 +622,6 @@ struct DebugRenderParams
     bool bCullMeshletCone{true};
     bool bCullMeshletContribution{true};
 };
-} // Core
+} // Render
 
 #endif //WILL_ENGINE_RENDER_PARAMS_H

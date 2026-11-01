@@ -10,14 +10,18 @@
 #include "core/types/transform.h"
 #include "engine/core/registry.h"
 #include "engine/engine_api.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/ids/environment_map_id.h"
+#include "assets/asset_manager_types.h"
+#include "assets/ids/environment_map_id.h"
 #include "core/reflection/reflection.h"
 
 
-namespace Engine
+namespace Assets
 {
 struct ProbeBakeSnapshot;
+}
+
+namespace Engine
+{
 }
 
 namespace Engine::Component
@@ -52,7 +56,7 @@ struct ReflectionProbeComponent
     Vec3 captureOffset{0.0f, 0.0f, 0.0f};
     bool bParallax{true};
     Resolution resolution{Resolution::Res256};
-    Engine::EnvironmentMapID standInEnvMap{};
+    Assets::EnvironmentMapID standInEnvMap{};
     float standInIntensity{65536.0f}; // stand-in env map texel value to nits
 
     WILL_REFLECT(ReflectionProbeComponent,
@@ -71,7 +75,7 @@ struct ReflectionProbeComponent
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 
     /** True when the live world transform, captureOffset, or resolution no longer matches the .wprobe bake snapshot; shading uses the snapshot until rebaked. */
-    static bool IsBakeStale(const Transform& world, const ReflectionProbeComponent& comp, const Engine::ProbeBakeSnapshot& snapshot, uint32_t bakedResolutionPx);
+    static bool IsBakeStale(const Transform& world, const ReflectionProbeComponent& comp, const Assets::ProbeBakeSnapshot& snapshot, uint32_t bakedResolutionPx);
 
     static void OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 
@@ -84,7 +88,7 @@ struct ReflectionProbeComponent
 struct ReflectionProbeRuntime
 {
     static constexpr const char* COMPONENT_NAME = "ReflectionProbeRuntime";
-    Engine::CubemapHandle contentHandle{Engine::CubemapHandle::INVALID};
+    Assets::CubemapHandle contentHandle{Assets::CubemapHandle::INVALID};
     ReflectionProbeComponent::ContentSource contentSource{ReflectionProbeComponent::ContentSource::None};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);

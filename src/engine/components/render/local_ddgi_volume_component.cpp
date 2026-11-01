@@ -54,7 +54,7 @@ Engine::ComponentEditorResult LocalDDGIVolumeComponent::DrawEditor(Engine::Engin
         EditWidgets::Checkbox(edit, "Enabled##lddgi", &LocalDDGIVolumeComponent::bEnabled);
         EditWidgets::DragFloat(edit, "Probe Spacing##lddgi", &LocalDDGIVolumeComponent::probeSpacing, 0.01f, 0.25f, 2.0f, "%.2f");
 
-        const float extent = static_cast<float>(Core::LOCAL_DDGI_PROBES_PER_AXIS - 1) * comp.probeSpacing;
+        const float extent = static_cast<float>(Render::LOCAL_DDGI_PROBES_PER_AXIS - 1) * comp.probeSpacing;
         ImGui::Text("Window: %.2f m cube, owns %.2f m", extent, extent - 2.0f * comp.probeSpacing);
         ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "Translation = window centre; rotation and scale ignored. Face dots scale the cube about the centre. The box is the region this volume fully owns: fit interior faces inside it.");
 
@@ -69,7 +69,7 @@ Engine::ComponentEditorResult LocalDDGIVolumeComponent::DrawEditor(Engine::Engin
 
     if (transform && bEditing) {
         const auto& comp = edit.Get<LocalDDGIVolumeComponent>();
-        const auto& vd = registry.Frame<Core::RenderView>().currentViewData;
+        const auto& vd = registry.Frame<Render::RenderView>().currentViewData;
         const Vec4 viewport{
             static_cast<float>(ctx->windowContext.viewportOffsetX),
             static_cast<float>(ctx->windowContext.viewportOffsetY),
@@ -79,7 +79,7 @@ Engine::ComponentEditorResult LocalDDGIVolumeComponent::DrawEditor(Engine::Engin
 
         const float spacing = glm::max(comp.probeSpacing, 0.25f);
         const Vec3 center = transform->translation;
-        const float halfExtent = static_cast<float>(Core::LOCAL_DDGI_PROBES_PER_AXIS - 1) * 0.5f * spacing;
+        const float halfExtent = static_cast<float>(Render::LOCAL_DDGI_PROBES_PER_AXIS - 1) * 0.5f * spacing;
         constexpr ImU32 handleColor = IM_COL32(110, 180, 255, 255);
         for (int i = 0; i < 3; ++i) {
             Vec3 axis{0.0f};
@@ -92,7 +92,7 @@ Engine::ComponentEditorResult LocalDDGIVolumeComponent::DrawEditor(Engine::Engin
                 Editor::AxisDotHandle(handleId, handlePos, outward, vd.view, vd.proj, viewport, vd.cameraPos, state,
                                       [&](Vec3 newPt) {
                                           const float newExtent = 2.0f * glm::dot(newPt - center, outward);
-                                          edit.PreviewSet(&LocalDDGIVolumeComponent::probeSpacing, newExtent / static_cast<float>(Core::LOCAL_DDGI_PROBES_PER_AXIS - 1));
+                                          edit.PreviewSet(&LocalDDGIVolumeComponent::probeSpacing, newExtent / static_cast<float>(Render::LOCAL_DDGI_PROBES_PER_AXIS - 1));
                                       },
                                       handleColor);
             }
@@ -101,7 +101,7 @@ Engine::ComponentEditorResult LocalDDGIVolumeComponent::DrawEditor(Engine::Engin
 
     if (transform && (open || bEditing)) {
         const auto& comp = edit.Get<LocalDDGIVolumeComponent>();
-        DrawWindow(registry.FrameMut<Core::ViewFamilyDebugDraws>(), transform->translation, comp.probeSpacing, Core::Math::HashColor(comp.volumeId, 0u, 0.08f, 0.84f), state->projectConfig.reflectionProbeLineWidth, true);
+        DrawWindow(registry.FrameMut<Render::ViewFamilyDebugDraws>(), transform->translation, comp.probeSpacing, Core::Math::HashColor(comp.volumeId, 0u, 0.08f, 0.84f), state->projectConfig.reflectionProbeLineWidth, true);
     }
 
     return {.bRequestRemoval = remove};
@@ -118,13 +118,13 @@ void LocalDDGIVolumeComponent::OnConstruct(Engine::EngineContext* ctx, Engine::E
 
 Vec3 LocalDDGIVolumeComponent::WindowCorner(const Vec3& centre, float spacing)
 {
-    return centre - Vec3(static_cast<float>(Core::LOCAL_DDGI_PROBES_PER_AXIS - 1) * 0.5f * glm::max(spacing, 0.25f));
+    return centre - Vec3(static_cast<float>(Render::LOCAL_DDGI_PROBES_PER_AXIS - 1) * 0.5f * glm::max(spacing, 0.25f));
 }
 
-void LocalDDGIVolumeComponent::DrawWindow(Core::ViewFamilyDebugDraws& debugDraws, const Vec3& centre, float spacing, const Vec4& color, float lineWidth, bool bCrosses)
+void LocalDDGIVolumeComponent::DrawWindow(Render::ViewFamilyDebugDraws& debugDraws, const Vec3& centre, float spacing, const Vec4& color, float lineWidth, bool bCrosses)
 {
     const float s = glm::max(spacing, 0.25f);
-    const Vec3 ownedHalf = Vec3((static_cast<float>(Core::LOCAL_DDGI_PROBES_PER_AXIS - 1) * 0.5f - 1.0f) * s);
+    const Vec3 ownedHalf = Vec3((static_cast<float>(Render::LOCAL_DDGI_PROBES_PER_AXIS - 1) * 0.5f - 1.0f) * s);
     constexpr Quat identity{1.0f, 0.0f, 0.0f, 0.0f};
 
     DEBUG_ADD_BOX(debugDraws.debugBoxes, {centre, ownedHalf, identity, color, lineWidth});

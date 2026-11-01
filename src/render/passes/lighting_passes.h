@@ -20,14 +20,14 @@ struct DDGICascades;
 /** Unused */
 void SetupFrustumBinningPass(RenderGraph& graph,
                              PipelineManager* pipelineManager,
-                             const Core::ViewFamily& viewFamily,
+                             const Render::ViewFamily& viewFamily,
                              const SceneResources& scene,
                              uint32_t sceneIndex,
                              float clusterZNear,
                              float clusterZFar);
 
 /** Must run before anything that reads LightData's triangle region or its meshlets. */
-void SetupEmissiveTriLightPass(RenderGraph& graph, PipelineManager* pipelineManager, const Core::ViewFamily& viewFamily, const SceneResources& scene, float emissiveTriRangeMultiplier);
+void SetupEmissiveTriLightPass(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, const SceneResources& scene, float emissiveTriRangeMultiplier);
 
 /**
  * Camera-centered cascaded world-space grid, rebuilt every frame; see world_grid_interop.h for the cascade layout.
@@ -36,7 +36,7 @@ void SetupEmissiveTriLightPass(RenderGraph& graph, PipelineManager* pipelineMana
  */
 WorldGridFrame SetupWorldGridBinningPass(RenderGraph& graph,
                                          PipelineManager* pipelineManager,
-                                         const Core::ViewFamily& viewFamily,
+                                         const Render::ViewFamily& viewFamily,
                                          const SceneResources& scene,
                                          uint32_t sceneIndex,
                                          Core::Arena& arena,
@@ -74,7 +74,7 @@ void SetupDebugPickPixelPass(RenderGraph& graph,
 
 void SetupVisibilityLightingResolvePass(RenderGraph& graph,
                                         PipelineManager* pipelineManager,
-                                        const Core::ViewFamily& viewFamily,
+                                        const Render::ViewFamily& viewFamily,
                                         Core::Extent2D renderExtent,
                                         const RenderTargets& targets,
                                         const SceneResources& scene,
@@ -89,11 +89,11 @@ void SetupVisibilityLightingResolvePass(RenderGraph& graph,
                                         uint64_t frameNumber,
                                         bool bDDGIApply,
                                         uint32_t giGatherMode,
-                                        const Core::ReflectionConfiguration& reflectionConfig);
+                                        const Render::ReflectionConfiguration& reflectionConfig);
 
 void SetupGroundTruthLightingPass(RenderGraph& graph,
                                   PipelineManager* pipelineManager,
-                                  const Core::ViewFamily& viewFamily,
+                                  const Render::ViewFamily& viewFamily,
                                   Core::Extent2D renderExtent,
                                   const RenderTargets& targets,
                                   const SceneResources& scene,

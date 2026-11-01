@@ -9,9 +9,9 @@
 #include <entt/entt.hpp>
 
 #include "engine/core/registry.h"
-#include "asset-load/ids/model_id.h"
+#include "assets/ids/model_id.h"
 #include "engine/material_manager.h"
-#include "asset-load/resources/model/model_types.h"
+#include "assets/resources/model/model_types.h"
 #include "engine/component_registry.h"
 #include "engine/components/render_components.h"
 
@@ -22,7 +22,7 @@ struct StaticMeshComponent
 {
     static constexpr const char* COMPONENT_NAME = "StaticMeshComponent";
 
-    Engine::ModelID modelId{};
+    Assets::ModelID modelId{};
     StringID shadingShaderOverride{};
     StringID lightingShaderOverride{};
     Vec3 renderOffset{0.0f};
@@ -58,7 +58,7 @@ struct StaticMeshOverridesComponent
     struct MaterialOverride
     {
         uint32_t slot{0};
-        Engine::MaterialID id{};
+        Assets::MaterialID id{};
 
         WILL_REFLECT(MaterialOverride, WILL_FIELD(slot), WILL_FIELD(id))
     };
@@ -70,8 +70,8 @@ struct StaticMeshOverridesComponent
         WILL_FIELD(materialOverrides),
         WILL_FIELD(primitiveBlacklist))
 
-    [[nodiscard]] Engine::MaterialID GetMaterialOverride(uint32_t slot) const;
-    void SetMaterialOverride(uint32_t slot, Engine::MaterialID id);
+    [[nodiscard]] Assets::MaterialID GetMaterialOverride(uint32_t slot) const;
+    void SetMaterialOverride(uint32_t slot, Assets::MaterialID id);
 
     static bool CanAdd(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity);
     static void OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);

@@ -165,9 +165,9 @@ Engine::ComponentEditorResult Component::Text3DComponent::DrawEditor(Engine::Eng
     {
         if (Engine::BeginMaterialCombo(ctx, state, registry, "Material", comp.material, "(none)", edit.IsMixed(&Text3DComponent::material))) {
             if (ImGui::Selectable("(none)", !comp.material.IsValid())) {
-                edit.Set(&Text3DComponent::material, Engine::MaterialID{});
+                edit.Set(&Text3DComponent::material, Assets::MaterialID{});
             }
-            const Engine::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, comp.material);
+            const Assets::MaterialID picked = Engine::DrawMaterialSelector(ctx, state, registry, state->editor.materialSelector, comp.material);
             if (picked.IsValid() && picked != comp.material) {
                 edit.Set(&Text3DComponent::material, picked);
             }

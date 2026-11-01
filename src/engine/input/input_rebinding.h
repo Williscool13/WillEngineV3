@@ -9,7 +9,7 @@
 #include "core/containers/inline_vector.h"
 #include "engine/core/action_handle.h"
 
-namespace Core
+namespace Engine
 {
 struct InputFrame;
 }
@@ -32,7 +32,7 @@ void BeginCapture(InputState& input, size_t bindingRow);
 /**
  * Captures first pressed key/mouse/gamepad button and rewrites target row.
  */
-void PollCapture(InputState& input, const Core::InputFrame& frame);
+void PollCapture(InputState& input, const Engine::InputFrame& frame);
 
 /**
  * Overwrites a Discrete binding row's source in-place; no-ops for non-Discrete rows. Marks bindings dirty.

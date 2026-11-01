@@ -236,7 +236,7 @@ target_link_libraries(engine PUBLIC
         render
         physics
         audio
-        asset-load
+        assets
         utils
         platform
         SDL3::SDL3

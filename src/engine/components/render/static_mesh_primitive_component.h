@@ -8,7 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "engine/core/registry.h"
-#include "asset-load/ids/model_id.h"
+#include "assets/ids/model_id.h"
 #include "engine/material_manager.h"
 #include "engine/component_registry.h"
 #include "engine/components/render_components.h"
@@ -23,9 +23,9 @@ struct StaticMeshPrimitiveComponent
 {
     static constexpr const char* COMPONENT_NAME = "StaticMeshPrimitiveComponent";
 
-    Engine::ModelID modelId{};
+    Assets::ModelID modelId{};
     uint32_t primitiveOrdinal{~0u};
-    Engine::MaterialID materialOverride{};
+    Assets::MaterialID materialOverride{};
     StringID shadingShaderOverride{};
     StringID lightingShaderOverride{};
     Vec3 renderOffset{0.0f};

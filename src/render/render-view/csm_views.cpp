@@ -8,7 +8,7 @@
 
 namespace Render
 {
-CSMFrame ComputeCSMFrame(const Core::CSMParams& params, const glm::vec3& anchor, const glm::vec3& sunDirection, float nearDistance)
+CSMFrame ComputeCSMFrame(const Render::CSMParams& params, const glm::vec3& anchor, const glm::vec3& sunDirection, float nearDistance)
 {
     CSMFrame frame{};
     frame.cascadeCount = static_cast<uint32_t>(glm::clamp(params.cascadeCount, 1, static_cast<int32_t>(CSM_MAX_CASCADES)));
@@ -69,7 +69,7 @@ glm::uvec2 CSMAtlasExtent(uint32_t cascadeCount, uint32_t resolution)
     return {columns * resolution, rows * resolution};
 }
 
-CSMData BuildCSMData(const CSMFrame& frame, const Core::CSMParams& params)
+CSMData BuildCSMData(const CSMFrame& frame, const Render::CSMParams& params)
 {
     CSMData data{};
     data.toSun = glm::vec4(frame.toSun, 0.0f);

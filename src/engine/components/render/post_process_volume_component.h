@@ -15,7 +15,7 @@
 #include "engine/engine_api.h"
 #include "core/reflection/reflection.h"
 
-namespace Core
+namespace Render
 {
 struct ViewFamilyDebugDraws;
 struct ViewFamilyFog;
@@ -60,7 +60,7 @@ struct PostProcessVolumeComponent
 
     static float CameraWeight(const PostProcessVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, const Vec3& cameraPos);
 
-    static void DrawBounds(Core::ViewFamilyDebugDraws& debugDraws, const PostProcessVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected);
+    static void DrawBounds(Render::ViewFamilyDebugDraws& debugDraws, const PostProcessVolumeComponent& volume, const Vec3& center, const Quat& rotation, const Vec3& scale, float lineWidth, bool bSelected);
 };
 
 enum class PostProcessOverrideKind : uint8_t { Float, Color, Bool, Enum };
@@ -74,16 +74,16 @@ struct PostProcessOverrideField
     float min;
     float max;
     float speed;
-    void* (*resolve)(Core::ViewFamilySettings& settings, Core::ViewFamilyFog& fog);
+    void* (*resolve)(Render::ViewFamilySettings& settings, Render::ViewFamilyFog& fog);
     Core::Span<const char* const> options;
     int32_t optionOffset;
 };
 
 const PostProcessOverrideField* FindPostProcessOverrideField(std::string_view name);
 
-Vec3 ReadPostProcessOverrideField(const PostProcessOverrideField& field, Core::ViewFamilySettings& settings, Core::ViewFamilyFog& fog);
+Vec3 ReadPostProcessOverrideField(const PostProcessOverrideField& field, Render::ViewFamilySettings& settings, Render::ViewFamilyFog& fog);
 
-void ApplyPostProcessOverride(const PostProcessOverrideField& field, Core::ViewFamilySettings& settings, Core::ViewFamilyFog& fog, const Vec3& value, float weight);
+void ApplyPostProcessOverride(const PostProcessOverrideField& field, Render::ViewFamilySettings& settings, Render::ViewFamilyFog& fog, const Vec3& value, float weight);
 }
 
 #endif //WILL_ENGINE_POST_PROCESS_VOLUME_COMPONENT_H

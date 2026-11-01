@@ -11,8 +11,8 @@
 #include "engine/core/registry.h"
 #include "engine/material_manager.h"
 #include "core/containers/inline_string.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/ids/font_id.h"
+#include "assets/asset_manager_types.h"
+#include "assets/ids/font_id.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 #include "engine/components/render_components.h"
@@ -28,7 +28,7 @@ struct Text3DComponent
 {
     static constexpr const char* COMPONENT_NAME = "Text3DComponent";
 
-    Engine::FontID fontId{};
+    Assets::FontID fontId{};
     Core::InlineString<256> text{};
     float depth{0.2f};
     float flatness{0.005f};
@@ -37,9 +37,9 @@ struct Text3DComponent
     float wrapWidth{0.0f};
     float bendRadius{0.0f};
     bool bSmoothNormals{true};
-    Engine::Text3DAlign align{Engine::Text3DAlign::Left};
-    Engine::Text3DAnchor anchor{Engine::Text3DAnchor::Baseline};
-    Engine::MaterialID material{};
+    Assets::Text3DAlign align{Assets::Text3DAlign::Left};
+    Assets::Text3DAnchor anchor{Assets::Text3DAnchor::Baseline};
+    Assets::MaterialID material{};
     glm::vec3 renderOffset{0.0f};
     glm::quat renderRotation{1.0f, 0.0f, 0.0f, 0.0f};
 

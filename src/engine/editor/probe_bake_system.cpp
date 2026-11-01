@@ -13,7 +13,7 @@
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
-#include "asset-load/ids/probe_id.h"
+#include "assets/ids/probe_id.h"
 #include "utils/logging/log.h"
 #include "platform/paths.h"
 #include "platform/file_utils.h"
@@ -67,7 +67,7 @@ void ProbeBakeTick(Engine::EngineContext* ctx, Engine::EngineState* state, Engin
     ProbeBakeGet(state).Tick(ctx, state, registry);
 }
 
-void ProbeBakeOverrideView(Engine::EngineState* state, Core::RenderView& mainView)
+void ProbeBakeOverrideView(Engine::EngineState* state, Render::RenderView& mainView)
 {
     const ProbeBakeSystem& bake = ProbeBakeGet(state);
     if (bake.bViewOverrideActive) {
@@ -78,10 +78,10 @@ void ProbeBakeOverrideView(Engine::EngineState* state, Core::RenderView& mainVie
 
 void ProbeBakeScrubFrame(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
     if (!ProbeBakeActive(state)) { return; }
 
-    Core::ViewFamily& viewFamily = registry.FrameMut<Core::ViewFamily>();
+    Render::ViewFamily& viewFamily = registry.FrameMut<Render::ViewFamily>();
     viewFamily.debugDraws.debugLines.Clear();
     viewFamily.debugDraws.debugBoxes.Clear();
     viewFamily.debugDraws.debugSpheres.Clear();
@@ -194,7 +194,7 @@ void ProbeBakeSystem::Cancel(Engine::EngineContext* ctx, Engine::EngineState* st
 
 void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    Core::FrameBuffer& frameBuffer = registry.FrameMut<Core::FrameBuffer>();
+    Render::FrameBuffer& frameBuffer = registry.FrameMut<Render::FrameBuffer>();
     frameBuffer.bCaptureProbeFace = false;
     frameBuffer.probeCaptureCropSize = bBakeActive ? bakeCropSize : 0;
 
@@ -316,7 +316,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
             stashedGroundTruthMode = state->lighting.groundTruthMode;
             stashedGroundTruthSpp = state->lighting.groundTruthSpp;
             if (bGroundTruthBake) {
-                state->lighting.groundTruthMode = Core::GroundTruthMode::Full;
+                state->lighting.groundTruthMode = Render::GroundTruthMode::Full;
                 state->lighting.groundTruthSpp = glm::max(1, state->projectConfig.probeBake.groundTruthSpp);
             } else if (state->projectConfig.probeBake.bAutoConverge) {
                 DDGIConvergeBoostTrigger(state->ddgiConvergeBoost, state->lighting.ddgi);
@@ -334,7 +334,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
             overrideView = BuildPerspectiveView(capturePosition, face.forward, face.up, aspect, fovY, state->projectConfig.editorCameraNearPlane);
             bViewOverrideActive = true;
 
-            state->requests.RequestRenderReset(Core::RenderReset::Cut);
+            state->requests.RequestRenderReset(Render::RenderReset::Cut);
             if (bGroundTruthBake) {
                 state->lighting.bResetGroundTruth = true;
             }
@@ -444,7 +444,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
                 ctx->SubmitProbeAssemble(faceBuffers, captureSize, bakeTargetResolution, outputPath, bakeProbeId, bakeSnapshot, 1.0f / bakePreExposure);
 
                 if (bInterbounceBatch && bakePass == 1 && !awaitedAssembles.IsFull()) {
-                    const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Engine::ProbeID{bakeProbeId});
+                    const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Assets::ProbeID{bakeProbeId});
                     const uint64_t expectedVersion = (info ? info->contentVersion : 0) + 1;
                     awaitedAssembles.PushBack(AwaitedAssemble{bakeProbeId, expectedVersion, probeEntity});
                 }
@@ -464,15 +464,15 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
                 stillPending.PushBack(awaited);
 
                 const auto* runtime = registry.TryGet<Component::ReflectionProbeRuntime>(awaited.entity);
-                const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Engine::ProbeID{awaited.probeId});
+                const Engine::IAssetLoader::ProbeInfo* info = registry.Assets().GetProbeInfo(Assets::ProbeID{awaited.probeId});
                 bool bReady = info != nullptr
                     && info->contentVersion >= awaited.expectedVersion
                     && runtime != nullptr
                     && runtime->contentSource == Component::ReflectionProbeComponent::ContentSource::Baked
                     && runtime->contentHandle.IsValid();
                 if (bReady) {
-                    const Cubemap* cubemap = registry.Assets().GetCubemap(runtime->contentHandle);
-                    bReady = cubemap != nullptr && cubemap->loadState == Cubemap::LoadState::Loaded;
+                    const Assets::Cubemap* cubemap = registry.Assets().GetCubemap(runtime->contentHandle);
+                    bReady = cubemap != nullptr && cubemap->loadState == Assets::Cubemap::LoadState::Loaded;
                 }
                 if (!bReady) { bAllReady = false; }
             }
@@ -513,7 +513,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
 bool ProbeBakeActive(Engine::EngineState*) { return false; }
 bool ProbeBakeInFlight(Engine::EngineState*) { return false; }
 void ProbeBakeTick(Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry&) {}
-void ProbeBakeOverrideView(Engine::EngineState*, Core::RenderView&) {}
+void ProbeBakeOverrideView(Engine::EngineState*, Render::RenderView&) {}
 void ProbeBakeScrubFrame(Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry&) {}
 void ProbeBakeSystem::Start(Engine::EngineContext*, Engine::EngineState*, entt::entity) {}
 void ProbeBakeSystem::StartDryRun(Engine::EngineContext*, Engine::EngineState*, entt::entity) {}

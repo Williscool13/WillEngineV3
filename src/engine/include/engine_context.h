@@ -18,7 +18,7 @@
 #include "core/containers/vector.h"
 #include "core/memory/virtual_arena.h"
 #include "core/time/time_frame.h"
-#include "asset-load/resources/environment_map/probe_format.h"
+#include "assets/resources/environment_map/probe_format.h"
 #include "render/pipelines/pipeline_manager.h"
 
 namespace Render
@@ -36,7 +36,7 @@ namespace Utils
 class CategoryLogger;
 }
 
-namespace Core
+namespace Render
 {
 struct FrameBuffer;
 }
@@ -186,7 +186,7 @@ struct ProbeAssembleStaging
     uint32_t targetResolution{0};
     Core::Path outputPath{};
     uint64_t probeId{0};
-    ProbeBakeSnapshot snapshot{};
+    Assets::ProbeBakeSnapshot snapshot{};
     float radianceScale{1.0f};
     std::atomic<bool> bPending{false};
 };
@@ -263,7 +263,7 @@ class EngineServices
     Audio::AudioManager* audioManager{nullptr};
     Physics::PhysicsWorld* physicsWorld{nullptr};
     /** Only set while the PrepareFrame phase runs. */
-    Core::FrameBuffer* frameBuffer{nullptr};
+    Render::FrameBuffer* frameBuffer{nullptr};
 
     friend class SystemRegistry;
     friend class WillEngine;
@@ -328,7 +328,7 @@ struct EngineContext
     ShadowBakeCaptureStaging shadowBakeCapture{};
 
     /** Moves the 6 face buffers; the engine forwards them to the asset generator next frame. */
-    void SubmitProbeAssemble(Core::HeapArray<uint16_t>* faces, uint32_t captureSize, uint32_t targetResolution, const Core::Path& outputPath, uint64_t probeId, const ProbeBakeSnapshot& snapshot, float radianceScale)
+    void SubmitProbeAssemble(Core::HeapArray<uint16_t>* faces, uint32_t captureSize, uint32_t targetResolution, const Core::Path& outputPath, uint64_t probeId, const Assets::ProbeBakeSnapshot& snapshot, float radianceScale)
     {
         for (uint32_t face = 0; face < 6; ++face) { probeAssemble.faces[face] = std::move(faces[face]); }
         probeAssemble.captureSize = captureSize;

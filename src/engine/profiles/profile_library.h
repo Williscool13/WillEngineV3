@@ -11,9 +11,13 @@
 #include "core/string_id.h"
 #include "render/interface/render_interface.h"
 
-namespace Core
+namespace Render
 {
 struct PostProcessConfiguration;
+}
+
+namespace Core
+{
 class TlsfAllocator;
 }
 
@@ -31,15 +35,15 @@ using ProfileName = Core::InlineString<64>;
 /** Every live config a lighting profile covers; the members are spread across EngineState::lighting and ::debug. */
 struct LightingProfileBundle
 {
-    Core::LightingMode lightingMode{};
-    Core::ReSTIRParams restir{};
-    Core::DDGIParams ddgi{};
-    Core::ReflectionConfiguration reflection{};
-    Core::ReflectionProbeConfiguration reflectionProbe{};
-    Core::GTAOConfiguration gtao{};
-    Core::SunShadowMode sunShadowMode{};
-    Core::CSMParams csm{};
-    Core::LocalShadowParams localShadows{};
+    Render::LightingMode lightingMode{};
+    Render::ReSTIRParams restir{};
+    Render::DDGIParams ddgi{};
+    Render::ReflectionConfiguration reflection{};
+    Render::ReflectionProbeConfiguration reflectionProbe{};
+    Render::GTAOConfiguration gtao{};
+    Render::SunShadowMode sunShadowMode{};
+    Render::CSMParams csm{};
+    Render::LocalShadowParams localShadows{};
     StringID shadingOverride{};
     StringID lightingOverride{};
     float iblIntensity{1.0f};
@@ -65,8 +69,8 @@ bool SaveLightingProfile(const char* name, const LightingProfileBundle& bundle, 
 bool DeleteLightingProfile(const char* name);
 
 uint32_t ListPostProcessProfiles(ProfileName* outNames, uint32_t maxNames);
-bool LoadPostProcessProfile(const char* name, Core::PostProcessConfiguration& pp);
-bool SavePostProcessProfile(const char* name, const Core::PostProcessConfiguration& pp, Core::TlsfAllocator* alloc);
+bool LoadPostProcessProfile(const char* name, Render::PostProcessConfiguration& pp);
+bool SavePostProcessProfile(const char* name, const Render::PostProcessConfiguration& pp, Core::TlsfAllocator* alloc);
 bool DeletePostProcessProfile(const char* name);
 }
 

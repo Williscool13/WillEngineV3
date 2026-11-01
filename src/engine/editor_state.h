@@ -15,9 +15,9 @@
 #include "core/string_id.h"
 #include "core/types/math.h"
 #include "engine/asset_manager.h"
-#include "asset-load/ids/material_id.h"
-#include "asset-load/ids/text_material_id.h"
-#include "asset-load/ids/texture_id.h"
+#include "assets/ids/material_id.h"
+#include "assets/ids/text_material_id.h"
+#include "assets/ids/texture_id.h"
 #include "engine/editor_texture_residency.h"
 #include "engine/editor/editor_windows.h"
 #include "engine/editor/undo_stack.h"
@@ -131,10 +131,10 @@ struct EditorState
     // Material browser
     MaterialBrowserState materialBrowser{};
     MaterialBrowserState materialSelector{};
-    MaterialID selectedMaterial{MaterialID::INVALID};
-    TextMaterialID selectedTextMaterial{TextMaterialID::INVALID};
-    MaterialID renamingMaterial{MaterialID::INVALID};
-    TextMaterialID renamingTextMaterial{TextMaterialID::INVALID};
+    Assets::MaterialID selectedMaterial{Assets::MaterialID::INVALID};
+    Assets::TextMaterialID selectedTextMaterial{Assets::TextMaterialID::INVALID};
+    Assets::MaterialID renamingMaterial{Assets::MaterialID::INVALID};
+    Assets::TextMaterialID renamingTextMaterial{Assets::TextMaterialID::INVALID};
     char materialRenameBuffer[128]{};
     bool bMaterialRenameRequestFocus{false};
     bool bMaterialListFocused{false};
@@ -142,7 +142,7 @@ struct EditorState
     // ImGui textures
     EditorTextureResidency texResidency{};
 
-    Core::ArenaFixedMap<TextureID, IAssetLoader::EditorTextureInfo>* textureInfoCache{nullptr};
+    Core::ArenaFixedMap<Assets::TextureID, IAssetLoader::EditorTextureInfo>* textureInfoCache{nullptr};
 
     void ResetFrameCache()
     {

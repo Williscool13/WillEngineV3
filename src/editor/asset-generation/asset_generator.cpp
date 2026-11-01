@@ -12,10 +12,10 @@
 #include "hb_impl.h"
 #include "bc7enc_rdo/bc_allocator.h"
 #include "render/gpu_dispatcher.h"
-#include "asset-load/resources/environment_map/environment_map_format.h"
-#include "asset-load/resources/model/model_format.h"
-#include "asset-load/resources/texture/texture_format.h"
-#include "asset-load/resources/font/font_format.h"
+#include "assets/resources/environment_map/environment_map_format.h"
+#include "assets/resources/model/model_format.h"
+#include "assets/resources/texture/texture_format.h"
+#include "assets/resources/font/font_format.h"
 #include "platform/file_utils.h"
 #include "platform/thread_utils.h"
 #include "render/pipelines/pipeline_manager.h"
@@ -243,7 +243,7 @@ void AssetGenerator::RequestModelGenerate(const Core::Path& gltfPath, const Core
     uint64_t modelId = Random::NextU64();
     uint64_t contentVersion = 1;
     if (Platform::FileExists(outputPath)) {
-        if (auto header = Engine::ReadWStaticModelHeaderAnyVersion(outputPath)) {
+        if (auto header = Assets::ReadWStaticModelHeaderAnyVersion(outputPath)) {
             modelId = header->modelId;
             contentVersion = header->contentVersion + 1;
         }
@@ -254,10 +254,10 @@ void AssetGenerator::RequestModelGenerate(const Core::Path& gltfPath, const Core
 
 AssetGenerator::RecoveredTextureIdentity AssetGenerator::RecoverTextureIdentity(const Core::Path& outputPath, uint64_t ownerModelId, uint32_t ownerImageIndex)
 {
-    RecoveredTextureIdentity out{Engine::TextureID{Random::NextU64()}};
+    RecoveredTextureIdentity out{Assets::TextureID{Random::NextU64()}};
     if (Platform::FileExists(outputPath)) {
-        if (auto header = Engine::ReadWTextureHeaderAnyVersion(outputPath)) {
-            out.id = Engine::TextureID{header->textureId};
+        if (auto header = Assets::ReadWTextureHeaderAnyVersion(outputPath)) {
+            out.id = Assets::TextureID{header->textureId};
             out.contentVersion = header->contentVersion + 1;
             out.declaredName = Core::InlineString<128>(header->name);
             out.recipeSource = Core::InlineString<256>(header->genSource);
@@ -269,9 +269,9 @@ AssetGenerator::RecoveredTextureIdentity AssetGenerator::RecoverTextureIdentity(
         Platform::RecursiveDirectoryIterator(outputPath.Parent(), files);
         for (const Core::Path& path : files) {
             if (path.Extension() != ".wtexture") { continue; }
-            auto header = Engine::ReadWTextureHeaderAnyVersion(path);
+            auto header = Assets::ReadWTextureHeaderAnyVersion(path);
             if (header && header->ownerModelId == ownerModelId && header->ownerImageIndex == ownerImageIndex) {
-                out.id = Engine::TextureID{header->textureId};
+                out.id = Assets::TextureID{header->textureId};
                 out.contentVersion = header->contentVersion + 1;
                 break;
             }
@@ -280,7 +280,7 @@ AssetGenerator::RecoveredTextureIdentity AssetGenerator::RecoverTextureIdentity(
     return out;
 }
 
-Engine::TextureID AssetGenerator::RequestTextureGenerateFromFile(const Core::Path& imagePath, const Core::Path& outputPath, bool mipmapped, DXGI_FORMAT targetFormat, bool flipY, Engine::TextureCategory category,
+Assets::TextureID AssetGenerator::RequestTextureGenerateFromFile(const Core::Path& imagePath, const Core::Path& outputPath, bool mipmapped, DXGI_FORMAT targetFormat, bool flipY, Assets::TextureCategory category,
                                                                  uint64_t ownerModelId, uint32_t ownerImageIndex)
 {
     ZoneScoped;
@@ -306,8 +306,8 @@ Engine::TextureID AssetGenerator::RequestTextureGenerateFromFile(const Core::Pat
     return identity.id;
 }
 
-Engine::TextureID AssetGenerator::RequestTextureGenerateFromMemory(Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& outputPath,
-                                                                   bool mipmapped, DXGI_FORMAT targetFormat, Engine::TextureCategory category,
+Assets::TextureID AssetGenerator::RequestTextureGenerateFromMemory(Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& outputPath,
+                                                                   bool mipmapped, DXGI_FORMAT targetFormat, Assets::TextureCategory category,
                                                                    uint64_t ownerModelId, uint32_t ownerImageIndex)
 {
     ZoneScoped;
@@ -340,11 +340,11 @@ void AssetGenerator::RequestEnvironmentMapGenerate(const Core::Path& hdriPath, c
     if (bShouldExit.load(std::memory_order_acquire)) {
         return;
     }
-    Engine::EnvironmentMapID id{Random::NextU64()};
+    Assets::EnvironmentMapID id{Random::NextU64()};
     uint64_t contentVersion = 1;
     if (Platform::FileExists(outputPath)) {
-        if (auto header = Engine::ReadWEnvMapHeaderAnyVersion(outputPath)) {
-            id = Engine::EnvironmentMapID{header->environmentMapId};
+        if (auto header = Assets::ReadWEnvMapHeaderAnyVersion(outputPath)) {
+            id = Assets::EnvironmentMapID{header->environmentMapId};
             contentVersion = header->contentVersion + 1;
         }
     }
@@ -352,18 +352,18 @@ void AssetGenerator::RequestEnvironmentMapGenerate(const Core::Path& hdriPath, c
     Wake();
 }
 
-void AssetGenerator::RequestProbeAssemble(Core::HeapArray<uint16_t>* faces, uint32_t captureSize, uint32_t targetResolution, const Core::Path& outputPath, uint64_t probeId, const Engine::ProbeBakeSnapshot& snapshot, float radianceScale)
+void AssetGenerator::RequestProbeAssemble(Core::HeapArray<uint16_t>* faces, uint32_t captureSize, uint32_t targetResolution, const Core::Path& outputPath, uint64_t probeId, const Assets::ProbeBakeSnapshot& snapshot, float radianceScale)
 {
     ZoneScoped;
 
     if (bShouldExit.load(std::memory_order_acquire)) {
         return;
     }
-    Engine::EnvironmentMapID id{Random::NextU64()};
+    Assets::EnvironmentMapID id{Random::NextU64()};
     uint64_t contentVersion = 1;
     if (Platform::FileExists(outputPath)) {
-        if (auto header = Engine::ReadWProbeHeaderAnyVersion(outputPath)) {
-            id = Engine::EnvironmentMapID{header->environmentMapId};
+        if (auto header = Assets::ReadWProbeHeaderAnyVersion(outputPath)) {
+            id = Assets::EnvironmentMapID{header->environmentMapId};
             contentVersion = header->contentVersion + 1;
         }
     }
@@ -402,7 +402,7 @@ bool AssetGenerator::TryDequeueCubemapGenerateComplete(EnvironmentMapGenerateCom
 
 void AssetGenerator::GenerateBRDFLUT(const Core::Path& outputFile)
 {
-    CreateBRDFLookupTable(memoryManager, outputFile, Engine::TextureID(Random::NextU64()), vk, renderThread->GetResourceManager(), renderThread->GetPipelineManager(),
+    CreateBRDFLookupTable(memoryManager, outputFile, Assets::TextureID(Random::NextU64()), vk, renderThread->GetResourceManager(), renderThread->GetPipelineManager(),
                           [this](VkCommandBuffer cmd, VkFence fence, std::binary_semaphore* submittedSignal) {
                               ComputeQueueGPUDispatch(cmd, fence, submittedSignal);
                           });
@@ -413,13 +413,13 @@ void AssetGenerator::GenerateSMAATextures(const Core::Path& parentDirectory)
     CreateSMAATextures(memoryManager,
                        parentDirectory / "smaa_area.wtexture",
                        parentDirectory / "smaa_search.wtexture",
-                       Engine::TextureID(Random::NextU64()),
-                       Engine::TextureID(Random::NextU64()));
+                       Assets::TextureID(Random::NextU64()),
+                       Assets::TextureID(Random::NextU64()));
 }
 
 void AssetGenerator::GenerateBlueNoiseTexture(const Core::Path& outputFile)
 {
-    CreateBlueNoiseTexture(memoryManager, outputFile, Engine::TextureID(Random::NextU64()));
+    CreateBlueNoiseTexture(memoryManager, outputFile, Assets::TextureID(Random::NextU64()));
 }
 
 void AssetGenerator::OnModelGenerateComplete(bool success, ModelGenerateSlotHandle slotHandle)
@@ -432,7 +432,7 @@ void AssetGenerator::OnModelGenerateComplete(bool success, ModelGenerateSlotHand
     }
 
     StaticModelGenerateSlot& task = modelGenerateTasks[slotHandle.index];
-    modelGenerateCompleteQueue.enqueue({task.outputPath, Engine::ModelID{task.modelId}, success});
+    modelGenerateCompleteQueue.enqueue({task.outputPath, Assets::ModelID{task.modelId}, success});
 
     if (success) {
         SPDLOG_INFO("Successfully generated model: {}", task.outputPath.c_str());
@@ -500,18 +500,18 @@ void AssetGenerator::OnEnvironmentGenerateComplete(bool success, EnvironmentMapG
     Wake();
 }
 
-Engine::FontID AssetGenerator::RequestFontGenerate(const Core::Path& ttfPath, const Core::Path& outputPath)
+Assets::FontID AssetGenerator::RequestFontGenerate(const Core::Path& ttfPath, const Core::Path& outputPath)
 {
     ZoneScoped;
 
     if (bShouldExit.load(std::memory_order_acquire)) {
         return {};
     }
-    Engine::FontID id{Random::NextU64()};
+    Assets::FontID id{Random::NextU64()};
     uint64_t contentVersion = 1;
     if (Platform::FileExists(outputPath)) {
-        if (auto header = Engine::ReadWFontHeaderAnyVersion(outputPath)) {
-            id = Engine::FontID{header->fontId};
+        if (auto header = Assets::ReadWFontHeaderAnyVersion(outputPath)) {
+            id = Assets::FontID{header->fontId};
             contentVersion = header->contentVersion + 1;
         }
     }

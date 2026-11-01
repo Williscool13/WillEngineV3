@@ -9,9 +9,9 @@
 
 #include "core/containers/inline_string.h"
 #include "engine/core/registry.h"
-#include "asset-load/asset_manager_types.h"
-#include "asset-load/ids/font_id.h"
-#include "asset-load/ids/text_material_id.h"
+#include "assets/asset_manager_types.h"
+#include "assets/ids/font_id.h"
+#include "assets/ids/text_material_id.h"
 #include "engine/engine_api.h"
 #include "engine/resources/model/model_store.h"
 #include "core/reflection/reflection.h"
@@ -23,13 +23,13 @@ struct TextComponent
 {
     static constexpr const char* COMPONENT_NAME = "TextComponent";
 
-    Engine::FontID fontId{};
-    Engine::TextMaterialID textMaterialId{};
+    Assets::FontID fontId{};
+    Assets::TextMaterialID textMaterialId{};
     Core::InlineString<256> text{};
     float scale{1.0f};
     glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
-    Engine::Text3DAlign align{Engine::Text3DAlign::Left};
-    Engine::Text3DAnchor anchor{Engine::Text3DAnchor::Baseline};
+    Assets::Text3DAlign align{Assets::Text3DAlign::Left};
+    Assets::Text3DAnchor anchor{Assets::Text3DAnchor::Baseline};
     float wrapWidth{0.0f};
 
     WILL_REFLECT(TextComponent,
@@ -52,7 +52,7 @@ struct TextRuntime
 {
     static constexpr const char* COMPONENT_NAME = "TextRuntime";
 
-    Engine::FontHandle fontHandle{Engine::FontHandle::INVALID};
+    Assets::FontHandle fontHandle{Assets::FontHandle::INVALID};
     /**
      * Entity's model matrix slot in EngineState::modelStore
      */

@@ -11,7 +11,7 @@
 #include "input_frame.h"
 #include "input_utils.h"
 
-namespace Core
+namespace Engine
 {
 class InputManager
 {
@@ -47,6 +47,6 @@ private:
     SDL_Gamepad* gamepad{nullptr};
     static constexpr float GAMEPAD_DEADZONE = 0.15f;
 };
-} // Core
+} // Engine
 
 #endif //WILL_ENGINE_INPUT_MANAGER_H

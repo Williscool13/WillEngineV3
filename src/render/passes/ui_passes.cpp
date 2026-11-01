@@ -15,7 +15,7 @@
 
 namespace Render
 {
-void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, const SceneResources& scene, RDGTexture targetImage)
+void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, const SceneResources& scene, RDGTexture targetImage)
 {
     ZoneScoped;
     if (viewFamily.ui.uiDrawList.IsEmpty()) { return; }
@@ -49,14 +49,14 @@ void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const C
         const PipelineEntry* textPipeline = pipelineManager->GetPipelineEntry("ui_text_default"_sid);
         const PipelineEntry* borderPipeline = pipelineManager->GetPipelineEntry("ui_border_default"_sid);
 
-        Core::UICommandType boundPipeline = Core::UICommandType::ScissorPop; // sentinel: nothing bound
+        Render::UICommandType boundPipeline = Render::UICommandType::ScissorPop; // sentinel: nothing bound
         glm::vec4 overlayColor{1.0f, 1.0f, 1.0f, 1.0f};
 
-        for (const Core::UIDrawCommand& drawCmd : viewFamily.ui.uiDrawList) {
+        for (const Render::UIDrawCommand& drawCmd : viewFamily.ui.uiDrawList) {
             switch (drawCmd.type) {
-                case Core::UICommandType::ScissorPush:
+                case Render::UICommandType::ScissorPush:
                 {
-                    const Core::UIScissorCommand& s = drawCmd.scissor;
+                    const Render::UIScissorCommand& s = drawCmd.scissor;
                     int32_t x = s.x;
                     int32_t y = static_cast<int32_t>(renderExtent.height) - s.y - static_cast<int32_t>(s.height);
                     int32_t w = static_cast<int32_t>(s.width);
@@ -71,29 +71,29 @@ void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const C
                     vkCmdSetScissor(cmd, 0, 1, &scissor);
                     break;
                 }
-                case Core::UICommandType::ScissorPop:
+                case Render::UICommandType::ScissorPop:
                 {
                     vkCmdSetScissor(cmd, 0, 1, &fullScissor);
                     break;
                 }
-                case Core::UICommandType::OverlayPush:
+                case Render::UICommandType::OverlayPush:
                 {
                     const float4& c = drawCmd.overlay.color;
                     overlayColor = {c.x, c.y, c.z, c.w};
                     break;
                 }
-                case Core::UICommandType::OverlayPop:
+                case Render::UICommandType::OverlayPop:
                 {
                     overlayColor = {1.0f, 1.0f, 1.0f, 1.0f};
                     break;
                 }
-                case Core::UICommandType::Rect:
+                case Render::UICommandType::Rect:
                 {
-                    if (boundPipeline != Core::UICommandType::Rect) {
+                    if (boundPipeline != Render::UICommandType::Rect) {
                         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, rectPipeline->pipeline);
-                        boundPipeline = Core::UICommandType::Rect;
+                        boundPipeline = Render::UICommandType::Rect;
                     }
-                    const Core::UIRectDrawCall& r = drawCmd.rect;
+                    const Render::UIRectDrawCall& r = drawCmd.rect;
                     const float fw = static_cast<float>(renderExtent.width);
                     const float fh = static_cast<float>(renderExtent.height);
                     UIRectRenderPushConstant pc{
@@ -108,13 +108,13 @@ void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const C
                     vkCmdDraw(cmd, 4, 1, 0, 0);
                     break;
                 }
-                case Core::UICommandType::Image:
+                case Render::UICommandType::Image:
                 {
-                    if (boundPipeline != Core::UICommandType::Image) {
+                    if (boundPipeline != Render::UICommandType::Image) {
                         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, imagePipeline->pipeline);
-                        boundPipeline = Core::UICommandType::Image;
+                        boundPipeline = Render::UICommandType::Image;
                     }
-                    const Core::UIRenderCommandImage& uiCmd = drawCmd.image;
+                    const Render::UIRenderCommandImage& uiCmd = drawCmd.image;
                     const float fw = static_cast<float>(renderExtent.width);
                     const float fh = static_cast<float>(renderExtent.height);
                     UIImagePushConstant pc{
@@ -132,13 +132,13 @@ void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const C
                     vkCmdDraw(cmd, 4, 1, 0, 0);
                     break;
                 }
-                case Core::UICommandType::Border:
+                case Render::UICommandType::Border:
                 {
-                    if (boundPipeline != Core::UICommandType::Border) {
+                    if (boundPipeline != Render::UICommandType::Border) {
                         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, borderPipeline->pipeline);
-                        boundPipeline = Core::UICommandType::Border;
+                        boundPipeline = Render::UICommandType::Border;
                     }
-                    const Core::UIBorderDrawCall& b = drawCmd.border;
+                    const Render::UIBorderDrawCall& b = drawCmd.border;
                     const float fw = static_cast<float>(renderExtent.width);
                     const float fh = static_cast<float>(renderExtent.height);
                     UIBorderPushConstant pc{
@@ -154,12 +154,12 @@ void SetupUIRender(RenderGraph& graph, PipelineManager* pipelineManager, const C
                     vkCmdDraw(cmd, 4, 1, 0, 0);
                     break;
                 }
-                case Core::UICommandType::Text:
+                case Render::UICommandType::Text:
                 {
                     if (!bHasText) { break; }
-                    if (boundPipeline != Core::UICommandType::Text) {
+                    if (boundPipeline != Render::UICommandType::Text) {
                         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, textPipeline->pipeline);
-                        boundPipeline = Core::UICommandType::Text;
+                        boundPipeline = Render::UICommandType::Text;
                     }
                     UITextRenderPushConstant pc{
                         .uiGlyphQuads = glyphQuadsAddr,

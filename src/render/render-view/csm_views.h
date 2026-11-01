@@ -37,9 +37,9 @@ struct CSMFrame
  * Cascades centered on the anchor, each snapped to its texel grid.
  * @param sunDirection direction light travels
  */
-CSMFrame ComputeCSMFrame(const Core::CSMParams& params, const glm::vec3& anchor, const glm::vec3& sunDirection, float nearDistance);
+CSMFrame ComputeCSMFrame(const Render::CSMParams& params, const glm::vec3& anchor, const glm::vec3& sunDirection, float nearDistance);
 
-CSMData BuildCSMData(const CSMFrame& frame, const Core::CSMParams& params);
+CSMData BuildCSMData(const CSMFrame& frame, const Render::CSMParams& params);
 
 glm::uvec2 CSMAtlasExtent(uint32_t cascadeCount, uint32_t resolution);
 } // Render

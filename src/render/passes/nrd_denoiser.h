@@ -18,7 +18,10 @@
 #include "render/vulkan/vk_resources.h"
 #include "core/types/extent.h"
 
-namespace Core { struct ViewFamily; }
+namespace Render
+{
+struct ViewFamily;
+}
 
 namespace Render
 {
@@ -63,12 +66,12 @@ public:
      * @return the imported IO textures; invalid if NRD initialization failed, and callers must skip the prep/dispatch/writeback passes then.
      */
     NrdFrame Prepare(RenderGraph& graph,
-                 const Core::ViewFamily& viewFamily,
+                 const Render::ViewFamily& viewFamily,
                  Core::Extent2D renderExtent,
                  const ReSTIRFrame& restir,
                  NrdBackend backend,
-                 const Core::RELAXParams& relaxParams,
-                 const Core::ReBLURParams& reblurParams,
+                 const Render::RELAXParams& relaxParams,
+                 const Render::ReBLURParams& reblurParams,
                  uint64_t frameNumber,
                  uint32_t frameInFlightIndex,
                  float renderFps);
@@ -124,7 +127,7 @@ private:
 
     void ReleaseRetired(uint64_t frameNumber, bool bForce);
 
-    void StageSettings(const Core::ViewFamily& viewFamily, Core::Extent2D renderExtent, const Core::RELAXParams& relaxParams, const Core::ReBLURParams& reblurParams, uint64_t frameNumber, float renderFps, bool bHistoryReset);
+    void StageSettings(const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, const Render::RELAXParams& relaxParams, const Render::ReBLURParams& reblurParams, uint64_t frameNumber, float renderFps, bool bHistoryReset);
 
     void RecordDispatches(VkCommandBuffer cmd, ResourceManager* resourceManager, PipelineManager* pipelineManager, uint32_t frameInFlightIndex);
 
@@ -148,7 +151,7 @@ private:
     VkDescriptorSetLayout sharedSetLayout{VK_NULL_HANDLE};
     VkDescriptorPool sharedDescriptorPool{VK_NULL_HANDLE};
     VkDescriptorSet sharedSet{VK_NULL_HANDLE};
-    Core::Array<VkDescriptorPool, Core::FRAME_BUFFER_COUNT> frameDescriptorPools{};
+    Core::Array<VkDescriptorPool, Render::FRAME_BUFFER_COUNT> frameDescriptorPools{};
     AllocatedBuffer constantRing{};
     uint32_t constantStride{0};
     uint32_t constantSlotsPerFrame{0};
@@ -179,7 +182,7 @@ private:
 
 /** ReBLUR backend packs YCoCg + normalized hitT. */
 void SetupNRDPrepPasses(RenderGraph& graph, PipelineManager* pipelineManager, Core::Extent2D renderExtent, const RenderTargets& targets, const SceneResources& scene, const NrdFrame& nrd, NrdBackend backend,
-                        const Core::ReBLURParams& reblurParams, float preExposure);
+                        const Render::ReBLURParams& reblurParams, float preExposure);
 
 /** ReBLUR backend converts YCoCg back to linear. */
 void SetupNRDOutputPass(RenderGraph& graph, PipelineManager* pipelineManager, Core::Extent2D renderExtent, const RenderTargets& targets, const NrdFrame& nrd, NrdBackend backend, float preExposure);

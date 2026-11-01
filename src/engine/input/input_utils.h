@@ -10,7 +10,7 @@
 
 #include "input_frame.h"
 
-namespace Core
+namespace Engine
 {
 inline Key SDLKeyToKey(SDL_Keycode sdl)
 {
@@ -195,6 +195,6 @@ inline float NormalizeGamepadAxis(GamepadAxis axis, Sint16 rawValue, float deadz
     return sign * (magnitude - deadzone) / (1.0f - deadzone);
 }
 
-} // Core
+} // Engine
 
 #endif //WILL_ENGINE_INPUT_UTILS_H

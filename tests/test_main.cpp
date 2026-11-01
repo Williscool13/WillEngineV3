@@ -9,7 +9,7 @@
 #include "utils/logging/log_category.h"
 #include "meshoptimizer/src/meshoptimizer.h"
 #include "par/par_shapes_ext.h"
-#include "asset-load/asset-load-jobs/text3d_geometry.h"
+#include "assets/load-jobs/text3d_geometry.h"
 #include "platform/virtual_memory.h"
 
 static Core::MemoryManager gTestMemory;
@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
 
     meshopt_setAllocator(TestMeshoptAlloc, TestMeshoptFree);
     par_shapes_set_allocator(&gTestMemory.AssetsScratch());
-    AssetLoad::SetEarcutAllocator(&gTestMemory.AssetsScratch());
+    Assets::SetEarcutAllocator(&gTestMemory.AssetsScratch());
 
     for (const char* name : Utils::kCategoryNames) {
         spdlog::stdout_color_mt(name);

@@ -12,7 +12,7 @@
 #include "render/shaders/ddgi_interop.h"
 #include "render/passes/radiance_cache_passes.h"
 
-namespace Core
+namespace Render
 {
 struct DDGIParams;
 struct LocalDDGIVolume;
@@ -51,7 +51,7 @@ struct DDGICascades
  * @param previous cascades used last frame, for frozen windows on skipped cascades and local slot stickiness
  * @param frameNumber
  */
-DDGICascades ComputeDDGICascades(const Core::DDGIParams& params, const glm::vec3& cameraPosition, const Core::LocalDDGIVolume* localVolumes, uint32_t localVolumeCount, const DDGICascades& previous, uint64_t frameNumber, bool bFreeze);
+DDGICascades ComputeDDGICascades(const Render::DDGIParams& params, const glm::vec3& cameraPosition, const Render::LocalDDGIVolume* localVolumes, uint32_t localVolumeCount, const DDGICascades& previous, uint64_t frameNumber, bool bFreeze);
 
 /**
  * Invalid when nothing was recorded; the caller treats that as a cold start. framerateScale = fps / 60.
@@ -74,7 +74,7 @@ DDGICascades ComputeDDGICascades(const Core::DDGIParams& params, const glm::vec3
  * @param framerateScale fps / 60
  * @return invalid when nothing was recorded (no TLAS or geometry yet); the caller treats the next frame as a cold start
  */
-DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineManager, Core::Arena& arena, const SceneResources& scene, const WorldGridFrame& worldGrid, const Core::DDGIParams& params, const DDGICascades& cascades, const DDGICascades& previous, int32_t skyboxIndex, float iblIntensity, uint64_t frameNumber, bool bBounceOnly, const RadianceCacheFrame& radianceCache, uint32_t reflectionProbeCount, bool bReflectionProbeBruteForce, const glm::vec3& gridCamPos, float framerateScale);
+DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineManager, Core::Arena& arena, const SceneResources& scene, const WorldGridFrame& worldGrid, const Render::DDGIParams& params, const DDGICascades& cascades, const DDGICascades& previous, int32_t skyboxIndex, float iblIntensity, uint64_t frameNumber, bool bBounceOnly, const RadianceCacheFrame& radianceCache, uint32_t reflectionProbeCount, bool bReflectionProbeBruteForce, const glm::vec3& gridCamPos, float framerateScale);
 
 /**
  * debugCascade: -1 all entries tinted, -2 locals only, >= 0 that entry untinted. probeDebugMode: 0 irradiance, 1 visibility, 2 flat volume tint.

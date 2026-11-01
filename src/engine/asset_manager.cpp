@@ -7,10 +7,10 @@
 #include <algorithm>
 #include <chrono>
 
-#include "asset-load/async_asset_load_manager.h"
-#include "asset-load/resources/environment_map/environment_map_format.h"
-#include "asset-load/resources/environment_map/probe_format.h"
-#include "asset-load/resources/font/font_format.h"
+#include "assets/async_asset_load_manager.h"
+#include "assets/resources/environment_map/environment_map_format.h"
+#include "assets/resources/environment_map/probe_format.h"
+#include "assets/resources/font/font_format.h"
 #include "resources/prefab/prefab_format.h"
 #include "resources/scene/scene_format.h"
 #include "resources/scene/play_format.h"
@@ -19,12 +19,12 @@
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 #include "render/resource_manager.h"
-#include "asset-load/resources/model/model_format.h"
-#include "asset-load/resources/physics/collider_generation.h"
+#include "assets/resources/model/model_format.h"
+#include "assets/resources/physics/collider_generation.h"
 
 namespace Engine
 {
-AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineContext* ctx, AssetLoad::AsyncAssetLoadManager* assetLoadManager, Render::ResourceManager* resourceManager)
+AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineContext* ctx, Assets::AsyncAssetLoadManager* assetLoadManager, Render::ResourceManager* resourceManager)
     : memoryManager(&memoryManager), ctx(ctx), assetLoadManager(assetLoadManager), resourceManager(resourceManager),
       changedModelIds(&memoryManager.Assets(), Core::AllocTag::AssetManager),
       changedTextureIds(&memoryManager.Assets(), Core::AllocTag::AssetManager),
@@ -70,15 +70,15 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
 
     RegisterProceduralTextures();
 
-    Texture* whiteTex = LoadTexture(FindTextureByName("engine_default_white"));
+    Assets::Texture* whiteTex = LoadTexture(FindTextureByName("engine_default_white"));
     assert(whiteTex && whiteTex->bindlessHandle.index == WHITE_IMAGE_BINDLESS_INDEX);
 
-    Texture* errorTex = LoadTexture(FindTextureByName("engine_default_error"));
+    Assets::Texture* errorTex = LoadTexture(FindTextureByName("engine_default_error"));
     assert(errorTex && errorTex->bindlessHandle.index == ERROR_IMAGE_BINDLESS_INDEX);
 
-    TextureID brdfLutID = FindTextureByName("brdf_lut");
+    Assets::TextureID brdfLutID = FindTextureByName("brdf_lut");
     if (brdfLutID.IsValid()) {
-        Texture* brdfTex = LoadTexture(brdfLutID);
+        Assets::Texture* brdfTex = LoadTexture(brdfLutID);
         assert(brdfTex && brdfTex->bindlessHandle.index == BRDF_LUT_BINDLESS_INDEX);
     }
     else {
@@ -87,9 +87,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Default brdf_lut does not exist, please regenerate and restart the engine");
     }
 
-    TextureID smilingFriendID = FindTextureByName("smiling_friend");
+    Assets::TextureID smilingFriendID = FindTextureByName("smiling_friend");
     if (smilingFriendID.IsValid()) {
-        Texture* smilingTex = LoadTexture(smilingFriendID);
+        Assets::Texture* smilingTex = LoadTexture(smilingFriendID);
         assert(smilingTex && smilingTex->bindlessHandle.index == SMILING_FRIENDS_BINDLESS_INDEX);
     }
     else {
@@ -98,9 +98,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Default smiling friend logo does not exist, please regenerate and restart the engine");
     }
 
-    TextureID smaaArea = FindTextureByName("smaa_area");
+    Assets::TextureID smaaArea = FindTextureByName("smaa_area");
     if (smaaArea.IsValid()) {
-        Texture* smaaAreaTex = LoadTexture(smaaArea);
+        Assets::Texture* smaaAreaTex = LoadTexture(smaaArea);
         assert(smaaAreaTex && smaaAreaTex->bindlessHandle.index == SMAA_AREA_BINDLESS_INDEX);
     }
     else {
@@ -108,9 +108,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
         LOG_CRITICAL(Asset, "Default SMAA Area logo does not exist, please regenerate and restart the engine");
     }
-    TextureID smaaSearch = FindTextureByName("smaa_search");
+    Assets::TextureID smaaSearch = FindTextureByName("smaa_search");
     if (smaaSearch.IsValid()) {
-        Texture* smaaSearchTex = LoadTexture(smaaSearch);
+        Assets::Texture* smaaSearchTex = LoadTexture(smaaSearch);
         assert(smaaSearchTex && smaaSearchTex->bindlessHandle.index == SMAA_SEARCH_BINDLESS_INDEX);
     }
     else {
@@ -119,9 +119,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Default SMAA Search logo does not exist, please regenerate and restart the engine");
     }
 
-    TextureID spritePointLight = FindTextureByName("sprite_point_light");
+    Assets::TextureID spritePointLight = FindTextureByName("sprite_point_light");
     if (spritePointLight.IsValid()) {
-        Texture* spritePointLightTex = LoadTexture(spritePointLight);
+        Assets::Texture* spritePointLightTex = LoadTexture(spritePointLight);
         assert(spritePointLightTex && spritePointLightTex->bindlessHandle.index == SPRITE_POINT_LIGHT_BINDLESS_INDEX);
     }
     else {
@@ -129,9 +129,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Sprite texture sprite_point_light does not exist, please generate and restart the engine");
     }
 
-    TextureID spriteAreaLight = FindTextureByName("sprite_area_light");
+    Assets::TextureID spriteAreaLight = FindTextureByName("sprite_area_light");
     if (spriteAreaLight.IsValid()) {
-        Texture* spriteAreaLightTex = LoadTexture(spriteAreaLight);
+        Assets::Texture* spriteAreaLightTex = LoadTexture(spriteAreaLight);
         assert(spriteAreaLightTex && spriteAreaLightTex->bindlessHandle.index == SPRITE_AREA_LIGHT_BINDLESS_INDEX);
     }
     else {
@@ -139,9 +139,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Sprite texture sprite_area_light does not exist, please generate and restart the engine");
     }
 
-    TextureID spriteDirectionalLight = FindTextureByName("sprite_directional_light");
+    Assets::TextureID spriteDirectionalLight = FindTextureByName("sprite_directional_light");
     if (spriteDirectionalLight.IsValid()) {
-        Texture* spriteDirectionalLightTex = LoadTexture(spriteDirectionalLight);
+        Assets::Texture* spriteDirectionalLightTex = LoadTexture(spriteDirectionalLight);
         assert(spriteDirectionalLightTex && spriteDirectionalLightTex->bindlessHandle.index == SPRITE_DIRECTIONAL_LIGHT_BINDLESS_INDEX);
     }
     else {
@@ -149,9 +149,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Sprite texture sprite_directional_light does not exist, please generate and restart the engine");
     }
 
-    TextureID blueNoise = FindTextureByName("blue_noise");
+    Assets::TextureID blueNoise = FindTextureByName("blue_noise");
     if (blueNoise.IsValid()) {
-        Texture* blueNoiseTex = LoadTexture(blueNoise);
+        Assets::Texture* blueNoiseTex = LoadTexture(blueNoise);
         assert(blueNoiseTex && blueNoiseTex->bindlessHandle.index == BLUE_NOISE_BINDLESS_INDEX);
     }
     else {
@@ -159,9 +159,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Blue noise texture does not exist, please regenerate and restart the engine");
     }
 
-    TextureID spriteReflectionProbe = FindTextureByName("sprite_reflection_probe");
+    Assets::TextureID spriteReflectionProbe = FindTextureByName("sprite_reflection_probe");
     if (spriteReflectionProbe.IsValid()) {
-        Texture* spriteReflectionProbeTex = LoadTexture(spriteReflectionProbe);
+        Assets::Texture* spriteReflectionProbeTex = LoadTexture(spriteReflectionProbe);
         assert(spriteReflectionProbeTex && spriteReflectionProbeTex->bindlessHandle.index == SPRITE_REFLECTION_PROBE_BINDLESS_INDEX);
     }
     else {
@@ -169,9 +169,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Sprite texture sprite_reflection_probe does not exist, please generate and restart the engine");
     }
 
-    TextureID spriteDDGIVolume = FindTextureByName("sprite_ddgi_volume");
+    Assets::TextureID spriteDDGIVolume = FindTextureByName("sprite_ddgi_volume");
     if (spriteDDGIVolume.IsValid()) {
-        Texture* spriteDDGIVolumeTex = LoadTexture(spriteDDGIVolume);
+        Assets::Texture* spriteDDGIVolumeTex = LoadTexture(spriteDDGIVolume);
         assert(spriteDDGIVolumeTex && spriteDDGIVolumeTex->bindlessHandle.index == SPRITE_DDGI_VOLUME_BINDLESS_INDEX);
     }
     else {
@@ -179,9 +179,9 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Sprite texture sprite_ddgi_volume does not exist, please generate and restart the engine");
     }
 
-    TextureID spritePostProcessVolume = FindTextureByName("sprite_post_process_volume");
+    Assets::TextureID spritePostProcessVolume = FindTextureByName("sprite_post_process_volume");
     if (spritePostProcessVolume.IsValid()) {
-        Texture* spritePostProcessVolumeTex = LoadTexture(spritePostProcessVolume);
+        Assets::Texture* spritePostProcessVolumeTex = LoadTexture(spritePostProcessVolume);
         assert(spritePostProcessVolumeTex && spritePostProcessVolumeTex->bindlessHandle.index == SPRITE_POST_PROCESS_VOLUME_BINDLESS_INDEX);
     }
     else {
@@ -194,28 +194,28 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LoadFont(roboto);
     }
 
-    SamplerDesc defaultLinearSamplerDesc{};
+    Assets::SamplerDesc defaultLinearSamplerDesc{};
     defaultLinearSamplerDesc.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     defaultLinearSamplerDesc.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     defaultLinearSamplerDesc.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    Sampler* defaultLinear = LoadSampler(defaultLinearSamplerDesc);
+    Assets::Sampler* defaultLinear = LoadSampler(defaultLinearSamplerDesc);
     assert(defaultLinear && defaultLinear->bindlessHandle.index == ASSET_SAMPLER_LINEAR_BINDLESS_INDEX);
 
-    SamplerDesc defaultNearestSamplerDesc{};
+    Assets::SamplerDesc defaultNearestSamplerDesc{};
     defaultNearestSamplerDesc.magFilter = VK_FILTER_NEAREST;
     defaultNearestSamplerDesc.minFilter = VK_FILTER_NEAREST;
     defaultNearestSamplerDesc.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     defaultNearestSamplerDesc.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     defaultNearestSamplerDesc.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    Sampler* defaultNearest = LoadSampler(defaultNearestSamplerDesc);
+    Assets::Sampler* defaultNearest = LoadSampler(defaultNearestSamplerDesc);
     assert(defaultNearest && defaultNearest->bindlessHandle.index == ASSET_SAMPLER_NEAREST_BINDLESS_INDEX);
 }
 
 
 AssetManager::~AssetManager()
 {
-    models.ForEach([this](StaticModelHandle, StaticModel& model) {
-        if (model.modelLoadState == StaticModel::ModelLoadState::Loaded) {
+    models.ForEach([this](Assets::StaticModelHandle, Assets::StaticModel& model) {
+        if (model.modelLoadState == Assets::StaticModel::ModelLoadState::Loaded) {
             model.modelData.Reset(resourceManager);
         }
     });
@@ -321,25 +321,25 @@ bool AssetManager::DeletePrefab(StringID prefabId)
     return true;
 }
 
-StaticModelHandle AssetManager::LoadModel(ModelID modelId)
+Assets::StaticModelHandle AssetManager::LoadModel(Assets::ModelID modelId)
 {
     const CachedModelMetadata* meta = modelCache.Find(modelId);
     if (meta == nullptr) {
         LOG_ERROR(Asset, "Model '{}' not found in registry", modelId.id);
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
 
-    const auto [handle, model, bCreated] = models.Acquire(modelId, [&](StaticModel& m, StaticModelHandle h) {
+    const auto [handle, model, bCreated] = models.Acquire(modelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle h) {
         m.selfHandle = h;
         m.name = meta->name;
         m.source = meta->source;
         m.uncompressedBodySize = meta->uncompressedBodySize;
         m.modelId = modelId;
-        m.modelLoadState = StaticModel::ModelLoadState::NotLoaded;
+        m.modelLoadState = Assets::StaticModel::ModelLoadState::NotLoaded;
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate model slot for: {}", meta->name.c_str());
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     if (!bCreated) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
@@ -356,7 +356,7 @@ StaticModelHandle AssetManager::LoadModel(ModelID modelId)
     return handle;
 }
 
-StaticModelHandle AssetManager::LoadProceduralModel(const ProceduralParams& params, const ProceduralRepeat& repeat)
+Assets::StaticModelHandle AssetManager::LoadProceduralModel(const Assets::ProceduralParams& params, const Assets::ProceduralRepeat& repeat)
 {
     HashBuilder h;
     h.Add(params.index());
@@ -369,20 +369,20 @@ StaticModelHandle AssetManager::LoadProceduralModel(const ProceduralParams& para
         h.Add(&repeat, sizeof(repeat));
     }
 
-    const ModelID proceduralModelId{h.Finish()};
+    const Assets::ModelID proceduralModelId{h.Finish()};
 
     static std::atomic<int32_t> proceduralCounter{0};
-    const auto [handle, model, bCreated] = models.Acquire(proceduralModelId, [&](StaticModel& m, StaticModelHandle mh) {
+    const auto [handle, model, bCreated] = models.Acquire(proceduralModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle mh) {
         m.selfHandle = mh;
         m.name = Core::InlineString<128>::Format("Procedural Mesh %d", proceduralCounter.fetch_add(1, std::memory_order_relaxed));
         m.modelId = proceduralModelId;
         m.proceduralParams = params;
-        m.proceduralRepeat = repeat.IsActive() ? repeat : ProceduralRepeat{};
-        m.modelLoadState = StaticModel::ModelLoadState::NotLoaded;
+        m.proceduralRepeat = repeat.IsActive() ? repeat : Assets::ProceduralRepeat{};
+        m.modelLoadState = Assets::StaticModel::ModelLoadState::NotLoaded;
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate model slot for: {}", proceduralModelId.id);
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     if (!bCreated) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
@@ -399,7 +399,7 @@ StaticModelHandle AssetManager::LoadProceduralModel(const ProceduralParams& para
     return handle;
 }
 
-static uint64_t HashSplineParams(const SplineParams& params)
+static uint64_t HashSplineParams(const Assets::SplineParams& params)
 {
     HashBuilder h;
     h.Add(params.spline.points.Data(), params.spline.points.Size() * sizeof(Core::SplinePoint));
@@ -441,11 +441,11 @@ static uint64_t HashSplineParams(const SplineParams& params)
     return h.Finish();
 }
 
-StaticModelHandle AssetManager::LoadSplineModel(const SplineParams& params)
+Assets::StaticModelHandle AssetManager::LoadSplineModel(const Assets::SplineParams& params)
 {
-    const ModelID splineModelId{HashSplineParams(params)};
+    const Assets::ModelID splineModelId{HashSplineParams(params)};
 
-    if (const StaticModelHandle existing = models.AddRef(splineModelId); existing.IsValid()) {
+    if (const Assets::StaticModelHandle existing = models.AddRef(splineModelId); existing.IsValid()) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Spline model already loaded: {}, refCount: {}", splineModelId.id, models.RefCount(existing));
         }
@@ -453,25 +453,25 @@ StaticModelHandle AssetManager::LoadSplineModel(const SplineParams& params)
     }
 
     const auto paramsHandle = splineParamsPool.Add();
-    SplineParams* pooledParams = splineParamsPool.Get(paramsHandle);
+    Assets::SplineParams* pooledParams = splineParamsPool.Get(paramsHandle);
     if (pooledParams == nullptr) {
         LOG_ERROR(Asset, "Spline params pool exhausted ({} live spline models/colliders)", MAX_POOLED_SPLINE_PARAMS);
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     *pooledParams = params;
 
     static std::atomic<int32_t> splineCounter{0};
-    const auto [handle, model, bCreated] = models.Acquire(splineModelId, [&](StaticModel& m, StaticModelHandle h) {
+    const auto [handle, model, bCreated] = models.Acquire(splineModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle h) {
         m.selfHandle = h;
         m.name = Core::InlineString<128>::Format("Spline Mesh %d", splineCounter.fetch_add(1, std::memory_order_relaxed));
         m.modelId = splineModelId;
         m.splineParams = pooledParams;
-        m.modelLoadState = StaticModel::ModelLoadState::NotLoaded;
+        m.modelLoadState = Assets::StaticModel::ModelLoadState::NotLoaded;
     });
     if (!bCreated) { splineParamsPool.Remove(paramsHandle); }
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate model slot for spline");
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -482,13 +482,13 @@ StaticModelHandle AssetManager::LoadSplineModel(const SplineParams& params)
     return handle;
 }
 
-StaticModelHandle AssetManager::LoadModuleModel(const ModuleParams& params)
+Assets::StaticModelHandle AssetManager::LoadModuleModel(const Assets::ModuleParams& params)
 {
     constexpr uint8_t kind = 77;
     HashBuilder h;
     h.Add(kind);
     h.Add(params.parts.Size());
-    for (const ModulePart& part : params.parts) {
+    for (const Assets::ModulePart& part : params.parts) {
         h.Add(part.shape.index());
         std::visit([&h]<typename T0>(const T0& v) {
             if constexpr (!std::is_same_v<std::decay_t<T0>, std::monostate>) {
@@ -500,9 +500,9 @@ StaticModelHandle AssetManager::LoadModuleModel(const ModuleParams& params)
         h.Add(part.materialSlot);
     }
 
-    const ModelID moduleModelId{h.Finish()};
+    const Assets::ModelID moduleModelId{h.Finish()};
 
-    if (const StaticModelHandle existing = models.AddRef(moduleModelId); existing.IsValid()) {
+    if (const Assets::StaticModelHandle existing = models.AddRef(moduleModelId); existing.IsValid()) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Module model already loaded: {}, refCount: {}", moduleModelId.id, models.RefCount(existing));
         }
@@ -510,25 +510,25 @@ StaticModelHandle AssetManager::LoadModuleModel(const ModuleParams& params)
     }
 
     const auto paramsHandle = moduleParamsPool.Add();
-    ModuleParams* pooledParams = moduleParamsPool.Get(paramsHandle);
+    Assets::ModuleParams* pooledParams = moduleParamsPool.Get(paramsHandle);
     if (pooledParams == nullptr) {
         LOG_ERROR(Asset, "Module params pool exhausted ({} live module models)", MAX_LOADED_MODULE_MODELS);
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     *pooledParams = params;
 
     static std::atomic<int32_t> moduleCounter{0};
-    const auto [handle, model, bCreated] = models.Acquire(moduleModelId, [&](StaticModel& m, StaticModelHandle mh) {
+    const auto [handle, model, bCreated] = models.Acquire(moduleModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle mh) {
         m.selfHandle = mh;
         m.name = Core::InlineString<128>::Format("Module Mesh %d", moduleCounter.fetch_add(1, std::memory_order_relaxed));
         m.modelId = moduleModelId;
         m.moduleParams = pooledParams;
-        m.modelLoadState = StaticModel::ModelLoadState::NotLoaded;
+        m.modelLoadState = Assets::StaticModel::ModelLoadState::NotLoaded;
     });
     if (!bCreated) { moduleParamsPool.Remove(paramsHandle); }
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate model slot for module");
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -539,7 +539,7 @@ StaticModelHandle AssetManager::LoadModuleModel(const ModuleParams& params)
     return handle;
 }
 
-StaticModelHandle AssetManager::LoadText3DModel(FontID fontId, const Core::InlineString<256>& text, float depth, float flatness, float tracking, float scale, bool bSmoothNormals, Text3DAlign align, Text3DAnchor anchor, float wrapWidth, float bendRadius)
+Assets::StaticModelHandle AssetManager::LoadText3DModel(Assets::FontID fontId, const Core::InlineString<256>& text, float depth, float flatness, float tracking, float scale, bool bSmoothNormals, Assets::Text3DAlign align, Assets::Text3DAnchor anchor, float wrapWidth, float bendRadius)
 {
     assert(!IsFontFrozen(fontId) && "LoadText3DModel called with a frozen font. You should freeze-gate (IsFontFrozen) before generating");
 
@@ -560,9 +560,9 @@ StaticModelHandle AssetManager::LoadText3DModel(FontID fontId, const Core::Inlin
         h.Add(bendRadius);
     }
 
-    const ModelID textModelId{h.Finish()};
+    const Assets::ModelID textModelId{h.Finish()};
 
-    if (const StaticModelHandle existing = models.AddRef(textModelId); existing.IsValid()) {
+    if (const Assets::StaticModelHandle existing = models.AddRef(textModelId); existing.IsValid()) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Text3D model already loaded: {}, refCount: {}", textModelId.id, models.RefCount(existing));
         }
@@ -570,20 +570,20 @@ StaticModelHandle AssetManager::LoadText3DModel(FontID fontId, const Core::Inlin
     }
 
     const auto paramsHandle = text3DParamsPool.Add();
-    Text3DParams* pooledParams = text3DParamsPool.Get(paramsHandle);
+    Assets::Text3DParams* pooledParams = text3DParamsPool.Get(paramsHandle);
     if (pooledParams == nullptr) {
         LOG_ERROR(Asset, "Text3D params pool exhausted ({} live text3D models/colliders)", MAX_POOLED_TEXT3D_PARAMS);
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
 
-    FontHandle fontHandle = LoadFont(fontId);
+    Assets::FontHandle fontHandle = LoadFont(fontId);
     if (!fontHandle.IsValid()) {
         LOG_ERROR(Asset, "LoadText3DModel: font {} could not be loaded", fontId.id);
         text3DParamsPool.Remove(paramsHandle);
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
 
-    Text3DParams& params = *pooledParams;
+    Assets::Text3DParams& params = *pooledParams;
     params.fontId = fontId.id;
     params.text = text;
     params.depth = depth;
@@ -598,14 +598,14 @@ StaticModelHandle AssetManager::LoadText3DModel(FontID fontId, const Core::Inlin
     params.font = GetFont(fontHandle);
 
     static std::atomic<int32_t> text3DCounter{0};
-    const auto [handle, model, bCreated] = models.Acquire(textModelId, [&](StaticModel& m, StaticModelHandle mh) {
+    const auto [handle, model, bCreated] = models.Acquire(textModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle mh) {
         m.selfHandle = mh;
         m.name = Core::InlineString<128>::Format("Text3D Mesh %d", text3DCounter.fetch_add(1, std::memory_order_relaxed));
         m.modelId = textModelId;
         m.text3DParams = pooledParams;
         // Generation-scoped font ref: hand the model the ref we took so the worker can read the glyph contours; it keeps the font resident until the model finalizes (released in ResolveLoads).
         m.text3DFontHandle = fontHandle;
-        m.modelLoadState = StaticModel::ModelLoadState::NotLoaded;
+        m.modelLoadState = Assets::StaticModel::ModelLoadState::NotLoaded;
     });
     if (!bCreated) {
         text3DParamsPool.Remove(paramsHandle);
@@ -613,7 +613,7 @@ StaticModelHandle AssetManager::LoadText3DModel(FontID fontId, const Core::Inlin
     }
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate model slot for 3D text");
-        return StaticModelHandle::INVALID;
+        return Assets::StaticModelHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -624,17 +624,17 @@ StaticModelHandle AssetManager::LoadText3DModel(FontID fontId, const Core::Inlin
     return handle;
 }
 
-StaticModel* AssetManager::GetModel(StaticModelHandle handle)
+Assets::StaticModel* AssetManager::GetModel(Assets::StaticModelHandle handle)
 {
     return models.Get(handle);
 }
 
-const StaticModel* AssetManager::GetModel(StaticModelHandle handle) const
+const Assets::StaticModel* AssetManager::GetModel(Assets::StaticModelHandle handle) const
 {
     return models.Get(handle);
 }
 
-void AssetManager::UnloadModel(StaticModelHandle handle)
+void AssetManager::UnloadModel(Assets::StaticModelHandle handle)
 {
     if (!models.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload invalid model handle");
@@ -646,60 +646,60 @@ void AssetManager::UnloadModel(StaticModelHandle handle)
     }
 }
 
-void AssetManager::FreezeModel(ModelID modelId)
+void AssetManager::FreezeModel(Assets::ModelID modelId)
 {
     if (!IsModelFrozen(modelId)) { frozenModelIds.PushBack(modelId); }
 }
 
-void AssetManager::UnfreezeModel(ModelID modelId)
+void AssetManager::UnfreezeModel(Assets::ModelID modelId)
 {
     frozenModelIds.RemoveFirst(modelId);
 }
 
-bool AssetManager::IsModelFrozen(ModelID modelId) const
+bool AssetManager::IsModelFrozen(Assets::ModelID modelId) const
 {
-    for (const ModelID& id : frozenModelIds) {
+    for (const Assets::ModelID& id : frozenModelIds) {
         if (id == modelId) { return true; }
     }
     return false;
 }
 
-PhysicsColliderHandle AssetManager::LoadSplineCollider(const SplineParams& params, bool bHollow)
+Assets::PhysicsColliderHandle AssetManager::LoadSplineCollider(const Assets::SplineParams& params, bool bHollow)
 {
-    const bool bHollowMesh = bHollow && CanBuildHollowSplineCollider(params);
-    const PhysicsColliderKind kind = bHollowMesh ? PhysicsColliderKind::TriangleMesh : PhysicsColliderKind::Compound;
+    const bool bHollowMesh = bHollow && Assets::CanBuildHollowSplineCollider(params);
+    const Assets::PhysicsColliderKind kind = bHollowMesh ? Assets::PhysicsColliderKind::TriangleMesh : Assets::PhysicsColliderKind::Compound;
     HashBuilder h;
     h.Add(HashSplineParams(params));
     h.Add(static_cast<uint8_t>(kind));
 
-    const PhysicsColliderID colliderId{h.Finish()};
+    const Assets::PhysicsColliderID colliderId{h.Finish()};
 
-    if (const PhysicsColliderHandle existing = colliders.AddRef(colliderId); existing.IsValid()) {
+    if (const Assets::PhysicsColliderHandle existing = colliders.AddRef(colliderId); existing.IsValid()) {
         return existing;
     }
 
     const auto paramsHandle = splineParamsPool.Add();
-    SplineParams* pooledParams = splineParamsPool.Get(paramsHandle);
+    Assets::SplineParams* pooledParams = splineParamsPool.Get(paramsHandle);
     if (pooledParams == nullptr) {
         LOG_ERROR(Asset, "Spline params pool exhausted ({} live spline models/colliders)", MAX_POOLED_SPLINE_PARAMS);
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
     *pooledParams = params;
 
     static std::atomic<int32_t> splineColliderCounter{0};
-    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](PhysicsColliderAsset& c, PhysicsColliderHandle ch) {
+    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Spline Collider %d", splineColliderCounter.fetch_add(1, std::memory_order_relaxed));
         c.colliderId = colliderId;
         c.kind = kind;
         c.splineParams = pooledParams;
         c.bSplineHollow = bHollowMesh;
-        c.loadState = PhysicsColliderAsset::LoadState::NotLoaded;
+        c.loadState = Assets::PhysicsColliderAsset::LoadState::NotLoaded;
     });
     if (!bCreated) { splineParamsPool.Remove(paramsHandle); }
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate collider slot for spline");
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -707,7 +707,7 @@ PhysicsColliderHandle AssetManager::LoadSplineCollider(const SplineParams& param
     return handle;
 }
 
-PhysicsColliderHandle AssetManager::LoadProceduralCollider(const ProceduralParams& params, const ProceduralRepeat& repeat)
+Assets::PhysicsColliderHandle AssetManager::LoadProceduralCollider(const Assets::ProceduralParams& params, const Assets::ProceduralRepeat& repeat)
 {
     HashBuilder h;
     h.Add(params.index());
@@ -722,24 +722,24 @@ PhysicsColliderHandle AssetManager::LoadProceduralCollider(const ProceduralParam
     constexpr uint8_t domain = 1;
     h.Add(domain);
 
-    const PhysicsColliderID colliderId{h.Finish()};
+    const Assets::PhysicsColliderID colliderId{h.Finish()};
 
     static std::atomic<int32_t> proceduralColliderCounter{0};
-    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](PhysicsColliderAsset& c, PhysicsColliderHandle ch) {
+    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Procedural Collider %d", proceduralColliderCounter.fetch_add(1, std::memory_order_relaxed));
         c.colliderId = colliderId;
         c.proceduralParams = params;
-        c.proceduralRepeat = repeat.IsActive() ? repeat : ProceduralRepeat{};
+        c.proceduralRepeat = repeat.IsActive() ? repeat : Assets::ProceduralRepeat{};
 
         // Analytics are either Compound or Convex Hull (determined in the load slot). Exotics are concave and must use triangle mesh (not allowed to be dynamic)
-        const bool bAnalytic = CanBuildProceduralCollider(params);
-        c.kind = bAnalytic ? PhysicsColliderKind::Compound : PhysicsColliderKind::TriangleMesh;
-        c.loadState = PhysicsColliderAsset::LoadState::NotLoaded;
+        const bool bAnalytic = Assets::CanBuildProceduralCollider(params);
+        c.kind = bAnalytic ? Assets::PhysicsColliderKind::Compound : Assets::PhysicsColliderKind::TriangleMesh;
+        c.loadState = Assets::PhysicsColliderAsset::LoadState::NotLoaded;
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate collider slot for procedural shape");
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -747,12 +747,12 @@ PhysicsColliderHandle AssetManager::LoadProceduralCollider(const ProceduralParam
     return handle;
 }
 
-PhysicsColliderHandle AssetManager::LoadModelCollider(Engine::ModelID sourceModelId, PhysicsColliderKind kind, uint32_t nodeIndex)
+Assets::PhysicsColliderHandle AssetManager::LoadModelCollider(Assets::ModelID sourceModelId, Assets::PhysicsColliderKind kind, uint32_t nodeIndex)
 {
     const CachedModelMetadata* meta = modelCache.Find(sourceModelId);
     if (meta == nullptr) {
         LOG_ERROR(Asset, "Model '{}' not found in registry for collider", sourceModelId.id);
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
     if (nodeIndex != ~0u && nodeIndex >= meta->nodes.Size()) {
         nodeIndex = ~0u;
@@ -767,10 +767,10 @@ PhysicsColliderHandle AssetManager::LoadModelCollider(Engine::ModelID sourceMode
         h.Add(nodeIndex);
     }
 
-    const PhysicsColliderID colliderId{h.Finish()};
+    const Assets::PhysicsColliderID colliderId{h.Finish()};
 
     static std::atomic<int32_t> modelColliderCounter{0};
-    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](PhysicsColliderAsset& c, PhysicsColliderHandle ch) {
+    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Model Collider %d", modelColliderCounter.fetch_add(1, std::memory_order_relaxed));
         c.colliderId = colliderId;
@@ -778,11 +778,11 @@ PhysicsColliderHandle AssetManager::LoadModelCollider(Engine::ModelID sourceMode
         c.sourceModelId = sourceModelId;
         c.sourceNodeIndex = nodeIndex;
         c.source = meta->source;
-        c.loadState = PhysicsColliderAsset::LoadState::NotLoaded;
+        c.loadState = Assets::PhysicsColliderAsset::LoadState::NotLoaded;
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate collider slot for model");
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -790,7 +790,7 @@ PhysicsColliderHandle AssetManager::LoadModelCollider(Engine::ModelID sourceMode
     return handle;
 }
 
-PhysicsColliderHandle AssetManager::LoadText3DCollider(FontID fontId, const Core::InlineString<256>& text, float depth, float flatness, float tracking, float scale, bool bSmoothNormals, Text3DAlign align, Text3DAnchor anchor, float wrapWidth, float bendRadius, bool bPrecise)
+Assets::PhysicsColliderHandle AssetManager::LoadText3DCollider(Assets::FontID fontId, const Core::InlineString<256>& text, float depth, float flatness, float tracking, float scale, bool bSmoothNormals, Assets::Text3DAlign align, Assets::Text3DAnchor anchor, float wrapWidth, float bendRadius, bool bPrecise)
 {
     assert(!IsFontFrozen(fontId) && "LoadText3DCollider called with a frozen font. Freeze-gate (IsFontFrozen) before generating");
 
@@ -811,32 +811,32 @@ PhysicsColliderHandle AssetManager::LoadText3DCollider(FontID fontId, const Core
         h.Add(bendRadius);
     }
     h.Add(bPrecise);
-    const PhysicsColliderKind kind = bPrecise ? PhysicsColliderKind::TriangleMesh : PhysicsColliderKind::Compound;
+    const Assets::PhysicsColliderKind kind = bPrecise ? Assets::PhysicsColliderKind::TriangleMesh : Assets::PhysicsColliderKind::Compound;
     h.Add(static_cast<uint8_t>(kind));
     constexpr uint8_t domain = 3;
     h.Add(domain);
 
-    const PhysicsColliderID colliderId{h.Finish()};
+    const Assets::PhysicsColliderID colliderId{h.Finish()};
 
-    if (const PhysicsColliderHandle existing = colliders.AddRef(colliderId); existing.IsValid()) {
+    if (const Assets::PhysicsColliderHandle existing = colliders.AddRef(colliderId); existing.IsValid()) {
         return existing;
     }
 
     const auto paramsHandle = text3DParamsPool.Add();
-    Text3DParams* pooledParams = text3DParamsPool.Get(paramsHandle);
+    Assets::Text3DParams* pooledParams = text3DParamsPool.Get(paramsHandle);
     if (pooledParams == nullptr) {
         LOG_ERROR(Asset, "Text3D params pool exhausted ({} live text3D models/colliders)", MAX_POOLED_TEXT3D_PARAMS);
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
 
-    FontHandle fontHandle = LoadFont(fontId);
+    Assets::FontHandle fontHandle = LoadFont(fontId);
     if (!fontHandle.IsValid()) {
         LOG_ERROR(Asset, "LoadText3DCollider: font {} could not be loaded", fontId.id);
         text3DParamsPool.Remove(paramsHandle);
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
 
-    Text3DParams& params = *pooledParams;
+    Assets::Text3DParams& params = *pooledParams;
     params.fontId = fontId.id;
     params.text = text;
     params.depth = depth;
@@ -851,7 +851,7 @@ PhysicsColliderHandle AssetManager::LoadText3DCollider(FontID fontId, const Core
     params.font = GetFont(fontHandle);
 
     static std::atomic<int32_t> text3DColliderCounter{0};
-    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](PhysicsColliderAsset& c, PhysicsColliderHandle ch) {
+    const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Text3D Collider %d", text3DColliderCounter.fetch_add(1, std::memory_order_relaxed));
         c.colliderId = colliderId;
@@ -860,7 +860,7 @@ PhysicsColliderHandle AssetManager::LoadText3DCollider(FontID fontId, const Core
         c.bPreciseText3D = bPrecise;
         // Generation-scoped font ref: the worker reads glyph plane bounds; released when the collider finalizes (ResolveLoads).
         c.text3DFontHandle = fontHandle;
-        c.loadState = PhysicsColliderAsset::LoadState::NotLoaded;
+        c.loadState = Assets::PhysicsColliderAsset::LoadState::NotLoaded;
     });
     if (!bCreated) {
         text3DParamsPool.Remove(paramsHandle);
@@ -868,7 +868,7 @@ PhysicsColliderHandle AssetManager::LoadText3DCollider(FontID fontId, const Core
     }
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate collider slot for 3D text");
-        return PhysicsColliderHandle::INVALID;
+        return Assets::PhysicsColliderHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -876,17 +876,17 @@ PhysicsColliderHandle AssetManager::LoadText3DCollider(FontID fontId, const Core
     return handle;
 }
 
-PhysicsColliderAsset* AssetManager::GetCollider(PhysicsColliderHandle handle)
+Assets::PhysicsColliderAsset* AssetManager::GetCollider(Assets::PhysicsColliderHandle handle)
 {
     return colliders.Get(handle);
 }
 
-const PhysicsColliderAsset* AssetManager::GetCollider(PhysicsColliderHandle handle) const
+const Assets::PhysicsColliderAsset* AssetManager::GetCollider(Assets::PhysicsColliderHandle handle) const
 {
     return colliders.Get(handle);
 }
 
-void AssetManager::UnloadCollider(PhysicsColliderHandle handle)
+void AssetManager::UnloadCollider(Assets::PhysicsColliderHandle handle)
 {
     if (!colliders.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload invalid collider handle");
@@ -907,10 +907,10 @@ void AssetManager::IdleLogCounter::Tick(int32_t thisTick, const char* what)
     }
 }
 
-ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuffer)
+ResolveLoadResult AssetManager::ResolveLoads(Render::FrameBuffer& stagingFrameBuffer)
 {
     ResolveLoadResult loadCounts{};
-    AssetLoad::StaticModelLoadComplete complete{};
+    Assets::StaticModelLoadComplete complete{};
     int32_t modelsThisTick{0};
     while (assetLoadManager->TryDequeueModelComplete(complete)) {
         if (complete.bSuccess) {
@@ -919,7 +919,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
                                                              complete.model->imageAcquireOps.end());
 
             complete.model->imageAcquireOps.Clear();
-            complete.model->modelLoadState = StaticModel::ModelLoadState::Loaded;
+            complete.model->modelLoadState = Assets::StaticModel::ModelLoadState::Loaded;
             complete.model->acquireFrame = ctx->currentRenderFrame;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Model load succeeded: {}", complete.model->name.c_str());
@@ -929,16 +929,16 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
         }
         else {
             complete.model->imageAcquireOps.Clear();
-            complete.model->modelLoadState = StaticModel::ModelLoadState::FailedToLoad;
+            complete.model->modelLoadState = Assets::StaticModel::ModelLoadState::FailedToLoad;
             LOG_ERROR(Asset, "Model load failed: {}", complete.model->name.c_str());
         }
     }
 
-    AssetLoad::StaticModelLoadComplete proceduralComplete{};
+    Assets::StaticModelLoadComplete proceduralComplete{};
     while (assetLoadManager->TryDequeueProceduralModelComplete(proceduralComplete)) {
         if (proceduralComplete.bSuccess) {
             proceduralComplete.model->imageAcquireOps.Clear();
-            proceduralComplete.model->modelLoadState = StaticModel::ModelLoadState::Loaded;
+            proceduralComplete.model->modelLoadState = Assets::StaticModel::ModelLoadState::Loaded;
             proceduralComplete.model->acquireFrame = ctx->currentRenderFrame;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Procedural model generation succeeded: {}", proceduralComplete.model->name.c_str());
@@ -948,7 +948,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
         }
         else {
             proceduralComplete.model->imageAcquireOps.Clear();
-            proceduralComplete.model->modelLoadState = StaticModel::ModelLoadState::FailedToLoad;
+            proceduralComplete.model->modelLoadState = Assets::StaticModel::ModelLoadState::FailedToLoad;
             LOG_ERROR(Asset, "Procedural model generation failed: {}", proceduralComplete.model->name.c_str());
         }
         // The generation worker is done reading the font; release the generation-scoped ref (Text3D only; invalid for other procedurals).
@@ -958,10 +958,10 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
         }
     }
 
-    AssetLoad::PhysicsColliderLoadComplete colliderComplete{};
+    Assets::PhysicsColliderLoadComplete colliderComplete{};
     while (assetLoadManager->TryDequeuePhysicsColliderComplete(colliderComplete)) {
         if (colliderComplete.bSuccess) {
-            colliderComplete.collider->loadState = PhysicsColliderAsset::LoadState::Loaded;
+            colliderComplete.collider->loadState = Assets::PhysicsColliderAsset::LoadState::Loaded;
             colliderComplete.collider->acquireFrame = ctx->currentRenderFrame;
             loadCounts.colliderLoadedCount++;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
@@ -969,7 +969,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             }
         }
         else {
-            colliderComplete.collider->loadState = PhysicsColliderAsset::LoadState::FailedToLoad;
+            colliderComplete.collider->loadState = Assets::PhysicsColliderAsset::LoadState::FailedToLoad;
             LOG_ERROR(Asset, "Physics collider generation failed: {}", colliderComplete.collider->name.c_str());
         }
 
@@ -981,11 +981,11 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
 
     modelLoadLog.Tick(modelsThisTick, "model(s) loaded");
 
-    AssetLoad::TextureLoadComplete textureComplete{};
+    Assets::TextureLoadComplete textureComplete{};
     int32_t texturesThisTick{0};
     while (assetLoadManager->TryDequeueTextureComplete(textureComplete)) {
         if (textureComplete.bSuccess) {
-            textureComplete.texture->loadState = Texture::LoadState::Loaded;
+            textureComplete.texture->loadState = Assets::Texture::LoadState::Loaded;
             textureComplete.texture->acquireFrame = ctx->currentRenderFrame;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Texture load succeeded: {} (bindless index: {})", textureComplete.texture->name.c_str(), static_cast<uint32_t>(textureComplete.texture->bindlessHandle.index));
@@ -994,18 +994,18 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             texturesThisTick++;
         }
         else {
-            textureComplete.texture->loadState = Texture::LoadState::NotLoaded;
+            textureComplete.texture->loadState = Assets::Texture::LoadState::NotLoaded;
             LOG_ERROR(Asset, "Texture load failed: {}", textureComplete.texture->name.c_str());
         }
     }
 
     textureLoadLog.Tick(texturesThisTick, "texture(s) loaded");
 
-    AssetLoad::CubemapLoadComplete cubemapComplete{};
+    Assets::CubemapLoadComplete cubemapComplete{};
     int32_t cubemapsThisTick{0};
     while (assetLoadManager->TryDequeueCubemapComplete(cubemapComplete)) {
         if (cubemapComplete.bSuccess) {
-            cubemapComplete.cubemap->loadState = Cubemap::LoadState::Loaded;
+            cubemapComplete.cubemap->loadState = Assets::Cubemap::LoadState::Loaded;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Cubemap load succeeded: {} (bindless index: {})", cubemapComplete.cubemap->name.c_str(), static_cast<uint32_t>(cubemapComplete.cubemap->bindlessHandle.index));
             }
@@ -1013,30 +1013,30 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             cubemapsThisTick++;
         }
         else {
-            cubemapComplete.cubemap->loadState = Cubemap::LoadState::NotLoaded;
+            cubemapComplete.cubemap->loadState = Assets::Cubemap::LoadState::NotLoaded;
             LOG_ERROR(Asset, "Cubemap load failed: {}", cubemapComplete.cubemap->name.c_str());
         }
     }
 
     cubemapLoadLog.Tick(cubemapsThisTick, "cubemap(s) loaded");
 
-    AssetLoad::TextureArrayLoadComplete arrayComplete{};
+    Assets::TextureArrayLoadComplete arrayComplete{};
     while (assetLoadManager->TryDequeueTextureArrayComplete(arrayComplete)) {
         if (arrayComplete.bSuccess) {
-            arrayComplete.textureArray->loadState = TextureArray::LoadState::Loaded;
+            arrayComplete.textureArray->loadState = Assets::TextureArray::LoadState::Loaded;
             loadCounts.textureArrayLoadedCount++;
         }
         else {
-            arrayComplete.textureArray->loadState = TextureArray::LoadState::FailedToLoad;
+            arrayComplete.textureArray->loadState = Assets::TextureArray::LoadState::FailedToLoad;
             LOG_ERROR(Asset, "Texture array load failed: {}", arrayComplete.textureArray->name.c_str());
         }
     }
 
-    AssetLoad::SamplerLoadComplete samplerComplete{};
+    Assets::SamplerLoadComplete samplerComplete{};
     int32_t samplersThisTick{0};
     while (assetLoadManager->TryDequeueSamplerComplete(samplerComplete)) {
         if (samplerComplete.bSuccess) {
-            samplerComplete.sampler->loadState = Sampler::LoadState::Loaded;
+            samplerComplete.sampler->loadState = Assets::Sampler::LoadState::Loaded;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Sampler load succeeded (bindless index: {})", static_cast<uint32_t>(samplerComplete.sampler->bindlessHandle.index));
             }
@@ -1044,18 +1044,18 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             samplersThisTick++;
         }
         else {
-            samplerComplete.sampler->loadState = Sampler::LoadState::FailedToLoad;
+            samplerComplete.sampler->loadState = Assets::Sampler::LoadState::FailedToLoad;
             LOG_ERROR(Asset, "Sampler load failed");
         }
     }
 
     samplerLoadLog.Tick(samplersThisTick, "sampler(s) loaded");
 
-    AssetLoad::ProceduralTextureLoadComplete proceduralTexComplete{};
+    Assets::ProceduralTextureLoadComplete proceduralTexComplete{};
     int32_t proceduralTexturesThisTick{0};
     while (assetLoadManager->TryDequeueProceduralTextureComplete(proceduralTexComplete)) {
         if (proceduralTexComplete.bSuccess) {
-            proceduralTexComplete.texture->loadState = Texture::LoadState::Loaded;
+            proceduralTexComplete.texture->loadState = Assets::Texture::LoadState::Loaded;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Procedural texture generation succeeded (bindless index: {})", static_cast<uint32_t>(proceduralTexComplete.texture->bindlessHandle.index));
             }
@@ -1063,7 +1063,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             proceduralTexturesThisTick++;
         }
         else {
-            proceduralTexComplete.texture->loadState = Texture::LoadState::FailedToLoad;
+            proceduralTexComplete.texture->loadState = Assets::Texture::LoadState::FailedToLoad;
             LOG_ERROR(Asset, "Procedural texture generation failed: {:x}", proceduralTexComplete.texture->textureId.id);
         }
     }
@@ -1071,15 +1071,15 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
     proceduralTextureLoadLog.Tick(proceduralTexturesThisTick, "procedural texture(s) generated");
 
     int32_t fontsThisTick{0};
-    AssetLoad::FontCurveLoadComplete fontComplete{};
+    Assets::FontCurveLoadComplete fontComplete{};
     while (assetLoadManager->TryDequeueFontCurveComplete(fontComplete)) {
-        Font* font = fontComplete.font;
+        Assets::Font* font = fontComplete.font;
         if (fontComplete.bSuccess) {
             if (font->atlasAcquireBarrier.image != 0) {
                 stagingFrameBuffer.imageAcquireOperations.PushBack(font->atlasAcquireBarrier);
                 font->atlasAcquireBarrier = {};
             }
-            font->loadState = Font::LoadState::Loaded;
+            font->loadState = Assets::Font::LoadState::Loaded;
             if (bVerboseLogging.load(std::memory_order_relaxed)) {
                 LOG_TRACE(Asset, "Font loaded: {} (curve byte offset: {})", font->name.c_str(), font->curveByteOffset);
             }
@@ -1087,7 +1087,7 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
             fontsThisTick++;
         }
         else {
-            font->loadState = Font::LoadState::FailedToLoad;
+            font->loadState = Assets::Font::LoadState::FailedToLoad;
             LOG_ERROR(Asset, "Font curve upload failed: {}", font->name.c_str());
         }
     }
@@ -1100,69 +1100,69 @@ ResolveLoadResult AssetManager::ResolveLoads(Core::FrameBuffer& stagingFrameBuff
 void AssetManager::KickOffRetires()
 {
     const uint64_t currentFrame = ctx->currentRenderFrame;
-    constexpr uint64_t retireDelay = Core::FRAME_BUFFER_COUNT * 4;
-    textures.KickOffRetires(currentFrame, retireDelay, [](const Texture& texture) {
-        return texture.loadState == Texture::LoadState::Loaded || texture.loadState == Texture::LoadState::FailedToLoad;
+    constexpr uint64_t retireDelay = Render::FRAME_BUFFER_COUNT * 4;
+    textures.KickOffRetires(currentFrame, retireDelay, [](const Assets::Texture& texture) {
+        return texture.loadState == Assets::Texture::LoadState::Loaded || texture.loadState == Assets::Texture::LoadState::FailedToLoad;
     });
-    models.KickOffRetires(currentFrame, retireDelay, [](const StaticModel& model) {
-        return model.modelLoadState == StaticModel::ModelLoadState::Loaded || model.modelLoadState == StaticModel::ModelLoadState::FailedToLoad;
+    models.KickOffRetires(currentFrame, retireDelay, [](const Assets::StaticModel& model) {
+        return model.modelLoadState == Assets::StaticModel::ModelLoadState::Loaded || model.modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad;
     });
-    fonts.KickOffRetires(currentFrame, retireDelay, [](const Font& font) {
-        return font.loadState == Font::LoadState::Loaded || font.loadState == Font::LoadState::FailedToLoad;
+    fonts.KickOffRetires(currentFrame, retireDelay, [](const Assets::Font& font) {
+        return font.loadState == Assets::Font::LoadState::Loaded || font.loadState == Assets::Font::LoadState::FailedToLoad;
     });
-    colliders.KickOffRetires(currentFrame, retireDelay, [](const PhysicsColliderAsset& collider) {
-        return collider.loadState == PhysicsColliderAsset::LoadState::Loaded || collider.loadState == PhysicsColliderAsset::LoadState::FailedToLoad;
+    colliders.KickOffRetires(currentFrame, retireDelay, [](const Assets::PhysicsColliderAsset& collider) {
+        return collider.loadState == Assets::PhysicsColliderAsset::LoadState::Loaded || collider.loadState == Assets::PhysicsColliderAsset::LoadState::FailedToLoad;
     });
-    cubemaps.KickOffRetires(currentFrame, retireDelay, [](const Cubemap& cubemap) {
-        return cubemap.loadState != Cubemap::LoadState::Loading;
+    cubemaps.KickOffRetires(currentFrame, retireDelay, [](const Assets::Cubemap& cubemap) {
+        return cubemap.loadState != Assets::Cubemap::LoadState::Loading;
     });
-    textureArrays.KickOffRetires(currentFrame, retireDelay, [](const TextureArray& textureArray) {
-        return textureArray.loadState != TextureArray::LoadState::Loading;
+    textureArrays.KickOffRetires(currentFrame, retireDelay, [](const Assets::TextureArray& textureArray) {
+        return textureArray.loadState != Assets::TextureArray::LoadState::Loading;
     });
-    samplers.KickOffRetires(currentFrame, retireDelay, [](const Sampler&) { return true; });
+    samplers.KickOffRetires(currentFrame, retireDelay, [](const Assets::Sampler&) { return true; });
 }
 
 bool AssetManager::HasPendingLoads() const
 {
     bool bPending = false;
-    textures.ForEach([&](TextureHandle, const Texture& texture) { bPending |= texture.loadState == Texture::LoadState::Loading; });
-    models.ForEach([&](StaticModelHandle, const StaticModel& model) { bPending |= model.modelLoadState == StaticModel::ModelLoadState::NotLoaded; });
-    fonts.ForEach([&](FontHandle, const Font& font) { bPending |= font.loadState == Font::LoadState::Loading; });
-    colliders.ForEach([&](PhysicsColliderHandle, const PhysicsColliderAsset& collider) { bPending |= collider.loadState == PhysicsColliderAsset::LoadState::NotLoaded; });
-    cubemaps.ForEach([&](CubemapHandle, const Cubemap& cubemap) { bPending |= cubemap.loadState == Cubemap::LoadState::Loading; });
-    textureArrays.ForEach([&](TextureArrayHandle, const TextureArray& textureArray) { bPending |= textureArray.loadState == TextureArray::LoadState::Loading; });
+    textures.ForEach([&](Assets::TextureHandle, const Assets::Texture& texture) { bPending |= texture.loadState == Assets::Texture::LoadState::Loading; });
+    models.ForEach([&](Assets::StaticModelHandle, const Assets::StaticModel& model) { bPending |= model.modelLoadState == Assets::StaticModel::ModelLoadState::NotLoaded; });
+    fonts.ForEach([&](Assets::FontHandle, const Assets::Font& font) { bPending |= font.loadState == Assets::Font::LoadState::Loading; });
+    colliders.ForEach([&](Assets::PhysicsColliderHandle, const Assets::PhysicsColliderAsset& collider) { bPending |= collider.loadState == Assets::PhysicsColliderAsset::LoadState::NotLoaded; });
+    cubemaps.ForEach([&](Assets::CubemapHandle, const Assets::Cubemap& cubemap) { bPending |= cubemap.loadState == Assets::Cubemap::LoadState::Loading; });
+    textureArrays.ForEach([&](Assets::TextureArrayHandle, const Assets::TextureArray& textureArray) { bPending |= textureArray.loadState == Assets::TextureArray::LoadState::Loading; });
     return bPending;
 }
 
 void AssetManager::LogPendingLoads() const
 {
-    textures.ForEach([this](TextureHandle handle, const Texture& texture) {
-        if (texture.loadState == Texture::LoadState::Loading) {
+    textures.ForEach([this](Assets::TextureHandle handle, const Assets::Texture& texture) {
+        if (texture.loadState == Assets::Texture::LoadState::Loading) {
             LOG_WARN(Asset, "Pending load: texture '{}' (refCount {})", texture.name.c_str(), textures.RefCount(handle));
         }
     });
-    models.ForEach([this](StaticModelHandle handle, const StaticModel& model) {
-        if (model.modelLoadState == StaticModel::ModelLoadState::NotLoaded) {
+    models.ForEach([this](Assets::StaticModelHandle handle, const Assets::StaticModel& model) {
+        if (model.modelLoadState == Assets::StaticModel::ModelLoadState::NotLoaded) {
             LOG_WARN(Asset, "Pending load: model '{}' (refCount {})", model.name.c_str(), models.RefCount(handle));
         }
     });
-    fonts.ForEach([this](FontHandle handle, const Font& font) {
-        if (font.loadState == Font::LoadState::Loading) {
+    fonts.ForEach([this](Assets::FontHandle handle, const Assets::Font& font) {
+        if (font.loadState == Assets::Font::LoadState::Loading) {
             LOG_WARN(Asset, "Pending load: font '{}' (refCount {})", font.name.c_str(), fonts.RefCount(handle));
         }
     });
-    colliders.ForEach([this](PhysicsColliderHandle handle, const PhysicsColliderAsset& collider) {
-        if (collider.loadState == PhysicsColliderAsset::LoadState::NotLoaded) {
+    colliders.ForEach([this](Assets::PhysicsColliderHandle handle, const Assets::PhysicsColliderAsset& collider) {
+        if (collider.loadState == Assets::PhysicsColliderAsset::LoadState::NotLoaded) {
             LOG_WARN(Asset, "Pending load: collider '{}' (refCount {})", collider.name.c_str(), colliders.RefCount(handle));
         }
     });
-    cubemaps.ForEach([this](CubemapHandle handle, const Cubemap& cubemap) {
-        if (cubemap.loadState == Cubemap::LoadState::Loading) {
+    cubemaps.ForEach([this](Assets::CubemapHandle handle, const Assets::Cubemap& cubemap) {
+        if (cubemap.loadState == Assets::Cubemap::LoadState::Loading) {
             LOG_WARN(Asset, "Pending load: cubemap '{}' (refCount {})", cubemap.name.c_str(), cubemaps.RefCount(handle));
         }
     });
-    textureArrays.ForEach([this](TextureArrayHandle handle, const TextureArray& textureArray) {
-        if (textureArray.loadState == TextureArray::LoadState::Loading) {
+    textureArrays.ForEach([this](Assets::TextureArrayHandle handle, const Assets::TextureArray& textureArray) {
+        if (textureArray.loadState == Assets::TextureArray::LoadState::Loading) {
             LOG_WARN(Asset, "Pending load: texture array '{}' (refCount {})", textureArray.name.c_str(), textureArrays.RefCount(handle));
         }
     });
@@ -1191,8 +1191,8 @@ ResolveUnloadResult AssetManager::ResolveUnloads()
         deferredTextureArrayReleases.SwapRemove(i);
     }
 
-    const int32_t modelsUnloadedThisTick = models.Reclaim(currentFrame, [this](StaticModel& model, ModelID modelId) {
-        if (model.modelLoadState == StaticModel::ModelLoadState::Loaded) {
+    const int32_t modelsUnloadedThisTick = models.Reclaim(currentFrame, [this](Assets::StaticModel& model, Assets::ModelID modelId) {
+        if (model.modelLoadState == Assets::StaticModel::ModelLoadState::Loaded) {
             model.modelData.Reset(resourceManager);
         }
         if (bVerboseLogging.load(std::memory_order_relaxed)) { LOG_TRACE(Asset, "Model unloaded: {}", model.name.c_str()); }
@@ -1211,7 +1211,7 @@ ResolveUnloadResult AssetManager::ResolveUnloads()
 
     modelUnloadLog.Tick(modelsUnloadedThisTick, "model(s) unloaded");
 
-    colliders.Reclaim(currentFrame, [this](PhysicsColliderAsset& collider, PhysicsColliderID) {
+    colliders.Reclaim(currentFrame, [this](Assets::PhysicsColliderAsset& collider, Assets::PhysicsColliderID) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) { LOG_TRACE(Asset, "Collider unloaded: {}", collider.name.c_str()); }
         if (collider.splineParams != nullptr) {
             splineParamsPool.Remove(splineParamsPool.HandleOf(collider.splineParams));
@@ -1221,7 +1221,7 @@ ResolveUnloadResult AssetManager::ResolveUnloads()
         }
     });
 
-    const int32_t texturesUnloadedThisTick = textures.Reclaim(currentFrame, [this](Texture& texture, TextureID) {
+    const int32_t texturesUnloadedThisTick = textures.Reclaim(currentFrame, [this](Assets::Texture& texture, Assets::TextureID) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Texture unloaded: {} (bindless index: {})", texture.name.c_str(), static_cast<uint32_t>(texture.bindlessHandle.index));
         }
@@ -1230,27 +1230,27 @@ ResolveUnloadResult AssetManager::ResolveUnloads()
 
     textureUnloadLog.Tick(texturesUnloadedThisTick, "texture(s) unloaded");
 
-    cubemaps.Reclaim(currentFrame, [this](Cubemap& cubemap, EnvironmentMapID) {
+    cubemaps.Reclaim(currentFrame, [this](Assets::Cubemap& cubemap, Assets::EnvironmentMapID) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Cubemap unloaded: {} (bindless index: {})", cubemap.name.c_str(), static_cast<uint32_t>(cubemap.bindlessHandle.index));
         }
         resourceManager->bindlessSamplerTextureDescriptorBuffer.ReleaseCubemapBinding(cubemap.bindlessHandle);
     });
 
-    textureArrays.Reclaim(currentFrame, [this](TextureArray& textureArray, TextureArrayID) {
+    textureArrays.Reclaim(currentFrame, [this](Assets::TextureArray& textureArray, Assets::TextureArrayID) {
         resourceManager->bindlessSamplerTextureDescriptorBuffer.ReleaseTextureArrayBinding(textureArray.bindlessHandle);
     });
 
-    const int32_t samplersUnloadedThisTick = samplers.Reclaim(currentFrame, [this](Sampler& sampler, SamplerID) {
+    const int32_t samplersUnloadedThisTick = samplers.Reclaim(currentFrame, [this](Assets::Sampler& sampler, Assets::SamplerID) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) { LOG_TRACE(Asset, "Sampler unloaded (bindless index: {})", static_cast<uint32_t>(sampler.bindlessHandle.index)); }
         resourceManager->bindlessSamplerTextureDescriptorBuffer.ReleaseSamplerBinding(sampler.bindlessHandle);
     });
 
     samplerUnloadLog.Tick(samplersUnloadedThisTick, "sampler(s) unloaded");
 
-    const int32_t fontsUnloadedThisTick = fonts.Reclaim(currentFrame, [this](Font& font, FontID fontId) {
+    const int32_t fontsUnloadedThisTick = fonts.Reclaim(currentFrame, [this](Assets::Font& font, Assets::FontID fontId) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) { LOG_TRACE(Asset, "Font unloaded: {}", font.name.c_str()); }
-        if (font.loadState != Font::LoadState::Loading && font.curveAllocation.offset != OffsetAllocator::Allocation::NO_SPACE) {
+        if (font.loadState != Assets::Font::LoadState::Loading && font.curveAllocation.offset != OffsetAllocator::Allocation::NO_SPACE) {
             std::lock_guard lock(resourceManager->fontCurveAllocatorMutex);
             resourceManager->fontCurveAllocator.free(font.curveAllocation);
         }
@@ -1292,13 +1292,13 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                 const auto ext = path.Extension();
 
                 if (ext == ".wtexture") {
-                    auto header = ReadWTextureHeader(path);
+                    auto header = Assets::ReadWTextureHeader(path);
                     if (!header) { continue; }
                     if (header->textureId == 0) {
                         skipNoId("Texture", path);
                         continue;
                     }
-                    const TextureID id{header->textureId};
+                    const Assets::TextureID id{header->textureId};
                     const Core::InlineString<128> name{header->name};
                     const auto [cached, bExisted, prevVersion] = textureRegistry.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
                     cached = {};
@@ -1320,16 +1320,16 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                     }
                 }
                 else if (ext == ".wsmesh") {
-                    auto optModelHeader = ReadWStaticModelHeader(path);
+                    auto optModelHeader = Assets::ReadWStaticModelHeader(path);
                     if (!optModelHeader) { continue; }
                     if (optModelHeader->modelId == 0) {
                         skipNoId("Model", path);
                         continue;
                     }
-                    auto optNodes = ReadWStaticModelNodes(path, *optModelHeader, memoryManager->Assets());
+                    auto optNodes = Assets::ReadWStaticModelNodes(path, *optModelHeader, memoryManager->Assets());
                     if (!optNodes) { continue; }
 
-                    const ModelID id{optModelHeader->modelId};
+                    const Assets::ModelID id{optModelHeader->modelId};
                     const Core::InlineString<128> name{optModelHeader->name};
                     const auto [cached, bExisted, prevVersion] = modelCache.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
                     cached.source = Core::Path(path);
@@ -1346,13 +1346,13 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                     }
                 }
                 else if (ext == ".wenvmap") {
-                    auto header = ReadWEnvMapHeader(path);
+                    auto header = Assets::ReadWEnvMapHeader(path);
                     if (!header) { continue; }
                     if (header->environmentMapId == 0) {
                         skipNoId("Environment map", path);
                         continue;
                     }
-                    const EnvironmentMapID id{header->environmentMapId};
+                    const Assets::EnvironmentMapID id{header->environmentMapId};
                     const Core::InlineString<128> name{header->name};
                     const auto [cached, bExisted, prevVersion] = cubemapCache.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
                     cached.source = Core::Path(path);
@@ -1371,14 +1371,14 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                     }
                 }
                 else if (ext == ".wprobe") {
-                    auto header = ReadWProbeHeader(path);
+                    auto header = Assets::ReadWProbeHeader(path);
                     if (!header) { continue; }
                     if (header->probeId == 0 || header->environmentMapId == 0) {
                         skipNoId("Probe", path);
                         continue;
                     }
-                    const ProbeID probeId{header->probeId};
-                    const EnvironmentMapID envMapId{header->environmentMapId};
+                    const Assets::ProbeID probeId{header->probeId};
+                    const Assets::EnvironmentMapID envMapId{header->environmentMapId};
 
                     const auto [probeInfo, bExisted, prevVersion] = probeRegistry.Stamp(probeId, {}, generation, path);
                     probeInfo.source = Core::Path(path);
@@ -1412,7 +1412,7 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                         skipNoId("Shadow map", path);
                         continue;
                     }
-                    const TextureArrayID arrayId{header->shadowId};
+                    const Assets::TextureArrayID arrayId{header->shadowId};
 
                     const auto [info, bExisted, prevVersion] = shadowMapRegistry.Stamp(arrayId, {}, generation, path);
                     info.source = Core::Path(path);
@@ -1453,13 +1453,13 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                     }
                 }
                 else if (ext == ".wsfont") {
-                    auto header = ReadWFontHeader(path);
+                    auto header = Assets::ReadWFontHeader(path);
                     if (!header) { continue; }
                     if (header->fontId == 0) {
                         skipNoId("Font", path);
                         continue;
                     }
-                    const FontID id{header->fontId};
+                    const Assets::FontID id{header->fontId};
                     const Core::InlineString<128> name{header->name};
                     const auto [cached, bExisted, prevVersion] = fontCache.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
                     cached.source = path;
@@ -1521,13 +1521,13 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
 
         // Asset kinds are only seen when the asset tree was walked; resident assets keep their entry until they unload.
         if (bWalkAssets) {
-            modelCache.Prune(generation, [this](ModelID id, const CachedModelMetadata&) { return models.Contains(id); });
-            textureRegistry.Prune(generation, [this](TextureID id, const CachedTextureMetadata&) { return textures.Contains(id); });
-            cubemapCache.Prune(generation, [this](EnvironmentMapID id, const CachedCubemapMetadata&) { return cubemaps.Contains(id); });
-            probeRegistry.Prune(generation, [this](ProbeID, const ProbeInfo& probe) { return cubemaps.Contains(probe.environmentMapId); });
-            textureArrayCache.Prune(generation, [this](TextureArrayID id, const CachedTextureArrayMetadata&) { return textureArrays.Contains(id); });
-            shadowMapRegistry.Prune(generation, [this](TextureArrayID id, const ShadowMapInfo&) { return textureArrays.Contains(id); });
-            fontCache.Prune(generation, [this](FontID id, const CachedFontMetadata&) { return fonts.Contains(id); });
+            modelCache.Prune(generation, [this](Assets::ModelID id, const CachedModelMetadata&) { return models.Contains(id); });
+            textureRegistry.Prune(generation, [this](Assets::TextureID id, const CachedTextureMetadata&) { return textures.Contains(id); });
+            cubemapCache.Prune(generation, [this](Assets::EnvironmentMapID id, const CachedCubemapMetadata&) { return cubemaps.Contains(id); });
+            probeRegistry.Prune(generation, [this](Assets::ProbeID, const ProbeInfo& probe) { return cubemaps.Contains(probe.environmentMapId); });
+            textureArrayCache.Prune(generation, [this](Assets::TextureArrayID id, const CachedTextureArrayMetadata&) { return textureArrays.Contains(id); });
+            shadowMapRegistry.Prune(generation, [this](Assets::TextureArrayID id, const ShadowMapInfo&) { return textureArrays.Contains(id); });
+            fontCache.Prune(generation, [this](Assets::FontID id, const CachedFontMetadata&) { return fonts.Contains(id); });
             prefabCache.Prune(generation, [](StringID, const CachedPrefabMetadata&) { return false; });
         }
         sceneCache.Prune(generation, [&loadedScenes](StringID id, CachedSceneMetadata& meta) {
@@ -1553,14 +1553,14 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
 void AssetManager::RegisterProceduralTextures()
 {
     auto addProceduralToRegistry = [&](Core::InlineString<128> name, StringID pipelineID, uint32_t width, uint32_t height, VkFormat format, bool mipmapped) {
-        const TextureID texId{pipelineID.id};
-        CachedTextureMetadata& desc = textureRegistry.Stamp(texId, StringID{name.c_str(), name.Size()}, CatalogTable<TextureID, CachedTextureMetadata>::PERMANENT, {}).entry;
+        const Assets::TextureID texId{pipelineID.id};
+        CachedTextureMetadata& desc = textureRegistry.Stamp(texId, StringID{name.c_str(), name.Size()}, CatalogTable<Assets::TextureID, CachedTextureMetadata>::PERMANENT, {}).entry;
         desc.name = name;
         desc.width = width;
         desc.height = height;
         desc.mipCount = mipmapped ? static_cast<uint32_t>(std::floor(std::log2(static_cast<float>(std::max(width, height))))) + 1u : 1u;
-        desc.category = TextureCategory::Procedural;
-        desc.origin = Texture::Origin::StaticProcedural;
+        desc.category = Assets::TextureCategory::Procedural;
+        desc.origin = Assets::Texture::Origin::StaticProcedural;
         desc.pipelineId = pipelineID;
         desc.format = format;
         desc.bMipmapped = mipmapped;
@@ -1572,29 +1572,29 @@ void AssetManager::RegisterProceduralTextures()
     textureRegistry.RebuildNames();
 }
 
-Texture* AssetManager::LoadTexture(TextureID textureId)
+Assets::Texture* AssetManager::LoadTexture(Assets::TextureID textureId)
 {
     const CachedTextureMetadata* meta = textureRegistry.Find(textureId);
     if (meta == nullptr) {
         LOG_ERROR(Asset, "LoadTexture: TextureID {:x} not found in the texture catalog", textureId.id);
         return nullptr;
     }
-    if (meta->origin == Texture::Origin::StaticProcedural) {
-        return LoadProceduralTexture(meta->pipelineId, meta->width, meta->height, meta->format, meta->bMipmapped, Texture::Origin::StaticProcedural, meta->name);
+    if (meta->origin == Assets::Texture::Origin::StaticProcedural) {
+        return LoadProceduralTexture(meta->pipelineId, meta->width, meta->height, meta->format, meta->bMipmapped, Assets::Texture::Origin::StaticProcedural, meta->name);
     }
     return LoadDiskTexture(textureId);
 }
 
-Texture* AssetManager::LoadDiskTexture(TextureID textureId)
+Assets::Texture* AssetManager::LoadDiskTexture(Assets::TextureID textureId)
 {
     const CachedTextureMetadata* meta = textureRegistry.Find(textureId);
-    if (meta == nullptr || meta->origin != Texture::Origin::Disk) {
+    if (meta == nullptr || meta->origin != Assets::Texture::Origin::Disk) {
         LOG_ERROR(Asset, "LoadDiskTexture: TextureID {:x} not in disk cache", textureId.id);
         return nullptr;
     }
 
-    if (const TextureHandle existing = textures.AddRef(textureId); existing.IsValid()) {
-        Texture* texture = textures.Get(existing);
+    if (const Assets::TextureHandle existing = textures.AddRef(textureId); existing.IsValid()) {
+        Assets::Texture* texture = textures.Get(existing);
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Texture already loaded: {}, refCount: {}", texture->name.c_str(), textures.RefCount(existing));
         }
@@ -1606,7 +1606,7 @@ Texture* AssetManager::LoadDiskTexture(TextureID textureId)
         return nullptr;
     }
 
-    const auto [handle, texture, bCreated] = textures.Acquire(textureId, [&](Texture& t, TextureHandle th) {
+    const auto [handle, texture, bCreated] = textures.Acquire(textureId, [&](Assets::Texture& t, Assets::TextureHandle th) {
         t.selfHandle = th;
         t.source = meta->source;
         t.textureId = textureId;
@@ -1618,7 +1618,7 @@ Texture* AssetManager::LoadDiskTexture(TextureID textureId)
         t.dataSize = meta->dataSize;
         t.uncompressedSize = meta->uncompressedSize;
         t.compressionType = meta->compressionType;
-        t.loadState = Texture::LoadState::Loading;
+        t.loadState = Assets::Texture::LoadState::Loading;
         t.loadedContentVersion = meta->contentVersion;
         t.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
     });
@@ -1636,14 +1636,14 @@ Texture* AssetManager::LoadDiskTexture(TextureID textureId)
     return texture;
 }
 
-Texture* AssetManager::LoadProceduralTexture(StringID pipelineId, uint32_t width, uint32_t height, VkFormat format, bool mipmapped, Texture::Origin origin, Core::InlineString<128> displayName)
+Assets::Texture* AssetManager::LoadProceduralTexture(StringID pipelineId, uint32_t width, uint32_t height, VkFormat format, bool mipmapped, Assets::Texture::Origin origin, Core::InlineString<128> displayName)
 {
-    const TextureID textureId{pipelineId.id};
+    const Assets::TextureID textureId{pipelineId.id};
 
     const uint32_t mipCount = mipmapped ? static_cast<uint32_t>(std::floor(std::log2(static_cast<float>(std::max(width, height))))) + 1u : 1u;
     const Core::InlineString<128> name = displayName.IsEmpty() ? Core::InlineString<128>::Format("procedural_%llu", textureId.id) : displayName;
 
-    const auto [handle, texture, bCreated] = textures.Acquire(textureId, [&](Texture& t, TextureHandle th) {
+    const auto [handle, texture, bCreated] = textures.Acquire(textureId, [&](Assets::Texture& t, Assets::TextureHandle th) {
         t.selfHandle = th;
         t.textureId = textureId;
         t.name = name;
@@ -1651,7 +1651,7 @@ Texture* AssetManager::LoadProceduralTexture(StringID pipelineId, uint32_t width
         t.height = height;
         t.mipCount = mipCount;
         t.format = format;
-        t.loadState = Texture::LoadState::Loading;
+        t.loadState = Assets::Texture::LoadState::Loading;
         t.origin = origin;
         t.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
     });
@@ -1669,41 +1669,41 @@ Texture* AssetManager::LoadProceduralTexture(StringID pipelineId, uint32_t width
     return texture;
 }
 
-void AssetManager::GetAllTextureInfos(Core::ArenaFixedMap<TextureID, EditorTextureInfo>& out) const
+void AssetManager::GetAllTextureInfos(Core::ArenaFixedMap<Assets::TextureID, EditorTextureInfo>& out) const
 {
     for (const auto& [texId, desc] : textureRegistry) {
         uint32_t mipCount = desc.mipCount;
-        if (desc.origin == Texture::Origin::StaticProcedural) {
-            if (const Texture* loaded = textures.Get(textures.Find(texId))) {
+        if (desc.origin == Assets::Texture::Origin::StaticProcedural) {
+            if (const Assets::Texture* loaded = textures.Get(textures.Find(texId))) {
                 mipCount = loaded->mipCount;
             }
         }
         out[texId] = {texId, desc.name, desc.width, desc.height, mipCount, desc.category};
     }
-    textures.ForEach([&out](TextureHandle, const Texture& tex) {
-        if (tex.origin == Texture::Origin::RuntimeProcedural) {
-            out[tex.textureId] = {tex.textureId, tex.name, tex.width, tex.height, tex.mipCount, TextureCategory::Procedural};
+    textures.ForEach([&out](Assets::TextureHandle, const Assets::Texture& tex) {
+        if (tex.origin == Assets::Texture::Origin::RuntimeProcedural) {
+            out[tex.textureId] = {tex.textureId, tex.name, tex.width, tex.height, tex.mipCount, Assets::TextureCategory::Procedural};
         }
     });
 }
 
-bool AssetManager::ReloadProceduralTexture(TextureID textureId)
+bool AssetManager::ReloadProceduralTexture(Assets::TextureID textureId)
 {
-    Texture* texture = textures.Get(textures.Find(textureId));
+    Assets::Texture* texture = textures.Get(textures.Find(textureId));
     if (texture == nullptr) {
         return false;
     }
 
-    if (texture->origin == Texture::Origin::Disk) {
+    if (texture->origin == Assets::Texture::Origin::Disk) {
         return false;
     }
-    if (texture->loadState == Texture::LoadState::Loading) {
+    if (texture->loadState == Assets::Texture::LoadState::Loading) {
         LOG_WARN(Asset, "Procedural texture '{}' reload requested while still generating; skipping", texture->name.c_str());
         return false;
     }
 
-    texture->loadState = Texture::LoadState::Loading;
-    deferredTextureBindingReleases.PushBack({texture->bindlessHandle, ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 4, std::move(texture->image), std::move(texture->imageView)});
+    texture->loadState = Assets::Texture::LoadState::Loading;
+    deferredTextureBindingReleases.PushBack({texture->bindlessHandle, ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT * 4, std::move(texture->image), std::move(texture->imageView)});
     texture->bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
 
     LOG_INFO(Asset, "Regenerating procedural texture '{}'", texture->name.c_str());
@@ -1712,10 +1712,10 @@ bool AssetManager::ReloadProceduralTexture(TextureID textureId)
     return true;
 }
 
-bool AssetManager::ReloadTexture(TextureID textureId)
+bool AssetManager::ReloadTexture(Assets::TextureID textureId)
 {
     const CachedTextureMetadata* metaPtr = textureRegistry.Find(textureId);
-    if (metaPtr == nullptr || metaPtr->origin != Texture::Origin::Disk) {
+    if (metaPtr == nullptr || metaPtr->origin != Assets::Texture::Origin::Disk) {
         if (ReloadProceduralTexture(textureId)) {
             return true;
         }
@@ -1723,8 +1723,8 @@ bool AssetManager::ReloadTexture(TextureID textureId)
         return false;
     }
 
-    const TextureHandle handle = textures.Find(textureId);
-    Texture* texturePtr = textures.Get(handle);
+    const Assets::TextureHandle handle = textures.Find(textureId);
+    Assets::Texture* texturePtr = textures.Get(handle);
     if (texturePtr == nullptr) {
         LOG_ERROR(Asset, "Texture {:x} requested reload but it is not currently loaded", textureId.id);
         return false;
@@ -1732,11 +1732,11 @@ bool AssetManager::ReloadTexture(TextureID textureId)
 
     const CachedTextureMetadata& meta = *metaPtr;
 
-    Texture& texture = *texturePtr;
+    Assets::Texture& texture = *texturePtr;
     if (texture.loadedContentVersion == meta.contentVersion) {
         return false;
     }
-    if (texture.loadState == Texture::LoadState::Loading) {
+    if (texture.loadState == Assets::Texture::LoadState::Loading) {
         LOG_WARN(Asset, "Texture '{}' reload requested while still loading; skipping", texture.name.c_str());
         return false;
     }
@@ -1751,9 +1751,9 @@ bool AssetManager::ReloadTexture(TextureID textureId)
     texture.dataSize = meta.dataSize;
     texture.uncompressedSize = meta.uncompressedSize;
     texture.compressionType = meta.compressionType;
-    texture.loadState = Texture::LoadState::Loading;
+    texture.loadState = Assets::Texture::LoadState::Loading;
     texture.loadedContentVersion = meta.contentVersion;
-    deferredTextureBindingReleases.PushBack({texture.bindlessHandle, ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 4});
+    deferredTextureBindingReleases.PushBack({texture.bindlessHandle, ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT * 4});
     texture.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
 
     if (bVerboseLogging.load(std::memory_order_relaxed)) {
@@ -1764,9 +1764,9 @@ bool AssetManager::ReloadTexture(TextureID textureId)
     return true;
 }
 
-void AssetManager::UnloadTexture(TextureID id)
+void AssetManager::UnloadTexture(Assets::TextureID id)
 {
-    const TextureHandle handle = textures.Find(id);
+    const Assets::TextureHandle handle = textures.Find(id);
     if (!textures.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload texture that is not loaded");
         return;
@@ -1777,11 +1777,11 @@ void AssetManager::UnloadTexture(TextureID id)
     }
 }
 
-Sampler* AssetManager::LoadSampler(SamplerDesc& samplerDesc)
+Assets::Sampler* AssetManager::LoadSampler(Assets::SamplerDesc& samplerDesc)
 {
-    const SamplerID id{Hash(&samplerDesc, sizeof(samplerDesc))};
+    const Assets::SamplerID id{Hash(&samplerDesc, sizeof(samplerDesc))};
 
-    const auto [handle, sampler, bCreated] = samplers.Acquire(id, [&](Sampler& s, SamplerHandle sh) {
+    const auto [handle, sampler, bCreated] = samplers.Acquire(id, [&](Assets::Sampler& s, Assets::SamplerHandle sh) {
         s.desc = samplerDesc;
         s.id = id;
         s.selfHandle = sh;
@@ -1806,11 +1806,11 @@ Sampler* AssetManager::LoadSampler(SamplerDesc& samplerDesc)
     return sampler;
 }
 
-void AssetManager::UnloadSampler(SamplerDesc& desc)
+void AssetManager::UnloadSampler(Assets::SamplerDesc& desc)
 {
-    const SamplerID id{Hash(&desc, sizeof(desc))};
+    const Assets::SamplerID id{Hash(&desc, sizeof(desc))};
 
-    const SamplerHandle handle = samplers.Find(id);
+    const Assets::SamplerHandle handle = samplers.Find(id);
     if (!samplers.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload sampler that is not loaded");
         return;
@@ -1821,20 +1821,20 @@ void AssetManager::UnloadSampler(SamplerDesc& desc)
     }
 }
 
-CubemapHandle AssetManager::LoadCubemap(EnvironmentMapID cubemapId)
+Assets::CubemapHandle AssetManager::LoadCubemap(Assets::EnvironmentMapID cubemapId)
 {
     if (!cubemapId.IsValid()) {
         LOG_ERROR(Asset, "LoadCubemap called with invalid EnvironmentMapID");
-        return CubemapHandle::INVALID;
+        return Assets::CubemapHandle::INVALID;
     }
 
     const CachedCubemapMetadata* meta = cubemapCache.Find(cubemapId);
     if (meta == nullptr) {
         LOG_ERROR(Asset, "Cubemap {:x} not found in registry", cubemapId.id);
-        return CubemapHandle::INVALID;
+        return Assets::CubemapHandle::INVALID;
     }
 
-    const auto [handle, cubemap, bCreated] = cubemaps.Acquire(cubemapId, [&](Cubemap& c, CubemapHandle ch) {
+    const auto [handle, cubemap, bCreated] = cubemaps.Acquire(cubemapId, [&](Assets::Cubemap& c, Assets::CubemapHandle ch) {
         c.source = meta->source;
         c.name = meta->name;
         c.cubemapId = cubemapId;
@@ -1843,12 +1843,12 @@ CubemapHandle AssetManager::LoadCubemap(EnvironmentMapID cubemapId)
         c.dataSize = meta->dataSize;
         c.uncompressedSize = meta->uncompressedSize;
         c.compressionType = meta->compressionType;
-        c.loadState = Cubemap::LoadState::Loading;
+        c.loadState = Assets::Cubemap::LoadState::Loading;
         c.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateCubemap();
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate cubemap slot for: {:x}", cubemapId.id);
-        return CubemapHandle::INVALID;
+        return Assets::CubemapHandle::INVALID;
     }
     if (!bCreated) {
         LOG_TRACE(Asset, "Cubemap already loaded: {}, refCount: {}", cubemap->name.c_str(), cubemaps.RefCount(handle));
@@ -1863,7 +1863,7 @@ CubemapHandle AssetManager::LoadCubemap(EnvironmentMapID cubemapId)
     return handle;
 }
 
-bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
+bool AssetManager::ReloadCubemap(Assets::EnvironmentMapID cubemapId)
 {
     const CachedCubemapMetadata* meta = cubemapCache.Find(cubemapId);
     if (meta == nullptr) {
@@ -1871,14 +1871,14 @@ bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
         return false;
     }
 
-    const CubemapHandle handle = cubemaps.Find(cubemapId);
-    Cubemap* cubemapPtr = cubemaps.Get(handle);
+    const Assets::CubemapHandle handle = cubemaps.Find(cubemapId);
+    Assets::Cubemap* cubemapPtr = cubemaps.Get(handle);
     if (cubemapPtr == nullptr) {
         LOG_ERROR(Asset, "Cubemap {:x} requested reload but it is not currently loaded", cubemapId.id);
         return false;
     }
 
-    Cubemap& cubemap = *cubemapPtr;
+    Assets::Cubemap& cubemap = *cubemapPtr;
     cubemap.selfHandle = handle;
     cubemap.source = meta->source;
     cubemap.name = Core::InlineString(meta->name);
@@ -1887,8 +1887,8 @@ bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
     cubemap.dataSize = meta->dataSize;
     cubemap.uncompressedSize = meta->uncompressedSize;
     cubemap.compressionType = meta->compressionType;
-    cubemap.loadState = Cubemap::LoadState::Loading;
-    deferredCubemapBindingReleases.PushBack({cubemap.bindlessHandle, ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 4});
+    cubemap.loadState = Assets::Cubemap::LoadState::Loading;
+    deferredCubemapBindingReleases.PushBack({cubemap.bindlessHandle, ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT * 4});
     cubemap.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateCubemap();
 
     if (bVerboseLogging.load(std::memory_order_relaxed)) {
@@ -1899,17 +1899,17 @@ bool AssetManager::ReloadCubemap(EnvironmentMapID cubemapId)
     return true;
 }
 
-Cubemap* AssetManager::GetCubemap(CubemapHandle handle)
+Assets::Cubemap* AssetManager::GetCubemap(Assets::CubemapHandle handle)
 {
     return cubemaps.Get(handle);
 }
 
-const Cubemap* AssetManager::GetCubemap(CubemapHandle handle) const
+const Assets::Cubemap* AssetManager::GetCubemap(Assets::CubemapHandle handle) const
 {
     return cubemaps.Get(handle);
 }
 
-void AssetManager::UnloadCubemap(CubemapHandle handle)
+void AssetManager::UnloadCubemap(Assets::CubemapHandle handle)
 {
     if (!cubemaps.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload invalid cubemap handle");
@@ -1921,15 +1921,15 @@ void AssetManager::UnloadCubemap(CubemapHandle handle)
     }
 }
 
-TextureArrayHandle AssetManager::LoadTextureArray(TextureArrayID textureArrayId)
+Assets::TextureArrayHandle AssetManager::LoadTextureArray(Assets::TextureArrayID textureArrayId)
 {
     const CachedTextureArrayMetadata* meta = textureArrayCache.Find(textureArrayId);
     if (meta == nullptr) {
         LOG_ERROR(Asset, "Texture array {:x} not found in registry", textureArrayId.id);
-        return TextureArrayHandle::INVALID;
+        return Assets::TextureArrayHandle::INVALID;
     }
 
-    const auto [handle, textureArray, bCreated] = textureArrays.Acquire(textureArrayId, [&](TextureArray& a, TextureArrayHandle ah) {
+    const auto [handle, textureArray, bCreated] = textureArrays.Acquire(textureArrayId, [&](Assets::TextureArray& a, Assets::TextureArrayHandle ah) {
         a.source = meta->source;
         a.name = meta->name;
         a.textureArrayId = textureArrayId;
@@ -1938,12 +1938,12 @@ TextureArrayHandle AssetManager::LoadTextureArray(TextureArrayID textureArrayId)
         a.dataSize = meta->dataSize;
         a.uncompressedSize = meta->uncompressedSize;
         a.compressionType = meta->compressionType;
-        a.loadState = TextureArray::LoadState::Loading;
+        a.loadState = Assets::TextureArray::LoadState::Loading;
         a.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTextureArray();
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate texture array slot for: {:x}", textureArrayId.id);
-        return TextureArrayHandle::INVALID;
+        return Assets::TextureArrayHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -1951,16 +1951,16 @@ TextureArrayHandle AssetManager::LoadTextureArray(TextureArrayID textureArrayId)
     return handle;
 }
 
-bool AssetManager::ReloadTextureArray(TextureArrayID textureArrayId)
+bool AssetManager::ReloadTextureArray(Assets::TextureArrayID textureArrayId)
 {
     const CachedTextureArrayMetadata* meta = textureArrayCache.Find(textureArrayId);
-    TextureArray* textureArrayPtr = textureArrays.Get(textureArrays.Find(textureArrayId));
+    Assets::TextureArray* textureArrayPtr = textureArrays.Get(textureArrays.Find(textureArrayId));
     if (meta == nullptr || textureArrayPtr == nullptr) {
         return false;
     }
 
-    TextureArray& textureArray = *textureArrayPtr;
-    if (textureArray.loadState == TextureArray::LoadState::Loading) {
+    Assets::TextureArray& textureArray = *textureArrayPtr;
+    if (textureArray.loadState == Assets::TextureArray::LoadState::Loading) {
         LOG_WARN(Asset, "Texture array '{}' reload requested mid-load; skipped", textureArray.name.c_str());
         return false;
     }
@@ -1970,108 +1970,108 @@ bool AssetManager::ReloadTextureArray(TextureArrayID textureArrayId)
     textureArray.dataSize = meta->dataSize;
     textureArray.uncompressedSize = meta->uncompressedSize;
     textureArray.compressionType = meta->compressionType;
-    textureArray.loadState = TextureArray::LoadState::Loading;
-    deferredTextureArrayReleases.PushBack({textureArray.bindlessHandle, ctx->currentRenderFrame + Core::FRAME_BUFFER_COUNT * 4, std::move(textureArray.image), std::move(textureArray.imageView)});
+    textureArray.loadState = Assets::TextureArray::LoadState::Loading;
+    deferredTextureArrayReleases.PushBack({textureArray.bindlessHandle, ctx->currentRenderFrame + Render::FRAME_BUFFER_COUNT * 4, std::move(textureArray.image), std::move(textureArray.imageView)});
     textureArray.bindlessHandle = resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTextureArray();
 
     assetLoadManager->RequestTextureArrayLoad(&textureArray);
     return true;
 }
 
-TextureArray* AssetManager::GetTextureArray(TextureArrayHandle handle)
+Assets::TextureArray* AssetManager::GetTextureArray(Assets::TextureArrayHandle handle)
 {
     return textureArrays.Get(handle);
 }
 
-const TextureArray* AssetManager::GetTextureArray(TextureArrayHandle handle) const
+const Assets::TextureArray* AssetManager::GetTextureArray(Assets::TextureArrayHandle handle) const
 {
     return textureArrays.Get(handle);
 }
 
-void AssetManager::UnloadTextureArray(TextureArrayHandle handle)
+void AssetManager::UnloadTextureArray(Assets::TextureArrayHandle handle)
 {
     if (!textureArrays.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload invalid texture array handle");
     }
 }
 
-TextureArrayHandle AssetManager::LoadShadowMap(uint64_t shadowId)
+Assets::TextureArrayHandle AssetManager::LoadShadowMap(uint64_t shadowId)
 {
-    if (!shadowMapRegistry.Contains(TextureArrayID{shadowId})) {
-        return TextureArrayHandle::INVALID;
+    if (!shadowMapRegistry.Contains(Assets::TextureArrayID{shadowId})) {
+        return Assets::TextureArrayHandle::INVALID;
     }
-    return LoadTextureArray(TextureArrayID{shadowId});
+    return LoadTextureArray(Assets::TextureArrayID{shadowId});
 }
 
-CubemapHandle AssetManager::LoadProbe(ProbeID probeId)
+Assets::CubemapHandle AssetManager::LoadProbe(Assets::ProbeID probeId)
 {
     if (!probeId.IsValid()) {
         LOG_ERROR(Asset, "LoadProbe called with invalid ProbeID");
-        return CubemapHandle::INVALID;
+        return Assets::CubemapHandle::INVALID;
     }
 
     const ProbeInfo* info = probeRegistry.Find(probeId);
     if (info == nullptr) {
         LOG_ERROR(Asset, "Probe {:x} not found in registry", probeId.id);
-        return CubemapHandle::INVALID;
+        return Assets::CubemapHandle::INVALID;
     }
 
     return LoadCubemap(info->environmentMapId);
 }
 
-void AssetManager::UnloadProbe(CubemapHandle handle)
+void AssetManager::UnloadProbe(Assets::CubemapHandle handle)
 {
     UnloadCubemap(handle);
 }
 
-FontHandle AssetManager::LoadFont(FontID id)
+Assets::FontHandle AssetManager::LoadFont(Assets::FontID id)
 {
     const CachedFontMetadata* meta = fontCache.Find(id);
     if (meta == nullptr) {
         LOG_ERROR(Asset, "Font {:x} not found in registry", id.id);
-        return FontHandle::INVALID;
+        return Assets::FontHandle::INVALID;
     }
 
-    if (const FontHandle existing = fonts.AddRef(id); existing.IsValid()) {
+    if (const Assets::FontHandle existing = fonts.AddRef(id); existing.IsValid()) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) {
             LOG_TRACE(Asset, "Font already loaded: {}, refCount: {}", fonts.Get(existing)->name.c_str(), fonts.RefCount(existing));
         }
         return existing;
     }
 
-    Font loaded{};
+    Assets::Font loaded{};
     {
         Platform::ScopedFileMapping map(meta->source);
-        if (!map.data || meta->header.glyphDataOffset + meta->header.glyphCount * sizeof(WGlyphInfo) > map.size) {
+        if (!map.data || meta->header.glyphDataOffset + meta->header.glyphCount * sizeof(Assets::WGlyphInfo) > map.size) {
             LOG_ERROR(Asset, "Failed to open font file: {}", meta->source.c_str());
-            return FontHandle::INVALID;
+            return Assets::FontHandle::INVALID;
         }
-        loaded.glyphs = Core::HeapArray<WGlyphInfo>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.glyphCount);
-        memcpy(loaded.glyphs.Data(), map.data + meta->header.glyphDataOffset, meta->header.glyphCount * sizeof(WGlyphInfo));
+        loaded.glyphs = Core::HeapArray<Assets::WGlyphInfo>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.glyphCount);
+        memcpy(loaded.glyphs.Data(), map.data + meta->header.glyphDataOffset, meta->header.glyphCount * sizeof(Assets::WGlyphInfo));
 
         // 3D Text
         if (meta->header.contourGlyphCount != 0) {
-            if (meta->header.edgeDataOffset + meta->header.edgeCount * sizeof(WFontEdge) > map.size) {
+            if (meta->header.edgeDataOffset + meta->header.edgeCount * sizeof(Assets::WFontEdge) > map.size) {
                 LOG_ERROR(Asset, "Failed to read contour data for font: {}", meta->name.c_str());
-                return FontHandle::INVALID;
+                return Assets::FontHandle::INVALID;
             }
-            loaded.glyphContourRanges = Core::HeapArray<WGlyphContourRange>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.contourGlyphCount);
-            loaded.contourRanges = Core::HeapArray<WContourRange>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.contourCount);
-            loaded.contourEdges = Core::HeapArray<WFontEdge>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.edgeCount);
-            memcpy(loaded.glyphContourRanges.Data(), map.data + meta->header.glyphContourRangeOffset, meta->header.contourGlyphCount * sizeof(WGlyphContourRange));
-            memcpy(loaded.contourRanges.Data(), map.data + meta->header.contourRangeOffset, meta->header.contourCount * sizeof(WContourRange));
-            memcpy(loaded.contourEdges.Data(), map.data + meta->header.edgeDataOffset, meta->header.edgeCount * sizeof(WFontEdge));
+            loaded.glyphContourRanges = Core::HeapArray<Assets::WGlyphContourRange>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.contourGlyphCount);
+            loaded.contourRanges = Core::HeapArray<Assets::WContourRange>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.contourCount);
+            loaded.contourEdges = Core::HeapArray<Assets::WFontEdge>(&memoryManager->Assets(), Core::AllocTag::AssetManager, meta->header.edgeCount);
+            memcpy(loaded.glyphContourRanges.Data(), map.data + meta->header.glyphContourRangeOffset, meta->header.contourGlyphCount * sizeof(Assets::WGlyphContourRange));
+            memcpy(loaded.contourRanges.Data(), map.data + meta->header.contourRangeOffset, meta->header.contourCount * sizeof(Assets::WContourRange));
+            memcpy(loaded.contourEdges.Data(), map.data + meta->header.edgeDataOffset, meta->header.edgeCount * sizeof(Assets::WFontEdge));
         }
     }
 
-    const auto [handle, font, bCreated] = fonts.Acquire(id, [&](Font& f, FontHandle fh) {
+    const auto [handle, font, bCreated] = fonts.Acquire(id, [&](Assets::Font& f, Assets::FontHandle fh) {
         f = std::move(loaded);
         f.selfHandle = fh;
         f.fontId = id;
         f.name = meta->name;
         f.source = meta->source;
         f.header = meta->header;
-        f.loadState = Font::LoadState::Loading;
+        f.loadState = Assets::Font::LoadState::Loading;
         f.curveAllocation = {};
         f.curveByteOffset = 0;
         f.atlasAcquireBarrier = {};
@@ -2081,7 +2081,7 @@ FontHandle AssetManager::LoadFont(FontID id)
     });
     if (!handle.IsValid()) {
         LOG_ERROR(Asset, "Failed to allocate font slot for {:x}", id.id);
-        return FontHandle::INVALID;
+        return Assets::FontHandle::INVALID;
     }
     if (!bCreated) { return handle; }
 
@@ -2093,7 +2093,7 @@ FontHandle AssetManager::LoadFont(FontID id)
     return handle;
 }
 
-void AssetManager::UnloadFont(FontHandle handle)
+void AssetManager::UnloadFont(Assets::FontHandle handle)
 {
     if (!fonts.Release(handle)) {
         LOG_WARN(Asset, "Attempted to unload invalid font handle");
@@ -2105,38 +2105,38 @@ void AssetManager::UnloadFont(FontHandle handle)
     }
 }
 
-void AssetManager::FreezeFont(FontID fontId)
+void AssetManager::FreezeFont(Assets::FontID fontId)
 {
     if (!IsFontFrozen(fontId)) { frozenFontIds.PushBack(fontId); }
 }
 
-void AssetManager::UnfreezeFont(FontID fontId)
+void AssetManager::UnfreezeFont(Assets::FontID fontId)
 {
     frozenFontIds.RemoveFirst(fontId);
 }
 
-bool AssetManager::IsFontFrozen(FontID fontId) const
+bool AssetManager::IsFontFrozen(Assets::FontID fontId) const
 {
-    for (const FontID& id : frozenFontIds) {
+    for (const Assets::FontID& id : frozenFontIds) {
         if (id == fontId) { return true; }
     }
     return false;
 }
 
-Font* AssetManager::GetFont(FontHandle handle)
+Assets::Font* AssetManager::GetFont(Assets::FontHandle handle)
 {
     return fonts.Get(handle);
 }
 
-const Font* AssetManager::GetFont(FontHandle handle) const
+const Assets::Font* AssetManager::GetFont(Assets::FontHandle handle) const
 {
     return fonts.Get(handle);
 }
 
-const WGlyphInfo* AssetManager::GetGlyph(FontHandle handle, uint32_t codepoint) const
+const Assets::WGlyphInfo* AssetManager::GetGlyph(Assets::FontHandle handle, uint32_t codepoint) const
 {
-    const Font* font = fonts.Get(handle);
-    if (font == nullptr || font->loadState != Font::LoadState::Loaded) {
+    const Assets::Font* font = fonts.Get(handle);
+    if (font == nullptr || font->loadState != Assets::Font::LoadState::Loaded) {
         return nullptr;
     }
 
