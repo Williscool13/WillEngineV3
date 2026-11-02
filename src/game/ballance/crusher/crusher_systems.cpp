@@ -149,6 +149,7 @@ static void MoveAlong(Engine::SystemRegistry& registry, entt::entity entity, con
     transform.translation += transform.rotation * localDirection * distance;
     registry.Set<Component::TransformComponent>(entity, transform);
     registry.Set<Component::DirtyTransformRequest>(entity);
+    registry.Set<Component::SaveTransformFlag>(entity);
 }
 
 /** The arm pivots at its top, so stretching it by the head's drop keeps it joined to the head. */
@@ -166,6 +167,7 @@ static void StretchArm(Engine::EngineContext* ctx, Engine::SystemRegistry& regis
     transform.scale.y = scale;
     registry.Set<Component::TransformComponent>(arm, transform);
     registry.Set<Component::DirtyTransformRequest>(arm);
+    registry.Set<Component::SaveTransformFlag>(arm);
 }
 
 static void UpdateCrusher(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::CrusherComponent& crusher, Component::CrusherRuntime& run, float dt, bool bThroatClosed)

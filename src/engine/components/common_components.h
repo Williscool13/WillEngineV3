@@ -39,6 +39,11 @@ struct DoNotRuntimeSaveTag
 {
 };
 
+struct SaveTransformFlag
+{
+    static constexpr const char* COMPONENT_NAME = "SaveTransformFlag";
+};
+
 struct PrefabInstanceComponent
 {
     static constexpr const char* COMPONENT_NAME = "PrefabInstanceComponent";

@@ -118,6 +118,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterComponent<Component::DebugGizmoComponent>(componentRegistry, Origin::Engine, false, false);
 
     RegisterRuntimeState<Component::DoNotSerializeTag>(componentRegistry, Origin::Engine);
+    RegisterRuntimeState<Component::SaveTransformFlag>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::PathMoverRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::PhysicsMotionOverrideRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::PhysicsSuspendedFlag>(componentRegistry, Origin::Engine);

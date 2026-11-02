@@ -126,7 +126,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
             Engine::Reads<Component::CrusherComponent, Component::ThroatValveRuntime, Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::NameComponent, Component::ConveyorComponent, Physics::PhysicsWorld>,
-            Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest>,
+            Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::CrusherRuntime, Component::ConveyorHaltedFlag>>());
     graph.Add("Ballance/LavaContacts",
         &LavaContacts,
