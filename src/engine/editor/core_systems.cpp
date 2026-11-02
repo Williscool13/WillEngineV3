@@ -5,6 +5,7 @@
 #include "core_systems.h"
 
 #include "engine/input/input_frame.h"
+#include "engine/console/console.h"
 #include "engine/engine_api.h"
 #include "engine/profiles/profile_library.h"
 #include "engine/project_config.h"
@@ -50,6 +51,14 @@ void FunctionKeyUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, E
     if (state->input.GetActionState(Actions::ACTION_LOAD_LIGHTING_PROFILE_ANALYTIC).pressed) {
         LoadLightingProfile(state, "Analytic");
     }
+#if WILL_EDITOR
+    if (state->input.GetActionState(Actions::ACTION_BUILD_SHADERS).pressed) {
+        Console::ExecuteCommand(ctx, state, "w.build_shaders");
+    }
+    if (state->input.GetActionState(Actions::ACTION_BUILD_GAME).pressed) {
+        Console::ExecuteCommand(ctx, state, "w.build_game");
+    }
+#endif
 
     for (int i = 0; i < Engine::MAX_SCENE_SLOTS; ++i) {
         if (!state->input.GetActionState(SCENE_SLOT_ACTIONS[i]).pressed) { continue; }

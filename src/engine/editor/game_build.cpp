@@ -50,16 +50,53 @@ static void PrintLines(EngineState* state, GameBuild& build, bool bFlush)
     }
 }
 
+static const char* CommandName(const GameBuild& build)
+{
+    return build.target == BuildTarget::Shaders ? "w.build_shaders" : "w.build_game";
+}
+
 static bool StartBuild(EngineState* state, GameBuild& build)
 {
-    const auto command = Core::InlineString<Platform::ChildProcess::MAX_COMMAND_LINE>::Format("\"%s\" --build \"%s\" --target game", CMAKE, BUILD_DIR);
+    const char* target = build.target == BuildTarget::Shaders ? "will-engine_shaders" : "game";
+    const auto command = Core::InlineString<Platform::ChildProcess::MAX_COMMAND_LINE>::Format("\"%s\" --build \"%s\" --target %s", CMAKE, BUILD_DIR, target);
     build.pending.Clear();
     if (!build.process.Start(command.c_str(), build.environment.Data())) {
-        Console::Print(state, "  w.build_game: could not start the build, see the log");
+        Console::Print(state, Core::InlineString<256>::Format("  %s: could not start the build, see the log", CommandName(build)).c_str());
         build.bBuilding = false;
         return false;
     }
     return true;
+}
+
+static void BeginBuild(EngineState* state, GameBuild* build, BuildTarget target)
+{
+    const char* name = target == BuildTarget::Shaders ? "w.build_shaders" : "w.build_game";
+    if (!GAME_BUILD_AVAILABLE) {
+        Console::Print(state, Core::InlineString<256>::Format("  %s: this build has no build tree to rebuild from", name).c_str());
+        return;
+    }
+    if (build->bBuilding) {
+        Console::Print(state, Core::InlineString<256>::Format("  %s: a build is already running (%s)", name, CommandName(*build)).c_str());
+        return;
+    }
+    build->target = target;
+    build->startTime = std::chrono::steady_clock::now();
+    build->bBuilding = true;
+    build->bEngineLocked = false;
+    if (!build->environment.IsEmpty()) {
+        if (StartBuild(state, *build)) { Console::Print(state, Core::InlineString<256>::Format("  %s: building...", name).c_str()); }
+        return;
+    }
+    // cmd /s strips exactly the outer quotes, so every path keeps its own
+    const auto capture = Core::InlineString<Platform::ChildProcess::MAX_COMMAND_LINE>::Format("cmd.exe /s /c \" call \"%s\" >nul 2>&1 && set \"", VCVARS);
+    build->pending.Clear();
+    if (!build->process.Start(capture.c_str())) {
+        Console::Print(state, Core::InlineString<256>::Format("  %s: could not run vcvars64.bat, see the log", name).c_str());
+        build->bBuilding = false;
+        return;
+    }
+    build->bCapturingEnvironment = true;
+    Console::Print(state, Core::InlineString<256>::Format("  %s: capturing the MSVC environment (first build only), then building...", name).c_str());
 }
 
 /** `set` output, one KEY=VALUE per line, into a CreateProcess environment block. */
@@ -89,39 +126,16 @@ void RegisterGameBuildCommands(EngineState* state, GameBuild* build)
     build->pending = Core::Vector<char>(state->allocator);
     build->environment = Core::Vector<char>(state->allocator);
     Console::Register(state, Origin::Engine, "w.build_game",
-                      "`w.build_game` rebuilds game.dll in this editor's build tree and hot-reloads it; engine changes fail to link while the editor holds engine-runtime.dll",
-                      [build](EngineContext*, EngineState* state, Core::Span<const char*>) {
-                          if (!GAME_BUILD_AVAILABLE) {
-                              Console::Print(state, "  w.build_game: this build has no build tree to rebuild from");
-                              return;
-                          }
-                          if (build->bBuilding) {
-                              Console::Print(state, "  w.build_game: a build is already running");
-                              return;
-                          }
-                          build->startTime = std::chrono::steady_clock::now();
-                          build->bBuilding = true;
-                          build->bEngineLocked = false;
-                          if (!build->environment.IsEmpty()) {
-                              if (StartBuild(state, *build)) { Console::Print(state, "  w.build_game: building..."); }
-                              return;
-                          }
-                          // cmd /s strips exactly the outer quotes, so every path keeps its own
-                          const auto capture = Core::InlineString<Platform::ChildProcess::MAX_COMMAND_LINE>::Format("cmd.exe /s /c \" call \"%s\" >nul 2>&1 && set \"", VCVARS);
-                          build->pending.Clear();
-                          if (!build->process.Start(capture.c_str())) {
-                              Console::Print(state, "  w.build_game: could not run vcvars64.bat, see the log");
-                              build->bBuilding = false;
-                              return;
-                          }
-                          build->bCapturingEnvironment = true;
-                          Console::Print(state, "  w.build_game: capturing the MSVC environment (first build only), then building...");
-                      });
+                      "`w.build_game` (F12) rebuilds game.dll in this editor's build tree and hot-reloads it; engine changes fail to link while the editor holds engine-runtime.dll",
+                      [build](EngineContext*, EngineState* state, Core::Span<const char*>) { BeginBuild(state, build, BuildTarget::Game); });
+    Console::Register(state, Origin::Engine, "w.build_shaders",
+                      "`w.build_shaders` (F11) compiles the shaders in this editor's build tree; pipelines hot-reload as the .spv files land",
+                      [build](EngineContext*, EngineState* state, Core::Span<const char*>) { BeginBuild(state, build, BuildTarget::Shaders); });
 }
 
 bool HoldGameReload(const GameBuild& build)
 {
-    return build.bBuilding;
+    return build.bBuilding && build.target == BuildTarget::Game;
 }
 
 bool PollGameBuild(EngineState* state, GameBuild& build)
@@ -137,7 +151,7 @@ bool PollGameBuild(EngineState* state, GameBuild& build)
         build.process.Close();
         build.bCapturingEnvironment = false;
         if (captureExit != 0) {
-            Console::Print(state, Core::InlineString<256>::Format("  w.build_game: vcvars64.bat failed (exit %u)", captureExit).c_str());
+            Console::Print(state, Core::InlineString<256>::Format("  %s: vcvars64.bat failed (exit %u)", CommandName(build), captureExit).c_str());
             build.bBuilding = false;
             return false;
         }
@@ -156,11 +170,15 @@ bool PollGameBuild(EngineState* state, GameBuild& build)
     build.bBuilding = false;
 
     if (exitCode != 0) {
-        Console::Print(state, Core::InlineString<256>::Format("  w.build_game: build failed (exit %u) after %.1f s", exitCode, seconds).c_str());
+        Console::Print(state, Core::InlineString<256>::Format("  %s: build failed (exit %u) after %.1f s", CommandName(build), exitCode, seconds).c_str());
         if (build.bEngineLocked) { Console::Print(state, "  w.build_game: engine code changed, and this editor holds engine-runtime.dll; close the editor and rebuild"); }
         return false;
     }
 
+    if (build.target == BuildTarget::Shaders) {
+        Console::Print(state, Core::InlineString<256>::Format("  w.build_shaders: built in %.1f s; changed pipelines hot-reload", seconds).c_str());
+        return false;
+    }
     Console::Print(state, Core::InlineString<256>::Format("  w.build_game: built in %.1f s; game.dll reloads if it changed", seconds).c_str());
     return true;
 }

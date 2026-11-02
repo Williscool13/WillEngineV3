@@ -148,6 +148,10 @@ void RegisterEngineInputActions(InputState& input)
     AddDefault(input, ORIGIN, Actions::ACTION_PASTE, InputContext::Editor, BindingSource::FromKey(Key::V));
     AddDefault(input, ORIGIN, Actions::ACTION_BEGIN_RENAME, InputContext::Editor, BindingSource::FromKey(Key::F2));
     AddDefault(input, ORIGIN, Actions::ACTION_FOCUS_SELECTION, InputContext::Editor, BindingSource::FromKey(Key::F));
+    AddDefaultEditorAndMenu(input, ORIGIN, Actions::ACTION_BUILD_SHADERS, BindingSource::FromKey(Key::F11));
+    AddDefault(input, ORIGIN, Actions::ACTION_BUILD_SHADERS, InputContext::Console, BindingSource::FromKey(Key::F11));
+    AddDefaultEditorAndMenu(input, ORIGIN, Actions::ACTION_BUILD_GAME, BindingSource::FromKey(Key::F12));
+    AddDefault(input, ORIGIN, Actions::ACTION_BUILD_GAME, InputContext::Console, BindingSource::FromKey(Key::F12));
     AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_TOGGLE_CONSOLE, BindingSource::FromKey(Key::BACKTICK));
     AddDefault(input, ORIGIN, Actions::ACTION_TOGGLE_CONSOLE, InputContext::Console, BindingSource::FromKey(Key::BACKTICK));
     AddDefault(input, ORIGIN, Actions::ACTION_ESCAPE, InputContext::Console, BindingSource::FromKey(Key::ESCAPE));
