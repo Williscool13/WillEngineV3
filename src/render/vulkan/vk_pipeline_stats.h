@@ -16,8 +16,6 @@ struct VulkanContext;
 
 struct PipelineStatsResults
 {
-    uint64_t clippingInvocations{};
-    uint64_t clippingPrimitives{};
     uint64_t fragmentInvocations{};
     uint64_t computeInvocations{};
     uint64_t meshInvocations{};
@@ -34,12 +32,10 @@ struct PipelineStatsResults
 struct PipelineStatsQueryPool
 {
     static constexpr VkQueryPipelineStatisticFlags kBaseStatFlags =
-        VK_QUERY_PIPELINE_STATISTIC_CLIPPING_INVOCATIONS_BIT |        // index 0
-        VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT |         // index 1
-        VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT | // index 2
-        VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVOCATIONS_BIT;   // index 3
+        VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT | // index 0
+        VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVOCATIONS_BIT;   // index 1
 
-    static constexpr uint32_t kMaxStatCount = 5;
+    static constexpr uint32_t kMaxStatCount = 3;
 
     void Init(VulkanContext* context);
     void Destroy(VkDevice device, const VkAllocationCallbacks* hostAllocCallbacks);

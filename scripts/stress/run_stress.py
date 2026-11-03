@@ -72,8 +72,6 @@ KNOWN_ERRORS = [re.compile(p) for p in (
     r"Cannot open shader validation cache",
     r"vkCmdDispatch\(\): one or more groupCounts are zero",
     r"This VUID has now been reported",
-    r"vkCmdPipelineBarrier2\(\): pDependencyInfo->pImageMemoryBarriers\[\d+\] VkImageMemoryBarrier is being submitted with oldLayout VK_IMAGE_LAYOUT_UNDEFINED",
-    r"vkCreateGraphicsPipelines\(\): pCreateInfos\[0\] \(SPIR-V Interface\) VK_SHADER_STAGE_MESH_BIT_EXT has an Output value declared at Location 2",
 )]
 
 user32 = ctypes.windll.user32
@@ -132,8 +130,9 @@ def mcp_call(tool, args=None, timeout=60):
 class Engine:
     """The editor in its own console window: on the second monitor, never focused."""
 
-    def __init__(self, build):
+    def __init__(self, build, extra_args):
         self.build = build
+        self.extra_args = extra_args
         self.log = build / "logs" / "engine.log"
         self.handle = None
         self.pid = None
@@ -150,7 +149,7 @@ class Engine:
         info = subprocess.STARTUPINFO()
         info.dwFlags = subprocess.STARTF_USESHOWWINDOW
         info.wShowWindow = 4  # SW_SHOWNOACTIVATE
-        command = ["conhost.exe", str(self.build / "will-engine.exe"), "--always-parallel", "--unattended" if needs == "render" else "--headless"]
+        command = ["conhost.exe", str(self.build / "will-engine.exe"), "--always-parallel", "--unattended" if needs == "render" else "--headless", *self.extra_args]
         subprocess.Popen(command, cwd=self.build, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=info)
 
         deadline = time.time() + 20
@@ -491,6 +490,7 @@ def main():
     parser.add_argument("--serve", action="store_true", help="boot the headless editor and leave it running")
     parser.add_argument("--render", action="store_true", help="with --serve: render, in a window on the second monitor")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--engine-arg", action="append", default=[], help="extra launch argument for will-engine, e.g. --engine-arg=--syncval")
     args = parser.parse_args()
 
     if args.list:
@@ -501,7 +501,7 @@ def main():
         return 0
 
     build = ROOT / f"cmake-build-{args.config}-visual-studio"
-    engine = Engine(build)
+    engine = Engine(build, args.engine_arg)
     entries = expand(args.entries)
     uses_engine = args.serve or any(STRESSES[e["name"]]["host"] == "engine" for e in entries)
     if uses_engine and Engine.running_pids():

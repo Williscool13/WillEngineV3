@@ -76,6 +76,9 @@ ReSTIRFrame SetupReSTIRPasses(RenderGraph& graph,
     transformPass.ReadBuffer(scene.lightData);
     transformPass.WriteBuffer(lightsVS);
     transformPass.Execute([&, pipelineManager, sceneIndex, liveLightCount, lightsVS](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        if (liveLightCount == 0) {
+            return;
+        }
         const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("restir_di_transform_lights"_sid);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineEntry->pipeline);
 

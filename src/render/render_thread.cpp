@@ -294,8 +294,6 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     }
 
     const PipelineStatsResults pipelineStats = pipelineStatsQuery.Collect(context->device, currentFrameIndex);
-    statisticsManager.scratch.clippingInvocations = pipelineStats.clippingInvocations;
-    statisticsManager.scratch.clippingPrimitives = pipelineStats.clippingPrimitives;
     statisticsManager.scratch.fragmentInvocations = pipelineStats.fragmentInvocations;
     statisticsManager.scratch.computeInvocations = pipelineStats.computeInvocations;
     statisticsManager.scratch.meshInvocations = pipelineStats.meshInvocations;

@@ -13,11 +13,11 @@ namespace Render
 void PipelineStatsQueryPool::Init(VulkanContext* context)
 {
     statFlags = kBaseStatFlags;
-    statCount = 4;
+    statCount = 2;
     bMeshShaderQueriesEnabled = context->bMeshShaderQueriesEnabled;
     if (bMeshShaderQueriesEnabled) {
         statFlags |= VK_QUERY_PIPELINE_STATISTIC_MESH_SHADER_INVOCATIONS_BIT_EXT;
-        statCount = 5;
+        statCount = 3;
     }
 
     VkQueryPoolCreateInfo info{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
@@ -52,12 +52,10 @@ PipelineStatsResults PipelineStatsQueryPool::Collect(VkDevice device, uint32_t f
                           VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
 
     if (raw[statCount]) {
-        pipelineStats.clippingInvocations = raw[0];
-        pipelineStats.clippingPrimitives = raw[1];
-        pipelineStats.fragmentInvocations = raw[2];
-        pipelineStats.computeInvocations = raw[3];
+        pipelineStats.fragmentInvocations = raw[0];
+        pipelineStats.computeInvocations = raw[1];
         if (bMeshShaderQueriesEnabled) {
-            pipelineStats.meshInvocations = raw[4];
+            pipelineStats.meshInvocations = raw[2];
         }
     }
 

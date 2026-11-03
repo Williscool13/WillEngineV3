@@ -201,7 +201,7 @@ void ReportDeviceFault()
         LOG_ERROR(Engine, "Device fault: {}", info.description);
         for (uint32_t i = 0; i < counts.addressInfoCount; ++i) {
             const VkDeviceFaultAddressInfoEXT& address = addressInfos[i];
-            LOG_ERROR(Engine, "Device fault address {}: {} at 0x{:x} (precision 0x{:x})", i, string_VkDeviceFaultAddressTypeEXT(address.addressType), address.reportedAddress, address.addressPrecision);
+            LOG_ERROR(Engine, "Device fault address {}: {} at 0x{:x} (precision 0x{:x})", i, string_VkDeviceFaultAddressTypeKHR(address.addressType), address.reportedAddress, address.addressPrecision);
 #ifdef WDEBUG
             ReportAddressHistory(address.reportedAddress, address.addressPrecision);
 #endif
@@ -461,6 +461,25 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         validationFeatures.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
             validationFeatures.enabledValidationFeatureCount = static_cast<uint32_t>(validationEnables.Size()) - (bEnableSyncValidation ? 0u : 1u);
         validationFeatures.pEnabledValidationFeatures = validationEnables.Data();
+
+        const char* mutedMessageIds[] = {
+            "Undefined-Value-ShaderOutputNotConsumed",
+            "Undefined-Value-ShaderOutputNotConsumed-DynamicRendering",
+            "WARNING-Shader-OutputNotConsumed",
+        };
+        VkLayerSettingEXT layerSetting{
+            .pLayerName = "VK_LAYER_KHRONOS_validation",
+            .pSettingName = "message_id_filter",
+            .type = VK_LAYER_SETTING_TYPE_STRING_EXT,
+            .valueCount = static_cast<uint32_t>(std::size(mutedMessageIds)),
+            .pValues = mutedMessageIds,
+        };
+        VkLayerSettingsCreateInfoEXT layerSettings{
+            .sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT,
+            .settingCount = 1,
+            .pSettings = &layerSetting,
+        };
+        validationFeatures.pNext = &layerSettings;
 
         VkInstanceCreateInfo instanceInfo{};
         instanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;

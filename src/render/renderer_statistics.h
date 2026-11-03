@@ -115,8 +115,6 @@ struct RendererStatistics
     uint64_t meshInvocations{};
     uint64_t fragmentInvocations{};
     uint64_t computeInvocations{};
-    uint64_t clippingInvocations{};
-    uint64_t clippingPrimitives{};
 
     // Per-category GPU pass timing (always-on)
     GPUProfileSnapshot gpuProfile{};
