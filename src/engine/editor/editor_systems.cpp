@@ -571,21 +571,52 @@ void EditorTickInput(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    state->editor.texResidency.Tick(ctx, state, registry);
+    {
+        ZoneScopedN("TexResidencyTick");
+        state->editor.texResidency.Tick(ctx, state, registry);
+    }
     state->editor.ResetFrameCache();
     state->editor.bExclusiveGizmoActivePrev = state->editor.bExclusiveGizmoActive;
     state->editor.bExclusiveGizmoActive = false;
-    state->editor.undo.Tick(ctx, state, registry, ImGui::IsAnyItemActive() || ImGuizmo::IsUsingAny() || state->editor.activeDotHandleId >= 0);
+    {
+        ZoneScopedN("UndoTick");
+        state->editor.undo.Tick(ctx, state, registry, ImGui::IsAnyItemActive() || ImGuizmo::IsUsingAny() || state->editor.activeDotHandleId >= 0);
+    }
 
-    const bool bJustSelected = HandleViewportSelection(ctx, state, registry);
-    SyncActiveScene(ctx, state, registry);
+    bool bJustSelected = false;
+    {
+        ZoneScopedN("HandleViewportSelection");
+        bJustSelected = HandleViewportSelection(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("SyncActiveScene");
+        SyncActiveScene(ctx, state, registry);
+    }
 
-    DrawDebugViewWindow(ctx, state, registry);
-    DrawDiagnosticsWindow(ctx, state, registry);
-    DrawProjectConfigWindow(ctx, state);
-    DrawLightingWindow(ctx, state, registry);
-    DrawInputBindingsWindow(ctx, state);
-    DrawGameplayWindow(state);
+    {
+        ZoneScopedN("DrawDebugViewWindow");
+        DrawDebugViewWindow(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawDiagnosticsWindow");
+        DrawDiagnosticsWindow(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawProjectConfigWindow");
+        DrawProjectConfigWindow(ctx, state);
+    }
+    {
+        ZoneScopedN("DrawLightingWindow");
+        DrawLightingWindow(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawInputBindingsWindow");
+        DrawInputBindingsWindow(ctx, state);
+    }
+    {
+        ZoneScopedN("DrawGameplayWindow");
+        DrawGameplayWindow(state);
+    }
 
     ImGuizmo::SetOrthographic(false);
     ImGuizmo::BeginFrame();
@@ -597,15 +628,30 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
         static_cast<float>(ctx->windowContext.viewportHeight)
     );
 
-    DrawViewManipulatorAndOverlay(ctx, state, registry);
+    {
+        ZoneScopedN("DrawViewManipulatorAndOverlay");
+        DrawViewManipulatorAndOverlay(ctx, state, registry);
+    }
 
     const glm::mat4 view = registry.FrameMut<Render::RenderView>().currentViewData.view;
     const glm::mat4 proj = registry.FrameMut<Render::RenderView>().currentViewData.proj;
 
-    DrawToolbar(ctx, state, registry);
-    DrawScenesPanel(ctx, state, registry);
-    DrawOutliner(ctx, state, registry);
-    DrawSpawnPanel(ctx, state, registry);
+    {
+        ZoneScopedN("DrawToolbar");
+        DrawToolbar(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawScenesPanel");
+        DrawScenesPanel(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawOutliner");
+        DrawOutliner(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawSpawnPanel");
+        DrawSpawnPanel(ctx, state, registry);
+    }
 
     glm::vec3 multiGizmoCentroid{0.0f};
     int transformCount = 0;
@@ -619,14 +665,35 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
         multiGizmoCentroid /= static_cast<float>(transformCount);
     }
 
-    DrawDetailsPanel(ctx, state, registry, multiGizmoCentroid, transformCount);
-    DrawSelectionGizmos(ctx, state, registry, view, proj, multiGizmoCentroid, bJustSelected);
+    {
+        ZoneScopedN("DrawDetailsPanel");
+        DrawDetailsPanel(ctx, state, registry, multiGizmoCentroid, transformCount);
+    }
+    {
+        ZoneScopedN("DrawSelectionGizmos");
+        DrawSelectionGizmos(ctx, state, registry, view, proj, multiGizmoCentroid, bJustSelected);
+    }
 
-    DrawPostProcessingWindow(state, registry);
-    DrawSceneStatsWindow(state, registry);
-    DrawUndoHistoryWindow(ctx, state, registry);
-    DrawMaterialsWindow(ctx, state, registry);
-    DrawTexturesWindow(ctx, state, registry);
+    {
+        ZoneScopedN("DrawPostProcessingWindow");
+        DrawPostProcessingWindow(state, registry);
+    }
+    {
+        ZoneScopedN("DrawSceneStatsWindow");
+        DrawSceneStatsWindow(state, registry);
+    }
+    {
+        ZoneScopedN("DrawUndoHistoryWindow");
+        DrawUndoHistoryWindow(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawMaterialsWindow");
+        DrawMaterialsWindow(ctx, state, registry);
+    }
+    {
+        ZoneScopedN("DrawTexturesWindow");
+        DrawTexturesWindow(ctx, state, registry);
+    }
 }
 
 static bool HandleViewportSelection(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)

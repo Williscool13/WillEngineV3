@@ -99,6 +99,9 @@ public:
     [[nodiscard]] int64_t GetInt(const char* key, int64_t fallback = 0) const;
     [[nodiscard]] double GetFloat(const char* key, double fallback = 0.0) const;
     [[nodiscard]] bool GetBool(const char* key, bool fallback = false) const;
+    /** 0 when the argument is absent or not an array. */
+    [[nodiscard]] uint32_t GetArraySize(const char* key) const;
+    [[nodiscard]] const char* GetArrayString(const char* key, uint32_t index, const char* fallback = "") const;
 
     void SetString(const char* key, const char* value);
     void SetInt(const char* key, int64_t value);

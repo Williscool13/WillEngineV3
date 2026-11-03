@@ -93,6 +93,30 @@ static AssetOutputState ComputeOutputState(AssetSourceKind kind, const Core::Pat
     return AssetOutputState::Current;
 }
 
+const AssetSourceEntry* AssetSourceCatalog::Find(std::string_view path) const
+{
+    const Core::Path assetRoot = Platform::GetAssetPath();
+    const bool bAbsolute = path.size() > 1 && (path[1] == ':' || path[0] == '/' || path[0] == '\\');
+    const Core::InlineString<300> key = NormalizePathKey(bAbsolute ? path : (assetRoot / Core::InlineString<300>(path).c_str()).View());
+    for (const AssetSourceEntry& entry : entries) {
+        if (NormalizePathKey(entry.sourcePath.View()) == key) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+const char* AssetSourceCatalog::KindName(const AssetSourceKind kind)
+{
+    switch (kind) {
+        case AssetSourceKind::Model: return "model";
+        case AssetSourceKind::Texture: return "texture";
+        case AssetSourceKind::EnvironmentMap: return "environmentMap";
+        case AssetSourceKind::Font: return "font";
+    }
+    return "unknown";
+}
+
 Core::Path AssetSourceCatalog::OutputPathFor(const AssetSourceEntry& entry)
 {
     if (entry.externalIndex != UINT8_MAX) {

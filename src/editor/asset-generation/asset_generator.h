@@ -33,6 +33,8 @@ class RenderThread;
 
 namespace Editor
 {
+struct AssetSourceEntry;
+
 struct StaticModelGenerationProgress
 {
     enum LoadingProgress : uint32_t
@@ -154,6 +156,9 @@ public:
     ~AssetGenerator();
 
     void RequestModelGenerate(const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath = {}, bool bSkipExistingTextures = false);
+
+    /** Picks the request for a catalogued source the way the editor's Generate button does. @return the output path, empty when the source has none and nothing was queued. */
+    Core::Path RequestSourceGenerate(const AssetSourceEntry& entry, bool bSkipExistingModelTextures);
 
     bool TryDequeueModelGenerateComplete(ModelGenerateComplete& outResult);
 

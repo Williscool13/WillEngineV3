@@ -53,6 +53,9 @@ struct AssetSourceCatalog
     uint32_t staleModelTextureCount{0};
 
     void Scan(Core::MemoryManager& memoryManager);
+    /** path is absolute or relative to the asset root; case and slash direction are ignored. */
+    [[nodiscard]] const AssetSourceEntry* Find(std::string_view path) const;
+    static const char* KindName(AssetSourceKind kind);
     static Core::Path OutputPathFor(const AssetSourceEntry& entry);
     static Core::Path TextureOutputDirFor(const AssetSourceEntry& entry);
 };

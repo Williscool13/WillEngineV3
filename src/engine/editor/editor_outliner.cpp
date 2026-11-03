@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include <tracy/Tracy.hpp>
+
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "engine/editor/editor_systems.h"
@@ -26,6 +28,9 @@
 
 namespace Engine
 {
+/** Vertical advance of the last fully drawn leaf row [0] and parent row [1]; off-screen rows reserve this much instead of drawing. */
+static float gOutlinerRowAdvance[2] = {0.0f, 0.0f};
+
 void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     if (state->editor.renamingEntity != entt::null && !registry.Valid(state->editor.renamingEntity)) {
@@ -117,12 +122,14 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
 
         size_t totalInScene = 0;
         bool bEntriesTruncated = false;
-        for (int pass = 0; pass < 2; ++pass) {
+        {
+        ZoneScopedN("OutlinerCollect");
+        {
             for (auto entity : view2) {
                 auto& scene = view2.get<Component::SceneRuntime>(entity);
                 if (scene.sceneId != state->scene.currentSceneId) continue;
                 if (registry.Has<Component::SceneFolderComponent>(entity)) continue;
-                if (pass == 0) { ++totalInScene; }
+                ++totalInScene;
 
                 if (componentFilter && !componentFilter->has(ctx, state, registry, entity)) continue;
 
@@ -154,7 +161,6 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                         depth = h->depth;
                     }
                 }
-                if ((parentEntity == entt::null) != (pass == 0)) { continue; }
                 if (entries.Size() >= MAX_BROWSER_ENTRIES) {
                     bEntriesTruncated = true;
                     continue;
@@ -163,6 +169,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             }
         }
         std::ranges::sort(entries, [](const EntityEntry& a, const EntityEntry& b) { return a.sortOrder < b.sortOrder; });
+        }
 
         entt::entity& s_selectionAnchor = state->editor.sceneBrowserSelectionAnchor;
 
@@ -256,6 +263,14 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
         // Entity row. Returns true if the row is an expanded parent (caller should recurse into children).
         auto drawEntityRow = [&](const EntityEntry& e, const EntityEntry* prev, const EntityEntry* next, bool hasChildren) -> bool {
             visibleRows.PushBack(e.entity);
+            const int rowKind = hasChildren ? 1 : 0;
+            const float rowStartY = ImGui::GetCursorPosY();
+            const float knownAdvance = gOutlinerRowAdvance[rowKind];
+            const bool bMustDraw = e.entity == revealEntity || e.entity == state->editor.renamingEntity;
+            if (knownAdvance > 0.0f && !bMustDraw && !ImGui::IsRectVisible(ImVec2(1.0f, knownAdvance))) {
+                ImGui::Dummy(ImVec2(0.0f, knownAdvance - ImGui::GetStyle().ItemSpacing.y));
+                return hasChildren && ImGui::GetStateStorage()->GetInt(entityOpenId(e.entity), 1) != 0;
+            }
             ImGui::PushID(static_cast<int>(entt::to_integral(e.entity)));
             ImGui::BeginDisabled(prev == nullptr);
             if (ImGui::SmallButton("^")) {
@@ -413,6 +428,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                 ImGui::EndPopup();
             }
             ImGui::PopID();
+            if (bRowSelectable) { gOutlinerRowAdvance[rowKind] = ImGui::GetCursorPosY() - rowStartY; }
             return hasChildren && open;
         };
 
@@ -622,6 +638,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
         };
 
         const float footerHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+        ZoneNamedN(outlinerDrawZone, "OutlinerDraw", true);
         ImGui::BeginChild("##entity_list", ImVec2(0.0f, -footerHeight), ImGuiChildFlags_None);
         if (expandAll >= 0) {
             ImGuiStorage* storage = ImGui::GetStateStorage();

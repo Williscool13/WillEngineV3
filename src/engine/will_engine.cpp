@@ -490,6 +490,8 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         ZoneScopedN("CreateModelGenerator");
         assetGenerator = new(memoryManager.PersistentAllocRaw(sizeof(Editor::AssetGenerator), Core::AllocTag::AssetGenerator)) Editor::AssetGenerator(
             memoryManager, renderThread->GetVulkanContext(), renderThread, gpuDispatcher, scheduler);
+        sourceCatalog = new(memoryManager.PersistentAllocRaw(sizeof(Editor::AssetSourceCatalog), Core::AllocTag::AssetGenerator)) Editor::AssetSourceCatalog{};
+        engineContext->requestAssetGenerateFn = [this](Core::Span<const char* const> paths, bool bRegenerateTextures) { GenerateAssets(paths, bRegenerateTextures); };
     }
 
     // Script-declared texture stub generate on startup with their declared id/name
@@ -803,6 +805,56 @@ static uint32_t PendingGenerationCount(const Editor::AssetGenerator* gen, bool b
         return gen->GetActiveModelGenerateCount() + gen->GetActiveTextureGenerateCount() + gen->GetActiveEnvironmentMapGenerateCount() + gen->GetActiveFontGenerateCount();
     }
     return gen->GetTotalModelGenerateCount() + gen->GetTotalTextureGenerateCount() + gen->GetTotalEnvironmentMapGenerateCount() + gen->GetTotalFontGenerateCount();
+}
+
+void WillEngine::GenerateAssets(Core::Span<const char* const> paths, const bool bRegenerateTextures)
+{
+    auto& records = engineContext->assetGenerateRecords;
+    records.Clear();
+    sourceCatalog->Scan(memoryManager);
+    const uint64_t now = SDL_GetTicksNS();
+
+    auto queue = [&](const Editor::AssetSourceEntry& entry) {
+        if (records.IsFull()) {
+            LOG_WARN(Asset, "generate request holds more than {} sources; {} skipped", MAX_ASSET_GENERATE_RECORDS, entry.sourcePath.c_str());
+            return;
+        }
+        AssetGenerateRecord record{.source = entry.sourcePath, .kind = Editor::AssetSourceCatalog::KindName(entry.kind), .requestTicksNs = now};
+        record.output = assetGenerator->RequestSourceGenerate(entry, !bRegenerateTextures);
+        if (record.output.IsEmpty()) {
+            record.rejectReason = "no output path";
+        }
+        records.PushBack(record);
+    };
+
+    for (const char* path : paths) {
+        if (strcmp(path, "missing") == 0) {
+            for (const Editor::AssetSourceEntry& entry : sourceCatalog->entries) {
+                if (entry.state == Editor::AssetOutputState::Missing) { queue(entry); }
+            }
+            continue;
+        }
+        if (const Editor::AssetSourceEntry* entry = sourceCatalog->Find(path)) {
+            queue(*entry);
+            continue;
+        }
+        if (records.IsFull()) { continue; }
+        const Core::Path asGiven{path};
+        const bool bExists = Platform::FileExists(asGiven) || Platform::FileExists(Platform::GetAssetPath() / path);
+        records.PushBack({.source = asGiven, .rejectReason = bExists ? "not a generatable source" : "not found", .requestTicksNs = now});
+    }
+    LOG_INFO(Asset, "generate request: {} records", records.Size());
+}
+
+void WillEngine::ResolveAssetGenerateRecord(const Core::Path& output, const bool bSuccess)
+{
+    for (AssetGenerateRecord& record : engineContext->assetGenerateRecords) {
+        if (record.rejectReason == nullptr && record.state == AssetGenerateState::Queued && record.output.View() == output.View()) {
+            record.state = bSuccess ? AssetGenerateState::Done : AssetGenerateState::Failed;
+            record.seconds = static_cast<double>(SDL_GetTicksNS() - record.requestTicksNs) / 1e9;
+            return;
+        }
+    }
 }
 #endif
 
@@ -1251,8 +1303,6 @@ void WillEngine::EditorImgui()
             ImGui::Text("Mesh Invocations:            %llu", stats.meshInvocations);
             ImGui::Text("Fragment Invocations:        %.2f M", static_cast<double>(stats.fragmentInvocations) / 1'000'000.0);
             ImGui::Text("Compute Invocations:         %.2f M", static_cast<double>(stats.computeInvocations) / 1'000'000.0);
-            ImGui::Text("Clipping Invocations:        %llu", stats.clippingInvocations);
-            ImGui::Text("Clipping Primitives:         %llu", stats.clippingPrimitives);
         }
         renderThread->GetResourceManager()->debugReadback.Present();
     }
@@ -1262,62 +1312,15 @@ void WillEngine::EditorImgui()
         assetGenerator->SetFastMode(fastMode);
     }
     if (ImGui::CollapsingHeader("Asset Generation")) {
-        static Editor::AssetSourceCatalog* sourceCatalog = nullptr;
-        if (sourceCatalog == nullptr) {
-            sourceCatalog = new(memoryManager.PersistentAllocRaw(sizeof(Editor::AssetSourceCatalog), Core::AllocTag::AssetGenerator)) Editor::AssetSourceCatalog{};
+        static bool bSourceCatalogScanned = false;
+        if (!bSourceCatalogScanned) {
             sourceCatalog->Scan(memoryManager);
+            bSourceCatalogScanned = true;
         }
 
         static bool bSkipModelTextures = true;
 
-        auto requestGenerate = [this](const Editor::AssetSourceEntry& entry) {
-            const Core::Path output = Editor::AssetSourceCatalog::OutputPathFor(entry);
-            if (output.IsEmpty()) {
-                return;
-            }
-            switch (entry.kind) {
-                case Editor::AssetSourceKind::Model:
-                {
-                    assetGenerator->RequestModelGenerate(entry.sourcePath, output, Editor::AssetSourceCatalog::TextureOutputDirFor(entry), bSkipModelTextures);
-                    break;
-                }
-                case Editor::AssetSourceKind::Texture:
-                {
-                    bool mips = true;
-                    bool flipY = true;
-                    DXGI_FORMAT format = DXGI_FORMAT_BC7_UNORM_SRGB;
-                    const Core::InlineString<256> stem(entry.sourcePath.Stem());
-                    constexpr std::string_view NORMAL_TOKENS[] = {"_nor", "_nrm", "_normal"};
-                    constexpr std::string_view LINEAR_TOKENS[] = {"_arm", "_orm", "_rough", "_metal", "_ao", "_disp", "_height", "_mask"};
-                    for (const std::string_view token : LINEAR_TOKENS) {
-                        if (stem.Contains(token, Core::CaseSensitivity::Insensitive)) { format = DXGI_FORMAT_BC7_UNORM; }
-                    }
-                    for (const std::string_view token : NORMAL_TOKENS) {
-                        if (stem.Contains(token, Core::CaseSensitivity::Insensitive)) { format = DXGI_FORMAT_BC5_UNORM; }
-                    }
-                    if (auto header = Assets::ReadWTextureHeaderAnyVersion(output); header && header->genSource[0] != '\0') {
-                        format = static_cast<DXGI_FORMAT>(header->genFormat);
-                        mips = header->bGenMips;
-                        flipY = header->bGenFlipY;
-                    }
-                    if (stem.View().starts_with("sprite_")) {
-                        flipY = false;
-                    }
-                    assetGenerator->RequestTextureGenerateFromFile(entry.sourcePath, output, mips, format, flipY);
-                    break;
-                }
-                case Editor::AssetSourceKind::EnvironmentMap:
-                {
-                    assetGenerator->RequestEnvironmentMapGenerate(entry.sourcePath, output);
-                    break;
-                }
-                case Editor::AssetSourceKind::Font:
-                {
-                    assetGenerator->RequestFontGenerate(entry.sourcePath, output);
-                    break;
-                }
-            }
-        };
+        auto requestGenerate = [this](const Editor::AssetSourceEntry& entry) { assetGenerator->RequestSourceGenerate(entry, bSkipModelTextures); };
 
         if (ImGui::Button("Rescan Sources")) {
             sourceCatalog->Scan(memoryManager);
@@ -1675,19 +1678,23 @@ void WillEngine::Run()
             Editor::ModelGenerateComplete modelComplete{};
             while (assetGenerator->TryDequeueModelGenerateComplete(modelComplete)) {
                 engineContext->rescan.bResources = true;
+                ResolveAssetGenerateRecord(modelComplete.outputPath, modelComplete.success);
             }
             Editor::FontGenerateComplete fontComplete{};
             while (assetGenerator->TryDequeueFontGenerateComplete(fontComplete)) {
                 engineContext->rescan.bResources = true;
+                ResolveAssetGenerateRecord(fontComplete.outputPath, fontComplete.success);
             }
             Editor::TextureGenerateComplete textureComplete{};
             while (assetGenerator->TryDequeueTextureGenerateComplete(textureComplete)) {
                 engineContext->rescan.bResources = true;
                 bTextureGenerated = true;
+                ResolveAssetGenerateRecord(textureComplete.outputPath, textureComplete.success);
             }
             Editor::EnvironmentMapGenerateComplete envMapComplete{};
             while (assetGenerator->TryDequeueCubemapGenerateComplete(envMapComplete)) {
                 engineContext->rescan.bResources = true;
+                ResolveAssetGenerateRecord(envMapComplete.outputPath, envMapComplete.success);
             }
 
             if (engineContext->IsProbeAssemblePending()) {

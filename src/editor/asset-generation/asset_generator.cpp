@@ -7,6 +7,7 @@
 #include <spdlog/spdlog.h>
 #include <tracy/Tracy.hpp>
 
+#include "asset_source_catalog.h"
 #include "miscellaneous_asset_generate.h"
 #include "stb_impl.h"
 #include "hb_impl.h"
@@ -250,6 +251,57 @@ void AssetGenerator::RequestModelGenerate(const Core::Path& gltfPath, const Core
     }
     modelGenerateRequestQueue.enqueue({gltfPath, outputPath, textureOutputPath, modelId, contentVersion, bSkipExistingTextures});
     Wake();
+}
+
+Core::Path AssetGenerator::RequestSourceGenerate(const AssetSourceEntry& entry, const bool bSkipExistingModelTextures)
+{
+    const Core::Path output = AssetSourceCatalog::OutputPathFor(entry);
+    if (output.IsEmpty()) {
+        return {};
+    }
+    switch (entry.kind) {
+        case AssetSourceKind::Model:
+        {
+            RequestModelGenerate(entry.sourcePath, output, AssetSourceCatalog::TextureOutputDirFor(entry), bSkipExistingModelTextures);
+            break;
+        }
+        case AssetSourceKind::Texture:
+        {
+            bool mips = true;
+            bool flipY = true;
+            DXGI_FORMAT format = DXGI_FORMAT_BC7_UNORM_SRGB;
+            const Core::InlineString<256> stem(entry.sourcePath.Stem());
+            constexpr std::string_view NORMAL_TOKENS[] = {"_nor", "_nrm", "_normal"};
+            constexpr std::string_view LINEAR_TOKENS[] = {"_arm", "_orm", "_rough", "_metal", "_ao", "_disp", "_height", "_mask"};
+            for (const std::string_view token : LINEAR_TOKENS) {
+                if (stem.Contains(token, Core::CaseSensitivity::Insensitive)) { format = DXGI_FORMAT_BC7_UNORM; }
+            }
+            for (const std::string_view token : NORMAL_TOKENS) {
+                if (stem.Contains(token, Core::CaseSensitivity::Insensitive)) { format = DXGI_FORMAT_BC5_UNORM; }
+            }
+            if (auto header = Assets::ReadWTextureHeaderAnyVersion(output); header && header->genSource[0] != '\0') {
+                format = static_cast<DXGI_FORMAT>(header->genFormat);
+                mips = header->bGenMips;
+                flipY = header->bGenFlipY;
+            }
+            if (stem.View().starts_with("sprite_")) {
+                flipY = false;
+            }
+            RequestTextureGenerateFromFile(entry.sourcePath, output, mips, format, flipY);
+            break;
+        }
+        case AssetSourceKind::EnvironmentMap:
+        {
+            RequestEnvironmentMapGenerate(entry.sourcePath, output);
+            break;
+        }
+        case AssetSourceKind::Font:
+        {
+            RequestFontGenerate(entry.sourcePath, output);
+            break;
+        }
+    }
+    return output;
 }
 
 AssetGenerator::RecoveredTextureIdentity AssetGenerator::RecoverTextureIdentity(const Core::Path& outputPath, uint64_t ownerModelId, uint32_t ownerImageIndex)

@@ -40,6 +40,25 @@ bool Call::GetBool(const char* key, const bool fallback) const
     return impl->args ? impl->args->GetBool(FindArg(*impl, key), fallback) : fallback;
 }
 
+uint32_t Call::GetArraySize(const char* key) const
+{
+    if (!impl->args) { return 0; }
+    const JsonToken* token = impl->args->Get(FindArg(*impl, key));
+    return token && token->type == JsonType::Array ? static_cast<uint32_t>(token->childCount) : 0;
+}
+
+const char* Call::GetArrayString(const char* key, const uint32_t index, const char* fallback) const
+{
+    if (!impl->args) { return fallback; }
+    const JsonToken* token = impl->args->Get(FindArg(*impl, key));
+    if (!token || token->type != JsonType::Array) { return fallback; }
+    int32_t child = token->firstChild;
+    for (uint32_t i = 0; i < index && child >= 0; ++i) {
+        child = impl->args->Get(child)->next;
+    }
+    return impl->args->GetString(child, fallback);
+}
+
 void Call::SetString(const char* key, const char* value)
 {
     impl->result.Key(key);

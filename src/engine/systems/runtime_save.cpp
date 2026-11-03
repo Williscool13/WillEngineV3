@@ -243,11 +243,14 @@ const RuntimeSceneStatus& GetRuntimeSceneStatus(EngineContext* ctx, EngineState*
     if (gRuntimeSceneStatus.Size() == gRuntimeSceneStatus.GetCapacity()) {
         gRuntimeSceneStatus.Clear();
     }
+    ZoneScopedN("RefreshRuntimeSceneStatus");
     RuntimeSceneStatus status{};
     if (const Core::Path path = RuntimeSceneFile(ctx, state, registry, sceneId); !path.IsEmpty() && Platform::FileExists(path)) {
         status = ComputeRuntimeSceneStatus(ctx, state, registry, sceneId, Platform::ScopedFileMapping(path));
     }
-    return gRuntimeSceneStatus.Emplace(sceneId, CachedRuntimeSceneStatus{status, now}).status;
+    CachedRuntimeSceneStatus& cached = gRuntimeSceneStatus[sceneId];
+    cached = CachedRuntimeSceneStatus{status, now};
+    return cached.status;
 }
 
 void ApplyRuntimeScenes(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry)

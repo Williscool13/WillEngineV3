@@ -15,6 +15,8 @@
 #include "core/containers/inline_function.h"
 #include "core/containers/heap_array.h"
 #include "core/containers/inline_path.h"
+#include "core/containers/inline_vector.h"
+#include "core/containers/span.h"
 #include "core/containers/vector.h"
 #include "core/memory/virtual_arena.h"
 #include "core/time/time_frame.h"
@@ -191,6 +193,27 @@ struct ProbeAssembleStaging
     std::atomic<bool> bPending{false};
 };
 
+enum class AssetGenerateState : uint8_t
+{
+    Queued,
+    Done,
+    Failed,
+};
+
+/** One target of the last generate request; rejectReason is set when it was never queued. */
+struct AssetGenerateRecord
+{
+    Core::Path source{};
+    Core::Path output{};
+    const char* kind{""};
+    const char* rejectReason{nullptr};
+    AssetGenerateState state{AssetGenerateState::Queued};
+    uint64_t requestTicksNs{0};
+    double seconds{0.0};
+};
+
+inline constexpr uint32_t MAX_ASSET_GENERATE_RECORDS = 256;
+
 /** Written by engine, consumed by game.  */
 struct EngineFrameStatus
 {
@@ -346,6 +369,13 @@ struct EngineContext
     bool IsProbeAssemblePending() const { return probeAssemble.bPending.load(std::memory_order_acquire); }
 
     RescanRequests rescan{};
+
+    /**
+     * Editor builds only, engine thread. Replaces assetGenerateRecords with one record per path; the path "missing" expands to every source with no output yet.
+     * An explicit path always regenerates; bRegenerateTextures also rebakes a model's existing textures.
+     */
+    Core::InlineFunction<void(Core::Span<const char* const> paths, bool bRegenerateTextures)> requestAssetGenerateFn;
+    Core::InlineVector<AssetGenerateRecord, MAX_ASSET_GENERATE_RECORDS> assetGenerateRecords{};
 
     void* gameState{nullptr};
     size_t gameStateSize{0};

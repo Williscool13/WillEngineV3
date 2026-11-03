@@ -228,8 +228,6 @@ static ToolResult GetFrameTimings(EngineContext* ctx, EngineState*, Call& call)
     call.SetInt("meshInvocations", static_cast<int64_t>(s.meshInvocations));
     call.SetInt("fragmentInvocations", static_cast<int64_t>(s.fragmentInvocations));
     call.SetInt("computeInvocations", static_cast<int64_t>(s.computeInvocations));
-    call.SetInt("clippingInvocations", static_cast<int64_t>(s.clippingInvocations));
-    call.SetInt("clippingPrimitives", static_cast<int64_t>(s.clippingPrimitives));
     call.End();
 
     return ToolResult::Complete;
@@ -755,6 +753,66 @@ static const char* RunModeName(const RunMode mode)
     return "Unknown";
 }
 
+static const char* AssetRelative(const Core::Path& path)
+{
+    const Core::Path assetRoot = Platform::GetAssetPath();
+    const std::string_view root = assetRoot.View();
+    const std::string_view full = path.View();
+    if (full.size() > root.size() + 1 && full.substr(0, root.size()) == root && (full[root.size()] == '/' || full[root.size()] == '\\')) {
+        return path.c_str() + root.size() + 1;
+    }
+    return path.c_str();
+}
+
+static const char* AssetGenerateStateName(const AssetGenerateState generateState)
+{
+    switch (generateState) {
+        case AssetGenerateState::Queued: return "queued";
+        case AssetGenerateState::Done: return "done";
+        case AssetGenerateState::Failed: return "failed";
+    }
+    return "unknown";
+}
+
+static ToolResult GenerateAssets(EngineContext* ctx, EngineState*, Call& call)
+{
+    if (!ctx->requestAssetGenerateFn) {
+        call.SetError("asset generation needs an editor build");
+        return ToolResult::Error;
+    }
+    const uint32_t count = call.GetArraySize("paths");
+    if (count == 0) {
+        call.SetError("paths must be a non-empty array of source paths or \"missing\"");
+        return ToolResult::Error;
+    }
+    Core::InlineVector<const char*, MAX_ASSET_GENERATE_RECORDS> paths;
+    for (uint32_t i = 0; i < count && !paths.IsFull(); ++i) {
+        paths.PushBack(call.GetArrayString("paths", i));
+    }
+    ctx->requestAssetGenerateFn(Core::Span<const char* const>(paths.Data(), paths.Size()), call.GetBool("regenerateTextures", false));
+
+    call.BeginArray("queued");
+    for (const AssetGenerateRecord& record : ctx->assetGenerateRecords) {
+        if (record.rejectReason != nullptr) { continue; }
+        call.PushObject();
+        call.SetString("source", AssetRelative(record.source));
+        call.SetString("kind", record.kind);
+        call.SetString("output", AssetRelative(record.output));
+        call.End();
+    }
+    call.End();
+    call.BeginArray("rejected");
+    for (const AssetGenerateRecord& record : ctx->assetGenerateRecords) {
+        if (record.rejectReason == nullptr) { continue; }
+        call.PushObject();
+        call.SetString("source", AssetRelative(record.source));
+        call.SetString("reason", record.rejectReason);
+        call.End();
+    }
+    call.End();
+    return ToolResult::Complete;
+}
+
 static ToolResult GetEngineStatus(EngineContext* ctx, EngineState* state, Call& call)
 {
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/get_engine_status"};
@@ -769,6 +827,16 @@ static ToolResult GetEngineStatus(EngineContext* ctx, EngineState* state, Call& 
     call.SetInt("loadingEntities", static_cast<int64_t>(CountLoadingEntities(state, registry)));
     call.SetBool("pendingAssetLoads", registry.Service<Engine::AssetManager>().HasPendingLoads());
     call.SetBool("assetGenerationPending", ctx->frameStatus.bAssetGenerationPending);
+    call.BeginArray("assetGeneration");
+    for (const AssetGenerateRecord& record : ctx->assetGenerateRecords) {
+        if (record.rejectReason != nullptr) { continue; }
+        call.PushObject();
+        call.SetString("source", AssetRelative(record.source));
+        call.SetString("state", AssetGenerateStateName(record.state));
+        if (record.state != AssetGenerateState::Queued) { call.SetFloat("seconds", record.seconds); }
+        call.End();
+    }
+    call.End();
     call.SetInt("pipelinesRegistered", ctx->pipelineManager->GetRegisteredPipelineCount());
     call.SetInt("pipelinesLoaded", ctx->pipelineManager->GetLoadedPipelineCount());
     call.SetBool("rescanResources", ctx->rescan.bResources);
@@ -833,6 +901,18 @@ void RegisterEngineTools(EngineState* state)
         .description = "Readiness of the running scene: settled (no loads in flight for 30 frames), loading entity count, pending asset work, pipelines registered and loaded, current scene, input context, physics body counts (awake and asleep by motion type). Poll this after any mutation before trusting a screenshot or query.",
         .inputSchemaJson = nullptr,
         .invoke = &GetEngineStatus,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "generate_assets"_sid,
+        .name = "generate_assets",
+        .description = "Generates engine assets from source files as the Asset Generation panel's Generate button does: .glb/.gltf to .wsmesh, standalone .png/.jpg to .wtexture, .hdr to .wenvmap, .ttf to .wsfont. Returns queued and rejected sources immediately; poll get_engine_status.assetGeneration until every entry is done or failed (failures are explained in engine.log). Finished outputs are rescanned automatically.",
+        .inputSchemaJson = R"({"type":"object","required":["paths"],"properties":{
+            "paths":{"type":"array","items":{"type":"string"},"description":"Source files, relative to the asset root or absolute. An explicit path always regenerates; \"missing\" adds every source with no output yet"},
+            "regenerateTextures":{"type":"boolean","default":false,"description":"Also rebake a model's textures that already exist; missing ones are always made"}}})",
+        .invoke = &GenerateAssets,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });

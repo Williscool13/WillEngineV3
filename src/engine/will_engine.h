@@ -16,6 +16,8 @@
 #include "engine/systems/system_graph.h"
 #include "render/interface/render_interface.h"
 #include "core/containers/array.h"
+#include "core/containers/inline_path.h"
+#include "core/containers/span.h"
 #include "core/containers/vector.h"
 #include "core/memory/memory_manager.h"
 #include "platform/crash_handler.h"
@@ -31,6 +33,7 @@ class CategoryLogger;
 namespace Editor
 {
 class AssetGenerator;
+struct AssetSourceCatalog;
 }
 
 namespace Audio
@@ -128,6 +131,10 @@ private:
 #if WILL_EDITOR && !GAME_STATIC
     void HotReloadGame();
 #endif
+#if WILL_EDITOR
+    void GenerateAssets(Core::Span<const char* const> paths, bool bRegenerateTextures);
+    void ResolveAssetGenerateRecord(const Core::Path& output, bool bSuccess);
+#endif
 
 private: // Windowing
     SDL_Window* window{};
@@ -157,6 +164,7 @@ private: // Main Systems
     Physics::PhysicsWorld* physicsWorld{};
 #if WILL_EDITOR
     Editor::AssetGenerator* assetGenerator{};
+    Editor::AssetSourceCatalog* sourceCatalog{};
     bool bQuitPendingGeneration{false};
     bool bForceQuitRequested{false};
     bool bGenPipelineWakeSent{false};
