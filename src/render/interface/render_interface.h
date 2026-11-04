@@ -285,6 +285,12 @@ struct SwapchainRecreateCommand
 struct ViewportResizeCommand
 {
     bool bEngineCommandsResize{false};
+    uint32_t sizeX{0};
+    uint32_t sizeY{0};
+};
+
+struct ViewportRect
+{
     uint32_t offsetX{0};
     uint32_t offsetY{0};
     uint32_t sizeX{0};
@@ -704,6 +710,7 @@ struct FrameBuffer
     Core::Array<uint32_t, 2> currentMousePosition{};
     SwapchainRecreateCommand swapchainRecreateCommand{};
     ViewportResizeCommand viewportResizeCommand{};
+    ViewportRect presentRect{};
 
     Core::ArenaVector<ImageAcquireOperation> imageAcquireOperations;
 

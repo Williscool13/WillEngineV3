@@ -73,8 +73,6 @@ struct ProbeBakeSystem
     uint32_t bakeCropSize{0};
     uint32_t bakeForcedExtent{0};
     /** Viewport extent request stashed at Starting and restored at Finishing/Cancel. */
-    uint32_t stashedViewportOffsetX{0};
-    uint32_t stashedViewportOffsetY{0};
     uint32_t stashedViewportWidth{0};
     uint32_t stashedViewportHeight{0};
     float stashedResolutionScale{1.0f};

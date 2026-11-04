@@ -199,17 +199,15 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
     frameBuffer.probeCaptureCropSize = bBakeActive ? bakeCropSize : 0;
 
     if (bPendingExtentRestore) {
-        frameBuffer.viewportResizeCommand = {true, stashedViewportOffsetX, stashedViewportOffsetY, stashedViewportWidth, stashedViewportHeight};
+        frameBuffer.viewportResizeCommand = {true, stashedViewportWidth, stashedViewportHeight};
         bPendingExtentRestore = false;
     }
 
     // A mid-bake panel drag is not blocked by the input lockout; re-stash the user's new viewport and keep the forced extent so the 90-degree crop stays exact
     if (bBakeActive && bakeForcedExtent > 0 && frameBuffer.viewportResizeCommand.bEngineCommandsResize) {
-        stashedViewportOffsetX = frameBuffer.viewportResizeCommand.offsetX;
-        stashedViewportOffsetY = frameBuffer.viewportResizeCommand.offsetY;
         stashedViewportWidth = frameBuffer.viewportResizeCommand.sizeX;
         stashedViewportHeight = frameBuffer.viewportResizeCommand.sizeY;
-        frameBuffer.viewportResizeCommand = {true, stashedViewportOffsetX, stashedViewportOffsetY, bakeForcedExtent, bakeForcedExtent};
+        frameBuffer.viewportResizeCommand = {true, bakeForcedExtent, bakeForcedExtent};
     }
 
     switch (phase) {
@@ -298,15 +296,13 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
             const uint32_t overscanned = static_cast<uint32_t>(glm::ceil(static_cast<float>(bakeCropSize) * kProbeBakeOverscan));
             bakeForcedExtent = (overscanned + 1u) & ~1u;
 
-            stashedViewportOffsetX = ctx->windowContext.viewportOffsetX;
-            stashedViewportOffsetY = ctx->windowContext.viewportOffsetY;
             stashedViewportWidth = ctx->windowContext.viewportWidth;
             stashedViewportHeight = ctx->windowContext.viewportHeight;
             stashedResolutionScale = state->projectConfig.resolutionScale;
 
             // Force a square native-res render target so the exact-90-degree crop and fovY are aspect-independent.
             state->projectConfig.resolutionScale = 1.0f;
-            frameBuffer.viewportResizeCommand = {true, stashedViewportOffsetX, stashedViewportOffsetY, bakeForcedExtent, bakeForcedExtent};
+            frameBuffer.viewportResizeCommand = {true, bakeForcedExtent, bakeForcedExtent};
 
             stashedGIFreeze = state->debug.bGIFreeze;
             state->debug.bGIFreeze = false;

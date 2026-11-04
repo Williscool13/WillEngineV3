@@ -188,7 +188,7 @@ void RenderThread::ThreadMain()
                     LOG_INFO(Renderer, "Swapchain Recreated");
 
                     swapchain->Recreate(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
-                    renderExtents->ApplyResize(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
+                    renderExtents->ApplySwapchainResize(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     renderGraph->InvalidateAllSwapchainAssociated();
 
                     bRenderRequestsRecreate = false;
@@ -201,10 +201,13 @@ void RenderThread::ThreadMain()
                     gpuDispatcher->WaitAsyncComputeIdle();
                     LOG_INFO(Renderer, "Viewport remade");
 
-                    renderExtents->ApplyViewportResize(frameBuffer.viewportResizeCommand.offsetX, frameBuffer.viewportResizeCommand.offsetY, frameBuffer.viewportResizeCommand.sizeX,
-                                                       frameBuffer.viewportResizeCommand.sizeY);
+                    renderExtents->ApplyOutputResize(frameBuffer.viewportResizeCommand.sizeX, frameBuffer.viewportResizeCommand.sizeY);
                     frameBuffer.viewportResizeCommand.bEngineCommandsResize = false;
                     renderGraph->InvalidateAllViewportAssociated();
+                }
+                const Render::ViewportRect& presentRect = frameBuffer.presentRect;
+                if (presentRect.sizeX > 0 && presentRect.sizeY > 0) {
+                    renderExtents->SetPresentRect(presentRect.offsetX, presentRect.offsetY, presentRect.sizeX, presentRect.sizeY);
                 }
 
                 if (frameBuffer.mainViewFamily.settings.resolutionScale != lastResolutionScale) {
@@ -481,30 +484,36 @@ void RenderThread::RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageInd
     vkCmdPipelineBarrier2(cmd, &depInfo);
 
     const ResourceDimensions& srcDims = renderGraph->GetImageDimensions(presentSourceTexture);
-    const Core::Array<uint32_t, 2> vpOffset = renderExtents->GetViewportOffset();
-    const Core::Extent2D vpExtent = renderExtents->GetViewportExtent();
+    const Core::Array<uint32_t, 2> vpOffset = renderExtents->GetPresentOffset();
+    const Core::Extent2D vpExtent = renderExtents->GetPresentExtent();
+    const uint32_t dstLeft = std::min(vpOffset[0], swapchain->extent.width);
+    const uint32_t dstRight = std::min(vpOffset[0] + vpExtent.width, swapchain->extent.width);
+    const uint32_t dstTop = std::min(vpOffset[1], swapchain->extent.height);
+    const uint32_t dstBottom = std::min(vpOffset[1] + vpExtent.height, swapchain->extent.height);
 
-    VkImageBlit2 blitRegion{};
-    blitRegion.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2;
-    blitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    blitRegion.srcSubresource.layerCount = 1;
-    blitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    blitRegion.dstSubresource.layerCount = 1;
-    blitRegion.srcOffsets[0] = {0, 0, 0};
-    blitRegion.srcOffsets[1] = {static_cast<int32_t>(srcDims.width), static_cast<int32_t>(srcDims.height), 1};
-    blitRegion.dstOffsets[0] = {static_cast<int32_t>(vpOffset[0]), static_cast<int32_t>(vpOffset[1] + vpExtent.height), 0};
-    blitRegion.dstOffsets[1] = {static_cast<int32_t>(vpOffset[0] + vpExtent.width), static_cast<int32_t>(vpOffset[1]), 1};
+    if (dstLeft < dstRight && dstTop < dstBottom) {
+        VkImageBlit2 blitRegion{};
+        blitRegion.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2;
+        blitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        blitRegion.srcSubresource.layerCount = 1;
+        blitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        blitRegion.dstSubresource.layerCount = 1;
+        blitRegion.srcOffsets[0] = {0, 0, 0};
+        blitRegion.srcOffsets[1] = {static_cast<int32_t>(srcDims.width), static_cast<int32_t>(srcDims.height), 1};
+        blitRegion.dstOffsets[0] = {static_cast<int32_t>(dstLeft), static_cast<int32_t>(dstBottom), 0};
+        blitRegion.dstOffsets[1] = {static_cast<int32_t>(dstRight), static_cast<int32_t>(dstTop), 1};
 
-    VkBlitImageInfo2 blitInfo{};
-    blitInfo.sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2;
-    blitInfo.srcImage = renderGraph->GetImageHandle(presentSourceTexture);
-    blitInfo.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    blitInfo.dstImage = swapchainImage;
-    blitInfo.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    blitInfo.regionCount = 1;
-    blitInfo.pRegions = &blitRegion;
-    blitInfo.filter = VK_FILTER_LINEAR;
-    vkCmdBlitImage2(cmd, &blitInfo);
+        VkBlitImageInfo2 blitInfo{};
+        blitInfo.sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2;
+        blitInfo.srcImage = renderGraph->GetImageHandle(presentSourceTexture);
+        blitInfo.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        blitInfo.dstImage = swapchainImage;
+        blitInfo.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        blitInfo.regionCount = 1;
+        blitInfo.pRegions = &blitRegion;
+        blitInfo.filter = VK_FILTER_LINEAR;
+        vkCmdBlitImage2(cmd, &blitInfo);
+    }
 
     VkPipelineStageFlags2 lastStage = VK_PIPELINE_STAGE_2_BLIT_BIT;
     VkAccessFlags2 lastAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;

@@ -169,7 +169,10 @@ private: // Windowing
     int32_t appliedCursor{-2};
     Core::Vector<char> imguiClipboardText{};
     bool bRequireSwapchainRecreate{false};
-    bool bRequireViewportRecreate{false};
+    bool bViewportChanged{false};
+    std::chrono::steady_clock::time_point viewportChangedTime{};
+    uint32_t sentViewportWidth{0};
+    uint32_t sentViewportHeight{0};
     bool bMinimized{false};
 
 private: // Main Systems

@@ -924,7 +924,7 @@ void WillEngine::EditorImgui()
             wc.viewportWidth = newWidth;
             wc.viewportHeight = newHeight;
 
-            bRequireViewportRecreate = true;
+            bViewportChanged = true;
         }
     }
 
@@ -1572,7 +1572,7 @@ void WillEngine::ApplyWindowSize(const uint32_t width, const uint32_t height)
     engineContext->windowContext.windowHeight = height;
 #ifndef WILL_EDITOR
     // Viewport always equal window outside of editor
-    bRequireViewportRecreate = true;
+    bViewportChanged = true;
     engineContext->windowContext.viewportWidth = std::max(2u, width & ~1u);
     engineContext->windowContext.viewportHeight = std::max(2u, height & ~1u);
     engineContext->windowContext.viewportOffsetX = 0;
@@ -2007,18 +2007,24 @@ void WillEngine::EngineThreadMain()
 
                 // Viewport
                 {
-                    if (bRequireViewportRecreate) {
-                        engineRenderSynchronization->GetCurrentFrameBuffer()->viewportResizeCommand = {
-                            true,
-                            engineContext->windowContext.viewportOffsetX,
-                            engineContext->windowContext.viewportOffsetY,
-                            engineContext->windowContext.viewportWidth,
-                            engineContext->windowContext.viewportHeight,
-                        };
-                        bRequireViewportRecreate = false;
+                    constexpr auto VIEWPORT_SETTLE_TIME = std::chrono::milliseconds(100);
+                    const WindowContext& wc = engineContext->windowContext;
+                    Render::FrameBuffer* frameBuffer = engineRenderSynchronization->GetCurrentFrameBuffer();
+                    frameBuffer->presentRect = {wc.viewportOffsetX, wc.viewportOffsetY, wc.viewportWidth, wc.viewportHeight};
+
+                    const auto now = std::chrono::steady_clock::now();
+                    if (bViewportChanged) {
+                        viewportChangedTime = now;
+                        bViewportChanged = false;
+                    }
+                    const bool bOutputStale = wc.viewportWidth != sentViewportWidth || wc.viewportHeight != sentViewportHeight;
+                    if (bOutputStale && now - viewportChangedTime >= VIEWPORT_SETTLE_TIME) {
+                        frameBuffer->viewportResizeCommand = {true, wc.viewportWidth, wc.viewportHeight};
+                        sentViewportWidth = wc.viewportWidth;
+                        sentViewportHeight = wc.viewportHeight;
                     }
                     else {
-                        engineRenderSynchronization->GetCurrentFrameBuffer()->viewportResizeCommand.bEngineCommandsResize = false;
+                        frameBuffer->viewportResizeCommand.bEngineCommandsResize = false;
                     }
                 }
 
