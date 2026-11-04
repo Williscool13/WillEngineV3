@@ -19,6 +19,13 @@ public:
     ~CategoryLogger() = default;
     void Init(Logger* baseLogger);
 
+    /**
+     * @param levelName trace, debug, info, warn, error, critical or off
+     * @param category a logger name (engine category or game sub-category); nullptr sets every logger
+     * @return false for an unknown level or category
+     */
+    static bool SetLevel(const char* levelName, const char* category);
+
     static void Flush();
 
     void Shutdown() const;

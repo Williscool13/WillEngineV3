@@ -322,6 +322,22 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, SaveRuntimeScene(ctx, state, registry, state->scene.currentSceneId) ? "  saved runtime scene" : "  save failed, see the log");
     });
 
+#if LOGGING_ENABLED
+    Register(state, Origin::Engine, "w.log_level", "`w.log_level <trace|debug|info|warn|error|critical|off> [category]` sets the runtime log level of one category (Engine, Renderer, Asset, ...) or all of them",
+             [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+                 if (args.Size() < 2) {
+                     Print(state, "  usage: w.log_level <trace|debug|info|warn|error|critical|off> [category]");
+                     return;
+                 }
+                 const char* category = args.Size() > 2 ? args[2] : nullptr;
+                 if (!Utils::CategoryLogger::SetLevel(args[1], category)) {
+                     Print(state, "  unknown level or category");
+                     return;
+                 }
+                 Print(state, Core::InlineString<128>::Format("  %s set to %s", category ? category : "all loggers", args[1]).c_str());
+             });
+#endif
+
     Register(state, Origin::Engine, "w.rescan", "Rescan assets, materials and scenes", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*>) {
         ctx->rescan.bResources = true;
         ctx->rescan.bMaterials.store(true, std::memory_order_release);

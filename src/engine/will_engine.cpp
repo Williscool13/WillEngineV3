@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <mutex>
+#include <thread>
 
 #include <tracy/Tracy.hpp>
 #include <SDL3/SDL.h>
@@ -306,11 +307,16 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
 #endif
 
     Args::RegisterEngineArgs(*launchArgs);
+#if LOGGING_ENABLED
+    if (const char* logLevel = Args::GetString(*launchArgs, ARG_LOG_LEVEL); logLevel[0] != '\0' && !Utils::CategoryLogger::SetLevel(logLevel, nullptr)) {
+        LOG_WARN(Engine, "Unknown --log-level '{}'", logLevel);
+    }
+#endif
     const bool bPlayRun = Args::Has(*launchArgs, ARG_PLAY);
     const bool bUnattendedWindow = bPlayRun || Args::GetBool(*launchArgs, ARG_UNATTENDED);
 
-    tracy::SetThreadName("EngineThread");
-    Platform::SetThreadName("EngineThread");
+    tracy::SetThreadName("MainThread");
+    Platform::SetThreadName("MainThread");
 
     //
     {
@@ -409,6 +415,16 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
 #ifdef _WIN32
         Platform::SetClipboardOwner(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 #endif
+        windowEvents = new(memoryManager.PersistentAllocRaw(sizeof(Core::ConcurrentQueue<SDL_Event>), Core::AllocTag::InputManager)) Core::ConcurrentQueue<SDL_Event>();
+        engineThreadExitEvent = SDL_RegisterEvents(1);
+
+        static constexpr Core::Array<SDL_SystemCursor, ImGuiMouseCursor_COUNT> IMGUI_TO_SDL_CURSOR{
+            SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_TEXT, SDL_SYSTEM_CURSOR_MOVE, SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_EW_RESIZE, SDL_SYSTEM_CURSOR_NESW_RESIZE,
+            SDL_SYSTEM_CURSOR_NWSE_RESIZE, SDL_SYSTEM_CURSOR_POINTER, SDL_SYSTEM_CURSOR_WAIT, SDL_SYSTEM_CURSOR_PROGRESS, SDL_SYSTEM_CURSOR_NOT_ALLOWED,
+        };
+        for (size_t i = 0; i < systemCursors.Size(); ++i) {
+            systemCursors[i] = SDL_CreateSystemCursor(IMGUI_TO_SDL_CURSOR[i]);
+        }
     }
 
     //
@@ -525,12 +541,16 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
 #endif
         if (bCursorHidden) {
             ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
-            SDL_SetWindowRelativeMouseMode(window, true);
         }
         else {
             ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
-            SDL_SetWindowRelativeMouseMode(window, false);
         }
+        SDL_SetWindowRelativeMouseMode(window, bCursorHidden);
+        windowRequests.bRelativeMouse.store(bCursorHidden, std::memory_order_relaxed);
+
+        ImGui_ImplSDL3_SetMouseCaptureMode(ImGui_ImplSDL3_MouseCaptureMode_Disabled);
+        SDL_SetHint(SDL_HINT_MOUSE_AUTO_CAPTURE, "1");
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 
         engineState = new(memoryManager.PersistentAllocRaw(sizeof(EngineState), Core::AllocTag::AssetGenerator)) EngineState(&memoryManager.General(), &memoryManager.Virtual());
         engineState->projectConfig = ReadProjectConfig();
@@ -605,21 +625,17 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
             bCursorHidden = hidden;
             if (bCursorHidden) {
                 ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
-                SDL_SetWindowRelativeMouseMode(window, true);
                 ImGui::SetWindowFocus(nullptr);
             }
             else {
                 ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
-                SDL_SetWindowRelativeMouseMode(window, false);
             }
+            windowRequests.bRelativeMouse.store(bCursorHidden, std::memory_order_relaxed);
+            RequestWindowUpdate();
         };
         engineContext->setTextInputActiveFn = [this](bool active) {
-            if (active) {
-                SDL_StartTextInput(window);
-            }
-            else {
-                SDL_StopTextInput(window);
-            }
+            windowRequests.bTextInput.store(active, std::memory_order_relaxed);
+            RequestWindowUpdate();
         };
         engineContext->setClipboardTextFn = [](std::string_view text, const char* privateFormat) {
             return Platform::SetClipboardText(text, privateFormat);
@@ -639,6 +655,17 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
             if (!Platform::GetClipboardText(self->imguiClipboardText)) { return nullptr; }
             self->imguiClipboardText.PushBack('\0');
             return self->imguiClipboardText.Data();
+        };
+        platformIo.Platform_ImeUserData = this;
+        platformIo.Platform_SetImeDataFn = [](ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData* data) {
+            auto* self = static_cast<WillEngine*>(ImGui::GetPlatformIO().Platform_ImeUserData);
+            WindowRequests& requests = self->windowRequests;
+            requests.imeX.store(static_cast<int32_t>(data->InputPos.x), std::memory_order_relaxed);
+            requests.imeY.store(static_cast<int32_t>(data->InputPos.y), std::memory_order_relaxed);
+            requests.imeLineHeight.store(static_cast<int32_t>(data->InputLineHeight), std::memory_order_relaxed);
+            requests.bImeTextInput.store(data->WantTextInput, std::memory_order_relaxed);
+            requests.bImeVisible.store(data->WantVisible, std::memory_order_relaxed);
+            self->RequestWindowUpdate();
         };
         engineContext->addImguiTextureFn = [](uint64_t sampler, uint64_t imageView) -> uint64_t {
             VkDescriptorSet ds = ImGui_ImplVulkan_AddTexture(
@@ -1484,6 +1511,81 @@ static void TickQuietFrames(EngineContext* ctx, EngineState* state)
 
 void WillEngine::Run()
 {
+    std::jthread engineThread([this] { EngineThreadMain(); });
+    SDL_Event e;
+    while (SDL_WaitEvent(&e)) {
+        if (e.type == engineThreadExitEvent) { break; }
+        windowEvents->enqueue(e);
+    }
+}
+
+void WillEngine::RequestWindowUpdate()
+{
+    SDL_RunOnMainThread(&WillEngine::ApplyWindowRequests, this, false);
+}
+
+void WillEngine::ApplyWindowRequests(void* userdata)
+{
+    auto* self = static_cast<WillEngine*>(userdata);
+    WindowRequests& requests = self->windowRequests;
+    SDL_Window* window = self->window;
+
+    const bool bRelativeMouse = requests.bRelativeMouse.load(std::memory_order_relaxed);
+    if (SDL_GetWindowRelativeMouseMode(window) != bRelativeMouse) {
+        SDL_SetWindowRelativeMouseMode(window, bRelativeMouse);
+    }
+
+    const bool bImeVisible = requests.bImeVisible.load(std::memory_order_relaxed);
+    if (bImeVisible) {
+        const SDL_Rect area{requests.imeX.load(std::memory_order_relaxed), requests.imeY.load(std::memory_order_relaxed), 1, requests.imeLineHeight.load(std::memory_order_relaxed)};
+        SDL_SetTextInputArea(window, &area, 0);
+    }
+    const bool bTextInput = bImeVisible || requests.bTextInput.load(std::memory_order_relaxed) || requests.bImeTextInput.load(std::memory_order_relaxed);
+    if (SDL_TextInputActive(window) != bTextInput) {
+        if (bTextInput) {
+            SDL_StartTextInput(window);
+        }
+        else {
+            SDL_StopTextInput(window);
+        }
+    }
+
+    const int32_t cursor = requests.cursor.load(std::memory_order_relaxed);
+    if (cursor != self->appliedCursor) {
+        self->appliedCursor = cursor;
+        if (cursor < 0) {
+            SDL_HideCursor();
+        }
+        else {
+            SDL_Cursor* sdlCursor = self->systemCursors[static_cast<size_t>(cursor)];
+            SDL_SetCursor(sdlCursor ? sdlCursor : self->systemCursors[ImGuiMouseCursor_Arrow]);
+            SDL_ShowCursor();
+        }
+    }
+}
+
+void WillEngine::ApplyWindowSize(const uint32_t width, const uint32_t height)
+{
+    bRequireSwapchainRecreate = true;
+    inputManager->UpdateWindowExtent(width, height);
+    engineContext->windowContext.windowWidth = width;
+    engineContext->windowContext.windowHeight = height;
+#ifndef WILL_EDITOR
+    // Viewport always equal window outside of editor
+    bRequireViewportRecreate = true;
+    engineContext->windowContext.viewportWidth = std::max(2u, width & ~1u);
+    engineContext->windowContext.viewportHeight = std::max(2u, height & ~1u);
+    engineContext->windowContext.viewportOffsetX = 0;
+    engineContext->windowContext.viewportOffsetY = 0;
+#endif
+}
+
+void WillEngine::EngineThreadMain()
+{
+    tracy::SetThreadName("EngineThread");
+    Platform::SetThreadName("EngineThread");
+    scheduler->RegisterExternalTaskThread();
+
     renderThread->Start();
 
 #if WILL_EDITOR
@@ -1557,7 +1659,7 @@ void WillEngine::Run()
             }
             gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         }
-        while (SDL_PollEvent(&e) != 0) {
+        while (windowEvents->try_dequeue(e)) {
             ImGui_ImplSDL3_ProcessEvent(&e);
             switch (e.type) {
 #if WILL_EDITOR
@@ -1578,30 +1680,20 @@ void WillEngine::Run()
                     bMinimized = false;
                     bRequireSwapchainRecreate = true;
                     break;
-                case SDL_EVENT_WINDOW_RESIZED:
-                    // case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                {
-                    bRequireSwapchainRecreate = true;
-                    uint32_t w = e.window.data1;
-                    uint32_t h = e.window.data2;
-                    inputManager->UpdateWindowExtent(w, h);
-                    engineContext->windowContext.windowWidth = w;
-                    engineContext->windowContext.windowHeight = h;
-#ifndef WILL_EDITOR
-                    // Viewport always equal window outside of editor
-                    bRequireViewportRecreate = true;
-                    engineContext->windowContext.viewportWidth = std::max(2u, w & ~1u);
-                    engineContext->windowContext.viewportHeight = std::max(2u, h & ~1u);
-                    engineContext->windowContext.viewportOffsetX = 0;
-                    engineContext->windowContext.viewportOffsetY = 0;
-#endif
-                }
-                break;
                 default:
                     break;
             }
 
             inputManager->ProcessEvent(e);
+        }
+        {
+            int32_t windowWidth = 0;
+            int32_t windowHeight = 0;
+            SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+            if (!bMinimized && windowWidth > 0 && windowHeight > 0
+                && (static_cast<uint32_t>(windowWidth) != engineContext->windowContext.windowWidth || static_cast<uint32_t>(windowHeight) != engineContext->windowContext.windowHeight)) {
+                ApplyWindowSize(static_cast<uint32_t>(windowWidth), static_cast<uint32_t>(windowHeight));
+            }
         }
 
 #if WILL_EDITOR
@@ -1905,6 +1997,9 @@ void WillEngine::Run()
                     ZoneScopedN("ImGui");
                     ImGui_ImplVulkan_NewFrame();
                     ImGui_ImplSDL3_NewFrame();
+                    const ImGuiMouseCursor imguiCursor = ImGui::GetMouseCursor();
+                    const int32_t cursor = ImGui::GetIO().MouseDrawCursor || imguiCursor == ImGuiMouseCursor_None ? -1 : imguiCursor;
+                    if (windowRequests.cursor.exchange(cursor, std::memory_order_relaxed) != cursor) { RequestWindowUpdate(); }
                     ImGui::NewFrame();
 
                     EditorImgui();
@@ -1988,6 +2083,11 @@ void WillEngine::Run()
         gameFunctions.gameEndFrame(engineContext, engineState);
         EndFrame(engineContext);
     }
+
+    scheduler->DeRegisterExternalTaskThread();
+    SDL_Event exitEvent{};
+    exitEvent.type = engineThreadExitEvent;
+    SDL_PushEvent(&exitEvent);
 }
 
 void WillEngine::PrepareImgui(ImDrawDataSnapshot* imguiSnapshot)
@@ -2122,6 +2222,12 @@ void WillEngine::Cleanup()
 
     {
         ZoneScopedN("WindowDestroy");
+        for (SDL_Cursor*& cursor : systemCursors) {
+            SDL_DestroyCursor(cursor);
+            cursor = nullptr;
+        }
+        std::destroy_at(windowEvents);
+        windowEvents = nullptr;
         SDL_DestroyWindow(window);
     }
     window = nullptr;

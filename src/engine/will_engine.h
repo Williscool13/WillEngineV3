@@ -4,8 +4,10 @@
 
 #ifndef WILLENGINEV3_WILL_ENGINE_H
 #define WILLENGINEV3_WILL_ENGINE_H
+#include <atomic>
 #include <memory>
 
+#include <imgui.h>
 #include <SDL3/SDL.h>
 #include <enkiTS/src/TaskScheduler.h>
 
@@ -19,6 +21,7 @@
 #include "core/containers/inline_path.h"
 #include "core/containers/span.h"
 #include "core/containers/vector.h"
+#include "core/memory/concurrent_queue_traits.h"
 #include "core/memory/memory_manager.h"
 #include "platform/crash_handler.h"
 #include "platform/directory_watcher.h"
@@ -88,6 +91,7 @@ inline constexpr Args::ArgDesc ARG_NO_REBAR = Args::BoolArg("no-rebar", "report 
 inline constexpr Args::ArgDesc ARG_SYNCVAL = Args::BoolArg("syncval", "run synchronization validation in validation builds");
 inline constexpr Args::ArgDesc ARG_UNATTENDED = Args::BoolArg("unattended", "open on a secondary monitor without taking focus, as --play does");
 inline constexpr Args::ArgDesc ARG_HEADLESS = Args::BoolArg("headless", "no game window and no rendering: the render graph never runs and nothing presents; pipelines and asset loads still use the real device. Screenshots and pixel picks are refused");
+inline constexpr Args::ArgDesc ARG_LOG_LEVEL = Args::StringArg("log-level", "", "runtime log level for every category from boot: trace, debug, info, warn, error, critical or off; `w.log_level` changes it live");
 inline constexpr Args::ArgDesc ARG_ALWAYS_PARALLEL = Args::BoolArg("always-parallel", "dispatch every wave with more than one system, even one too cheap to be worth it, so systems in a wave always overlap");
 
 static constexpr Core::Array<const char*, 64> TASK_THREAD_NAMES{
@@ -127,6 +131,13 @@ public:
     void Cleanup();
 
 private:
+    /** The old Run body: the whole engine frame, on its own thread so the OS can block the main thread (window drags) without stalling it. */
+    void EngineThreadMain();
+    /** Wakes the main thread to apply windowRequests; any thread may call it. */
+    void RequestWindowUpdate();
+    /** Main thread only. SDL_MainThreadCallback with the WillEngine as userdata. */
+    static void ApplyWindowRequests(void* userdata);
+    void ApplyWindowSize(uint32_t width, uint32_t height);
     void EditorImgui();
 #if WILL_EDITOR && !GAME_STATIC
     void HotReloadGame();
@@ -137,7 +148,25 @@ private:
 #endif
 
 private: // Windowing
+    struct WindowRequests
+    {
+        std::atomic<bool> bRelativeMouse{false};
+        std::atomic<bool> bTextInput{false};
+        std::atomic<bool> bImeTextInput{false};
+        std::atomic<bool> bImeVisible{false};
+        std::atomic<int32_t> imeX{0};
+        std::atomic<int32_t> imeY{0};
+        std::atomic<int32_t> imeLineHeight{0};
+        /** ImGuiMouseCursor, -1 hides the OS cursor. */
+        std::atomic<int32_t> cursor{0};
+    };
+
     SDL_Window* window{};
+    Core::ConcurrentQueue<SDL_Event>* windowEvents{};
+    uint32_t engineThreadExitEvent{};
+    WindowRequests windowRequests{};
+    Core::Array<SDL_Cursor*, ImGuiMouseCursor_COUNT> systemCursors{};
+    int32_t appliedCursor{-2};
     Core::Vector<char> imguiClipboardText{};
     bool bRequireSwapchainRecreate{false};
     bool bRequireViewportRecreate{false};

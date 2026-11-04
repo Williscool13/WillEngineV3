@@ -4,6 +4,9 @@
 
 #include "category_logger.h"
 
+#include <cstring>
+#include <iterator>
+
 namespace Utils
 {
 CategoryLogger::CategoryLogger(Core::MemoryManager& memoryManager)
@@ -27,7 +30,7 @@ void CategoryLogger::Init(Logger* baseLogger)
     // Engine logger first, set as default
     // MEM: spdlog allocates internally; not worth custom allocator since logging is disabled in packaged builds
     auto engineLogger = std::make_shared<spdlog::logger>(kCategoryNames[0], s.begin(), s.end());
-    engineLogger->set_level(static_cast<spdlog::level::level_enum>(SPDLOG_ACTIVE_LEVEL));
+    engineLogger->set_level(static_cast<spdlog::level::level_enum>(WILL_LOG_DEFAULT_LEVEL));
     engineLogger->flush_on(spdlog::level::warn);
     spdlog::register_logger(engineLogger);
     categoryLoggers[0] = engineLogger;
@@ -40,6 +43,26 @@ void CategoryLogger::Init(Logger* baseLogger)
         spdlog::register_logger(cat);
         categoryLoggers[i] = cat;
     }
+}
+
+bool CategoryLogger::SetLevel(const char* levelName, const char* category)
+{
+    constexpr const char* LEVEL_NAMES[] = {"trace", "debug", "info", "warn", "error", "critical", "off"};
+    int32_t levelIndex = -1;
+    for (int32_t i = 0; i < static_cast<int32_t>(std::size(LEVEL_NAMES)); ++i) {
+        if (std::strcmp(levelName, LEVEL_NAMES[i]) == 0) { levelIndex = i; }
+    }
+    if (levelIndex < 0) { return false; }
+    const auto level = static_cast<spdlog::level::level_enum>(levelIndex);
+
+    if (category == nullptr) {
+        spdlog::apply_all([level](const std::shared_ptr<spdlog::logger>& l) { l->set_level(level); });
+        return true;
+    }
+    const std::shared_ptr<spdlog::logger> logger = spdlog::get(category);
+    if (!logger) { return false; }
+    logger->set_level(level);
+    return true;
 }
 
 void CategoryLogger::Flush()
