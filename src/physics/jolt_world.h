@@ -58,6 +58,7 @@ public:
     JPH::PhysicsSystem& GetPhysicsSystem() { return physicsSystem; }
     const JPH::PhysicsSystem& GetPhysicsSystem() const { return physicsSystem; }
     JPH::TempAllocator& GetTempAllocator() { return tempAllocator; }
+    void SetLayers(Core::Span<const LayerDesc> layers) { layerTable.Set(layers); }
 
 #if JPH_DEBUG_RENDERER
     DebugDrawFilter& GetDebugDrawFilter() const { return *debugDrawFilter; }
@@ -77,9 +78,10 @@ private:
     JPH::PhysicsSystem physicsSystem;
     uint32_t reportedUpdateErrors{0};
 
-    BPLayerInterfaceImpl broadPhaseLayerInterface;
-    ObjectVsBroadPhaseLayerFilterImpl objectVsBroadPhaseLayerFilter;
-    ObjectLayerPairFilterImpl objectLayerPairFilter;
+    LayerTable layerTable;
+    BPLayerInterfaceImpl broadPhaseLayerInterface{layerTable};
+    ObjectVsBroadPhaseLayerFilterImpl objectVsBroadPhaseLayerFilter{layerTable};
+    ObjectLayerPairFilterImpl objectLayerPairFilter{layerTable};
 
     BodyActivationListener bodyActivationListener;
     ContactListener contactListener;

@@ -161,8 +161,14 @@ private: // Windowing
         std::atomic<int32_t> cursor{0};
     };
 
+    struct WindowEvent
+    {
+        SDL_Event event;
+        char text[64];
+    };
+
     SDL_Window* window{};
-    Core::ConcurrentQueue<SDL_Event>* windowEvents{};
+    Core::ConcurrentQueue<WindowEvent>* windowEvents{};
     uint32_t engineThreadExitEvent{};
     WindowRequests windowRequests{};
     Core::Array<SDL_Cursor*, ImGuiMouseCursor_COUNT> systemCursors{};

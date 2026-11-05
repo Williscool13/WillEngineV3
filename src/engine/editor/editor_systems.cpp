@@ -16,6 +16,7 @@
 #include "engine/editor/editor_widgets.h"
 #include "engine/editor/settings/graphics_settings.h"
 #include "engine/editor/settings/input_settings.h"
+#include "engine/editor/settings/physics_layer_settings.h"
 #include "engine/input/engine_actions.h"
 #include "engine/editor/editor_scene_panels.h"
 #include "engine/editor/editor_materials.h"
@@ -612,6 +613,10 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
     {
         ZoneScopedN("DrawInputBindingsWindow");
         DrawInputBindingsWindow(ctx, state);
+    }
+    {
+        ZoneScopedN("DrawPhysicsLayersWindow");
+        DrawPhysicsLayersWindow(state, registry);
     }
     {
         ZoneScopedN("DrawGameplayWindow");

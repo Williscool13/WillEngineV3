@@ -415,7 +415,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
 #ifdef _WIN32
         Platform::SetClipboardOwner(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 #endif
-        windowEvents = new(memoryManager.PersistentAllocRaw(sizeof(Core::ConcurrentQueue<SDL_Event>), Core::AllocTag::InputManager)) Core::ConcurrentQueue<SDL_Event>();
+        windowEvents = new(memoryManager.PersistentAllocRaw(sizeof(Core::ConcurrentQueue<WindowEvent>), Core::AllocTag::InputManager)) Core::ConcurrentQueue<WindowEvent>();
         engineThreadExitEvent = SDL_RegisterEvents(1);
 
         static constexpr Core::Array<SDL_SystemCursor, ImGuiMouseCursor_COUNT> IMGUI_TO_SDL_CURSOR{
@@ -728,6 +728,8 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     engineState->registry.CreateModulePools();
     ConnectEngineObservers(engineState->registry);
     LoadUIFont(engineContext, engineState);
+    engineState->physics.layers = ReadPhysicsLayerConfig();
+    ApplyPhysicsLayerConfig(*physicsWorld, engineState->physics.layers);
     gameFunctions.gameLoad(engineContext, engineState);
     Args::Validate(*launchArgs);
     if (Args::GetBool(*launchArgs, Args::ARG_HELP)) {
@@ -1512,10 +1514,14 @@ static void TickQuietFrames(EngineContext* ctx, EngineState* state)
 void WillEngine::Run()
 {
     std::jthread engineThread([this] { EngineThreadMain(); });
-    SDL_Event e;
+    WindowEvent windowEvent{};
+    SDL_Event& e = windowEvent.event;
     while (SDL_WaitEvent(&e)) {
         if (e.type == engineThreadExitEvent) { break; }
-        windowEvents->enqueue(e);
+        windowEvent.text[0] = '\0';
+        if (e.type == SDL_EVENT_TEXT_INPUT && e.text.text) { SDL_strlcpy(windowEvent.text, e.text.text, sizeof(windowEvent.text)); }
+        else if (e.type == SDL_EVENT_TEXT_EDITING && e.edit.text) { SDL_strlcpy(windowEvent.text, e.edit.text, sizeof(windowEvent.text)); }
+        windowEvents->enqueue(windowEvent);
     }
 }
 
@@ -1600,7 +1606,8 @@ void WillEngine::EngineThreadMain()
     bool bStartupStreamLogged = false;
     uint32_t startupStreamQuietFrames = 0;
 
-    SDL_Event e;
+    WindowEvent windowEvent{};
+    SDL_Event& e = windowEvent.event;
     auto nextFrameTime = std::chrono::steady_clock::now();
     auto lastHandoffTime = nextFrameTime;
     float gameWaitMs = 0.0f;
@@ -1659,7 +1666,9 @@ void WillEngine::EngineThreadMain()
             }
             gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         }
-        while (windowEvents->try_dequeue(e)) {
+        while (windowEvents->try_dequeue(windowEvent)) {
+            if (e.type == SDL_EVENT_TEXT_INPUT) { e.text.text = windowEvent.text; }
+            else if (e.type == SDL_EVENT_TEXT_EDITING) { e.edit.text = windowEvent.text; }
             ImGui_ImplSDL3_ProcessEvent(&e);
             switch (e.type) {
 #if WILL_EDITOR

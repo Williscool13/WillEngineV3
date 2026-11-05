@@ -12,6 +12,7 @@ set(GAME_SOURCES
 
         ballance/ballance.cpp
         ballance/ballance.h
+        ballance/ballance_layers.h
         ballance/fwd_components.h
         ballance/state.h
 

@@ -9,7 +9,7 @@
 #include "core/math/constants.h"
 #include "engine/systems/camera_system.h"
 #include "physics/physics_world.h"
-#include "physics/physics_layers.h"
+#include "game/ballance/ballance_layers.h"
 
 namespace Ballance::Camera
 {
@@ -74,7 +74,7 @@ Render::ViewData ComputeOrbitCameraSwept(
         glm::vec3 castDir = -direction * params.distance + right * params.sideOffset;
         float castLength = glm::length(castDir);
         if (castLength > 0.001f) {
-            constexpr uint32_t IGNORED_LAYERS = Physics::Layers::Bit(Physics::Layers::PLAYER) | Physics::Layers::Bit(Physics::Layers::SENSOR) | Physics::Layers::Bit(Physics::Layers::DEBRIS) | Physics::Layers::Bit(Physics::Layers::CAMERA_PASS);
+            constexpr uint32_t IGNORED_LAYERS = Layers::Bit(Layers::PLAYER) | Layers::Bit(Layers::SENSOR) | Layers::Bit(Layers::DEBRIS) | Layers::Bit(Layers::CAMERA_PASSTHROUGH);
             Physics::CastHit hit;
             if (physicsWorld->CastSphere(params.probeRadius, focusPoint, castDir, hit, {}, IGNORED_LAYERS)) {
                 float hitDistance = hit.fraction * castLength;

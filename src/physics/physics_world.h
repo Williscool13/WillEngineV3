@@ -8,6 +8,8 @@
 #include <cstdint>
 
 #include "body_handle.h"
+#include "physics_layers.h"
+#include "core/containers/span.h"
 #include "core/containers/arena_fixed_vector.h"
 #include "core/containers/arena_vector.h"
 #include "core/types/aabb.h"
@@ -105,6 +107,12 @@ public:
     void AddTorque(BodyHandle body, const Vec3& torque) const;
     /** Turns a kinematic or dynamic body dynamic in place, awake and moving at linearVelocity. */
     void MakeDynamic(BodyHandle body, const Vec3& linearVelocity) const;
+
+    /**
+     * Replaces the object layers' collision rules; layers past the end of `layers` collide with everything. Bodies already added keep the
+     * broad phase of the `bStatic` they were added under.
+     */
+    void SetLayers(Core::Span<const LayerDesc> layers);
 
     /** Closest hit along origin + t * direction for t in [0, 1], skipping `ignore` and the layers in `ignoredLayers` (Layers::Bit). */
     bool CastRay(const Vec3& origin, const Vec3& direction, CastHit& hit, BodyHandle ignore = {}, uint32_t ignoredLayers = 0) const;

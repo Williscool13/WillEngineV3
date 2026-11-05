@@ -15,8 +15,7 @@ namespace Physics
 class BPLayerInterfaceImpl final : public JPH::BroadPhaseLayerInterface
 {
 public:
-    BPLayerInterfaceImpl();
-
+    explicit BPLayerInterfaceImpl(const LayerTable& table) : table(&table) {}
     ~BPLayerInterfaceImpl() override = default;
 
     [[nodiscard]] JPH::uint GetNumBroadPhaseLayers() const override;
@@ -36,7 +35,7 @@ public:
 #endif
 
 private:
-    JPH::BroadPhaseLayer mObjectToBroadPhase[Layers::NUM_LAYERS]{};
+    const LayerTable* table;
 };
 } // Physics
 

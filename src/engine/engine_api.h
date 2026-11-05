@@ -25,6 +25,7 @@
 #include "assets/ids/texture_id.h"
 #include "render/interface/render_interface.h"
 #include "physics/physics_config.h"
+#include "engine/physics_layer_config.h"
 #include "resources/scene/scene.h"
 #include "engine/launch/launch_args.h"
 #include "project_config.h"
@@ -69,6 +70,7 @@ struct PhysicsState
     Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedAddedEvents;
     Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedPersistedEvents;
     Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedRemovedEvents;
+    PhysicsLayerConfig layers{};
 };
 
 /** This frame's shadowed local lights and their views  */

@@ -15,9 +15,8 @@ add_library(physics STATIC
         jolt_world.h
         layers/broad_phase_layer_interface.cpp
         layers/broad_phase_layer_interface.h
-        layers/object_vs_broad_phase_layer_filter.cpp
+        layers/layer_table.cpp
         layers/object_vs_broad_phase_layer_filter.h
-        layers/object_layer_pair_filter.cpp
         layers/object_layer_pair_filter.h
         physics_debug_renderer.cpp
         physics_debug_renderer.h

@@ -33,7 +33,7 @@
 #include "game/ballance/state.h"
 #include "game/ballance/breakable/breakable_component.h"
 #include "physics/physics_world.h"
-#include "physics/physics_layers.h"
+#include "game/ballance/ballance_layers.h"
 
 namespace Ballance
 {
@@ -280,7 +280,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
             .friction = friction,
             .restitution = restitution,
             .motionQuality = Component::PhysicsMotionQuality::LinearCast,
-            .layerOverride = Physics::Layers::DEBRIS,
+            .layerOverride = Layers::DEBRIS,
             .bEnhancedInternalEdgeRemoval = true,
         };
         shardDesc.shapes.PushBack(Component::PhysicsShapeDesc{.geometry = Component::ColliderShape{.meshSourceModelId = brokenModelId, .meshSourceNodeIndex = n}, .bakedScale = scale});

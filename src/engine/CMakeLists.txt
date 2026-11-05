@@ -46,6 +46,8 @@ add_library(engine STATIC
         input/input_names.h
         input_config.cpp
         input_config.h
+        physics_layer_config.cpp
+        physics_layer_config.h
         include/game_interface.cpp
         include/game_interface.h
         include/engine_context.h
@@ -222,6 +224,8 @@ add_library(engine STATIC
         editor/settings/graphics_settings.h
         editor/settings/input_settings.cpp
         editor/settings/input_settings.h
+        editor/settings/physics_layer_settings.cpp
+        editor/settings/physics_layer_settings.h
 )
 
 target_include_directories(engine PRIVATE

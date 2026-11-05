@@ -252,13 +252,26 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
             bCommit = true;
         }
 
-        int layer = static_cast<int>(component.layerOverride);
-        if (layer == NO_LAYER_OVERRIDE) layer = -1;
-        if (ImGui::InputInt("Layer Override", &layer)) {
-            component.layerOverride = layer < 0 ? NO_LAYER_OVERRIDE : static_cast<uint16_t>(layer);
-            bCommit = true;
+        const PhysicsLayerConfig& layers = state->physics.layers;
+        const uint16_t current = component.layerOverride;
+        const auto layerLabel = current == NO_LAYER_OVERRIDE ? Core::InlineString<32>("Auto")
+                                : current < Physics::Layers::MAX_LAYERS && !layers.names[current].IsEmpty() ? layers.names[current]
+                                : Core::InlineString<32>::Format("Layer %u", current);
+        if (ImGui::BeginCombo("Layer Override", edit.IsMixed(&PhysicsBodyDesc::layerOverride) ? "-" : layerLabel.c_str())) {
+            if (ImGui::Selectable("Auto", current == NO_LAYER_OVERRIDE)) {
+                component.layerOverride = NO_LAYER_OVERRIDE;
+                bCommit = true;
+            }
+            for (uint16_t i = 0; i < Physics::Layers::MAX_LAYERS; ++i) {
+                if (layers.names[i].IsEmpty()) { continue; }
+                if (ImGui::Selectable(layers.names[i].c_str(), current == i)) {
+                    component.layerOverride = i;
+                    bCommit = true;
+                }
+            }
+            ImGui::EndCombo();
         }
-        if (ImGui::IsItemHovered()) { ImGui::SetTooltip("-1 = auto (derived from motion type)"); }
+        if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Auto picks from the motion type and sensor flag"); }
 
         bCommit |= ImGui::Checkbox("Enhanced Internal Edge Removal", &component.bEnhancedInternalEdgeRemoval);
         bCommit |= ImGui::Checkbox("Is Sensor", &component.bIsSensor);

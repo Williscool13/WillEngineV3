@@ -8,20 +8,20 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>
 
+#include "layer_interface.h"
+
 namespace Physics
 {
 class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter
 {
 public:
+    explicit ObjectLayerPairFilterImpl(const LayerTable& table) : table(&table) {}
     ~ObjectLayerPairFilterImpl() override = default;
 
-    /**
-     * Should do physics checks against specified layer?
-     * @param inLayer1
-     * @param inLayer2
-     * @return
-     */
-    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::ObjectLayer inLayer2) const override;
+    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::ObjectLayer inLayer2) const override { return table->Collides(inLayer1, inLayer2); }
+
+private:
+    const LayerTable* table;
 };
 } // Physics
 

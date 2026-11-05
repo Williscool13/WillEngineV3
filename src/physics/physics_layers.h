@@ -9,23 +9,30 @@
 
 namespace Physics::Layers
 {
+/** Bodies the engine creates static without a layer override. */
 inline constexpr uint16_t NON_MOVING = 0;
+/** Bodies the engine creates dynamic or kinematic without a layer override. */
 inline constexpr uint16_t MOVING = 1;
-inline constexpr uint16_t PLAYER = 2;
+/** Sensor bodies without a layer override. */
 inline constexpr uint16_t SENSOR = 3;
-inline constexpr uint16_t DEBRIS = 4;
-/** A moving body that DEBRIS passes through, such as a crusher head coming down through its own shards. */
-inline constexpr uint16_t IGNORE_DEBRIS = 5;
-/** A moving body that CART_WALL keeps on course, such as a released lift cart. Otherwise behaves like MOVING. */
-inline constexpr uint16_t CART = 6;
-/** A static, usually invisible, wall that only CART bodies collide with. */
-inline constexpr uint16_t CART_WALL = 7;
-/** A moving body the gameplay camera's spring arm passes through, such as a cannon the ball sits inside. Otherwise behaves like MOVING. */
-inline constexpr uint16_t CAMERA_PASS = 8;
-inline constexpr uint16_t NUM_LAYERS = 9;
+/** Every other id below this is the game's to define through PhysicsWorld::SetLayers. */
+inline constexpr uint16_t MAX_LAYERS = 32;
 
-/** For layer masks: a query given Bit(PLAYER) | Bit(SENSOR) skips both. */
+/** For layer masks: a query given Bit(SENSOR) | Bit(MOVING) skips both. */
 constexpr uint32_t Bit(uint16_t layer) { return 1u << layer; }
+
+inline constexpr uint32_t ALL = ~0u;
 } // Physics::Layers
+
+namespace Physics
+{
+/** One object layer. Two layers collide when each lists the other in `collidesWith` and not both are static. */
+struct LayerDesc
+{
+    /** Static layers share Jolt's non-moving broad phase. */
+    bool bStatic{false};
+    uint32_t collidesWith{Layers::ALL};
+};
+} // Physics
 
 #endif //WILL_ENGINE_PHYSICS_LAYERS_H

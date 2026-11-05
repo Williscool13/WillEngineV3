@@ -345,6 +345,11 @@ private:
     uint32_t ignored;
 };
 
+void PhysicsWorld::SetLayers(Core::Span<const LayerDesc> layers)
+{
+    jolt->SetLayers(layers);
+}
+
 bool PhysicsWorld::CastRay(const Vec3& origin, const Vec3& direction, CastHit& hit, BodyHandle ignore, uint32_t ignoredLayers) const
 {
     const JPH::RRayCast ray{ToJoltR(origin), ToJolt(direction)};
