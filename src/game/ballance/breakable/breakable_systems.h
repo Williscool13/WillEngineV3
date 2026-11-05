@@ -27,6 +27,9 @@ void UpdateSelfDestruct(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
 void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
+/** Breaks every breakable the ball started touching at `impactBreakSpeed` or more along the contact normal, then records the ball's velocity for next frame. */
+void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
 /**
  * Spawns the entity's broken model as one dynamic shard per mesh node, each moving with the entity's velocity at its centre of mass, and destroys the entity at the end of the frame.
  * The shards spawn through RunExclusive; breaking an entity twice before they do spawns them once.

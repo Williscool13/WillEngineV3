@@ -33,6 +33,8 @@
 #include "game/ballance/culler/culler_systems.h"
 #include "game/ballance/debug/debug_components.h"
 #include "game/ballance/debug/debug_system.h"
+#include "game/ballance/launcher/launcher_component.h"
+#include "game/ballance/launcher/launcher_systems.h"
 #include "game/ballance/lava/lava_component.h"
 #include "game/ballance/lava/lava_systems.h"
 #include "physics/physics_world.h"
@@ -60,6 +62,10 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::LavaComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::CaneLiftComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::CaneCartComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::PistonComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::TurretComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::TurretZoneComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::CannonComponent>(componentRegistry, Engine::Origin::Game, false, false);
 
     Engine::RegisterRuntimeState<Component::CrusherRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
@@ -67,10 +73,13 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::SelfDestructRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CaneLiftRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CaneCartRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::PistonRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::CannonRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ShardSleepRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolvingRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolveKeepTag>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolvedFlag>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::ImpactVelocityRuntime>(componentRegistry, Engine::Origin::Game);
 }
 
 void RegisterCommands(Engine::EngineState* state)
@@ -109,6 +118,12 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
             Engine::Reads<Component::ShatterOnContactTag, Component::BreakableComponent, Component::BreakableRuntime>>());
+    graph.Add("Ballance/BallImpactBreaks",
+        &BallImpactBreaks,
+        Engine::SystemWhen::Gameplay,
+        Engine::Access<
+            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
+            Engine::Writes<Component::ImpactVelocityRuntime>>());
     graph.Add("Ballance/UpdateThroatValves",
         &UpdateThroatValves,
         Engine::SystemWhen::WorldRunning,
@@ -128,6 +143,13 @@ void CollectSystems(Engine::SystemGraph& graph)
             Engine::Reads<Component::CrusherComponent, Component::ThroatValveRuntime, Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::NameComponent, Component::ConveyorComponent, Physics::PhysicsWorld>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::CrusherRuntime, Component::ConveyorHaltedFlag>>());
+    graph.Add("Ballance/UpdateLaunchers",
+        &UpdateLaunchers,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::PistonComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
+            Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
+            Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
     graph.Add("Ballance/LavaContacts",
         &LavaContacts,
         Engine::SystemWhen::WorldRunning,

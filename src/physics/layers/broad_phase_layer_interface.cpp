@@ -16,6 +16,7 @@ BPLayerInterfaceImpl::BPLayerInterfaceImpl()
     mObjectToBroadPhase[Layers::IGNORE_DEBRIS] = BroadPhaseLayers::MOVING;
     mObjectToBroadPhase[Layers::CART] = BroadPhaseLayers::MOVING;
     mObjectToBroadPhase[Layers::CART_WALL] = BroadPhaseLayers::NON_MOVING;
+    mObjectToBroadPhase[Layers::CAMERA_PASS] = BroadPhaseLayers::MOVING;
 }
 
 JPH::uint BPLayerInterfaceImpl::GetNumBroadPhaseLayers() const

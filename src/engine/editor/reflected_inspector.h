@@ -28,6 +28,7 @@ void DrawReflectedFields(Engine::EngineContext* ctx, Engine::EngineState* state,
 {
     Core::ForEachField<C>([&](const auto& f) {
         using M = Core::FieldMemberType<decltype(f)>;
+        if (f.attrs.visible && !f.attrs.visible(&edit.Get<C>())) { return; }
         const float speed = f.attrs.speed > 0.0f ? f.attrs.speed : 0.01f;
         if constexpr (std::is_same_v<M, float>) {
             EditWidgets::DragFloat(edit, f.name, f.member, speed, f.attrs.min, f.attrs.max);
@@ -57,7 +58,8 @@ void DrawReflectedFields(Engine::EngineContext* ctx, Engine::EngineState* state,
         }
         else if constexpr (std::is_enum_v<M>) {
             int32_t value = static_cast<int32_t>(edit.Get<C>().*f.member);
-            if (ImGui::InputInt(f.name, &value)) {
+            const bool bChanged = f.attrs.enumNames ? ImGui::Combo(f.name, &value, f.attrs.enumNames) : ImGui::InputInt(f.name, &value);
+            if (bChanged) {
                 edit.Set(f.member, static_cast<M>(value));
             }
         }

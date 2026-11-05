@@ -74,7 +74,7 @@ Render::ViewData ComputeOrbitCameraSwept(
         glm::vec3 castDir = -direction * params.distance + right * params.sideOffset;
         float castLength = glm::length(castDir);
         if (castLength > 0.001f) {
-            constexpr uint32_t IGNORED_LAYERS = Physics::Layers::Bit(Physics::Layers::PLAYER) | Physics::Layers::Bit(Physics::Layers::SENSOR) | Physics::Layers::Bit(Physics::Layers::DEBRIS);
+            constexpr uint32_t IGNORED_LAYERS = Physics::Layers::Bit(Physics::Layers::PLAYER) | Physics::Layers::Bit(Physics::Layers::SENSOR) | Physics::Layers::Bit(Physics::Layers::DEBRIS) | Physics::Layers::Bit(Physics::Layers::CAMERA_PASS);
             Physics::CastHit hit;
             if (physicsWorld->CastSphere(params.probeRadius, focusPoint, castDir, hit, {}, IGNORED_LAYERS)) {
                 float hitDistance = hit.fraction * castLength;

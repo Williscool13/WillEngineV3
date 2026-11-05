@@ -27,6 +27,10 @@ set(GAME_SOURCES
         ballance/culler/culler_systems.cpp
         ballance/culler/culler_systems.h
 
+        ballance/launcher/launcher_component.h
+        ballance/launcher/launcher_systems.cpp
+        ballance/launcher/launcher_systems.h
+
         ballance/lava/lava_component.h
         ballance/lava/lava_systems.cpp
         ballance/lava/lava_systems.h
