@@ -52,14 +52,16 @@ void ContactListener::PushContactEvent(const JPH::Body& inBody1, const JPH::Body
         return;
     }
 
+    const JPH::RVec3 point = inManifold.GetWorldSpaceContactPointOn1(0);
     events[idx] = {
         inBody1.GetID(),
         inBody2.GetID(),
         inBody1.GetUserData(),
         inBody2.GetUserData(),
         inManifold.mWorldSpaceNormal,
-        inManifold.GetWorldSpaceContactPointOn1(0),
-        inManifold.mPenetrationDepth
+        point,
+        inManifold.mPenetrationDepth,
+        (inBody1.GetPointVelocity(point) - inBody2.GetPointVelocity(point)).Dot(inManifold.mWorldSpaceNormal)
     };
 }
 

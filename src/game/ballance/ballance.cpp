@@ -84,7 +84,6 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::DissolvingRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolveKeepTag>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolvedFlag>(componentRegistry, Engine::Origin::Game);
-    Engine::RegisterRuntimeState<Component::ImpactVelocityRuntime>(componentRegistry, Engine::Origin::Game);
 }
 
 void RegisterCommands(Engine::EngineState* state)
@@ -138,8 +137,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &BallImpactBreaks,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
-            Engine::Writes<Component::ImpactVelocityRuntime>>());
+            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController>>());
     graph.Add("Ballance/UpdateThroatValves",
         &UpdateThroatValves,
         Engine::SystemWhen::WorldRunning,
@@ -225,7 +223,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::Gameplay,
         Engine::Access<
             Engine::Reads<Component::GameCameraTag, Component::BallControlComponent, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>,
-            Engine::Writes<Component::CameraRuntime, Component::TransformComponent, PhysicsPlayerController>>());
+            Engine::Writes<Component::CameraRuntime, Component::TransformComponent, Component::SetVelocityRequest, PhysicsPlayerController>>());
 
     graph.Add("Ballance/DebugUpdate",
         &DebugUpdate,

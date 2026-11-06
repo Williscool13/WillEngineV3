@@ -282,7 +282,8 @@ void ResolveCollisionEvents(Engine::EngineContext* ctx, Engine::EngineState* sta
             Component::EntityFromBodyUserData(registry, event.userData2),
             {event.worldNormal.GetX(), event.worldNormal.GetY(), event.worldNormal.GetZ()},
             {event.contactPoint.GetX(), event.contactPoint.GetY(), event.contactPoint.GetZ()},
-            event.penetrationDepth
+            event.penetrationDepth,
+            event.closingSpeed
         });
     }
 
@@ -293,7 +294,8 @@ void ResolveCollisionEvents(Engine::EngineContext* ctx, Engine::EngineState* sta
             Component::EntityFromBodyUserData(registry, event.userData2),
             {event.worldNormal.GetX(), event.worldNormal.GetY(), event.worldNormal.GetZ()},
             {event.contactPoint.GetX(), event.contactPoint.GetY(), event.contactPoint.GetZ()},
-            event.penetrationDepth
+            event.penetrationDepth,
+            event.closingSpeed
         });
     }
 

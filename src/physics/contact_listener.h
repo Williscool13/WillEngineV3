@@ -30,6 +30,7 @@ struct DeferredCollisionEvent
     JPH::Vec3 worldNormal;
     JPH::Vec3 contactPoint;
     float penetrationDepth;
+    float closingSpeed;
 };
 
 struct DeferredRemovedEvent

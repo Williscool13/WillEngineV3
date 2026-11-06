@@ -189,19 +189,15 @@ void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, En
     ZoneScoped;
     const PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
     const entt::entity ball = character ? character->GetEntity() : entt::null;
-    const auto* body = ball != entt::null ? Component::FindBody(registry, ball) : nullptr;
-    if (!body) { return; }
+    if (ball == entt::null) { return; }
 
-    if (const auto* previous = registry.TryGet<Component::ImpactVelocityRuntime>(ball)) {
-        for (const auto& event : state->physics.resolvedAddedEvents) {
-            const entt::entity other = event.e1 == ball ? event.e2 : event.e2 == ball ? event.e1 : entt::null;
-            const auto* breakable = other != entt::null ? registry.TryGet<Component::BreakableComponent>(other) : nullptr;
-            if (breakable && breakable->impactBreakSpeed > 0.0f && glm::abs(glm::dot(previous->velocity, event.worldNormal)) >= breakable->impactBreakSpeed) {
-                Break(ctx, other, registry);
-            }
+    for (const auto& event : state->physics.resolvedAddedEvents) {
+        const entt::entity other = event.e1 == ball ? event.e2 : event.e2 == ball ? event.e1 : entt::null;
+        const auto* breakable = other != entt::null ? registry.TryGet<Component::BreakableComponent>(other) : nullptr;
+        if (breakable && breakable->impactBreakSpeed > 0.0f && event.closingSpeed >= breakable->impactBreakSpeed) {
+            Break(ctx, other, registry);
         }
     }
-    registry.Set<Component::ImpactVelocityRuntime>(ball, Component::ImpactVelocityRuntime{.velocity = registry.Service<Physics::PhysicsWorld>().GetLinearVelocity(body->bodyID)});
 }
 
 static const Assets::StaticModel* FindBrokenModel(Engine::EngineContext* ctx, entt::entity entity, const Engine::SystemRegistry& registry)

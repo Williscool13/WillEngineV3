@@ -15,6 +15,7 @@ namespace Core
 struct FieldAttrs
 {
     const char* key{nullptr};
+    const char* category{nullptr};
     float min{0.0f};
     float max{0.0f};
     float speed{0.0f};

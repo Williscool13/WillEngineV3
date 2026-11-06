@@ -28,6 +28,7 @@ void DrawReflectedFields(Engine::EngineContext* ctx, Engine::EngineState* state,
 {
     Core::ForEachField<C>([&](const auto& f) {
         using M = Core::FieldMemberType<decltype(f)>;
+        if (f.attrs.category) { ImGui::SeparatorText(f.attrs.category); }
         if (f.attrs.visible && !f.attrs.visible(&edit.Get<C>())) { return; }
         const float speed = f.attrs.speed > 0.0f ? f.attrs.speed : 0.01f;
         if constexpr (std::is_same_v<M, float>) {

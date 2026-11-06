@@ -58,6 +58,8 @@ struct ResolvedCollisionEvent
     Vec3 worldNormal{};
     Vec3 contactPoint{};
     float penetrationDepth{0.0f};
+    /** How fast the bodies were approaching along the normal at the contact point before the step resolved it, m/s; negative when separating. */
+    float closingSpeed{0.0f};
 };
 
 struct PhysicsState

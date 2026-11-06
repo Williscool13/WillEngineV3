@@ -1,7 +1,7 @@
 wprefab
 version 2 0
 id 4933586796549546436
-content_version 2
+content_version 3
 name Player Ball
 component_count 6
 end_header
@@ -9,16 +9,17 @@ end_header
 name|[PLAYER] Ball
 ;
 8357514868041474787
+mobility|1
 ;
 9933298491518004787
 ddgi|0
 ;
 3252190671657260935
 type|11
-material|15322811231333375334
 radius|0x3ecccccd
 slices|64
 stacks|64
+material|15322811231333375334
 ;
 14708645757721154983
 motionType|2
@@ -28,15 +29,12 @@ restitution|0x3e4ccccd
 motionQuality|1
 layerOverride|2
 enhancedInternalEdgeRemoval|1
-isSensor|0
 shapes|1
-shape
+item
 type|1
-offset|0x00000000|0x00000000|0x00000000
-rotation|0x3f800000|0x00000000|0x00000000|0x00000000
-bakedScale|0x3f800000|0x3f800000|0x3f800000
 radius|0x3ecccccd
 ;
 ;
 8927825742392697033
+airSteer|0x40400000
 ;

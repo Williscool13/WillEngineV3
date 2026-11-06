@@ -27,7 +27,7 @@ void UpdateSelfDestruct(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
 void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
-/** Breaks every breakable the ball started touching at `impactBreakSpeed` or more along the contact normal, then records the ball's velocity for next frame. */
+/** Breaks every breakable the ball started touching with a closing speed of `impactBreakSpeed` or more along the contact normal. */
 void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 /**

@@ -4,6 +4,8 @@
 
 #include "physics_character.h"
 
+#include <cmath>
+
 #include "engine/include/engine_context.h"
 #include "engine/asset_manager.h"
 #include "engine/components/common_components.h"
@@ -11,6 +13,7 @@
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_body_desc.h"
+#include "core/types/math.h"
 #include "game/ballance/fwd_components.h"
 #include "game/ballance/player/ball_control_component.h"
 #include "game/logging/game_log.h"
@@ -116,7 +119,24 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
         const bool bAirJump = !bSupported && jumpRequested && airJumpsLeft > 0;
         if (bSupported || bAirJump) {
             if (bAirJump) { --airJumpsLeft; }
-            inPhysicsWorld->AddImpulse(bodyId, Vec3(0.0f, (control.jumpSpeed + glm::max(0.0f, -verticalSpeed)) * body.mass, 0.0f));
+            const Vec3 velocity = inPhysicsWorld->GetLinearVelocity(bodyId);
+            const Vec3 horizontal(velocity.x, 0.0f, velocity.z);
+            const float jumped = glm::max(verticalSpeed, 0.0f) + control.jumpSpeed;
+            if (bAirJump && control.airJumpRedirect > 0.0f && glm::length(moveInput) > 0.001f && glm::length(horizontal) > 0.1f) {
+                const Vec3 up(0.0f, 1.0f, 0.0f);
+                const auto turnTowardsInput = [&](const Vec3& direction) {
+                    const float angle = std::atan2(glm::cross(direction, moveInput).y, glm::dot(direction, moveInput));
+                    return glm::angleAxis(angle * control.airJumpRedirect, up);
+                };
+                const Vec3 turned = turnTowardsInput(horizontal) * horizontal;
+                const Vec3 angularVelocity = inPhysicsWorld->GetAngularVelocity(bodyId);
+                const Vec3 rolling = glm::cross(angularVelocity, up);
+                const Vec3 spin = glm::dot(rolling, rolling) > 0.0001f ? turnTowardsInput(rolling) * angularVelocity : angularVelocity;
+                registry.Set<Component::SetVelocityRequest>(entity, Component::SetVelocityRequest{.linearVelocity = Vec3(turned.x, jumped, turned.z), .angularVelocity = spin});
+            }
+            else {
+                inPhysicsWorld->AddImpulse(bodyId, Vec3(0.0f, (jumped - verticalSpeed) * body.mass, 0.0f));
+            }
             jumpBufferTimer = 0.0f;
             coyoteTimer = 0.0f;
             jumpLockout = JUMP_LOCKOUT;
