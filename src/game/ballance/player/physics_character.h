@@ -36,6 +36,7 @@ public:
     [[nodiscard]] glm::vec3 GetInterpolatedPosition(Engine::SystemRegistry& registry) const;
     [[nodiscard]] glm::vec3 GetLinearVelocity(Engine::SystemRegistry& registry) const;
     [[nodiscard]] bool IsGrounded() const;
+    [[nodiscard]] float GetRadius() const { return sphereRadius; }
 
 private:
     bool CheckGrounded(const Physics::PhysicsWorld* physicsWorld, Engine::SystemRegistry& registry) const;
@@ -45,13 +46,6 @@ private:
     entt::entity entity{entt::null};
 
     float sphereRadius{0.5f};
-
-    float torqueStrength{10.0f};
-    float rollSpeedMultiplier{600.0f};
-    float maxAngularSpeed{20.0f};
-    float jumpImpulse{100.0f};
-    float airAcceleration{3.0f};
-    float airFullSpinSpeed{6.0f};
 
     bool grounded{false};
 };

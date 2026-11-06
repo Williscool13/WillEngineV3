@@ -12,12 +12,16 @@
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_body_desc.h"
 #include "game/ballance/fwd_components.h"
+#include "game/ballance/player/ball_control_component.h"
 #include "game/logging/game_log.h"
 #include "engine/systems/scene_system.h"
+#include "physics/physics_config.h"
 #include "physics/physics_world.h"
 
 namespace Ballance
 {
+static constexpr float ROLLING_INERTIA = 1.4f;
+
 void PhysicsCharacter::Initialize(Engine::EngineState* gameState, Engine::EngineContext* ctx, glm::vec3 spawnPosition, Engine::SystemRegistry& registry)
 {
     engineState = gameState;
@@ -41,36 +45,58 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
     if (!physicsBody) return;
     const auto bodyId = physicsBody->bodyID;
 
+    const auto& body = registry.Get<Component::PhysicsBodyDesc>(entity);
+    if (!body.shapes.IsEmpty()) {
+        if (const auto* sphere = std::get_if<Component::SphereShape>(&body.shapes[0].geometry)) {
+            sphereRadius = sphere->radius * body.shapes[0].bakedScale.x;
+        }
+    }
+    const Component::BallControlComponent* found = registry.TryGet<Component::BallControlComponent>(entity);
+    const Component::BallControlComponent control = found ? *found : Component::BallControlComponent{};
+
     grounded = CheckGrounded(inPhysicsWorld, registry);
 
     if (glm::length(moveInput) > 0.001f) {
-        // cross(up, moveDir) gives the torque axis that rolls the ball in moveDir
-        const float rollTorque = torqueStrength * rollSpeedMultiplier * deltaTime;
-        Vec3 torque(moveInput.z * rollTorque, 0.0f, -moveInput.x * rollTorque);
-
-        const Vec3 angVel = inPhysicsWorld->GetAngularVelocity(bodyId);
-        float angSpeedSq = glm::dot(angVel, angVel);
-        if (angSpeedSq > maxAngularSpeed * maxAngularSpeed * 0.64f) {
-            float ratio = 1.0f - (angSpeedSq / (maxAngularSpeed * maxAngularSpeed));
-            if (ratio < 0.1f) ratio = 0.1f;
-            torque *= ratio;
+        const Vec3 up(0.0f, 1.0f, 0.0f);
+        const Vec3 angularVelocity = inPhysicsWorld->GetAngularVelocity(bodyId);
+        const Vec3 torqueAxis = glm::cross(up, moveInput);
+        const float spinAlong = glm::dot(angularVelocity, torqueAxis);
+        float torqueScale = 1.0f;
+        if (spinAlong < 0.0f) {
+            torqueScale = control.counterSteer;
         }
-
-        inPhysicsWorld->AddTorque(bodyId, torque);
+        else {
+            const float maxSpin = control.maxRollSpeed / sphereRadius;
+            const float capFrom = maxSpin * control.capStart;
+            if (spinAlong > capFrom) {
+                torqueScale = glm::max(0.0f, 1.0f - (spinAlong - capFrom) / glm::max(maxSpin - capFrom, 0.001f));
+            }
+        }
+        const float rollTorque = control.rollAcceleration * ROLLING_INERTIA * body.mass * sphereRadius * deltaTime / Physics::PHYSICS_TIMESTEP;
+        inPhysicsWorld->AddTorque(bodyId, torqueAxis * (rollTorque * torqueScale));
 
         if (!grounded) {
-            const Vec3 spinVelocity = glm::cross(angVel, Vec3(0.0f, 1.0f, 0.0f)) * sphereRadius;
-            const float along = glm::dot(spinVelocity, moveInput);
-            if (along > 0.0f) {
-                const float strength = glm::min(along / airFullSpinSpeed, 1.0f);
-                const float mass = registry.Get<Component::PhysicsBodyDesc>(entity).mass;
-                inPhysicsWorld->AddImpulse(bodyId, moveInput * (mass * airAcceleration * strength * deltaTime));
+            const Vec3 velocity = inPhysicsWorld->GetLinearVelocity(bodyId);
+            const Vec3 horizontal(velocity.x, 0.0f, velocity.z);
+            const float speed = glm::length(horizontal);
+            const Vec3 forward = speed > 0.1f ? horizontal / speed : moveInput;
+            const float inputAlong = glm::dot(moveInput, forward);
+            const Vec3 along = forward * inputAlong;
+            Vec3 acceleration = (moveInput - along) * control.airSteer;
+            if (inputAlong < 0.0f) {
+                acceleration += along * control.airBrake;
             }
+            else {
+                const Vec3 spinVelocity = glm::cross(angularVelocity, up) * sphereRadius;
+                const float spinStrength = glm::clamp(glm::dot(spinVelocity, forward) / control.airFullSpinSpeed, 0.0f, 1.0f);
+                acceleration += along * (control.airPush * spinStrength);
+            }
+            inPhysicsWorld->AddImpulse(bodyId, acceleration * (body.mass * deltaTime));
         }
     }
 
     if (jumpRequested && grounded) {
-        inPhysicsWorld->AddImpulse(bodyId, Vec3(0.0f, jumpImpulse, 0.0f));
+        inPhysicsWorld->AddImpulse(bodyId, Vec3(0.0f, control.jumpSpeed * body.mass, 0.0f));
         WLOG_INFO(Player, "Jump");
     }
 }

@@ -25,7 +25,6 @@
 
 namespace Ballance
 {
-static constexpr float BALL_RADIUS = 0.5f;
 /** How far above resting on the face the ball can be and still count as sitting on it. */
 static constexpr float SIT_MARGIN = 0.15f;
 /** How far above the face a body's centre can be and still be thrown when the piston fires. */
@@ -36,6 +35,7 @@ struct Ball
     entt::entity entity{entt::null};
     Physics::BodyHandle body;
     Vec3 position{0.0f};
+    float radius{0.5f};
 };
 
 static Ball FindBall(Engine::EngineContext* ctx, Engine::SystemRegistry& registry)
@@ -43,7 +43,7 @@ static Ball FindBall(Engine::EngineContext* ctx, Engine::SystemRegistry& registr
     const PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
     const auto* body = character ? Component::FindBody(registry, character->GetEntity()) : nullptr;
     if (!body) { return {}; }
-    return {character->GetEntity(), body->bodyID, registry.Service<Physics::PhysicsWorld>().GetCenterOfMassPosition(body->bodyID)};
+    return {character->GetEntity(), body->bodyID, registry.Service<Physics::PhysicsWorld>().GetCenterOfMassPosition(body->bodyID), character->GetRadius()};
 }
 
 static Vec3 ToLocal(const Mat4& toWorld, const Vec3& point)
@@ -133,11 +133,15 @@ static void LaunchBodies(Engine::EngineContext* ctx, Engine::EngineState* state,
 static bool Touched(Engine::EngineState* state, entt::entity head, const Mat4& toWorld, const AABB& face, bool bTouchSides, const Ball& ball)
 {
     if (ball.entity == entt::null) { return false; }
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        const bool bHit = (event.e1 == head && event.e2 == ball.entity) || (event.e2 == head && event.e1 == ball.entity);
-        if (bHit && (bTouchSides || OverFace(ToLocal(toWorld, ball.position), face, BODY_REACH))) { return true; }
-    }
-    return false;
+    const auto hits = [&](const auto& events) {
+        for (const auto& event : events) {
+            if ((event.e1 == head && event.e2 == ball.entity) || (event.e2 == head && event.e1 == ball.entity)) { return true; }
+        }
+        return false;
+    };
+    const bool bAdded = hits(state->physics.resolvedAddedEvents);
+    if (bAdded && bTouchSides) { return true; }
+    return (bAdded || hits(state->physics.resolvedPersistedEvents)) && OverFace(ToLocal(toWorld, ball.position), face, BODY_REACH);
 }
 
 static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::PistonComponent& piston, Component::PistonRuntime& run, const Ball& ball, float dt)
@@ -159,7 +163,7 @@ static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state,
         case Component::PistonPhase::Retracted:
             switch (piston.trigger) {
                 case Component::PistonTrigger::Charge:
-                    run.timer = bBall && OverFace(local, face, BALL_RADIUS + SIT_MARGIN) ? run.timer + dt : 0.0f;
+                    run.timer = bBall && OverFace(local, face, ball.radius + SIT_MARGIN) ? run.timer + dt : 0.0f;
                     bFire = run.timer >= piston.chargeTime;
                     if (bFire) { run.timer = 0.0f; }
                     break;
@@ -178,7 +182,7 @@ static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state,
             }
             break;
         case Component::PistonPhase::Extending:
-            if (!run.bLaunched && bBall && OverFace(local, face, BALL_RADIUS + piston.stroke - run.extended + SIT_MARGIN)) {
+            if (!run.bLaunched && bBall && OverFace(local, face, ball.radius + piston.stroke - run.extended + SIT_MARGIN)) {
                 Launch(registry, ball.entity, ball.body, toWorld, piston);
                 run.bLaunched = true;
             }
@@ -211,36 +215,62 @@ static void Shoot(Engine::SystemRegistry& registry, const Ball& ball, entt::enti
     registry.Set<Component::SetVelocityRequest>(ball.entity, Component::SetVelocityRequest{.linearVelocity = exit->rotation * Vec3(0.0f, speed, 0.0f)});
 }
 
+static void Hold(Engine::SystemRegistry& registry, const Ball& ball, const Vec3& position)
+{
+    const auto* current = registry.TryGet<Component::TransformComponent>(ball.entity);
+    if (!current) { return; }
+    Component::TransformComponent transform = *current;
+    transform.translation = position;
+    registry.Set<Component::TransformComponent>(ball.entity, transform);
+    registry.Set<Component::TeleportPhysicsTransformRequest>(ball.entity);
+    registry.Set<Component::SetVelocityRequest>(ball.entity, Component::SetVelocityRequest{});
+}
+
+static void Pitch(Engine::SystemRegistry& registry, entt::entity entity, float degrees)
+{
+    const auto* current = degrees != 0.0f ? registry.TryGet<Component::TransformComponent>(entity) : nullptr;
+    if (!current) { return; }
+    Component::TransformComponent transform = *current;
+    transform.rotation = transform.rotation * glm::angleAxis(glm::radians(-degrees), Vec3(0.0f, 0.0f, 1.0f));
+    SetMoved(registry, entity, transform);
+}
+
 static void UpdateCannon(Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Component::CannonComponent& cannon, Component::CannonRuntime& run, const Ball& ball, float dt)
 {
     const auto* world = registry.TryGet<Component::WorldTransformRuntime>(entity);
     if (!world) { return; }
     const bool bLoaded = ball.entity != entt::null && InBox(Component::GetMatrix(*world), ball.position, cannon.chamberHalfExtents);
 
-    const float previous = run.doorClosed;
+    const float previous = run.tilt;
     run.phaseTime += dt;
     switch (run.phase) {
-        case Component::CannonPhase::Open:
-            if (bLoaded) { Enter(run, Component::CannonPhase::Closing); }
+        case Component::CannonPhase::Idle:
+            if (bLoaded) { Enter(run, Component::CannonPhase::Tilting); }
             break;
-        case Component::CannonPhase::Closing:
-            run.doorClosed = glm::min(cannon.doorTravel, run.doorClosed + cannon.doorSpeed * dt);
-            if (run.doorClosed >= cannon.doorTravel) { Enter(run, Component::CannonPhase::Loaded); }
+        case Component::CannonPhase::Tilting:
+            run.tilt = glm::min(cannon.tiltDegrees, run.tilt + cannon.tiltSpeed * dt);
+            if (!bLoaded) { Enter(run, Component::CannonPhase::Returning); }
+            else if (run.tilt >= cannon.tiltDegrees) { Enter(run, Component::CannonPhase::Aimed); }
             break;
-        case Component::CannonPhase::Loaded:
-            if (run.phaseTime < cannon.fireDelay) { break; }
-            if (bLoaded) { Shoot(registry, ball, cannon.muzzle.Get(state, registry), cannon.launchSpeed); }
-            Enter(run, bLoaded ? Component::CannonPhase::Fired : Component::CannonPhase::Opening);
+        case Component::CannonPhase::Aimed:
+            if (!bLoaded) { Enter(run, Component::CannonPhase::Returning); }
+            else if (run.phaseTime >= cannon.fireDelay) {
+                Shoot(registry, ball, cannon.muzzle.Get(state, registry), cannon.launchSpeed);
+                Enter(run, Component::CannonPhase::Fired);
+            }
             break;
         case Component::CannonPhase::Fired:
-            if (run.phaseTime >= cannon.reopenDelay) { Enter(run, Component::CannonPhase::Opening); }
+            if (run.phaseTime >= cannon.returnDelay) { Enter(run, Component::CannonPhase::Returning); }
             break;
-        case Component::CannonPhase::Opening:
-            run.doorClosed = glm::max(0.0f, run.doorClosed - cannon.doorSpeed * dt);
-            if (run.doorClosed <= 0.0f) { Enter(run, Component::CannonPhase::Open); }
+        case Component::CannonPhase::Returning:
+            run.tilt = glm::max(0.0f, run.tilt - cannon.tiltSpeed * dt);
+            if (run.tilt <= 0.0f) { Enter(run, Component::CannonPhase::Idle); }
             break;
     }
-    Slide(registry, cannon.door.Get(state, registry), previous - run.doorClosed);
+    if (bLoaded && (run.phase == Component::CannonPhase::Tilting || run.phase == Component::CannonPhase::Aimed)) {
+        Hold(registry, ball, world->translation);
+    }
+    Pitch(registry, entity, run.tilt - previous);
 }
 
 void UpdateLaunchers(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)

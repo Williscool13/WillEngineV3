@@ -1,0 +1,47 @@
+//
+// Created by William on 2026-11-06.
+//
+
+#ifndef WILL_ENGINE_BALLANCE_BALL_CONTROL_COMPONENT_H
+#define WILL_ENGINE_BALLANCE_BALL_CONTROL_COMPONENT_H
+
+#include "engine/component_registry.h"
+#include "core/reflection/reflection.h"
+#include "game/ballance/fwd_components.h"
+
+namespace Ballance::Component
+{
+/**
+ * On the player ball; speeds and accelerations are in m/s and m/s^2, so they hold whatever the ball's size and mass. Input torque rolls it at `rollAcceleration`,
+ * fading out from `capStart` of `maxRollSpeed` along the input and multiplied by `counterSteer` against its spin.
+ * Airborne, input across its horizontal velocity steers, input against it brakes, and input along it pushes only as far as its spin already rolls that way.
+ */
+struct BallControlComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "BallControlComponent";
+
+    float rollAcceleration{6.2f};
+    float maxRollSpeed{10.0f};
+    float capStart{0.8f};
+    float counterSteer{2.5f};
+    float jumpSpeed{4.35f};
+    float airPush{3.0f};
+    float airFullSpinSpeed{6.0f};
+    float airSteer{6.0f};
+    float airBrake{9.0f};
+
+    WILL_REFLECT(BallControlComponent,
+        WILL_FIELD(rollAcceleration, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(maxRollSpeed, .min = 0.1f, .speed = 0.1f),
+        WILL_FIELD(capStart, .min = 0.0f, .max = 1.0f, .speed = 0.01f),
+        WILL_FIELD(counterSteer, .min = 1.0f, .speed = 0.05f),
+        WILL_FIELD(jumpSpeed, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(airPush, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(airFullSpinSpeed, .min = 0.1f, .speed = 0.05f),
+        WILL_FIELD(airSteer, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(airBrake, .min = 0.0f, .speed = 0.05f))
+};
+} // Ballance::Component
+
+#endif //WILL_ENGINE_BALLANCE_BALL_CONTROL_COMPONENT_H

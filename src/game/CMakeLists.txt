@@ -53,6 +53,7 @@ set(GAME_SOURCES
         ballance/debug/debug_system.cpp
         ballance/debug/debug_system.h
 
+        ballance/player/ball_control_component.h
         ballance/player/gameplay_camera.cpp
         ballance/player/gameplay_camera.h
         ballance/player/physics_character.cpp

@@ -34,6 +34,7 @@
 #include "game/ballance/debug/debug_components.h"
 #include "game/ballance/debug/debug_system.h"
 #include "game/ballance/launcher/launcher_component.h"
+#include "game/ballance/player/ball_control_component.h"
 #include "game/ballance/launcher/launcher_systems.h"
 #include "game/ballance/lava/lava_component.h"
 #include "game/ballance/lava/lava_systems.h"
@@ -66,6 +67,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::TurretComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::TurretZoneComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::CannonComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::BallControlComponent>(componentRegistry, Engine::Origin::Game, false, false);
 
     Engine::RegisterRuntimeState<Component::CrusherRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
@@ -208,7 +210,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         },
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::GameCameraTag, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>,
+            Engine::Reads<Component::GameCameraTag, Component::BallControlComponent, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>,
             Engine::Writes<Component::CameraRuntime, Component::TransformComponent, PhysicsPlayerController>>());
 
     graph.Add("Ballance/DebugUpdate",

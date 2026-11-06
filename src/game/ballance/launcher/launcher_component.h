@@ -93,17 +93,18 @@ struct PistonRuntime
 
 enum class CannonPhase : uint32_t
 {
-    Open = 0,
-    Closing = 1,
-    Loaded = 2,
+    Idle = 0,
+    Tilting = 1,
+    Aimed = 2,
     Fired = 3,
-    Opening = 4,
+    Returning = 4,
 };
 
 /**
- * On a cannon's root, whose chamber is a box of `chamberHalfExtents` round it in its frame. Once the ball's centre is inside, the door slides
- * `doorTravel` metres down its own -Y to shut the hole, and after `fireDelay` the ball leaves from `muzzle` along the muzzle's +Y at exactly
- * `launchSpeed` with no spin. The door reopens `reopenDelay` seconds later. Mount it under a turret to aim it.
+ * On a cannon's pitch pivot, which idles with its barrel along its parent's +Y and whose chamber is a box of `chamberHalfExtents` round it in its frame.
+ * Once the ball's centre is inside, the ball is held there while the pivot tilts `tiltDegrees` towards its +X at `tiltSpeed` degrees a second; after
+ * `fireDelay` the ball leaves from `muzzle` along the muzzle's +Y at exactly `launchSpeed` with no spin, and `returnDelay` later the pivot tilts back up.
+ * Mount it under a turret to aim it.
  */
 struct CannonComponent
 {
@@ -111,24 +112,22 @@ struct CannonComponent
     static constexpr const char* COMPONENT_NAME = "CannonComponent";
     static constexpr bool MOVES_ENTITY = true;
 
-    Engine::EntityRef door;
     Engine::EntityRef muzzle;
-    Vec3 chamberHalfExtents{1.0f, 0.8f, 1.0f};
-    float doorTravel{1.3f};
-    float doorSpeed{3.0f};
-    float fireDelay{0.4f};
+    Vec3 chamberHalfExtents{0.7f, 0.6f, 0.7f};
+    float tiltDegrees{35.0f};
+    float tiltSpeed{70.0f};
+    float fireDelay{0.3f};
     float launchSpeed{22.0f};
-    float reopenDelay{1.0f};
+    float returnDelay{0.8f};
 
     WILL_REFLECT(CannonComponent,
-        WILL_FIELD(door),
         WILL_FIELD(muzzle),
         WILL_FIELD(chamberHalfExtents),
-        WILL_FIELD(doorTravel, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(doorSpeed, .min = 0.01f, .speed = 0.1f),
+        WILL_FIELD(tiltDegrees, .min = 0.0f, .max = 90.0f, .speed = 0.5f),
+        WILL_FIELD(tiltSpeed, .min = 1.0f, .speed = 1.0f),
         WILL_FIELD(fireDelay, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(launchSpeed, .min = 0.0f, .speed = 0.1f),
-        WILL_FIELD(reopenDelay, .min = 0.0f, .speed = 0.05f))
+        WILL_FIELD(returnDelay, .min = 0.0f, .speed = 0.05f))
 };
 
 struct CannonRuntime
@@ -136,12 +135,11 @@ struct CannonRuntime
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
     static constexpr const char* COMPONENT_NAME = "CannonRuntime";
 
-    CannonPhase phase{CannonPhase::Open};
+    CannonPhase phase{CannonPhase::Idle};
     float phaseTime{0.0f};
-    /** Metres the door is down from open. */
-    float doorClosed{0.0f};
+    float tilt{0.0f};
 
-    WILL_REFLECT(CannonRuntime, WILL_FIELD(phase), WILL_FIELD(phaseTime), WILL_FIELD(doorClosed))
+    WILL_REFLECT(CannonRuntime, WILL_FIELD(phase), WILL_FIELD(phaseTime), WILL_FIELD(tilt))
 };
 
 /** On a turret's root, which turns about its parent's +Y while the ball is inside any of its zones. A launcher mounted under it turns with it. */
