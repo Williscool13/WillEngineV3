@@ -50,6 +50,8 @@ private:
     float rollSpeedMultiplier{600.0f};
     float maxAngularSpeed{20.0f};
     float jumpImpulse{100.0f};
+    float airAcceleration{3.0f};
+    float airFullSpinSpeed{6.0f};
 
     bool grounded{false};
 };

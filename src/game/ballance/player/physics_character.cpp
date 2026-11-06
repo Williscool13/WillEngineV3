@@ -10,6 +10,7 @@
 #include "engine/components/core_components.h"
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/physics/physics_body_component.h"
+#include "engine/components/physics/physics_body_desc.h"
 #include "game/ballance/fwd_components.h"
 #include "game/logging/game_log.h"
 #include "engine/systems/scene_system.h"
@@ -56,6 +57,16 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
         }
 
         inPhysicsWorld->AddTorque(bodyId, torque);
+
+        if (!grounded) {
+            const Vec3 spinVelocity = glm::cross(angVel, Vec3(0.0f, 1.0f, 0.0f)) * sphereRadius;
+            const float along = glm::dot(spinVelocity, moveInput);
+            if (along > 0.0f) {
+                const float strength = glm::min(along / airFullSpinSpeed, 1.0f);
+                const float mass = registry.Get<Component::PhysicsBodyDesc>(entity).mass;
+                inPhysicsWorld->AddImpulse(bodyId, moveInput * (mass * airAcceleration * strength * deltaTime));
+            }
+        }
     }
 
     if (jumpRequested && grounded) {

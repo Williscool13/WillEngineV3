@@ -208,7 +208,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         },
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::GameCameraTag, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>,
+            Engine::Reads<Component::GameCameraTag, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>,
             Engine::Writes<Component::CameraRuntime, Component::TransformComponent, PhysicsPlayerController>>());
 
     graph.Add("Ballance/DebugUpdate",
