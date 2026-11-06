@@ -4,6 +4,8 @@
 
 #include "ballance.h"
 
+#include <cstdlib>
+
 #include <glm/glm.hpp>
 
 #include "engine/asset_manager.h"
@@ -19,6 +21,7 @@
 #include "engine/systems/system_graph.h"
 #include "game/ballance/fwd_components.h"
 #include "game/ballance/state.h"
+#include "engine/console/console.h"
 #include "game/ballance/breakable/breakable_component.h"
 #include "game/ballance/breakable/breakable_systems.h"
 #include "game/ballance/cane/cane_lift_component.h"
@@ -88,6 +91,17 @@ void RegisterCommands(Engine::EngineState* state)
 {
     RegisterBreakableCommands(state);
     RegisterCrusherCommands(state);
+    Engine::Console::Register(state, Engine::Origin::Game, "b.airjumps", "`b.airjumps <n>` unlocks n midair jumps until Play stops", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+        PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
+        if (!character) {
+            Engine::Console::Print(state, "  not playing");
+            return;
+        }
+        if (args.Size() > 1) {
+            character->SetAirJumps(static_cast<uint32_t>(std::strtoul(args[1], nullptr, 10)));
+        }
+        Engine::Console::Print(state, Core::InlineString<64>::Format("  air jumps %u", character->GetAirJumps()).c_str());
+    });
 }
 
 void ConnectObservers(Engine::Registry& registry)

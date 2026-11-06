@@ -5,6 +5,8 @@
 #ifndef WILL_ENGINE_PHYSICS_CHARACTER_H
 #define WILL_ENGINE_PHYSICS_CHARACTER_H
 
+#include <cstdint>
+
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
@@ -37,9 +39,12 @@ public:
     [[nodiscard]] glm::vec3 GetLinearVelocity(Engine::SystemRegistry& registry) const;
     [[nodiscard]] bool IsGrounded() const;
     [[nodiscard]] float GetRadius() const { return sphereRadius; }
+    void SetAirJumps(uint32_t count) { airJumpsUnlocked = count; }
+    [[nodiscard]] uint32_t GetAirJumps() const { return airJumpsUnlocked; }
 
 private:
     bool CheckGrounded(const Physics::PhysicsWorld* physicsWorld, Engine::SystemRegistry& registry) const;
+    bool CheckContactSupport(Engine::SystemRegistry& registry) const;
 
     Engine::EngineState* engineState{nullptr};
     const Physics::PhysicsWorld* physicsWorld{nullptr};
@@ -48,6 +53,13 @@ private:
     float sphereRadius{0.5f};
 
     bool grounded{false};
+    bool contactSupport{false};
+    uint64_t lastStepCount{0};
+    float coyoteTimer{0.0f};
+    float jumpBufferTimer{0.0f};
+    float jumpLockout{0.0f};
+    uint32_t airJumpsUnlocked{0};
+    uint32_t airJumpsLeft{0};
 };
 } // Ballance
 

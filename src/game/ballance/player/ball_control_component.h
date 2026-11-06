@@ -15,6 +15,7 @@ namespace Ballance::Component
  * On the player ball; speeds and accelerations are in m/s and m/s^2, so they hold whatever the ball's size and mass. Input torque rolls it at `rollAcceleration`,
  * fading out from `capStart` of `maxRollSpeed` along the input and multiplied by `counterSteer` against its spin.
  * Airborne, input across its horizontal velocity steers, input against it brakes, and input along it pushes only as far as its spin already rolls that way.
+ * Jump still works `coyoteTime` after leaving the ground unless launched upward, and a press up to `jumpBuffer` before landing jumps on landing.
  */
 struct BallControlComponent
 {
@@ -30,6 +31,8 @@ struct BallControlComponent
     float airFullSpinSpeed{6.0f};
     float airSteer{6.0f};
     float airBrake{9.0f};
+    float coyoteTime{0.1f};
+    float jumpBuffer{0.12f};
 
     WILL_REFLECT(BallControlComponent,
         WILL_FIELD(rollAcceleration, .min = 0.0f, .speed = 0.05f),
@@ -40,7 +43,9 @@ struct BallControlComponent
         WILL_FIELD(airPush, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(airFullSpinSpeed, .min = 0.1f, .speed = 0.05f),
         WILL_FIELD(airSteer, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(airBrake, .min = 0.0f, .speed = 0.05f))
+        WILL_FIELD(airBrake, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(coyoteTime, .min = 0.0f, .speed = 0.005f),
+        WILL_FIELD(jumpBuffer, .min = 0.0f, .speed = 0.005f))
 };
 } // Ballance::Component
 

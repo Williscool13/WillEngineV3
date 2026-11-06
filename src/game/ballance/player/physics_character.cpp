@@ -21,6 +21,8 @@
 namespace Ballance
 {
 static constexpr float ROLLING_INERTIA = 1.4f;
+static constexpr float GROUND_NORMAL_MIN_Y = 0.5f;
+static constexpr float JUMP_LOCKOUT = 0.15f;
 
 void PhysicsCharacter::Initialize(Engine::EngineState* gameState, Engine::EngineContext* ctx, glm::vec3 spawnPosition, Engine::SystemRegistry& registry)
 {
@@ -54,7 +56,20 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
     const Component::BallControlComponent* found = registry.TryGet<Component::BallControlComponent>(entity);
     const Component::BallControlComponent control = found ? *found : Component::BallControlComponent{};
 
-    grounded = CheckGrounded(inPhysicsWorld, registry);
+    if (engineState->physics.stepCount != lastStepCount) {
+        lastStepCount = engineState->physics.stepCount;
+        contactSupport = CheckContactSupport(registry);
+    }
+    jumpLockout = glm::max(0.0f, jumpLockout - deltaTime);
+    grounded = jumpLockout <= 0.0f && (contactSupport || CheckGrounded(inPhysicsWorld, registry));
+    if (grounded) {
+        coyoteTimer = control.coyoteTime;
+        airJumpsLeft = airJumpsUnlocked;
+    }
+    else {
+        coyoteTimer = glm::max(0.0f, coyoteTimer - deltaTime);
+    }
+    jumpBufferTimer = jumpRequested ? control.jumpBuffer : glm::max(0.0f, jumpBufferTimer - deltaTime);
 
     if (glm::length(moveInput) > 0.001f) {
         const Vec3 up(0.0f, 1.0f, 0.0f);
@@ -95,10 +110,34 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
         }
     }
 
-    if (jumpRequested && grounded) {
-        inPhysicsWorld->AddImpulse(bodyId, Vec3(0.0f, control.jumpSpeed * body.mass, 0.0f));
-        WLOG_INFO(Player, "Jump");
+    if (jumpBufferTimer > 0.0f) {
+        const float verticalSpeed = inPhysicsWorld->GetLinearVelocity(bodyId).y;
+        const bool bSupported = grounded || (coyoteTimer > 0.0f && verticalSpeed < control.jumpSpeed * 0.5f);
+        const bool bAirJump = !bSupported && jumpRequested && airJumpsLeft > 0;
+        if (bSupported || bAirJump) {
+            if (bAirJump) { --airJumpsLeft; }
+            inPhysicsWorld->AddImpulse(bodyId, Vec3(0.0f, (control.jumpSpeed + glm::max(0.0f, -verticalSpeed)) * body.mass, 0.0f));
+            jumpBufferTimer = 0.0f;
+            coyoteTimer = 0.0f;
+            jumpLockout = JUMP_LOCKOUT;
+            grounded = false;
+        }
     }
+}
+
+bool PhysicsCharacter::CheckContactSupport(Engine::SystemRegistry& registry) const
+{
+    const auto supports = [&](const auto& events) {
+        for (const auto& event : events) {
+            const bool bFirst = event.e1 == entity;
+            if (!bFirst && event.e2 != entity) { continue; }
+            const auto* other = registry.TryGet<Component::PhysicsBodyDesc>(bFirst ? event.e2 : event.e1);
+            if (other && other->bIsSensor) { continue; }
+            if ((bFirst ? -event.worldNormal.y : event.worldNormal.y) >= GROUND_NORMAL_MIN_Y) { return true; }
+        }
+        return false;
+    };
+    return supports(engineState->physics.resolvedAddedEvents) || supports(engineState->physics.resolvedPersistedEvents);
 }
 
 void PhysicsCharacter::Shutdown(const Physics::PhysicsWorld* inPhysicsWorld, Engine::SystemRegistry& registry)
