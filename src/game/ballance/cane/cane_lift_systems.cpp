@@ -18,6 +18,7 @@
 #include "game/ballance/cane/cane_lift_component.h"
 #include "game/ballance/lava/lava_component.h"
 #include "game/ballance/lava/lava_systems.h"
+#include "game/ballance/sequence/sequence_systems.h"
 #include "physics/physics_world.h"
 
 namespace Ballance
@@ -137,7 +138,7 @@ void UpdateCaneLifts(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         Component::CaneLiftRuntime* existing = registry.TryGetMut<Component::CaneLiftRuntime>(liftEntity);
         Component::CaneLiftRuntime added{.timer = lift.startDelay};
         Component::CaneLiftRuntime& liftRun = existing ? *existing : added;
-        liftRun.timer -= dt;
+        liftRun.timer -= dt * MachineTimeScale(registry, liftEntity);
         while (liftRun.timer <= 0.0f) {
             const float carry = -liftRun.timer;
             liftRun.timer += lift.interval;

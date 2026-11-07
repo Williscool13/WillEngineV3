@@ -1,0 +1,238 @@
+//
+// Created by William on 2026-11-07.
+//
+
+#include "sequence_systems.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include <tracy/Tracy.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include "core/containers/arena_fixed_vector.h"
+#include "core/time/time_frame.h"
+#include "core/types/math.h"
+#include "engine/engine_api.h"
+#include "engine/components/common_components.h"
+#include "engine/components/core_components.h"
+#include "engine/components/motion/path_mover_component.h"
+#include "engine/components/motion/rotate_in_place_component.h"
+#include "engine/components/physics/physics_body_component.h"
+#include "engine/components/physics/physics_components.h"
+#include "engine/console/console.h"
+#include "engine/include/engine_context.h"
+#include "game/ballance/fwd_components.h"
+#include "game/ballance/state.h"
+#include "game/ballance/breakable/breakable_component.h"
+#include "game/ballance/breakable/breakable_systems.h"
+#include "game/ballance/cane/cane_lift_component.h"
+#include "game/ballance/checkpoint/checkpoint_component.h"
+#include "game/ballance/crusher/crusher_component.h"
+#include "game/ballance/sequence/sequence_component.h"
+#include "physics/physics_world.h"
+
+namespace Ballance
+{
+float MachineTimeScale(const Engine::SystemRegistry& registry, entt::entity entity)
+{
+    const auto* timeScale = registry.TryGet<Component::TimeScaleRuntime>(entity);
+    return timeScale ? timeScale->scale : 1.0f;
+}
+
+static bool IsUnder(const Engine::SystemRegistry& registry, entt::entity entity, entt::entity root)
+{
+    for (entt::entity e = entity; e != entt::null;) {
+        if (e == root) { return true; }
+        const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(e);
+        e = hierarchy ? hierarchy->parent : entt::null;
+    }
+    return false;
+}
+
+static bool Targets(entt::entity root, bool bWholeScene, const Engine::SystemRegistry& registry, entt::entity entity)
+{
+    return bWholeScene || (root != entt::null && IsUnder(registry, entity, root));
+}
+
+template<typename Machine>
+static void SetTimeScale(Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene, float scale)
+{
+    for (const entt::entity entity : registry.View<Machine>()) {
+        if (Targets(root, bWholeScene, registry, entity)) { registry.Set<Component::TimeScaleRuntime>(entity, Component::TimeScaleRuntime{.scale = scale}); }
+    }
+}
+
+static void SetMachinesTimeScale(Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene, float scale)
+{
+    SetTimeScale<Component::CrusherComponent>(registry, root, bWholeScene, scale);
+    SetTimeScale<Component::CrateFeederComponent>(registry, root, bWholeScene, scale);
+    SetTimeScale<Component::CaneLiftComponent>(registry, root, bWholeScene, scale);
+    SetTimeScale<Component::ConveyorComponent>(registry, root, bWholeScene, scale);
+    SetTimeScale<Component::PathMoverComponent>(registry, root, bWholeScene, scale);
+    SetTimeScale<Component::RotateInPlaceComponent>(registry, root, bWholeScene, scale);
+}
+
+static float CurrentTimeScale(const Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene)
+{
+    for (const auto& [entity, timeScale] : registry.View<Component::TimeScaleRuntime>().each()) {
+        if (Targets(root, bWholeScene, registry, entity)) { return timeScale.scale; }
+    }
+    return 1.0f;
+}
+
+static void ApplyMotion(Engine::SystemRegistry& registry, entt::entity entity, const Component::SequenceEventComponent& event, float delta)
+{
+    const auto* current = registry.TryGet<Component::TransformComponent>(entity);
+    if (!current || delta == 0.0f) { return; }
+    Component::TransformComponent transform = *current;
+    if (event.action == Component::SequenceAction::Move) {
+        transform.translation += event.offset * delta;
+    }
+    else {
+        const float degrees = glm::length(event.offset);
+        if (degrees <= 1e-4f) { return; }
+        transform.rotation = glm::normalize(transform.rotation * glm::angleAxis(glm::radians(degrees * delta), event.offset / degrees));
+    }
+    registry.Set<Component::TransformComponent>(entity, transform);
+    registry.Set<Component::DirtyTransformRequest>(entity);
+    registry.Set<Component::SaveTransformFlag>(entity);
+}
+
+static void BreakUnder(Engine::EngineContext* ctx, Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene)
+{
+    auto view = registry.View<Component::BreakableComponent>();
+    auto due = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), std::max(view.size(), size_t{1}));
+    for (const entt::entity entity : view) {
+        if (Targets(root, bWholeScene, registry, entity)) { due.PushBack(entity); }
+    }
+    for (const entt::entity entity : due) {
+        Break(ctx, entity, registry);
+    }
+}
+
+static float Ease(Component::SequenceAction action, float f)
+{
+    if (action == Component::SequenceAction::TimeScale) { return 1.0f - (1.0f - f) * (1.0f - f); }
+    return f * f * (3.0f - 2.0f * f);
+}
+
+static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::SequenceEventComponent& event, Component::SequenceEventRuntime& run, float time, bool bFirst)
+{
+    const bool bWholeScene = !event.target.stableId.IsValid();
+    const entt::entity target = bWholeScene ? entt::null : event.target.Get(state, registry);
+    const float f = event.duration > 0.0f ? glm::clamp((time - event.time) / event.duration, 0.0f, 1.0f) : 1.0f;
+    const float eased = Ease(event.action, f);
+
+    switch (event.action) {
+        case Component::SequenceAction::TimeScale:
+            if (bFirst) { run.from = CurrentTimeScale(registry, target, bWholeScene); }
+            SetMachinesTimeScale(registry, target, bWholeScene, glm::mix(run.from, event.value, eased));
+            break;
+        case Component::SequenceAction::Move:
+        case Component::SequenceAction::Rotate:
+            ApplyMotion(registry, target, event, eased - run.applied);
+            run.applied = eased;
+            break;
+        case Component::SequenceAction::Break:
+            BreakUnder(ctx, registry, target, bWholeScene);
+            break;
+        case Component::SequenceAction::Checkpoint:
+            if (const auto* checkpoint = target != entt::null ? registry.TryGet<Component::CheckpointComponent>(target) : nullptr) {
+                state->scene.currentCheckpointId = checkpoint->checkpointId;
+                state->scene.currentCheckpointPriority = checkpoint->priority;
+            }
+            break;
+        case Component::SequenceAction::Play:
+            if (target != entt::null && registry.Has<Component::SequenceComponent>(target)) { registry.Set<Component::SequencePlayRequest>(target); }
+            break;
+    }
+    return f >= 1.0f;
+}
+
+static entt::entity FindBallEntity(Engine::EngineContext* ctx)
+{
+    const PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
+    return character ? character->GetEntity() : entt::null;
+}
+
+static void Start(Engine::SystemRegistry& registry, entt::entity sequence, Component::SequenceRuntime& run)
+{
+    run = {.bPlaying = true, .bPlayed = true, .time = 0.0f};
+    for (const auto& [event, eventDesc, hierarchy] : registry.View<Component::SequenceEventComponent, Component::HierarchyComponent>().each()) {
+        if (hierarchy.parent == sequence) { registry.Remove<Component::SequenceEventRuntime>(event); }
+    }
+}
+
+void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    auto view = registry.View<Component::SequenceComponent, Component::WorldTransformRuntime>();
+    if (view.size_hint() == 0) { return; }
+
+    const float dt = state->timeFrame->deltaTime;
+    const auto* ballBody = Component::FindBody(registry, FindBallEntity(ctx));
+    const bool bBall = ballBody != nullptr;
+    const Vec3 ball = bBall ? registry.Service<Physics::PhysicsWorld>().GetCenterOfMassPosition(ballBody->bodyID) : Vec3(0.0f);
+
+    for (const auto& [sequence, desc, world] : view.each()) {
+        Component::SequenceRuntime* existing = registry.TryGetMut<Component::SequenceRuntime>(sequence);
+        Component::SequenceRuntime added{};
+        Component::SequenceRuntime& run = existing ? *existing : added;
+
+        const bool bRequested = registry.Has<Component::SequencePlayRequest>(sequence);
+        if (bRequested) { registry.Remove<Component::SequencePlayRequest>(sequence); }
+        const bool bCanStart = !run.bPlaying && !(desc.bOnce && run.bPlayed);
+        const bool bTriggered = bBall && glm::any(glm::greaterThan(desc.triggerHalfExtents, Vec3(0.0f)))
+                                && glm::all(glm::lessThanEqual(glm::abs(Vec3(glm::inverse(Component::GetMatrix(world)) * Vec4(ball, 1.0f))), desc.triggerHalfExtents));
+        if ((bRequested && !run.bPlaying) || (bTriggered && bCanStart)) { Start(registry, sequence, run); }
+
+        if (run.bPlaying) {
+            run.time += dt;
+            bool bAllDone = true;
+            for (const auto& [event, eventDesc, hierarchy] : registry.View<Component::SequenceEventComponent, Component::HierarchyComponent>().each()) {
+                if (hierarchy.parent != sequence) { continue; }
+                Component::SequenceEventRuntime* eventExisting = registry.TryGetMut<Component::SequenceEventRuntime>(event);
+                if (eventExisting && eventExisting->bDone) { continue; }
+                if (run.time < eventDesc.time) {
+                    bAllDone = false;
+                    continue;
+                }
+                Component::SequenceEventRuntime eventAdded{};
+                Component::SequenceEventRuntime& eventRun = eventExisting ? *eventExisting : eventAdded;
+                eventRun.bDone = Step(ctx, state, registry, eventDesc, eventRun, run.time, !eventExisting);
+                bAllDone = bAllDone && eventRun.bDone;
+                if (!eventExisting) { registry.Set<Component::SequenceEventRuntime>(event, eventAdded); }
+            }
+            run.bPlaying = !bAllDone;
+        }
+        if (!existing) { registry.Set<Component::SequenceRuntime>(sequence, added); }
+    }
+}
+
+static void PlaySequence(Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Console/b.seq"};
+    for (const auto& [entity, sequence, name] : registry.View<Component::SequenceComponent, Component::NameComponent>().each()) {
+        if (args.Size() < 2) {
+            const auto* run = registry.TryGet<Component::SequenceRuntime>(entity);
+            Engine::Console::Print(state, Core::InlineString<192>::Format("  %s%s", name.name.c_str(), run && run->bPlaying ? " (playing)" : "").c_str());
+        }
+        else if (std::strcmp(name.name.c_str(), args[1]) == 0) {
+            if (!Engine::IsRunning(state)) {
+                Engine::Console::Print(state, "  b.seq: needs play or simulate");
+                return;
+            }
+            registry.Set<Component::SequencePlayRequest>(entity);
+            Engine::Console::Print(state, Core::InlineString<192>::Format("  playing %s", args[1]).c_str());
+            return;
+        }
+    }
+    if (args.Size() >= 2) { Engine::Console::Print(state, Core::InlineString<192>::Format("  no sequence named %s", args[1]).c_str()); }
+}
+
+void RegisterSequenceCommands(Engine::EngineState* state)
+{
+    Engine::Console::Register(state, Engine::Origin::Game, "b.seq", "`b.seq` lists sequences; `b.seq <name>` plays one (play or simulate)", &PlaySequence);
+}
+} // Ballance

@@ -29,6 +29,7 @@
 #include "game/ballance/breakable/breakable_systems.h"
 #include "game/ballance/crusher/crusher_component.h"
 #include "game/ballance/culler/culler_component.h"
+#include "game/ballance/sequence/sequence_systems.h"
 #include "game/logging/game_log.h"
 #include "physics/physics_world.h"
 
@@ -307,11 +308,13 @@ void UpdateCrateFeeders(Engine::EngineContext* ctx, Engine::EngineState* state, 
         Component::CrateFeederRuntime added{};
         Component::CrateFeederRuntime& run = existing ? *existing : added;
         if (!existing) { registry.Set<Component::CrateFeederRuntime>(entity, added); }
+        const float scale = MachineTimeScale(registry, entity);
+        if (scale <= 0.0f) { continue; }
         if (bThroatClosed || intact >= feeder.maxIntact || feeder.cratesPerSecond <= 0.0f) {
             run.timer = 0.0f;
             continue;
         }
-        run.timer += dt;
+        run.timer += dt * scale;
         const float interval = 1.0f / feeder.cratesPerSecond;
         if (run.timer < interval) { continue; }
         run.timer = glm::min(run.timer - interval, interval);
@@ -335,7 +338,9 @@ void UpdateCrushers(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
     for (const auto& [entity, crusher] : view.each()) {
         Component::CrusherRuntime* existing = registry.TryGetMut<Component::CrusherRuntime>(entity);
         Component::CrusherRuntime added{};
-        UpdateCrusher(ctx, state, registry, crusher, existing ? *existing : added, dt, bThroatClosed);
+        const float scale = MachineTimeScale(registry, entity);
+        if (scale <= 0.0f) { continue; }
+        UpdateCrusher(ctx, state, registry, crusher, existing ? *existing : added, dt * scale, bThroatClosed);
         if (!existing) { registry.Set<Component::CrusherRuntime>(entity, added); }
     }
 }

@@ -95,14 +95,14 @@ void CollectPreUpdate(EngineContext* ctx, EngineState* state, SystemGraph& graph
         &UpdatePathMovers,
         SystemWhen::WorldRunning,
         Access<
-            Reads<Component::PathMoverComponent>,
+            Reads<Component::PathMoverComponent, Component::TimeScaleRuntime>,
             Writes<Component::PathMoverRuntime, Component::TransformComponent>,
             DeferredWrites<Component::DirtyTransformRequest>>());
     graph.Add("UpdateRotateInPlace",
         &UpdateRotateInPlace,
         SystemWhen::WorldRunning,
         Access<
-            Reads<Component::RotateInPlaceComponent>,
+            Reads<Component::RotateInPlaceComponent, Component::TimeScaleRuntime>,
             Writes<Component::TransformComponent>,
             DeferredWrites<Component::DirtyTransformRequest>>());
 }

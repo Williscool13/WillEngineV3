@@ -123,6 +123,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterRuntimeState<Component::PhysicsMotionOverrideRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::PhysicsSuspendedFlag>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::ConveyorHaltedFlag>(componentRegistry, Origin::Engine);
+    RegisterRuntimeState<Component::TimeScaleRuntime>(componentRegistry, Origin::Engine);
     RegisterBodyVelocityState(componentRegistry);
 }
 } // Engine

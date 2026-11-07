@@ -10,6 +10,7 @@
 #include "core/math/constants.h"
 #include "core/time/time_frame.h"
 #include "engine/engine_api.h"
+#include "engine/components/common_components.h"
 #include "engine/components/core_components.h"
 #include "engine/components/fwd_components.h"
 #include "engine/components/motion/path_mover_component.h"
@@ -20,12 +21,14 @@ namespace Engine
 void UpdatePathMovers(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
     ZoneScoped;
-    const float dt = state->timeFrame->deltaTime;
+    const float frameDt = state->timeFrame->deltaTime;
 
     for (const auto& [entity, mover, transform] : registry.View<Component::PathMoverComponent, Engine::Mut<Component::TransformComponent>>().each()) {
         if (mover.spline.points.Size() < 2) {
             continue;
         }
+        const auto* timeScale = registry.TryGet<Component::TimeScaleRuntime>(entity);
+        const float dt = frameDt * (timeScale ? timeScale->scale : 1.0f);
         Component::PathMoverRuntime* existing = registry.TryGetMut<Component::PathMoverRuntime>(entity);
         if (!existing && !mover.bAutoStart) { continue; }
         Component::PathMoverRuntime started = existing ? Component::PathMoverRuntime{} : Component::PathMoverRuntime::AtStart(mover);
@@ -112,13 +115,15 @@ void UpdateRotateInPlace(EngineContext* ctx, EngineState* state, SystemRegistry&
     registry.ParallelForEach(view, ROTATE_MIN_RANGE, [&](EngineContext*, EngineState*, SystemRegistry& registry, entt::entity entity) {
         const auto& rotator = view.get<Component::RotateInPlaceComponent>(entity);
         auto& transform = view.get<Component::TransformComponent>(entity);
+        const auto* timeScale = registry.TryGet<Component::TimeScaleRuntime>(entity);
+        const float scaledDt = dt * (timeScale ? timeScale->scale : 1.0f);
         const float axisLen = glm::length(rotator.axis);
         if (axisLen < DIVISION_EPSILON || rotator.speedDegrees == 0.0f) {
             return;
         }
 
         const glm::vec3 axis = rotator.axis / axisLen;
-        const glm::quat delta = glm::angleAxis(glm::radians(rotator.speedDegrees * dt), axis);
+        const glm::quat delta = glm::angleAxis(glm::radians(rotator.speedDegrees * scaledDt), axis);
 
         if (rotator.bWorldSpace) {
             transform.rotation = glm::normalize(delta * transform.rotation);

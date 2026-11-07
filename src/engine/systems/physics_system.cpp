@@ -95,12 +95,14 @@ static void UpdateConveyors(Engine::EngineContext* ctx, Engine::EngineState* sta
             break;
         }
 
+        const auto* timeScale = registry.TryGet<Component::TimeScaleRuntime>(entity);
+        const float speed = conveyor.speed * (timeScale ? timeScale->scale : 1.0f);
         Physics::ConveyorSurface surface{.body = ToJolt(physicsBody.bodyID)};
         if (conveyor.mode == Component::ConveyorComponent::Mode::Linear) {
             const glm::vec3 direction = world.rotation * conveyor.direction;
             const float length = glm::length(direction);
             if (length > 1e-6f) {
-                const glm::vec3 velocity = direction * (conveyor.speed / length);
+                const glm::vec3 velocity = direction * (speed / length);
                 surface.linearVelocity = JPH::Vec3(velocity.x, velocity.y, velocity.z);
             }
         }
@@ -108,7 +110,7 @@ static void UpdateConveyors(Engine::EngineContext* ctx, Engine::EngineState* sta
             const glm::vec3 axis = world.rotation * conveyor.axis;
             const float length = glm::length(axis);
             if (length > 1e-6f) {
-                const glm::vec3 omega = axis * (conveyor.speed / (length * glm::max(conveyor.referenceRadius, 0.01f)));
+                const glm::vec3 omega = axis * (speed / (length * glm::max(conveyor.referenceRadius, 0.01f)));
                 surface.angularVelocity = JPH::Vec3(omega.x, omega.y, omega.z);
                 surface.centre = JPH::RVec3(world.translation.x, world.translation.y, world.translation.z);
             }

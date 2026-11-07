@@ -44,6 +44,15 @@ struct SaveTransformFlag
     static constexpr const char* COMPONENT_NAME = "SaveTransformFlag";
 };
 
+struct TimeScaleRuntime
+{
+    static constexpr const char* COMPONENT_NAME = "TimeScaleRuntime";
+
+    float scale{1.0f};
+
+    WILL_REFLECT(TimeScaleRuntime, WILL_FIELD(scale))
+};
+
 struct PrefabInstanceComponent
 {
     static constexpr const char* COMPONENT_NAME = "PrefabInstanceComponent";
