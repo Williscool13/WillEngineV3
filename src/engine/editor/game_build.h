@@ -13,6 +13,7 @@
 
 namespace Engine
 {
+struct EngineContext;
 struct EngineState;
 
 enum class BuildTarget : uint8_t { Game, Shaders };
@@ -45,7 +46,7 @@ bool HoldGameReload(const GameBuild& build);
  * Forwards build output to the console; call once a frame.
  * @return true when the build succeeded and game.dll should reload now
  */
-bool PollGameBuild(EngineState* state, GameBuild& build);
+bool PollGameBuild(EngineContext* ctx, EngineState* state, GameBuild& build);
 }
 
 #endif //WILL_ENGINE_GAME_BUILD_H

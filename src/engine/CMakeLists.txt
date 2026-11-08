@@ -91,6 +91,8 @@ add_library(engine STATIC
 
         console/console.cpp
         console/console.h
+        toast/toast.cpp
+        toast/toast.h
         launch/engine_args.cpp
         launch/launch_args.cpp
         launch/launch_args.h

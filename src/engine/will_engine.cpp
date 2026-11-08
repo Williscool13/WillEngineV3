@@ -785,6 +785,7 @@ void WillEngine::HotReloadGame()
     ClearGameInputActions(engineState->input);
     Console::ClearGameCommands(engineState);
     Args::ClearGameArgs(*engineState->launchArgs);
+    ClearGameToasts(engineContext);
 
     auto reloadResponse = gameDll.Reload();
 
@@ -793,7 +794,7 @@ void WillEngine::HotReloadGame()
 
     switch (reloadResponse) {
         case Platform::DllLoadResponse::Loaded:
-            SPDLOG_DEBUG("Game lib was hot-reloaded");
+            Toast(engineContext, ToastLevel::Info, "game.dll hot-reloaded", 3.0f);
         // Fallthrough
         case Platform::DllLoadResponse::NoChanges:
             gameFunctions.gameGetStateSize = gameDll.GetFunction<Engine::GameGetStateSizeFunc>("GameGetStateSize");
@@ -809,7 +810,7 @@ void WillEngine::HotReloadGame()
             break;
         case Platform::DllLoadResponse::FailedToLoad:
             gameFunctions.Stub();
-            SPDLOG_DEBUG("Game lib failed to be hot-reloaded");
+            Toast(engineContext, ToastLevel::Error, "game.dll failed to hot-reload; game systems are stubbed until the next good build", 0.0f);
             break;
     }
 
@@ -877,13 +878,27 @@ void WillEngine::GenerateAssets(Core::Span<const char* const> paths, const bool 
 
 void WillEngine::ResolveAssetGenerateRecord(const Core::Path& output, const bool bSuccess)
 {
+    bool bMatched = false;
     for (AssetGenerateRecord& record : engineContext->assetGenerateRecords) {
         if (record.rejectReason == nullptr && record.state == AssetGenerateState::Queued && record.output.View() == output.View()) {
             record.state = bSuccess ? AssetGenerateState::Done : AssetGenerateState::Failed;
             record.seconds = static_cast<double>(SDL_GetTicksNS() - record.requestTicksNs) / 1e9;
-            return;
+            if (!bSuccess) { Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("Asset generation failed: %s", output.c_str()).c_str(), 0.0f); }
+            bMatched = true;
+            break;
         }
     }
+    if (!bMatched) { return; }
+    uint32_t done = 0;
+    uint32_t failed = 0;
+    for (const AssetGenerateRecord& record : engineContext->assetGenerateRecords) {
+        if (record.rejectReason != nullptr) { continue; }
+        if (record.state == AssetGenerateState::Queued) { return; }
+        done += record.state == AssetGenerateState::Done ? 1 : 0;
+        failed += record.state == AssetGenerateState::Failed ? 1 : 0;
+    }
+    if (done + failed == 0) { return; }
+    Toast(engineContext, failed > 0 ? ToastLevel::Warn : ToastLevel::Info, Core::InlineString<256>::Format("Asset generation finished: %u done, %u failed", done, failed).c_str());
 }
 #endif
 
@@ -1732,7 +1747,10 @@ void WillEngine::EngineThreadMain()
 #if !GAME_STATIC
         gameDllWatcher.Poll();
 #if WILL_EDITOR
-        if (PollGameBuild(engineState, gameBuild)) { HotReloadGame(); }
+        if (PollGameBuild(engineContext, engineState, gameBuild)) {
+            if (gameDll.HasChanged()) { HotReloadGame(); }
+            else { Toast(engineContext, ToastLevel::Info, "game.dll is up to date; nothing to reload", 3.0f); }
+        }
 #endif
 #endif
 #if WILL_EDITOR
@@ -1740,8 +1758,18 @@ void WillEngine::EngineThreadMain()
 #endif
         shaderWatcher.Poll();
         if (Render::PipelineManager* pipelineManager = renderThread->GetPipelineManager()) {
+            constexpr uint32_t RELOAD_TOAST_QUIET_FRAMES = 30;
+            static uint32_t reloadedSinceToast = 0;
+            static uint32_t reloadQuietFrames = 0;
+            StringID failedPipeline{};
+            while (pipelineManager->TryDequeueFailedPipeline(failedPipeline)) {
+                Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("Pipeline '%s' failed to load; the previous version stays active", failedPipeline.ToString()).c_str(), 0.0f);
+            }
             StringID reloadedPipeline{};
+            ++reloadQuietFrames;
             while (pipelineManager->TryDequeueReloadedPipeline(reloadedPipeline)) {
+                ++reloadedSinceToast;
+                reloadQuietFrames = 0;
                 if (reloadedPipeline == "emissive_tri_lights"_sid) {
                     engineState->triLightStore.MarkAllDirty();
                     continue;
@@ -1749,6 +1777,38 @@ void WillEngine::EngineThreadMain()
                 const Assets::TextureID reloadedTextureId{reloadedPipeline.id};
                 if (!assetManager->IsTextureLoaded(reloadedTextureId) || engineState->assetLoad.pendingHotReloadTextureIds.IsFull()) { continue; }
                 engineState->assetLoad.pendingHotReloadTextureIds.PushBack(reloadedTextureId);
+            }
+            if (reloadedSinceToast > 0 && reloadQuietFrames >= RELOAD_TOAST_QUIET_FRAMES) {
+                Toast(engineContext, ToastLevel::Info, Core::InlineString<256>::Format("Reloaded %u pipeline%s", reloadedSinceToast, reloadedSinceToast == 1 ? "" : "s").c_str(), 3.0f);
+                reloadedSinceToast = 0;
+            }
+        }
+        {
+            constexpr uint32_t SCREENSHOT_TOAST_QUIET_FRAMES = 15;
+            static uint32_t savedSinceToast = 0;
+            static uint32_t screenshotQuietFrames = 0;
+            static Core::Path lastScreenshot{};
+            ++screenshotQuietFrames;
+            Render::RenderScreenCapture::ScreenshotResult screenshot{};
+            while (renderThread->TryDequeueScreenshotResult(screenshot)) {
+                if (!screenshot.bSuccess) {
+                    Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("Screenshot failed to write %s", screenshot.path.c_str()).c_str(), 0.0f);
+                    continue;
+                }
+                ++savedSinceToast;
+                screenshotQuietFrames = 0;
+                lastScreenshot = screenshot.path;
+            }
+            if (savedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
+                const Core::Path reveal = lastScreenshot;
+                Toast(engineContext, Origin::Engine, ToastDesc{
+                    .level = ToastLevel::Info,
+                    .text = savedSinceToast == 1 ? Core::InlineString<256>::Format("Screenshot saved: %s", reveal.c_str()) : Core::InlineString<256>::Format("%u screenshots saved, last: %s", savedSinceToast, reveal.c_str()),
+                    .seconds = 6.0f,
+                    .actionLabel = Core::InlineString<32>("Show in folder"),
+                    .action = [reveal](EngineContext*, EngineState*, SystemRegistry&) { Platform::RevealInFileExplorer(reveal); },
+                });
+                savedSinceToast = 0;
             }
         }
 
@@ -1814,10 +1874,10 @@ void WillEngine::EngineThreadMain()
             materialManager->ResolveMissingTextures();
         }
 
-        const auto queueHotReloads = [](auto& pending, auto changed, const char* kind) {
+        const auto queueHotReloads = [this](auto& pending, auto changed, const char* kind) {
             for (const auto& id : changed) {
                 if (pending.IsFull()) {
-                    LOG_WARN(Asset, "More than {} {} changed at once; the rest will not hot reload", pending.GetCapacity(), kind);
+                    Toast(engineContext, ToastLevel::Warn, Core::InlineString<256>::Format("More than %zu %s changed at once; the rest will not hot reload", static_cast<size_t>(pending.GetCapacity()), kind).c_str(), 8.0f);
                     break;
                 }
                 pending.PushBack(id);

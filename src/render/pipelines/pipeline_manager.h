@@ -48,6 +48,8 @@ public: // Thread-Safe
 
     bool TryDequeueReloadedPipeline(StringID& out) { return reloadedPipelineQueue.try_dequeue(out); }
 
+    bool TryDequeueFailedPipeline(StringID& out) { return failedPipelineQueue.try_dequeue(out); }
+
     /** Whoever services pipeline loads drains requests, pushes completions, and passes the semaphore its thread sleeps on. Set before RegisterPipelines; must outlive the last submission. */
     void SetLoadWorkSignal(Core::Semaphore* signal) { loadWorkSignal = signal; }
 
@@ -183,6 +185,7 @@ private:
     std::atomic<bool> bReloadRequested{false};
     std::mutex activeEntryMutex;
     Core::ConcurrentQueue<StringID> reloadedPipelineQueue;
+    Core::ConcurrentQueue<StringID> failedPipelineQueue;
     Core::ConcurrentQueue<PipelineLoadRequest> loadRequestQueue;
     Core::ConcurrentQueue<PipelineLoadComplete> loadCompleteQueue;
 

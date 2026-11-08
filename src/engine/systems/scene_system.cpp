@@ -330,13 +330,13 @@ void SaveSceneToFile(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     Engine::WriteWSceneHeader(out, sceneHeader);
     out.Append(s.content.Data(), s.content.Data() + s.content.Size());
     if (!Platform::WriteFile(path, out.Data(), out.Size())) {
-        LOG_ERROR(Engine, "Failed to write scene file '{}'", path.c_str());
+        Engine::Toast(ctx, Engine::ToastLevel::Error, Core::InlineString<256>::Format("Failed to write scene file '%s'", path.c_str()).c_str(), 0.0f);
         return;
     }
 
     registry.ServiceMut<Engine::AssetManager>().UpdateSceneCachePath(sceneID, path, sceneHeader.entityCount);
 
-    LOG_INFO(Engine, "Saved scene '{}' to '{}'", it->sceneName.c_str(), path.c_str());
+    Engine::Toast(ctx, Engine::ToastLevel::Info, Core::InlineString<256>::Format("Saved scene '%s' to '%s'", it->sceneName.c_str(), path.c_str()).c_str(), 2.0f);
 }
 
 LoadSceneResult LoadSceneFromFile(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID sceneId)
@@ -900,7 +900,7 @@ void SaveEntityAsPrefab(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
     registry.Set<Component::PrefabInstanceComponent>(entity, StringID{prefabId});
     ctx->rescan.bResources = true;
-    LOG_INFO(Engine, "Saved prefab '{}' to '{}'", prefabName, path.c_str());
+    Engine::Toast(ctx, Engine::ToastLevel::Info, Core::InlineString<256>::Format("Saved prefab '%.*s' to '%s'", static_cast<int>(prefabName.size()), prefabName.data(), path.c_str()).c_str(), 3.0f);
 }
 
 entt::entity SpawnPrefab(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID prefabId, const glm::vec3& spawnPosition)
@@ -1075,7 +1075,7 @@ void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         }
     }
 
-    LOG_INFO(Engine, "Applied prefab '{}', {} loaded instances updated", prefabName.c_str(), updated);
+    Engine::Toast(ctx, Engine::ToastLevel::Info, Core::InlineString<256>::Format("Applied prefab '%s', %u loaded instances updated", prefabName.c_str(), updated).c_str(), 3.0f);
 }
 
 static void BeginPIESession(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, bool bUseRuntimeScenes)

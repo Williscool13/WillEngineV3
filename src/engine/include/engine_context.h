@@ -22,6 +22,7 @@
 #include "core/time/time_frame.h"
 #include "assets/resources/environment_map/probe_format.h"
 #include "render/pipelines/pipeline_manager.h"
+#include "engine/toast/toast.h"
 
 namespace Render
 {
@@ -369,6 +370,7 @@ struct EngineContext
     bool IsProbeAssemblePending() const { return probeAssemble.bPending.load(std::memory_order_acquire); }
 
     RescanRequests rescan{};
+    ToastQueue toasts{};
 
     /**
      * Editor builds only, engine thread. Replaces assetGenerateRecords with one record per path; the path "missing" expands to every source with no output yet.

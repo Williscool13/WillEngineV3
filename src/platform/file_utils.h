@@ -48,6 +48,9 @@ bool DeleteSingleFile(const Core::Path& path);
  */
 bool MoveToRecycleBin(const Core::Path& path);
 
+/** Opens the OS file explorer on a folder, or on a file's folder with the file selected. */
+bool RevealInFileExplorer(const Core::Path& path);
+
 /**
  * Copies src to dst, overwriting dst if it exists. Returns true on success.
  * @param src

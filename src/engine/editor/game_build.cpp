@@ -10,6 +10,7 @@
 #include "core/containers/inline_string.h"
 #include "engine/engine_api.h"
 #include "engine/console/console.h"
+#include "engine/toast/toast.h"
 
 namespace Engine
 {
@@ -138,7 +139,7 @@ bool HoldGameReload(const GameBuild& build)
     return build.bBuilding && build.target == BuildTarget::Game;
 }
 
-bool PollGameBuild(EngineState* state, GameBuild& build)
+bool PollGameBuild(EngineContext* ctx, EngineState* state, GameBuild& build)
 {
     if (!build.bBuilding) { return false; }
 
@@ -172,14 +173,16 @@ bool PollGameBuild(EngineState* state, GameBuild& build)
     if (exitCode != 0) {
         Console::Print(state, Core::InlineString<256>::Format("  %s: build failed (exit %u) after %.1f s", CommandName(build), exitCode, seconds).c_str());
         if (build.bEngineLocked) { Console::Print(state, "  w.build_game: engine code changed, and this editor holds engine-runtime.dll; close the editor and rebuild"); }
+        Toast(ctx, ToastLevel::Error, build.bEngineLocked ? Core::InlineString<256>::Format("%s failed: engine code changed; close the editor and rebuild", CommandName(build)).c_str()
+                                                         : Core::InlineString<256>::Format("%s failed (exit %u); see the console", CommandName(build), exitCode).c_str(), 0.0f);
         return false;
     }
 
     if (build.target == BuildTarget::Shaders) {
         Console::Print(state, Core::InlineString<256>::Format("  w.build_shaders: built in %.1f s; changed pipelines hot-reload", seconds).c_str());
+        Toast(ctx, ToastLevel::Info, Core::InlineString<256>::Format("Shaders built in %.1f s", seconds).c_str(), 3.0f);
         return false;
     }
-    Console::Print(state, Core::InlineString<256>::Format("  w.build_game: built in %.1f s; game.dll reloads if it changed", seconds).c_str());
-    return true;
+    Console::Print(state, Core::InlineString<256>::Format("  w.build_game: built in %.1f s; game.dll reloads if it changed", seconds).c_str());    return true;
 }
 }

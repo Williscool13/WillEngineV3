@@ -105,11 +105,11 @@ static void WriteShadowMap(EngineContext* ctx, EngineState* state, Engine::Syste
     Core::Vector<std::byte> headerOut(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::EngineContext);
     WriteWShadowMapHeader(headerOut, header);
     if (!Platform::WriteFile(path, headerOut.Data(), headerOut.Size()) || !Platform::AppendFile(path, compressed.Data(), compressedSize)) {
-        LOG_ERROR(Asset, "Failed to write {}", path.c_str());
+        Engine::Toast(ctx, Engine::ToastLevel::Error, Core::InlineString<256>::Format("Shadow bake failed to write %s", path.c_str()).c_str(), 0.0f);
         return;
     }
     ctx->rescan.bResources = true;
-    LOG_INFO(Asset, "Baked shadow map {}", path.c_str());
+    Engine::Toast(ctx, Engine::ToastLevel::Info, Core::InlineString<256>::Format("Baked shadow map %s", path.c_str()).c_str(), 3.0f);
 }
 
 void ShadowBakeSystem::Enqueue(entt::entity light)

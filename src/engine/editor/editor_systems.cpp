@@ -66,6 +66,8 @@ static void DrawGameplayWindow(Engine::EngineState* state);
 
 static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
+static void DrawToasts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
 static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 static void DrawDetailsPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const glm::vec3& centroid, int transformCount);
@@ -699,6 +701,10 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
         ZoneScopedN("DrawTexturesWindow");
         DrawTexturesWindow(ctx, state, registry);
     }
+    {
+        ZoneScopedN("DrawToasts");
+        DrawToasts(ctx, state, registry);
+    }
 }
 
 static bool HandleViewportSelection(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -1012,6 +1018,86 @@ static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::En
             ImGui::Text("%.0f FPS (%.2f ms) | GPU %.2f ms | Limited by %s", wallMs > 0.0f ? 1000.0f / wallMs : 0.0f, wallMs, frameBuffer.timeFrame.gpuFrameMs, Core::FrameLimiter(frameBuffer.timeFrame));
         }
         ImGui::End();
+    }
+}
+
+static void DrawToasts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    CollectToasts(ctx);
+    auto& active = ctx->toasts.active;
+    if (active.IsEmpty()) { return; }
+
+    constexpr float WIDTH = 400.0f;
+    constexpr float MARGIN = 16.0f;
+    constexpr float GAP = 8.0f;
+    constexpr float FADE_SECONDS = 0.5f;
+    constexpr float BAR_HEIGHT = 4.0f;
+    constexpr float STRIP_WIDTH = 5.0f;
+    constexpr float FONT_SCALE = 1.0f;
+    const ImVec4 background(0.09f, 0.09f, 0.10f, 1.0f);
+    const ImVec4 textColor(0.94f, 0.94f, 0.94f, 1.0f);
+    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize;
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float dt = ImGui::GetIO().DeltaTime;
+    const float right = viewport->WorkPos.x + viewport->WorkSize.x - MARGIN;
+    float bottom = viewport->WorkPos.y + viewport->WorkSize.y - MARGIN;
+    const ImVec2 framePadding = ImGui::GetStyle().FramePadding;
+    const float fontSize = ImGui::GetStyle().FontSizeBase * FONT_SCALE;
+
+    for (size_t i = active.Size(); i-- > 0;) {
+        ActiveToast& toast = active[i];
+        const bool bTimed = toast.desc.seconds > 0.0f;
+        const float remaining = toast.desc.seconds - toast.age;
+        const ImVec4 accent = toast.desc.level == ToastLevel::Error ? ImVec4(0.9f, 0.3f, 0.3f, 1.0f) : toast.desc.level == ToastLevel::Warn ? ImVec4(0.95f, 0.75f, 0.3f, 1.0f) : ImVec4(0.45f, 0.7f, 0.95f, 1.0f);
+
+        ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::SetNextWindowPos(ImVec2(right, bottom), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(WIDTH, 0.0f), ImVec2(WIDTH, 1e6f));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, bTimed ? glm::clamp(remaining / FADE_SECONDS, 0.0f, 1.0f) : 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f + STRIP_WIDTH, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Border, accent);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, background);
+        ImGui::PushStyleColor(ImGuiCol_Text, textColor);
+        ImGui::PushFont(nullptr, fontSize);
+        bool bDismiss = false;
+        if (ImGui::Begin(Core::InlineString<32>::Format("##toast_%u", toast.id).c_str(), nullptr, flags)) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+            const ImVec2 pos = ImGui::GetWindowPos();
+            const ImVec2 size = ImGui::GetWindowSize();
+            ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + STRIP_WIDTH, pos.y + size.y), ImGui::GetColorU32(accent));
+
+            ImGui::TextColored(accent, "%s", toast.desc.level == ToastLevel::Error ? "Error" : toast.desc.level == ToastLevel::Warn ? "Warning" : "Info");
+            ImGui::PushTextWrapPos(WIDTH - 28.0f);
+            ImGui::TextUnformatted(toast.desc.text.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(framePadding.x * 1.5f, framePadding.y * 1.5f));
+            if (toast.desc.action && ImGui::Button(toast.desc.actionLabel.IsEmpty() ? "OK" : toast.desc.actionLabel.c_str())) {
+                toast.desc.action(ctx, state, registry);
+                bDismiss = true;
+            }
+            if (toast.desc.action) { ImGui::SameLine(); }
+            bDismiss |= ImGui::Button("Dismiss");
+            ImGui::PopStyleVar();
+
+            if (bTimed) {
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("closes in %.0fs", glm::max(glm::ceil(remaining), 1.0f));
+                const float fraction = glm::clamp(remaining / toast.desc.seconds, 0.0f, 1.0f);
+                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, pos.y + size.y - BAR_HEIGHT), ImVec2(pos.x + size.x * fraction, pos.y + size.y), ImGui::GetColorU32(accent));
+                if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) { toast.age += dt; }
+            }
+            bottom -= ImGui::GetWindowHeight() + GAP;
+        }
+        ImGui::End();
+        ImGui::PopFont();
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(3);
+        if (bDismiss || (bTimed && toast.age >= toast.desc.seconds)) { active.RemoveAt(i); }
     }
 }
 

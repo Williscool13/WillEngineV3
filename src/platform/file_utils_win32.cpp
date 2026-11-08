@@ -115,6 +115,29 @@ bool MoveToRecycleBin(const Core::Path& path)
     return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
 }
 
+bool RevealInFileExplorer(const Core::Path& path)
+{
+    wchar_t target[1024]{};
+    const int len = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), static_cast<int>(path.Size()), target, static_cast<int>(std::size(target)) - 1);
+    if (len <= 0) { return false; }
+    for (int i = 0; i < len; ++i) {
+        if (target[i] == L'/') { target[i] = L'\\'; }
+    }
+
+    const DWORD attributes = GetFileAttributesW(target);
+    if (attributes == INVALID_FILE_ATTRIBUTES) { return false; }
+    if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+        return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"explore", target, nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+    }
+    constexpr wchar_t PREFIX[] = L"/select,\"";
+    wchar_t args[1100]{};
+    std::memcpy(args, PREFIX, sizeof(PREFIX) - sizeof(wchar_t));
+    const size_t prefixLen = std::size(PREFIX) - 1;
+    std::memcpy(args + prefixLen, target, static_cast<size_t>(len) * sizeof(wchar_t));
+    args[prefixLen + len] = L'"';
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"explorer.exe", args, nullptr, SW_SHOWNORMAL)) > 32;
+}
+
 bool FileCopy(const char* src, const char* dst)
 {
     return CopyFileA(src, dst, FALSE) != FALSE;

@@ -8,6 +8,7 @@
 #include <enkiTS/src/TaskScheduler.h>
 
 #include "core/containers/inline_path.h"
+#include "core/memory/concurrent_queue_traits.h"
 #include "render/interface/render_interface.h"
 #include "render/vulkan/vk_resources.h"
 
@@ -41,6 +42,12 @@ struct RenderScreenCapture
         Core::Path savePath{};
     };
 
+    struct ScreenshotResult
+    {
+        Core::Path path{};
+        bool bSuccess{false};
+    };
+
     static constexpr uint32_t SCREENSHOT_SLOTS = 4;
 
     VulkanContext* context{};
@@ -50,6 +57,7 @@ struct RenderScreenCapture
     uint32_t nextScreenshotSlot{0};
     uint32_t screenshotCaptureWidth{0};
     uint32_t screenshotCaptureHeight{0};
+    Core::ConcurrentQueue<ScreenshotResult> screenshotResults{};
 
     std::atomic_flag bIsProbeCaptureInProgress{};
     AllocatedImage probeCaptureIntermediateImage{};

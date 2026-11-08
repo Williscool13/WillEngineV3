@@ -475,7 +475,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
             awaitedAssembles = stillPending;
 
             if (awaitTimeoutFrames > 3600) {
-                LOG_ERROR(Engine, "Interbounce probe bake timed out waiting for pass-1 assembles; aborting pass 2.");
+                Engine::Toast(ctx, Engine::ToastLevel::Error, "Interbounce probe bake timed out waiting for pass-1 assembles; pass 2 aborted", 0.0f);
                 state->inputContext = stashedBatchInputContext;
                 bakeQueue.Clear();
                 bakeBatchTotal = 0;

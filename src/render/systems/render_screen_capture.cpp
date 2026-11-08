@@ -15,12 +15,14 @@ void RenderScreenCapture::ScreenshotTask::ExecuteRange(enki::TaskSetPartition, u
 {
     ScreenshotSlot& s = capture->screenshotSlots[slot];
     const uint8_t* pixels = static_cast<const uint8_t*>(s.readbackBuffer.allocationInfo.pMappedData);
-    if (Utils::WritePngRgba8(s.savePath.c_str(), capture->screenshotCaptureWidth, capture->screenshotCaptureHeight, pixels, true)) {
+    const bool bSuccess = Utils::WritePngRgba8(s.savePath.c_str(), capture->screenshotCaptureWidth, capture->screenshotCaptureHeight, pixels, true);
+    if (bSuccess) {
         LOG_INFO(Renderer, "Screenshot saved: {}", s.savePath.c_str());
     }
     else {
         LOG_WARN(Renderer, "Screenshot open failed: {}", s.savePath.c_str());
     }
+    capture->screenshotResults.enqueue(ScreenshotResult{.path = s.savePath, .bSuccess = bSuccess});
     s.bInProgress.clear();
 }
 

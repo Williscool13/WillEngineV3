@@ -344,6 +344,20 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, "  rescan queued");
     });
 
+    Register(state, Origin::Engine, "w.toast", "`w.toast <info|warn|error> <text>` shows a toast", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() < 3) {
+            Print(state, "  usage: w.toast <info|warn|error> <text>");
+            return;
+        }
+        const ToastLevel level = strcmp(args[1], "error") == 0 ? ToastLevel::Error : strcmp(args[1], "warn") == 0 ? ToastLevel::Warn : ToastLevel::Info;
+        Core::InlineString<256> text{args[2]};
+        for (size_t i = 3; i < args.Size(); ++i) {
+            text.Append(" ");
+            text.Append(args[i]);
+        }
+        Toast(ctx, Origin::Engine, ToastDesc{.level = level, .text = text});
+    });
+
     Register(state, Origin::Engine, "w.record", "`w.record <name>` records the editor camera into <name>.wplay beside the current scene until `w.record stop`", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
         if (args.Size() < 2) {
             Print(state, state->cameraRecorder.bActive ? Core::InlineString<192>::Format("  recording '%s', %d frames", state->cameraRecorder.name.c_str(), static_cast<int32_t>(state->cameraRecorder.samples.Size())).c_str() : "  usage: record <name> | record stop");

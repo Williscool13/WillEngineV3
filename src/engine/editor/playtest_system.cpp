@@ -306,6 +306,7 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
                 LOG_WARN(Engine, "Run: asset readiness timed out after {} frames; continuing anyway. Gates: loadingEntities={} rescan={} generation={} pendingLoads={}", readyWaitedFrames, loadingEntities,
                          ctx->rescan.bResources, ctx->frameStatus.bAssetGenerationPending, registry.Service<Engine::AssetManager>().HasPendingLoads());
                 registry.Service<Engine::AssetManager>().LogPendingLoads();
+                Engine::Toast(ctx, Engine::ToastLevel::Warn, "Run: assets were still loading at the readiness timeout; continuing anyway, see the log", 8.0f);
                 phase = Phase::Step;
             }
             return;
