@@ -21,6 +21,7 @@
 #include "engine/editor_texture_residency.h"
 #include "engine/editor/editor_windows.h"
 #include "engine/editor/undo_stack.h"
+#include "platform/file_utils.h"
 #include "resources/scene/scene.h"
 
 namespace Engine
@@ -30,6 +31,21 @@ constexpr uint32_t MAX_LOADED_SCENES = 8;
 struct RuntimeSceneMetadata
 {
     StringID sceneId;
+};
+
+enum class OpenAssetKind : uint8_t { Scene, Prefab, Material };
+
+struct OpenAsset
+{
+    OpenAssetKind kind{OpenAssetKind::Scene};
+    uint64_t id{0};
+    Core::Path path{};
+    uint64_t writeTime{0};
+    uint64_t pendingWriteTime{0};
+    Platform::FileLock lock{};
+    Core::Vector<std::byte> body{};
+    bool bConflictReported{false};
+    bool bDeferReported{false};
 };
 
 enum class MaterialSort : uint8_t { Name, Usage, Id };
@@ -87,6 +103,8 @@ struct EditorState
     // Scene management
     Core::InlineVector<RuntimeSceneMetadata, 8> loadedScenes{};
     Core::InlineVector<StringID, 8> modifiedScenes{};
+    Core::Vector<OpenAsset> openAssets{};
+    float openAssetPollTimer{0.0f};
     bool bAutoSave{false};
     float autoSaveInterval{60.0f};
     float autoSaveTimer{0.0f};

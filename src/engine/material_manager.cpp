@@ -335,6 +335,55 @@ void MaterialManager::UpdateMutableMaterial(Assets::MaterialID id, const Assets:
     if (bSerialize) { serialize(); }
 }
 
+void MaterialManager::EditMutableMaterial(Assets::MaterialID id, const Assets::Material& material)
+{
+    if (!unsavedMaterials.Contains(id) && unsavedMaterials.IsFull()) {
+        UpdateMutableMaterial(id, material, true);
+        return;
+    }
+    UpdateMutableMaterial(id, material, false);
+    if (!unsavedMaterials.Contains(id)) { unsavedMaterials.PushBack(id); }
+}
+
+bool MaterialManager::SaveMutableMaterial(Assets::MaterialID id)
+{
+    const Assets::Material* mat = materials.Find(id);
+    if (!mat || mat->bSynthesized || mat->sourcePath.IsEmpty()) { return false; }
+
+    WMaterialHeader header{};
+    header.materialId = mat->id.id;
+    const auto nameLen = std::min(mat->name.Size(), WMATERIAL_NAME_LENGTH - 1);
+    memcpy(header.name, mat->name.c_str(), nameLen);
+    header.name[nameLen] = '\0';
+    if (!SaveMaterialFile(&memoryManager->AssetsScratch(), mat->sourcePath, header, *mat)) {
+        Toast(ctx, ToastLevel::Error, Core::InlineString<256>::Format("Saving material '%s' failed", mat->name.c_str()).c_str(), 0.0f);
+        return false;
+    }
+    if (CachedMaterialFile* file = materialCatalog.Find(id)) {
+        const Platform::ScopedFileMapping written(mat->sourcePath);
+        if (written.data) { file->contentVersion = Hash(written.data, written.size); }
+    }
+    unsavedMaterials.RemoveFirst(id);
+    return true;
+}
+
+bool MaterialManager::RevertMutableMaterial(Assets::MaterialID id)
+{
+    const Assets::Material* current = materials.Find(id);
+    if (!current || current->sourcePath.IsEmpty()) { return false; }
+    const Core::Path path = current->sourcePath;
+
+    Platform::ScopedFileMapping map(path);
+    const auto header = map.data ? ReadWMaterialHeader(map.data, map.size) : std::nullopt;
+    if (!header) { return false; }
+    const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
+    Assets::Material mat = Assets::DeserializeMaterial(r, path);
+    mat.id = id;
+    unsavedMaterials.RemoveFirst(id);
+    UpdateMutableMaterial(id, mat, false);
+    return true;
+}
+
 void MaterialManager::ResolveMissingTextures()
 {
     int32_t resolvedCount = 0;
@@ -462,6 +511,7 @@ bool MaterialManager::DeleteMutableMaterial(Assets::MaterialID id)
     materialCatalog.Remove(id);
     materialCatalog.RebuildNames();
     materials.Remove(id);
+    unsavedMaterials.RemoveFirst(id);
     return true;
 }
 
@@ -489,7 +539,7 @@ bool MaterialManager::RenameMutableMaterial(Assets::MaterialID id, std::string_v
         memcpy(header.name, newName.data(), nameLen);
         header.name[nameLen] = '\0';
 
-        SaveMaterialFile(&memoryManager->AssetsScratch(), newPath, header, *mat);
+        if (SaveMaterialFile(&memoryManager->AssetsScratch(), newPath, header, *mat)) { unsavedMaterials.RemoveFirst(id); }
     }
 
     if (CachedMaterialFile* file = materialCatalog.Find(id)) {
@@ -595,6 +645,11 @@ void MaterialManager::ScanMaterialFile(const Core::Path& path, uint32_t generati
     Assets::Material* existing = materials.Find(id);
     if (existing == nullptr) {
         materials[id] = mat;
+        return;
+    }
+
+    if (unsavedMaterials.Contains(id)) {
+        Toast(ctx, ToastLevel::Error, Core::InlineString<256>::Format("Material '%s' changed on disk while you had unsaved edits; your edits are kept, and saving overwrites the disk version", name.c_str()).c_str(), 0.0f);
         return;
     }
 

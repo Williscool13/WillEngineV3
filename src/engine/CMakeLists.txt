@@ -212,6 +212,8 @@ add_library(engine STATIC
         editor/playtest_system.h
         editor/game_build.cpp
         editor/game_build.h
+        editor/open_assets.cpp
+        editor/open_assets.h
         editor/probe_bake_system.cpp
         editor/probe_bake_system.h
         editor/shadow_bake_system.cpp

@@ -13,6 +13,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include "engine/editor/debug_hotkeys.h"
+#include "engine/editor/open_assets.h"
 #include "engine/editor/editor_widgets.h"
 #include "engine/editor/settings/graphics_settings.h"
 #include "engine/editor/settings/input_settings.h"
@@ -90,7 +91,9 @@ void MarkSceneModified(Engine::EngineState* state, StringID sceneId)
 void SaveEditorScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID sceneId)
 {
     if (!ctx->bGameLoaded || IsRunning(state) || !registry.Assets().GetSceneCache().Contains(sceneId)) { return; }
+    BeginOpenAssetWrite(state, OpenAssetKind::Scene, sceneId.id);
     SaveSceneToFile(ctx, state, registry, sceneId);
+    EndOpenAssetWrite(state, OpenAssetKind::Scene, sceneId.id);
     state->editor.modifiedScenes.RemoveFirst(sceneId);
 }
 
@@ -100,6 +103,19 @@ void SaveModifiedScenes(Engine::EngineContext* ctx, Engine::EngineState* state, 
     for (StringID sceneId : modified) {
         SaveEditorScene(ctx, state, registry, sceneId);
     }
+    MaterialManager& materials = registry.ServiceMut<MaterialManager>();
+    const Core::Span<const Assets::MaterialID> unsaved = materials.GetUnsavedMaterials();
+    Core::InlineVector<Assets::MaterialID, 64> unsavedMaterials;
+    for (const Assets::MaterialID id : unsaved) { unsavedMaterials.PushBack(id); }
+    for (const Assets::MaterialID id : unsavedMaterials) {
+        ReleaseOpenAssetLock(state, OpenAssetKind::Material, id.id);
+        materials.SaveMutableMaterial(id);
+    }
+}
+
+bool HasUnsavedEdits(Engine::EngineState* state, const Engine::SystemRegistry& registry)
+{
+    return !state->editor.modifiedScenes.IsEmpty() || registry.Service<MaterialManager>().GetUnsavedMaterials().Size() > 0;
 }
 
 void MarkEntitiesModified(Engine::EngineState* state, Core::Span<entt::entity> entities, Engine::SystemRegistry& registry)
@@ -531,6 +547,8 @@ void DrawMultiSelectEditor(Engine::EngineContext* ctx, Engine::EngineState* stat
 
 void EditorUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    SyncOpenAssets(ctx, state, registry);
+
     if (state->editor.bAutoSave && ctx->bGameLoaded && !state->editor.modifiedScenes.IsEmpty()) {
         state->editor.autoSaveTimer += state->timeFrame->deltaTime;
         if (state->editor.autoSaveTimer >= state->editor.autoSaveInterval) {

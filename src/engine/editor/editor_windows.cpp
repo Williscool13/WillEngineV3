@@ -10,6 +10,7 @@
 #include "engine/editor/editor_systems.h"
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
+#include "engine/material_manager.h"
 #include "engine/project_config.h"
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
@@ -73,7 +74,7 @@ static void DrawFileMenu(EngineContext* ctx, EngineState* state, SystemRegistry&
     }
     ImGui::EndDisabled();
 
-    ImGui::BeginDisabled(!bCanSave || state->editor.modifiedScenes.IsEmpty());
+    ImGui::BeginDisabled(!bCanSave || !HasUnsavedEdits(state, registry));
     if (ImGui::MenuItem("Save All", "Ctrl+Shift+S")) {
         SaveModifiedScenes(ctx, state, registry);
     }
@@ -92,7 +93,7 @@ static void DrawFileMenu(EngineContext* ctx, EngineState* state, SystemRegistry&
 
     ImGui::Separator();
     if (ImGui::MenuItem("Exit")) {
-        if (state->editor.modifiedScenes.IsEmpty()) { state->requests.bRequestedQuit = true; }
+        if (!HasUnsavedEdits(state, registry)) { state->requests.bRequestedQuit = true; }
         else { state->editor.bQuitPromptRequested = true; }
     }
 }
@@ -106,10 +107,15 @@ static void DrawQuitPrompt(EngineContext* ctx, EngineState* state, SystemRegistr
     }
     if (!ImGui::BeginPopupModal(QUIT_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) { return; }
 
-    ImGui::TextUnformatted("These scenes have unsaved changes:");
+    ImGui::TextUnformatted("These have unsaved changes:");
     for (StringID sceneId : state->editor.modifiedScenes) {
         const auto* meta = registry.Assets().GetSceneMetadata(sceneId);
         ImGui::BulletText("%s", meta ? meta->sceneName.c_str() : "(unregistered)");
+    }
+    const MaterialManager& materials = registry.Service<MaterialManager>();
+    for (const Assets::MaterialID id : materials.GetUnsavedMaterials()) {
+        const Assets::Material* mat = materials.GetMaterial(id);
+        ImGui::BulletText("material %s", mat ? mat->name.c_str() : "(missing)");
     }
 
     auto quit = [&]() {

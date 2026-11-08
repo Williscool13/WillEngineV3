@@ -55,15 +55,13 @@ struct ToastQueue
     uint32_t nextId{0};
 };
 
-/** Thread-safe; editor builds draw it bottom-right over all UI, others drop it. Also logs the text. Seconds <= 0 stays until dismissed. */
+/** Thread-safe. Seconds <= 0 stays until dismissed. */
 void Toast(EngineContext* ctx, Origin origin, ToastDesc desc);
 
 void Toast(EngineContext* ctx, ToastLevel level, const char* text, float seconds = 5.0f);
 
-/** Engine thread; moves pending toasts to the active list, oldest dropped past MAX_ACTIVE. */
 void CollectToasts(EngineContext* ctx);
 
-/** Before the game DLL unloads; its toasts' actions point into it. */
 void ClearGameToasts(EngineContext* ctx);
 }
 

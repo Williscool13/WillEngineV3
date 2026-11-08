@@ -19,6 +19,7 @@
 #include "engine/engine_api.h"
 #include "engine/editor_state.h"
 #include "engine/editor/editor_widgets.h"
+#include "engine/editor/open_assets.h"
 #include "engine/material_manager.h"
 #include "engine/asset_manager.h"
 #include "assets/resources/texture/texture.h"
@@ -216,6 +217,7 @@ struct MaterialListEntry
     const char* name{""};
     Core::InlineString<128> group{};
     int32_t refCount{0};
+    bool bUnsaved{false};
 };
 
 struct MaterialListResult
@@ -245,7 +247,7 @@ static void BuildMaterialEntries(Engine::EngineContext* ctx, Engine::EngineState
         const int32_t refCount = MaterialRefCount(materialManager, id);
         if (!PassesFilters(mat, refCount, view.filterFlags)) { continue; }
         if (!MatchesSearch(mat.name.c_str(), view.search)) { continue; }
-        out.EmplaceBack(MaterialListEntry{id, mat.name.c_str(), MaterialGroupOf(mat, view.group), refCount});
+        out.EmplaceBack(MaterialListEntry{id, mat.name.c_str(), MaterialGroupOf(mat, view.group), refCount, materialManager->IsUnsaved(id)});
     }
 
     std::ranges::sort(out, [&view](const MaterialListEntry& a, const MaterialListEntry& b) {
@@ -389,7 +391,7 @@ static MaterialListResult DrawMaterialEntries(Engine::EngineState* state, Engine
             }
         }
         else {
-            if (ImGui::Selectable(entry.name, entry.id == current)) { result.clicked = entry.id; }
+            if (ImGui::Selectable(Core::InlineString<160>::Format("%s%s###entry", entry.name, entry.bUnsaved ? " *" : "").c_str(), entry.id == current)) { result.clicked = entry.id; }
             if (bEditable) {
                 if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
                     ImGui::SetDragDropPayload("MATERIAL_ID", &entry.id, sizeof(entry.id));
@@ -495,10 +497,14 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
             const char* newName = state->editor.materialRenameBuffer;
             const Assets::Material* renamed = materialManager->GetMaterial(result.renameCommitted);
             if (renamed && newName[0] != '\0' && strcmp(newName, renamed->name.c_str()) != 0) {
+                Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::Material, result.renameCommitted.id);
                 materialManager->RenameMutableMaterial(result.renameCommitted, newName);
             }
         }
-        if (result.dropped.IsValid()) { materialManager->MoveMutableMaterial(result.dropped, result.dropGroup.c_str()); }
+        if (result.dropped.IsValid()) {
+            Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::Material, result.dropped.id);
+            materialManager->MoveMutableMaterial(result.dropped, result.dropGroup.c_str());
+        }
         if (result.contextMenu.IsValid()) {
             state->editor.selectedMaterial = result.contextMenu;
             ImGui::OpenPopup("##matcontext");
@@ -514,6 +520,7 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
                     strncpy_s(state->editor.materialRenameBuffer, mat->name.c_str(), sizeof(state->editor.materialRenameBuffer) - 1);
                 }
                 if (bFolderMode && ImGui::MenuItem("Move To Root", nullptr, false, !MaterialGroupOf(*mat, view.group).IsEmpty())) {
+                    Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::Material, id.id);
                     materialManager->MoveMutableMaterial(id, "");
                 }
                 const bool materialInUse = MaterialRefCount(materialManager, id) > 0;
@@ -547,6 +554,7 @@ static void DrawMaterialBrowserPane(Engine::EngineContext* ctx, Engine::EngineSt
             ImGui::TextDisabled("The .wmaterial file is removed from disk.");
             ImGui::Separator();
             if (ImGui::Button("Delete")) {
+                Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::Material, s_deleteCandidate.id);
                 materialManager->DeleteMutableMaterial(s_deleteCandidate);
                 if (state->editor.selectedMaterial == s_deleteCandidate) { state->editor.selectedMaterial = Assets::MaterialID::INVALID; }
                 s_deleteCandidate = Assets::MaterialID::INVALID;
@@ -666,7 +674,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
                 if (ImGui::Button("OK")) {
                     Assets::Material editMat = mat;
                     editMat.textureRefs[slot] = texEditPending;
-                    materialManager->UpdateMutableMaterial(id, editMat, true);
+                    materialManager->EditMutableMaterial(id, editMat);
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
@@ -720,7 +728,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
                 if (ImGui::Button("OK")) {
                     Assets::Material editMat = mat;
                     editMat.samplerDesc[slot] = samplerEditPending;
-                    materialManager->UpdateMutableMaterial(id, editMat, true);
+                    materialManager->EditMutableMaterial(id, editMat);
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
@@ -784,6 +792,20 @@ static void DrawMaterialDetailPane(Engine::EngineContext* ctx, Engine::EngineSta
     if (!mat.sourcePath.IsEmpty()) {
         ImGui::TextDisabled("%s", mat.sourcePath.c_str());
         if (ImGui::IsItemHovered()) { ImGui::SetTooltip("%s", mat.sourcePath.c_str()); }
+    }
+
+    const bool bUnsaved = materialManager->IsUnsaved(id);
+    ImGui::BeginDisabled(!bUnsaved);
+    if (ImGui::Button("Save")) {
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::Material, id.id);
+        materialManager->SaveMutableMaterial(id);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Revert")) { materialManager->RevertMutableMaterial(id); }
+    ImGui::EndDisabled();
+    if (bUnsaved) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), "unsaved");
     }
 
     Assets::Material editMat = mat;
@@ -936,7 +958,7 @@ static void DrawMaterialDetailPane(Engine::EngineContext* ctx, Engine::EngineSta
     ImGui::EndDisabled();
 
     if (changed) {
-        materialManager->UpdateMutableMaterial(id, editMat, true);
+        materialManager->EditMutableMaterial(id, editMat);
     }
 }
 

@@ -36,6 +36,7 @@
 #include "engine/systems/physics_system.h"
 #include "engine/systems/runtime_save.h"
 #include "engine/editor/mobility_assign.h"
+#include "engine/editor/open_assets.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
 
@@ -1039,6 +1040,22 @@ static bool PropagatePrefabChange(Engine::EngineContext* ctx, Engine::EngineStat
     return bChanged;
 }
 
+uint32_t PropagatePrefabToInstances(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID prefabId, const Core::TextReader& oldBody, const Core::TextReader& newBody)
+{
+    Core::Vector<std::byte> fragment(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
+    uint32_t updated = 0;
+    auto view = registry.View<Component::PrefabInstanceComponent>();
+    for (auto entity : view) {
+        if (view.get<Component::PrefabInstanceComponent>(entity).prefabId != prefabId) { continue; }
+        if (!PropagatePrefabChange(ctx, state, registry, entity, oldBody, newBody, fragment)) { continue; }
+        ++updated;
+        if (const auto* sc = registry.TryGet<Component::SceneRuntime>(entity); sc && !state->editor.modifiedScenes.Contains(sc->sceneId)) {
+            state->editor.modifiedScenes.PushBack(sc->sceneId);
+        }
+    }
+    return updated;
+}
+
 void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     if (!IsEditingPrefab(state, registry)) { return; }
@@ -1060,20 +1077,12 @@ void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     Core::Vector<std::byte> body(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
     Core::TextWriter w(body);
     const uint32_t componentCount = WritePrefabBody(ctx, state, registry, state->editor.editingPrefabEntity, w);
-    if (!WritePrefabFile(ctx, path, prefabId.id, prefabName.c_str(), body, componentCount)) { return; }
+    Engine::BeginOpenAssetWrite(state, Engine::OpenAssetKind::Prefab, prefabId.id);
+    const bool bWritten = WritePrefabFile(ctx, path, prefabId.id, prefabName.c_str(), body, componentCount);
+    Engine::EndOpenAssetWrite(state, Engine::OpenAssetKind::Prefab, prefabId.id);
+    if (!bWritten) { return; }
 
-    const Core::TextReader newBody(body.Data(), body.Size());
-    Core::Vector<std::byte> fragment(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
-    uint32_t updated = 0;
-    auto view = registry.View<Component::PrefabInstanceComponent>();
-    for (auto entity : view) {
-        if (view.get<Component::PrefabInstanceComponent>(entity).prefabId != prefabId) { continue; }
-        if (!PropagatePrefabChange(ctx, state, registry, entity, oldData->Body(), newBody, fragment)) { continue; }
-        ++updated;
-        if (const auto* sc = registry.TryGet<Component::SceneRuntime>(entity); sc && !state->editor.modifiedScenes.Contains(sc->sceneId)) {
-            state->editor.modifiedScenes.PushBack(sc->sceneId);
-        }
-    }
+    const uint32_t updated = PropagatePrefabToInstances(ctx, state, registry, prefabId, oldData->Body(), Core::TextReader(body.Data(), body.Size()));
 
     Engine::Toast(ctx, Engine::ToastLevel::Info, Core::InlineString<256>::Format("Applied prefab '%s', %u loaded instances updated", prefabName.c_str(), updated).c_str(), 3.0f);
 }

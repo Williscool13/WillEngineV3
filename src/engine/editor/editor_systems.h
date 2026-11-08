@@ -26,6 +26,8 @@ void SaveEditorScene(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 
 void SaveModifiedScenes(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
+bool HasUnsavedEdits(Engine::EngineState* state, const Engine::SystemRegistry& registry);
+
 void MarkEntitiesModified(Engine::EngineState* state, Core::Span<entt::entity> entities, Engine::SystemRegistry& registry);
 
 /** Copies each source's subtree into the active scene, renames the top-level copies and selects them. */

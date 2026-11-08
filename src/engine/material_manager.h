@@ -13,6 +13,8 @@
 #include "core/string_id.h"
 #include "core/containers/array.h"
 #include "core/containers/fixed_map.h"
+#include "core/containers/inline_vector.h"
+#include "core/containers/span.h"
 #include "core/memory/dirty_bits.h"
 #include "core/memory/handle_allocator.h"
 #include "core/memory/memory_manager.h"
@@ -102,6 +104,12 @@ public:
      * @param bSerialize Should be false if called at runtime
      */
     void UpdateMutableMaterial(Assets::MaterialID id, const Assets::Material& material, bool bSerialize = false);
+
+    void EditMutableMaterial(Assets::MaterialID id, const Assets::Material& material);
+    bool SaveMutableMaterial(Assets::MaterialID id);
+    bool RevertMutableMaterial(Assets::MaterialID id);
+    [[nodiscard]] bool IsUnsaved(Assets::MaterialID id) const { return unsavedMaterials.Contains(id); }
+    [[nodiscard]] Core::Span<const Assets::MaterialID> GetUnsavedMaterials() const { return {unsavedMaterials.Data(), unsavedMaterials.Size()}; }
 
     [[nodiscard]] Assets::MaterialID FindMutableMaterial(StringID name) const;
 
@@ -217,6 +225,7 @@ private:
      */
     Core::FixedMap<Assets::MaterialID, Assets::Material> materials;
     CatalogTable<Assets::MaterialID, CachedMaterialFile> materialCatalog;
+    Core::InlineVector<Assets::MaterialID, 64> unsavedMaterials;
 
     int32_t pendingMaterialLoadLogCount{0};
     std::chrono::steady_clock::time_point materialLoadLastActivity{};

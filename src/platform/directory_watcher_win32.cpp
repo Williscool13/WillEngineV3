@@ -82,14 +82,16 @@ void DirectoryWatcher::Poll()
     DWORD bytes_transferred;
     BOOL result = GetOverlappedResult(handle, &overlapped, &bytes_transferred, FALSE);
 
-    if (result && bytes_transferred > 0) {
-        bool matched = filterFilenameW.empty();
+    if (result) {
+        const bool bSuffix = !filterFilenameW.empty() && filterFilenameW[0] == L'*';
+        const std::wstring_view filter = bSuffix ? std::wstring_view(filterFilenameW).substr(1) : std::wstring_view(filterFilenameW);
+        bool matched = filterFilenameW.empty() || bytes_transferred == 0;
         if (!matched) {
             const char* ptr = buffer;
             while (true) {
                 const auto* info = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(ptr);
                 const std::wstring_view changedName{info->FileName, info->FileNameLength / sizeof(WCHAR)};
-                if (changedName == filterFilenameW) {
+                if (bSuffix ? changedName.ends_with(filter) : changedName == filter) {
                     matched = true;
                     break;
                 }

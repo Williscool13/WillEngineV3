@@ -104,6 +104,8 @@ entt::entity BeginPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* st
 
 void ApplyPrefabEdit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
+uint32_t PropagatePrefabToInstances(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID prefabId, const Core::TextReader& oldBody, const Core::TextReader& newBody);
+
 void StopPrefabEdit(Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 Core::ArenaVector<entt::entity> SpawnModel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Assets::ModelID modelId, const glm::vec3& offset = {});

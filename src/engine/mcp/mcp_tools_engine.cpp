@@ -10,6 +10,7 @@
 
 #include "mcp_tool.h"
 #include "core/containers/inline_string.h"
+#include "core/containers/inline_vector.h"
 #include "core/math/constants.h"
 #include "core/time/frame_stamp.h"
 #include "engine/engine_api.h"
@@ -543,6 +544,44 @@ static ToolResult SetCamera(EngineContext*, EngineState* state, Call& call)
     return GetCamera(nullptr, state, call);
 }
 
+static ToolResult SelectEntities(EngineContext*, EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/select_entities"};
+    Core::InlineVector<uint64_t, 64> missing;
+    state->editor.selectedFolders.Clear();
+    state->editor.selectedEntities.Clear();
+    glm::vec3 centroid{0.0f};
+    const uint32_t count = call.GetArraySize("ids");
+    call.BeginArray("selected");
+    for (uint32_t i = 0; i < count; ++i) {
+        uint64_t raw = 0;
+        const entt::entity entity = ParseHexId(call.GetArrayString("ids", i), raw) ? FindEntity(state, StringID(raw), registry) : entt::null;
+        if (entity == entt::null) {
+            if (!missing.IsFull()) { missing.PushBack(raw); }
+            continue;
+        }
+        state->editor.selectedEntities.PushBack(entity);
+        centroid += Component::ComputeWorldTransform(registry, entity).translation;
+        call.PushString(HexId(raw).c_str());
+    }
+    call.End();
+    call.BeginArray("missing");
+    for (const uint64_t raw : missing) { call.PushString(HexId(raw).c_str()); }
+    call.End();
+
+    const size_t selected = state->editor.selectedEntities.Size();
+    if (selected > 0 && call.GetBool("focus", false)) {
+        auto camView = registry.View<Component::EditorCameraTag, Engine::Mut<Component::TransformComponent>>();
+        if (const entt::entity camEntity = camView.front(); camEntity != entt::null) {
+            auto& transform = camView.get<Component::TransformComponent>(camEntity);
+            const glm::vec3 forward = transform.rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+            transform.translation = centroid / static_cast<float>(selected) - forward * static_cast<float>(call.GetFloat("distance", 6.0));
+            state->requests.RequestRenderReset(Render::RenderReset::Cut);
+        }
+    }
+    return ToolResult::Complete;
+}
+
 static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
 {
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/load_scene"};
@@ -960,6 +999,19 @@ void RegisterEngineTools(EngineState* state)
             "qw":{"type":"number"},"qx":{"type":"number"},"qy":{"type":"number"},"qz":{"type":"number"},
             "fovDegrees":{"type":"number","minimum":5,"maximum":150}}})",
         .invoke = &SetCamera,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "select_entities"_sid,
+        .name = "select_entities",
+        .description = "Replaces the editor selection with the entities whose stable ids are given, as clicking them in the outliner does. focus moves the editor camera back along its current view to frame them. Returns the ids selected and the ones not found.",
+        .inputSchemaJson = R"({"type":"object","required":["ids"],"properties":{
+            "ids":{"type":"array","items":{"type":"string"},"description":"16 hex digit stable ids, as find_entities returns; empty clears the selection"},
+            "focus":{"type":"boolean","default":false},
+            "distance":{"type":"number","default":6,"description":"Metres from the selection's centre when focusing"}}})",
+        .invoke = &SelectEntities,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });

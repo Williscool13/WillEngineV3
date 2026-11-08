@@ -757,6 +757,9 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
             engineContext->rescan.bScenes = true;
         }, 0.2f, nullptr, Platform::WATCH_WRITES | Platform::WATCH_NAMES);
     }
+    materialWatcher.Start(Platform::GetAssetPath().c_str(), [&]() {
+        engineContext->rescan.bMaterials.store(true, std::memory_order_release);
+    }, 0.2f, "*.wmaterial", Platform::WATCH_WRITES | Platform::WATCH_NAMES);
 #endif
 #ifdef WDEBUG
     auto shaderDirectory = Platform::GetShaderPath();
@@ -1721,7 +1724,7 @@ void WillEngine::EngineThreadMain()
         }
 
 #if WILL_EDITOR
-        if (inputManager->IsQuitRequested() && !engineState->editor.bQuitConfirmed && !engineState->editor.modifiedScenes.IsEmpty()) {
+        if (inputManager->IsQuitRequested() && !engineState->editor.bQuitConfirmed && (!engineState->editor.modifiedScenes.IsEmpty() || materialManager->GetUnsavedMaterials().Size() > 0)) {
             inputManager->ClearQuitRequest();
             engineState->editor.bQuitPromptRequested = true;
         }
@@ -1755,6 +1758,7 @@ void WillEngine::EngineThreadMain()
 #endif
 #if WILL_EDITOR
         sceneWatcher.Poll();
+        materialWatcher.Poll();
 #endif
         shaderWatcher.Poll();
         if (Render::PipelineManager* pipelineManager = renderThread->GetPipelineManager()) {
@@ -1789,15 +1793,22 @@ void WillEngine::EngineThreadMain()
             static uint32_t screenshotQuietFrames = 0;
             static Core::Path lastScreenshot{};
             ++screenshotQuietFrames;
+            static uint32_t failedSinceToast = 0;
+            static Core::Path lastFailed{};
             Render::RenderScreenCapture::ScreenshotResult screenshot{};
             while (renderThread->TryDequeueScreenshotResult(screenshot)) {
+                screenshotQuietFrames = 0;
                 if (!screenshot.bSuccess) {
-                    Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("Screenshot failed to write %s", screenshot.path.c_str()).c_str(), 0.0f);
+                    ++failedSinceToast;
+                    lastFailed = screenshot.path;
                     continue;
                 }
                 ++savedSinceToast;
-                screenshotQuietFrames = 0;
                 lastScreenshot = screenshot.path;
+            }
+            if (failedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
+                Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("%u screenshot%s failed to write, last: %s", failedSinceToast, failedSinceToast == 1 ? "" : "s", lastFailed.c_str()).c_str(), 0.0f);
+                failedSinceToast = 0;
             }
             if (savedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
                 const Core::Path reveal = lastScreenshot;

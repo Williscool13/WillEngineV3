@@ -138,6 +138,45 @@ bool RevealInFileExplorer(const Core::Path& path)
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"explorer.exe", args, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
+FileLock::~FileLock()
+{
+    Unlock();
+}
+
+FileLock::FileLock(FileLock&& other) noexcept
+    : handle(other.handle)
+{
+    other.handle = nullptr;
+}
+
+FileLock& FileLock::operator=(FileLock&& other) noexcept
+{
+    if (this != &other) {
+        Unlock();
+        handle = other.handle;
+        other.handle = nullptr;
+    }
+    return *this;
+}
+
+bool FileLock::TryLock(const Core::Path& path)
+{
+    Unlock();
+    wchar_t target[1024]{};
+    if (MultiByteToWideChar(CP_UTF8, 0, path.c_str(), static_cast<int>(path.Size()), target, static_cast<int>(std::size(target)) - 1) <= 0) { return false; }
+    const HANDLE file = CreateFileW(target, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) { return false; }
+    handle = file;
+    return true;
+}
+
+void FileLock::Unlock()
+{
+    if (handle == nullptr) { return; }
+    CloseHandle(static_cast<HANDLE>(handle));
+    handle = nullptr;
+}
+
 bool FileCopy(const char* src, const char* dst)
 {
     return CopyFileA(src, dst, FALSE) != FALSE;

@@ -40,7 +40,7 @@ public:
      * @param directory Directory to watch (must be a directory, not a file path).
      * @param cb Callback fired after debounce when a matching change is detected.
      * @param debounceSeconds Seconds to wait after the last change before firing.
-     * @param filterFilename If non-null, only changes to this filename (e.g. "game.dll") trigger the callback.
+     * @param filterFilename If non-null, only changes to this filename (e.g. "game.dll") trigger the callback; a leading '*' matches by suffix.
      * @param events WatchEvent bits
      */
     bool Start(const char* directory, Callback cb, float debounceSeconds = 0.2f, const char* filterFilename = nullptr, uint32_t events = WATCH_WRITES);

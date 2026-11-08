@@ -48,8 +48,26 @@ bool DeleteSingleFile(const Core::Path& path);
  */
 bool MoveToRecycleBin(const Core::Path& path);
 
-/** Opens the OS file explorer on a folder, or on a file's folder with the file selected. */
 bool RevealInFileExplorer(const Core::Path& path);
+
+/** Holds the file open with write sharing denied. */
+class FileLock
+{
+public:
+    FileLock() = default;
+    ~FileLock();
+    FileLock(const FileLock&) = delete;
+    FileLock& operator=(const FileLock&) = delete;
+    FileLock(FileLock&& other) noexcept;
+    FileLock& operator=(FileLock&& other) noexcept;
+
+    bool TryLock(const Core::Path& path);
+    void Unlock();
+    [[nodiscard]] bool IsLocked() const { return handle != nullptr; }
+
+private:
+    void* handle{nullptr};
+};
 
 /**
  * Copies src to dst, overwriting dst if it exists. Returns true on success.

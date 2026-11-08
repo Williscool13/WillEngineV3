@@ -224,6 +224,7 @@ private: // Game DLL
     Platform::DirectoryWatcher shaderWatcher{};
 #if WILL_EDITOR
     Platform::DirectoryWatcher sceneWatcher{};
+    Platform::DirectoryWatcher materialWatcher{};
 #endif
     Engine::GameAPI gameFunctions{};
     SystemGraph systemGraph{};
