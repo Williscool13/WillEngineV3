@@ -33,7 +33,7 @@ struct RuntimeSceneMetadata
     StringID sceneId;
 };
 
-enum class OpenAssetKind : uint8_t { Scene, Prefab, Material };
+enum class OpenAssetKind : uint8_t { Scene, Prefab, Material, LightingProfile, PostProcessProfile, ProjectConfig };
 
 struct OpenAsset
 {
@@ -44,6 +44,7 @@ struct OpenAsset
     uint64_t pendingWriteTime{0};
     Platform::FileLock lock{};
     Core::Vector<std::byte> body{};
+    uint64_t contentHash{0};
     bool bConflictReported{false};
     bool bDeferReported{false};
 };

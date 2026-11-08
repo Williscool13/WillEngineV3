@@ -5,7 +5,9 @@
 #ifndef WILL_ENGINE_PROJECT_CONFIG_H
 #define WILL_ENGINE_PROJECT_CONFIG_H
 
+#include "core/containers/inline_path.h"
 #include "core/containers/inline_string.h"
+#include "core/containers/vector.h"
 #include "core/string_id.h"
 #include "core/types/math.h"
 #include "render/interface/render_interface.h"
@@ -137,6 +139,10 @@ ProjectConfig ReadProjectConfig();
  * @return Returns true on success.
  */
 bool WriteProjectConfig(const ProjectConfig& config, Core::TlsfAllocator* alloc);
+
+void SerializeProjectConfig(const ProjectConfig& config, Core::Vector<std::byte>& body);
+
+Core::Path GetProjectConfigPath();
 } // Engine
 
 #endif //WILL_ENGINE_PROJECT_CONFIG_H

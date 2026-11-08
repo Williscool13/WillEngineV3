@@ -5,6 +5,8 @@
 #ifndef WILL_ENGINE_GRAPHICS_SETTINGS_H
 #define WILL_ENGINE_GRAPHICS_SETTINGS_H
 
+#include <cstdint>
+
 namespace Engine
 {
 struct EngineContext;
@@ -52,6 +54,13 @@ bool DrawPostProcessConfig(Render::PostProcessConfiguration& pp, Engine::EngineS
  * Draws the "Post-Processing" window: per-tab save + post-process profile picker and the per-config image effects via DrawPostProcessConfig.
  */
 void DrawPostProcessingWindow(Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+enum class ProfileDiskSync : uint8_t { Unchanged, Applied, Conflict, Unreadable };
+
+bool IsLightingProfileUnsaved(Engine::EngineState* state);
+bool IsPostProcessProfileUnsaved(Engine::EngineState* state);
+ProfileDiskSync SyncLightingProfileFromDisk(Engine::EngineState* state);
+ProfileDiskSync SyncPostProcessProfileFromDisk(Engine::EngineState* state);
 }
 
 #endif //WILL_ENGINE_GRAPHICS_SETTINGS_H

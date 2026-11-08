@@ -760,6 +760,9 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     materialWatcher.Start(Platform::GetAssetPath().c_str(), [&]() {
         engineContext->rescan.bMaterials.store(true, std::memory_order_release);
     }, 0.2f, "*.wmaterial", Platform::WATCH_WRITES | Platform::WATCH_NAMES);
+    textMaterialWatcher.Start(Platform::GetAssetPath().c_str(), [&]() {
+        engineContext->rescan.bMaterials.store(true, std::memory_order_release);
+    }, 0.2f, "*.wtextmaterial", Platform::WATCH_WRITES | Platform::WATCH_NAMES);
 #endif
 #ifdef WDEBUG
     auto shaderDirectory = Platform::GetShaderPath();
@@ -1759,6 +1762,7 @@ void WillEngine::EngineThreadMain()
 #if WILL_EDITOR
         sceneWatcher.Poll();
         materialWatcher.Poll();
+        textMaterialWatcher.Poll();
 #endif
         shaderWatcher.Poll();
         if (Render::PipelineManager* pipelineManager = renderThread->GetPipelineManager()) {

@@ -28,6 +28,16 @@ static Core::Path ProfilePath(const char* subdir, const char* name)
     return ProfilesDir(subdir) / fileName.c_str();
 }
 
+Core::Path LightingProfilePath(const char* name)
+{
+    return ProfilePath("lighting", name);
+}
+
+Core::Path PostProcessProfilePath(const char* name)
+{
+    return ProfilePath("postprocess", name);
+}
+
 static uint32_t ListProfiles(const char* subdir, ProfileName* outNames, uint32_t maxNames)
 {
     Core::Path paths[MAX_PROFILES];

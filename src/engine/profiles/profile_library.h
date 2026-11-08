@@ -7,6 +7,7 @@
 
 #include <cstdint>
 
+#include "core/containers/inline_path.h"
 #include "core/containers/inline_string.h"
 #include "core/string_id.h"
 #include "render/interface/render_interface.h"
@@ -72,6 +73,9 @@ uint32_t ListPostProcessProfiles(ProfileName* outNames, uint32_t maxNames);
 bool LoadPostProcessProfile(const char* name, Render::PostProcessConfiguration& pp);
 bool SavePostProcessProfile(const char* name, const Render::PostProcessConfiguration& pp, Core::TlsfAllocator* alloc);
 bool DeletePostProcessProfile(const char* name);
+
+Core::Path LightingProfilePath(const char* name);
+Core::Path PostProcessProfilePath(const char* name);
 }
 
 #endif //WILL_ENGINE_PROFILE_LIBRARY_H

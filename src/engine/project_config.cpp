@@ -13,7 +13,7 @@
 
 namespace Engine
 {
-static Core::Path GetProjectConfigPath()
+Core::Path GetProjectConfigPath()
 {
     return Platform::GetConfigPath() / "project.wconfig";
 }
@@ -86,9 +86,8 @@ ProjectConfig ReadProjectConfig()
     return config;
 }
 
-bool WriteProjectConfig(const ProjectConfig& config, Core::TlsfAllocator* alloc)
+void SerializeProjectConfig(const ProjectConfig& config, Core::Vector<std::byte>& body)
 {
-    Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
     Core::TextWriter w(body);
 
     w.Key("defaultScene", config.defaultScene.id);
@@ -141,7 +140,12 @@ bool WriteProjectConfig(const ProjectConfig& config, Core::TlsfAllocator* alloc)
         w.Key("id", s.sceneId.id);
         w.EndBlock();
     }
+}
 
+bool WriteProjectConfig(const ProjectConfig& config, Core::TlsfAllocator* alloc)
+{
+    Core::Vector<std::byte> body(alloc, Core::AllocTag::EngineState);
+    SerializeProjectConfig(config, body);
     return Platform::WriteFile(GetProjectConfigPath(), body.Data(), body.Size());
 }
 } // Engine

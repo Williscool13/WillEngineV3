@@ -1,10 +1,10 @@
-"""Claude Code PreToolUse hook: engine documents (.wscene/.wprefab/.wmaterial) are written only through scripts/tools/locked_file.py."""
+"""Claude Code PreToolUse hook: engine documents (.wscene/.wprefab/.wmaterial/.wtextmaterial/.wprofile/.wconfig) are written only through scripts/tools/locked_file.py."""
 import json
 import os
 import re
 import sys
 
-EXT = r"\.(?:wscene|wprefab|wmaterial)\b"
+EXT = r"\.(?:wscene|wprefab|wmaterial|wtextmaterial|wprofile|wconfig)\b"
 EXT_RE = re.compile(EXT, re.I)
 SHELL_WRITE_RES = [
     re.compile(r">>?\s*['\"]?[^\s'\"|;&]*" + EXT, re.I),
@@ -13,7 +13,7 @@ SHELL_WRITE_RES = [
     re.compile(r"\b(?:cp|mv)\s", re.I),
 ]
 PY_WRITE_RE = re.compile(r"open\([^)]*['\"](?:w|a|wb|ab|r\+|w\+)\\?['\"]|\.write_(?:text|bytes)\(|shutil\.(?:copy\w*|move)\(|os\.replace\(|os\.rename\(", re.I)
-HELP = "Engine documents (.wscene/.wprefab/.wmaterial) must be written through scripts/tools/locked_file.py (sys.path.insert to scripts/tools, then `with locked_file(path) as doc:`), so an editor holding unsaved edits refuses the write."
+HELP = "Engine documents (.wscene/.wprefab/.wmaterial/.wtextmaterial/.wprofile/.wconfig) must be written through scripts/tools/locked_file.py (sys.path.insert to scripts/tools, then `with locked_file(path) as doc:`), so an editor holding unsaved edits refuses the write."
 
 
 def deny(reason):
