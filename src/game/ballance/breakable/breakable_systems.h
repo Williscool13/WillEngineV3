@@ -5,6 +5,7 @@
 #ifndef WILL_ENGINE_BALLANCE_BREAKABLE_SYSTEMS_H
 #define WILL_ENGINE_BALLANCE_BREAKABLE_SYSTEMS_H
 
+#include "core/types/math.h"
 #include "engine/core/registry.h"
 
 namespace Engine
@@ -31,11 +32,11 @@ void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, En
 void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 /**
- * Spawns the entity's broken model as one dynamic shard per mesh node, each moving with the entity's velocity at its centre of mass, and destroys the entity at the end of the frame.
+ * Spawns the entity's broken model as one dynamic shard per mesh node, each moving with the entity's velocity at its centre of mass plus up to `impactCarry` of `impactVelocity`, and destroys the entity at the end of the frame.
  * The shards spawn through RunExclusive; breaking an entity twice before they do spawns them once.
  * @return false when the entity has no BreakableComponent or its broken model is not loaded yet
  */
-bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry);
+bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry, Vec3 impactVelocity = Vec3(0.0f));
 } // Ballance
 
 #endif //WILL_ENGINE_BALLANCE_BREAKABLE_SYSTEMS_H

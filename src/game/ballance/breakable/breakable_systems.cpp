@@ -191,12 +191,17 @@ void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, En
     const entt::entity ball = character ? character->GetEntity() : entt::null;
     if (ball == entt::null) { return; }
 
+    const Physics::PhysicsWorld& physicsWorld = registry.Service<Physics::PhysicsWorld>();
+    const auto* ballBody = Component::FindBody(registry, ball);
     for (const auto& event : state->physics.resolvedAddedEvents) {
         const entt::entity other = event.e1 == ball ? event.e2 : event.e2 == ball ? event.e1 : entt::null;
         const auto* breakable = other != entt::null ? registry.TryGet<Component::BreakableComponent>(other) : nullptr;
-        if (breakable && breakable->impactBreakSpeed > 0.0f && event.closingSpeed >= breakable->impactBreakSpeed) {
-            Break(ctx, other, registry);
-        }
+        if (!breakable || breakable->impactBreakSpeed <= 0.0f || event.closingSpeed < breakable->impactBreakSpeed) { continue; }
+
+        const Vec3 normal = event.e1 == ball ? event.worldNormal : -event.worldNormal;
+        const auto* otherBody = Component::FindBody(registry, other);
+        const Vec3 relative = (ballBody ? physicsWorld.GetLinearVelocity(ballBody->bodyID) : Vec3(0.0f)) - (otherBody ? physicsWorld.GetLinearVelocity(otherBody->bodyID) : Vec3(0.0f));
+        Break(ctx, other, registry, relative - normal * glm::dot(relative, normal) + normal * event.closingSpeed);
     }
 }
 
@@ -208,9 +213,16 @@ static const Assets::StaticModel* FindBrokenModel(Engine::EngineContext* ctx, en
     return brokenModel && brokenModel->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded ? brokenModel : nullptr;
 }
 
-static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const entt::entity& entity)
+struct BreakPayload
+{
+    entt::entity entity;
+    Vec3 impactVelocity;
+};
+
+static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const BreakPayload& payload)
 {
     ZoneScoped;
+    const entt::entity entity = payload.entity;
     if (!registry.Valid(entity)) { return; }
     const Assets::StaticModel* brokenModel = FindBrokenModel(ctx, entity, registry);
     if (!brokenModel) { return; }
@@ -227,6 +239,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
     const Assets::ModelID brokenModelId = breakable->brokenModelId;
     const float scatterSpeed = breakable->scatterSpeed;
     const float scatterSpin = breakable->scatterSpin;
+    const Vec3 carry = payload.impactVelocity * breakable->impactCarry;
 
     const Transform world = Component::ComputeWorldTransform(registry, entity);
     const glm::mat4 worldMatrix = world.GetMatrix();
@@ -297,7 +310,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const glm::vec3 offset = position - centerOfMass;
         const float offsetLength = glm::length(offset);
         registry.Add<Component::SetVelocityRequest>(shard,Component::SetVelocityRequest{
-            .linearVelocity = linearVelocity + glm::cross(angularVelocity, offset) + (offsetLength > 1e-4f ? scatterSpeed / offsetLength : 0.0f) * offset,
+            .linearVelocity = linearVelocity + glm::cross(angularVelocity, offset) + (offsetLength > 1e-4f ? scatterSpeed / offsetLength : 0.0f) * offset + carry * Random::Range(0.6f, 1.0f),
             .angularVelocity = angularVelocity + spin,
         });
     }
@@ -306,10 +319,10 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
     registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
 }
 
-bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry)
+bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry, Vec3 impactVelocity)
 {
     if (!FindBrokenModel(ctx, entity, registry)) { return false; }
-    registry.RunExclusive<&ApplyBreak>(entity);
+    registry.RunExclusive<&ApplyBreak>(BreakPayload{.entity = entity, .impactVelocity = impactVelocity});
     return true;
 }
 } // Ballance

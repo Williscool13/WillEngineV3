@@ -21,18 +21,17 @@ struct BreakableComponent
     static constexpr const char* COMPONENT_NAME = "BreakableComponent";
 
     Assets::ModelID brokenModelId{};
-    /** m/s each shard gains away from the centre of mass. */
     float scatterSpeed{1.0f};
-    /** rad/s of spin each shard gains about a random axis, scaled by a random 0.5..1. */
     float scatterSpin{3.0f};
-    /** Closing speed with the ball along the contact normal, m/s, that breaks it; 0 never. */
     float impactBreakSpeed{7.0f};
+    float impactCarry{0.2f};
 
     WILL_REFLECT(BreakableComponent,
         WILL_FIELD(brokenModelId),
         WILL_FIELD(scatterSpeed, .speed = 0.05f),
         WILL_FIELD(scatterSpin, .speed = 0.1f),
-        WILL_FIELD(impactBreakSpeed, .min = 0.0f, .speed = 0.1f))
+        WILL_FIELD(impactBreakSpeed, .min = 0.0f, .speed = 0.1f),
+        WILL_FIELD(impactCarry, .min = 0.0f, .speed = 0.01f))
 };
 
 struct BreakableRuntime
