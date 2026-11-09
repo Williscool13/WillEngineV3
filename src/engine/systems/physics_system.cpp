@@ -19,9 +19,11 @@
 #include "engine/asset_manager.h"
 #include "engine/engine_api.h"
 #include "utils/logging/log.h"
+#include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_shape_runtime.h"
 #include "engine/components/render_components.h"
+#include "engine/systems/constraint_system.h"
 #include "engine/systems/scene_system.h"
 #include "Jolt/Physics/Body/BodyCreationSettings.h"
 #include "Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h"
@@ -50,6 +52,7 @@ void ConnectPhysicsObservers(Engine::Registry& registry)
 
     registry.ConnectDestroy<Component::PhysicsBodyRuntime, &Component::PhysicsBodyRuntime::OnDestroy>();
     registry.ConnectDestroy<Component::PhysicsShapeRuntime, &Component::PhysicsShapeRuntime::OnDestroy>();
+    registry.ConnectDestroy<Component::ConstraintRuntime, &Component::ConstraintRuntime::OnDestroy>();
 }
 
 void DisconnectPhysicsObservers(Engine::Registry& registry)
@@ -59,6 +62,7 @@ void DisconnectPhysicsObservers(Engine::Registry& registry)
 
     registry.DisconnectDestroy<Component::PhysicsBodyRuntime, &Component::PhysicsBodyRuntime::OnDestroy>();
     registry.DisconnectDestroy<Component::PhysicsShapeRuntime, &Component::PhysicsShapeRuntime::OnDestroy>();
+    registry.DisconnectDestroy<Component::ConstraintRuntime, &Component::ConstraintRuntime::OnDestroy>();
 }
 
 void WakeBodiesAround(JPH::BodyInterface& bodyInterface, const JPH::BodyID& bodyId)
@@ -73,6 +77,7 @@ void WakeBodiesAround(JPH::BodyInterface& bodyInterface, const JPH::BodyID& body
 void PhysicsPreUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     if (!IsPhysicsStepping(state)) { return; }
+    UpdateConstraints(ctx, state, registry);
     if (state->physics.bEnabled) {
         PhysicsUpdate(ctx, state, registry);
     }

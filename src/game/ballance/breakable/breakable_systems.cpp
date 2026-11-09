@@ -26,6 +26,7 @@
 #include "engine/include/engine_context.h"
 #include "assets/resources/physics/physics_collider_asset.h"
 #include "engine/systems/command_queue.h"
+#include "engine/systems/constraint_system.h"
 #include "engine/systems/scene_system.h"
 #include "game/ballance/lava/lava_component.h"
 #include "platform/file_utils.h"
@@ -261,6 +262,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
     constexpr float MAX_THIN_AXIS_SPIN_ALIGNMENT = 0.5f;
 
     const auto* name = registry.TryGet<Component::NameComponent>(entity);
+    auto shards = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), shardCount);
     for (uint32_t n = 0; n < nodes.Size(); ++n) {
         const uint32_t meshIndex = nodes[n].meshIndex;
         if (meshIndex >= meshes.Size()) { continue; }
@@ -271,6 +273,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const glm::quat rotation = glm::quat_cast(glm::mat3(glm::vec3(m[0]) / scale.x, glm::vec3(m[1]) / scale.y, glm::vec3(m[2]) / scale.z));
 
         const entt::entity shard = Engine::CreateSceneEntity(state, registry);
+        shards.PushBack(shard);
         registry.Add<Component::DoNotSerializeTag>(shard);
         registry.Add<Component::ShardTag>(shard);
         registry.GetMut<Component::NameComponent>(shard).name = Core::InlineString<128>::Format("%s %s", name ? name->name.c_str() : "Broken", nodes[n].name.c_str());
@@ -315,6 +318,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         });
     }
 
+    Engine::MoveConstraintsToPieces(registry, entity, shards);
     registry.Remove<Component::BreakableComponent>(entity);
     registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
 }

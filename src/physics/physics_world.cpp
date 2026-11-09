@@ -18,6 +18,11 @@
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/PulleyConstraint.h>
+#include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
 
@@ -193,7 +198,48 @@ void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const 
     } else {
         physicsSystem.DrawBodies(settings, debugRenderer, nullptr);
     }
+    physicsSystem.DrawConstraints(debugRenderer);
 #endif
+}
+
+ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint)
+{
+    const ConstraintHandle handle = constraintHandles.Add();
+    if (!handle.IsValid()) {
+        SPDLOG_WARN("[PhysicsWorld] More than {} constraints; the rest are dropped", MAX_PHYSICS_CONSTRAINTS);
+        delete constraint;
+        return handle;
+    }
+    constraints[handle.index] = {constraint, handle};
+    physicsSystem.AddConstraint(constraint);
+    physicsSystem.GetBodyInterface().ActivateConstraint(constraint);
+    return handle;
+}
+
+void JoltWorld::RemoveConstraint(ConstraintHandle handle)
+{
+    if (!constraintHandles.IsValid(handle)) { return; }
+    ConstraintEntry& entry = constraints[handle.index];
+    physicsSystem.GetBodyInterface().ActivateConstraint(entry.constraint);
+    physicsSystem.RemoveConstraint(entry.constraint);
+    entry = {};
+    constraintHandles.Remove(handle);
+}
+
+JPH::TwoBodyConstraint* JoltWorld::GetConstraint(ConstraintHandle handle) const
+{
+    return constraintHandles.IsValid(handle) ? constraints[handle.index].constraint.GetPtr() : nullptr;
+}
+
+void JoltWorld::RemoveConstraintsOnBody(const JPH::BodyID& body)
+{
+    if (constraintHandles.GetCount() == 0) { return; }
+    for (const ConstraintEntry& entry : constraints) {
+        const JPH::TwoBodyConstraint* constraint = entry.constraint.GetPtr();
+        if (constraint && (constraint->GetBody1()->GetID() == body || constraint->GetBody2()->GetID() == body)) {
+            RemoveConstraint(entry.handle);
+        }
+    }
 }
 
 PhysicsWorld::PhysicsWorld(Core::MemoryManager& memoryManager, enki::TaskScheduler* scheduler)
@@ -332,6 +378,93 @@ void PhysicsWorld::MakeDynamic(BodyHandle body, const Vec3& linearVelocity) cons
     JPH::BodyInterface& bodyInterface = jolt->GetBodyInterface();
     bodyInterface.SetMotionType(ToJolt(body), JPH::EMotionType::Dynamic, JPH::EActivation::Activate);
     bodyInterface.SetLinearVelocity(ToJolt(body), ToJolt(linearVelocity));
+}
+
+ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
+{
+    constexpr float DRAW_SIZE = 0.2f;
+    if (!desc.bodyA.IsValid() || desc.bodyA == desc.bodyB) { return ConstraintHandle::INVALID; }
+    const JPH::BodyID bodyA = ToJolt(desc.bodyA);
+    const JPH::BodyID bodyB = desc.bodyB.IsValid() ? ToJolt(desc.bodyB) : JPH::BodyID{};
+    const JPH::RVec3 point = ToJoltR(desc.point);
+    const JPH::Vec3 axis = ToJolt(glm::normalize(desc.axis));
+    const JPH::Vec3 normal = ToJolt(glm::normalize(desc.normal));
+    const float limitMin = std::min(desc.limitMin, 0.0f);
+    const float limitMax = std::max(desc.limitMax, 0.0f);
+
+    JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
+    switch (desc.type) {
+        case ConstraintType::Fixed: {
+            auto* fixed = new JPH::FixedConstraintSettings();
+            fixed->mPoint1 = fixed->mPoint2 = point;
+            fixed->mAxisX1 = fixed->mAxisX2 = normal;
+            fixed->mAxisY1 = fixed->mAxisY2 = axis;
+            settings = fixed;
+            break;
+        }
+        case ConstraintType::Point: {
+            auto* pointSettings = new JPH::PointConstraintSettings();
+            pointSettings->mPoint1 = pointSettings->mPoint2 = point;
+            settings = pointSettings;
+            break;
+        }
+        case ConstraintType::Hinge: {
+            auto* hinge = new JPH::HingeConstraintSettings();
+            hinge->mPoint1 = hinge->mPoint2 = point;
+            hinge->mHingeAxis1 = hinge->mHingeAxis2 = axis;
+            hinge->mNormalAxis1 = hinge->mNormalAxis2 = normal;
+            if (desc.bLimits) {
+                hinge->mLimitsMin = std::max(limitMin, -JPH::JPH_PI);
+                hinge->mLimitsMax = std::min(limitMax, JPH::JPH_PI);
+            }
+            settings = hinge;
+            break;
+        }
+        case ConstraintType::Slider: {
+            auto* slider = new JPH::SliderConstraintSettings();
+            slider->mPoint1 = slider->mPoint2 = point;
+            slider->mSliderAxis1 = slider->mSliderAxis2 = axis;
+            slider->mNormalAxis1 = slider->mNormalAxis2 = normal;
+            if (desc.bLimits) {
+                slider->mLimitsMin = limitMin;
+                slider->mLimitsMax = limitMax;
+            }
+            settings = slider;
+            break;
+        }
+        case ConstraintType::Pulley: {
+            auto* pulley = new JPH::PulleyConstraintSettings();
+            pulley->mBodyPoint1 = ToJoltR(desc.pulleyBodyPointA);
+            pulley->mBodyPoint2 = ToJoltR(desc.pulleyBodyPointB);
+            pulley->mFixedPoint1 = ToJoltR(desc.pulleyFixedA);
+            pulley->mFixedPoint2 = ToJoltR(desc.pulleyFixedB);
+            pulley->mRatio = desc.pulleyRatio;
+            pulley->mMinLength = desc.pulleyMinLength;
+            pulley->mMaxLength = desc.pulleyMaxLength;
+            settings = pulley;
+            break;
+        }
+    }
+    settings->mDrawConstraintSize = DRAW_SIZE;
+
+    JPH::TwoBodyConstraint* constraint = jolt->GetBodyInterface().CreateConstraint(settings, bodyA, bodyB);
+    if (!constraint) { return ConstraintHandle::INVALID; }
+    return jolt->AddConstraint(constraint);
+}
+
+void PhysicsWorld::DestroyConstraint(ConstraintHandle constraint)
+{
+    jolt->RemoveConstraint(constraint);
+}
+
+bool PhysicsWorld::IsConstraintAlive(ConstraintHandle constraint) const
+{
+    return jolt->GetConstraint(constraint) != nullptr;
+}
+
+void PhysicsWorld::DestroyConstraintsOnBody(BodyHandle body)
+{
+    jolt->RemoveConstraintsOnBody(ToJolt(body));
 }
 
 class IgnoredLayersFilter final : public JPH::ObjectLayerFilter

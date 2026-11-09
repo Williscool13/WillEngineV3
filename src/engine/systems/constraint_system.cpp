@@ -1,0 +1,166 @@
+//
+// Created by William on 2026-11-09.
+//
+
+#include "constraint_system.h"
+
+#include <cfloat>
+#include <glm/gtc/quaternion.hpp>
+#include <tracy/Tracy.hpp>
+
+#include "core/containers/arena_fixed_vector.h"
+#include "engine/engine_api.h"
+#include "engine/include/engine_context.h"
+#include "engine/components/core_components.h"
+#include "engine/components/physics/constraint_component.h"
+#include "engine/components/physics/physics_body_component.h"
+#include "physics/physics_world.h"
+
+namespace Engine
+{
+struct Pose
+{
+    glm::vec3 translation{0.0f};
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+static Pose PoseOf(const SystemRegistry& registry, entt::entity entity)
+{
+    if (entity == entt::null) { return {}; }
+    const Transform world = Component::ComputeWorldTransform(registry, entity);
+    return {world.translation, world.rotation};
+}
+
+static void BuildFrame(const Component::ConstraintComponent& constraint, Component::ConstraintRuntime& runtime, const Pose& frame, const Pose& poseA, const Pose& poseB)
+{
+    if (constraint.type == Physics::ConstraintType::Pulley) {
+        runtime.pointA = constraint.pulleyBodyPointA;
+        runtime.pointB = constraint.pulleyBodyPointB;
+        runtime.pulleyFixedA = frame.translation + frame.rotation * constraint.pulleyFixedA;
+        runtime.pulleyFixedB = frame.translation + frame.rotation * constraint.pulleyFixedB;
+    }
+    else {
+        const glm::quat inverseA = glm::inverse(poseA.rotation);
+        const glm::quat inverseB = glm::inverse(poseB.rotation);
+        runtime.pointA = inverseA * (frame.translation - poseA.translation);
+        runtime.rotationA = inverseA * frame.rotation;
+        runtime.pointB = inverseB * (frame.translation - poseB.translation);
+        runtime.rotationB = inverseB * frame.rotation;
+    }
+    runtime.bHasFrame = true;
+}
+
+static Physics::ConstraintDesc MakeDesc(const Component::ConstraintComponent& constraint, const Component::ConstraintRuntime& runtime, const Pose& poseA, const Pose& poseB)
+{
+    Physics::ConstraintDesc desc{};
+    desc.type = constraint.type;
+    desc.bodyA = runtime.bodyA;
+    desc.bodyB = runtime.bodyB;
+    const glm::quat frameRotation = poseA.rotation * runtime.rotationA;
+    desc.point = poseA.translation + poseA.rotation * runtime.pointA;
+    desc.axis = frameRotation * glm::vec3(0.0f, 1.0f, 0.0f);
+    desc.normal = frameRotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    desc.bLimits = constraint.bLimits;
+    const bool bHinge = constraint.type == Physics::ConstraintType::Hinge;
+    desc.limitMin = bHinge ? glm::radians(constraint.limitMin) : constraint.limitMin;
+    desc.limitMax = bHinge ? glm::radians(constraint.limitMax) : constraint.limitMax;
+    desc.pulleyBodyPointA = poseA.translation + poseA.rotation * runtime.pointA;
+    desc.pulleyBodyPointB = poseB.translation + poseB.rotation * runtime.pointB;
+    desc.pulleyFixedA = runtime.pulleyFixedA;
+    desc.pulleyFixedB = runtime.pulleyFixedB;
+    desc.pulleyRatio = constraint.pulleyRatio;
+    desc.pulleyMinLength = constraint.pulleyMinLength;
+    desc.pulleyMaxLength = constraint.pulleyMaxLength;
+    return desc;
+}
+
+void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
+{
+    ZoneScoped;
+    auto pending = registry.View<Component::ConstraintComponent>(entt::exclude<Component::ConstraintRuntime>);
+    if (pending.size_hint() > 0) {
+        auto added = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), pending.size_hint());
+        for (const entt::entity entity : pending) { added.PushBack(entity); }
+        for (const entt::entity entity : added) { registry.Add<Component::ConstraintRuntime>(entity, Component::ConstraintRuntime{}); }
+    }
+
+    Physics::PhysicsWorld& physics = registry.ServiceMut<Physics::PhysicsWorld>();
+    for (auto [entity, constraint, runtime] : registry.View<Component::ConstraintComponent, Engine::Mut<Component::ConstraintRuntime>>().each()) {
+        if (runtime.bReleased) { continue; }
+        if (!runtime.bResolved) {
+            const entt::entity a = constraint.bodyA.Get(state, registry);
+            const entt::entity b = constraint.bodyB.Get(state, registry);
+            if (a == entt::null || (constraint.bodyB.stableId.IsValid() && b == entt::null)) { continue; }
+            runtime.entityA = a;
+            runtime.entityB = b;
+            runtime.bResolved = true;
+        }
+
+        if (!registry.Valid(runtime.entityA) || (runtime.entityB != entt::null && !registry.Valid(runtime.entityB))) {
+            physics.DestroyConstraint(runtime.handle);
+            runtime.handle = Physics::ConstraintHandle::INVALID;
+            runtime.bReleased = true;
+            continue;
+        }
+
+        const auto* bodyA = Component::FindBody(registry, runtime.entityA);
+        const auto* bodyB = runtime.entityB != entt::null ? Component::FindBody(registry, runtime.entityB) : nullptr;
+        if (!bodyA || (runtime.entityB != entt::null && !bodyB)) {
+            physics.DestroyConstraint(runtime.handle);
+            continue;
+        }
+        const Physics::BodyHandle handleA = bodyA->bodyID;
+        const Physics::BodyHandle handleB = bodyB ? bodyB->bodyID : Physics::BodyHandle{};
+        if (physics.IsConstraintAlive(runtime.handle) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }
+        physics.DestroyConstraint(runtime.handle);
+
+        const Pose poseA = PoseOf(registry, runtime.entityA);
+        const Pose poseB = PoseOf(registry, runtime.entityB);
+        if (!runtime.bHasFrame) {
+            BuildFrame(constraint, runtime, PoseOf(registry, entity), poseA, poseB);
+        }
+        runtime.bodyA = handleA;
+        runtime.bodyB = handleB;
+        runtime.handle = physics.CreateConstraint(MakeDesc(constraint, runtime, poseA, poseB));
+        if (!runtime.handle.IsValid()) { runtime.bReleased = true; }
+    }
+}
+
+void MoveConstraintsToPieces(SystemRegistry& registry, entt::entity broken, Core::Span<const entt::entity> pieces)
+{
+    if (broken == entt::null || pieces.IsEmpty()) { return; }
+    const Pose brokenPose = PoseOf(registry, broken);
+    for (auto [entity, constraint, runtime] : registry.View<Component::ConstraintComponent, Engine::Mut<Component::ConstraintRuntime>>().each()) {
+        if (!constraint.bReattachOnBreak || runtime.bReleased || !runtime.bResolved) { continue; }
+        const bool bSideA = runtime.entityA == broken;
+        if (!bSideA && runtime.entityB != broken) { continue; }
+        glm::vec3& point = bSideA ? runtime.pointA : runtime.pointB;
+        glm::quat& rotation = bSideA ? runtime.rotationA : runtime.rotationB;
+        const glm::vec3 anchor = runtime.bHasFrame ? brokenPose.translation + brokenPose.rotation * point : PoseOf(registry, entity).translation;
+
+        entt::entity nearest = entt::null;
+        Pose nearestPose{};
+        float bestDistance = FLT_MAX;
+        for (const entt::entity piece : pieces) {
+            if (!registry.Valid(piece)) { continue; }
+            const Pose pose = PoseOf(registry, piece);
+            const glm::vec3 offset = pose.translation - anchor;
+            const float distance = glm::dot(offset, offset);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                nearest = piece;
+                nearestPose = pose;
+            }
+        }
+        if (nearest == entt::null) { continue; }
+
+        if (runtime.bHasFrame) {
+            const glm::quat inverse = glm::inverse(nearestPose.rotation);
+            const glm::quat worldRotation = brokenPose.rotation * rotation;
+            point = inverse * (anchor - nearestPose.translation);
+            rotation = inverse * worldRotation;
+        }
+        (bSideA ? runtime.entityA : runtime.entityB) = nearest;
+    }
+}
+} // Engine

@@ -9,6 +9,7 @@
 
 #include "core/containers/vector.h"
 #include "assets/asset_manager_types.h"
+#include "physics/constraint_handle.h"
 
 namespace Engine
 {
@@ -23,6 +24,7 @@ enum class CommandType : uint32_t
     PhysicsBodyRemove,
     ColliderRelease,
     BodyDestroy,
+    ConstraintDestroy,
     MeshRelease,
     AreaLightConstruct,
     SphereLightConstruct,
@@ -53,6 +55,7 @@ struct Command
         uint64_t raw;
         Assets::PhysicsColliderHandle colliderHandle;
         uint32_t bodyId;
+        Physics::ConstraintHandle constraint;
         MeshReleasePayload meshRelease;
         uint32_t lightSlot;
         Assets::CubemapHandle cubemapHandle;

@@ -57,9 +57,14 @@ void PlaybackCommands(EngineContext* ctx, EngineState* state, SystemRegistry& re
             case CommandType::BodyDestroy: {
                 const JPH::BodyID bodyId{command.payload.bodyId};
                 JPH::BodyInterface& bodyInterface = registry.ServiceMut<Physics::PhysicsWorld>().Jolt().GetBodyInterface();
+                registry.ServiceMut<Physics::PhysicsWorld>().DestroyConstraintsOnBody(Physics::BodyHandle{command.payload.bodyId});
                 WakeBodiesAround(bodyInterface, bodyId);
                 bodyInterface.RemoveBody(bodyId);
                 bodyInterface.DestroyBody(bodyId);
+                break;
+            }
+            case CommandType::ConstraintDestroy: {
+                registry.ServiceMut<Physics::PhysicsWorld>().DestroyConstraint(command.payload.constraint);
                 break;
             }
             case CommandType::MeshRelease: {

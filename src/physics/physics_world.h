@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "body_handle.h"
+#include "constraint_handle.h"
 #include "physics_layers.h"
 #include "core/containers/span.h"
 #include "core/containers/arena_fixed_vector.h"
@@ -67,6 +68,30 @@ struct BodyTouch
     float maxPenetration{-1e30f};
 };
 
+enum class ConstraintType : uint8_t { Fixed, Point, Hinge, Slider, Pulley };
+
+/** World space; an invalid bodyB is the world. */
+struct ConstraintDesc
+{
+    ConstraintType type{ConstraintType::Point};
+    BodyHandle bodyA;
+    BodyHandle bodyB;
+    Vec3 point{0.0f};
+    Vec3 axis{0.0f, 1.0f, 0.0f};
+    Vec3 normal{1.0f, 0.0f, 0.0f};
+    bool bLimits{false};
+    float limitMin{0.0f};
+    float limitMax{0.0f};
+    Vec3 pulleyBodyPointA{0.0f};
+    Vec3 pulleyBodyPointB{0.0f};
+    Vec3 pulleyFixedA{0.0f};
+    Vec3 pulleyFixedB{0.0f};
+    float pulleyRatio{1.0f};
+    float pulleyMinLength{0.0f};
+    /** -1 takes the length at creation. */
+    float pulleyMaxLength{-1.0f};
+};
+
 class PhysicsWorld
 {
 public:
@@ -107,6 +132,12 @@ public:
     void AddTorque(BodyHandle body, const Vec3& torque) const;
     /** Turns a kinematic or dynamic body dynamic in place, awake and moving at linearVelocity. */
     void MakeDynamic(BodyHandle body, const Vec3& linearVelocity) const;
+
+    ConstraintHandle CreateConstraint(const ConstraintDesc& desc);
+    void DestroyConstraint(ConstraintHandle constraint);
+    bool IsConstraintAlive(ConstraintHandle constraint) const;
+    /** Before the body is destroyed. */
+    void DestroyConstraintsOnBody(BodyHandle body);
 
     /**
      * Replaces the object layers' collision rules; layers past the end of `layers` collide with everything. Bodies already added keep the

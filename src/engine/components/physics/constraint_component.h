@@ -1,0 +1,84 @@
+//
+// Created by William on 2026-11-09.
+//
+
+#ifndef WILL_ENGINE_CONSTRAINT_COMPONENT_H
+#define WILL_ENGINE_CONSTRAINT_COMPONENT_H
+
+#include <glm/glm.hpp>
+#include <glm/detail/type_quat.hpp>
+#include <entt/entt.hpp>
+
+#include "core/reflection/reflection.h"
+#include "engine/component_registry.h"
+#include "engine/components/component_types.h"
+#include "engine/core/entity_ref.h"
+#include "physics/body_handle.h"
+#include "physics/physics_world.h"
+
+namespace Engine::Component
+{
+/** Unset bodyB is the world. The entity transform is the joint frame: +Y hinge/slider axis, +X normal. */
+struct ConstraintComponent
+{
+    static constexpr const char* COMPONENT_NAME = "ConstraintComponent";
+
+    Physics::ConstraintType type{Physics::ConstraintType::Point};
+    EntityRef bodyA;
+    EntityRef bodyB;
+    bool bLimits{false};
+    float limitMin{0.0f};
+    float limitMax{0.0f};
+    glm::vec3 pulleyFixedA{-1.0f, 0.0f, 0.0f};
+    glm::vec3 pulleyFixedB{1.0f, 0.0f, 0.0f};
+    glm::vec3 pulleyBodyPointA{0.0f};
+    glm::vec3 pulleyBodyPointB{0.0f};
+    float pulleyRatio{1.0f};
+    float pulleyMinLength{0.0f};
+    float pulleyMaxLength{-1.0f};
+    bool bReattachOnBreak{true};
+
+    WILL_REFLECT(ConstraintComponent,
+        WILL_FIELD(type, .enumNames = "Fixed\0Point\0Hinge\0Slider\0Pulley\0"),
+        WILL_FIELD(bodyA),
+        WILL_FIELD(bodyB),
+        WILL_FIELD(bLimits, .key = "limits", WILL_SHOW_IF(self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider)),
+        WILL_FIELD(limitMin, .speed = 0.05f, WILL_SHOW_IF(self.bLimits && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
+        WILL_FIELD(limitMax, .speed = 0.05f, WILL_SHOW_IF(self.bLimits && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
+        WILL_FIELD(pulleyFixedA, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(pulleyFixedB, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(pulleyBodyPointA, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(pulleyBodyPointB, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(pulleyRatio, .min = 0.01f, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(pulleyMinLength, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(pulleyMaxLength, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(bReattachOnBreak, .key = "reattachOnBreak"))
+
+    static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
+};
+
+/** Frame relative to each entity. */
+struct ConstraintRuntime
+{
+    static constexpr const char* COMPONENT_NAME = "ConstraintRuntime";
+
+    Physics::ConstraintHandle handle{Physics::ConstraintHandle::INVALID};
+    entt::entity entityA{entt::null};
+    entt::entity entityB{entt::null};
+    Physics::BodyHandle bodyA;
+    Physics::BodyHandle bodyB;
+    glm::vec3 pointA{0.0f};
+    glm::quat rotationA{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 pointB{0.0f};
+    glm::quat rotationB{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 pulleyFixedA{0.0f};
+    glm::vec3 pulleyFixedB{0.0f};
+    bool bResolved{false};
+    bool bHasFrame{false};
+    bool bReleased{false};
+
+    static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+};
+}
+
+#endif //WILL_ENGINE_CONSTRAINT_COMPONENT_H

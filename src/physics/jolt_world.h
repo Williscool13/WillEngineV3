@@ -10,7 +10,11 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
 
+#include "constraint_handle.h"
+#include "physics_config.h"
+#include "core/memory/handle_allocator.h"
 #include "physics_temp_allocator.h"
 #include "body_activation_listener.h"
 #include "contact_listener.h"
@@ -66,6 +70,11 @@ public:
 #endif
     void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor);
 
+    ConstraintHandle AddConstraint(JPH::TwoBodyConstraint* constraint);
+    void RemoveConstraint(ConstraintHandle handle);
+    JPH::TwoBodyConstraint* GetConstraint(ConstraintHandle handle) const;
+    void RemoveConstraintsOnBody(const JPH::BodyID& body);
+
 private:
     void RegisterPhysics() const;
     void UnregisterPhysics() const;
@@ -85,6 +94,14 @@ private:
 
     BodyActivationListener bodyActivationListener;
     ContactListener contactListener;
+
+    Core::HandleAllocator<ConstraintSlot, MAX_PHYSICS_CONSTRAINTS> constraintHandles;
+    struct ConstraintEntry
+    {
+        JPH::Ref<JPH::TwoBodyConstraint> constraint;
+        ConstraintHandle handle{ConstraintHandle::INVALID};
+    };
+    ConstraintEntry constraints[MAX_PHYSICS_CONSTRAINTS]{};
 
 #if JPH_DEBUG_RENDERER
     DebugRenderer* debugRenderer{};

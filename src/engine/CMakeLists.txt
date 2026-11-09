@@ -125,6 +125,8 @@ add_library(engine STATIC
         components/motion/path_mover_component.h
         components/motion/rotate_in_place_component.cpp
         components/motion/rotate_in_place_component.h
+        components/physics/constraint_component.cpp
+        components/physics/constraint_component.h
         components/physics/physics_body_component.cpp
         components/physics/physics_body_component.h
         components/physics/physics_body_desc.cpp
@@ -162,6 +164,8 @@ add_library(engine STATIC
         systems/camera_system.h
         systems/command_queue.cpp
         systems/command_queue.h
+        systems/constraint_system.cpp
+        systems/constraint_system.h
         systems/common_systems.cpp
         systems/common_systems.h
         systems/motion_systems.cpp

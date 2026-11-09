@@ -10,6 +10,7 @@ add_library(physics STATIC
         body_activation_listener.cpp
         body_activation_listener.h
         body_handle.h
+        constraint_handle.h
         body_user_data.h
         physics_layers.h
         jolt_world.h
