@@ -417,6 +417,7 @@ ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
                 hinge->mLimitsMin = std::max(limitMin, -JPH::JPH_PI);
                 hinge->mLimitsMax = std::min(limitMax, JPH::JPH_PI);
             }
+            hinge->mMotorSettings = JPH::MotorSettings(desc.motorFrequency, desc.motorDamping);
             settings = hinge;
             break;
         }
@@ -429,6 +430,7 @@ ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
                 slider->mLimitsMin = limitMin;
                 slider->mLimitsMax = limitMax;
             }
+            slider->mMotorSettings = JPH::MotorSettings(desc.motorFrequency, desc.motorDamping);
             settings = slider;
             break;
         }
@@ -449,6 +451,18 @@ ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
 
     JPH::TwoBodyConstraint* constraint = jolt->GetBodyInterface().CreateConstraint(settings, bodyA, bodyB);
     if (!constraint) { return ConstraintHandle::INVALID; }
+    if (desc.motorFrequency > 0.0f) {
+        if (desc.type == ConstraintType::Hinge) {
+            auto* hinge = static_cast<JPH::HingeConstraint*>(constraint);
+            hinge->SetMotorState(JPH::EMotorState::Position);
+            hinge->SetTargetAngle(desc.motorTarget);
+        }
+        else if (desc.type == ConstraintType::Slider) {
+            auto* slider = static_cast<JPH::SliderConstraint*>(constraint);
+            slider->SetMotorState(JPH::EMotorState::Position);
+            slider->SetTargetPosition(desc.motorTarget);
+        }
+    }
     return jolt->AddConstraint(constraint);
 }
 

@@ -82,6 +82,9 @@ struct ConstraintDesc
     bool bLimits{false};
     float limitMin{0.0f};
     float limitMax{0.0f};
+    float motorFrequency{0.0f};
+    float motorDamping{1.0f};
+    float motorTarget{0.0f};
     Vec3 pulleyBodyPointA{0.0f};
     Vec3 pulleyBodyPointB{0.0f};
     Vec3 pulleyFixedA{0.0f};

@@ -29,6 +29,9 @@ struct ConstraintComponent
     bool bLimits{false};
     float limitMin{0.0f};
     float limitMax{0.0f};
+    float motorFrequency{0.0f};
+    float motorDamping{1.0f};
+    float motorTarget{0.0f};
     glm::vec3 pulleyFixedA{-1.0f, 0.0f, 0.0f};
     glm::vec3 pulleyFixedB{1.0f, 0.0f, 0.0f};
     glm::vec3 pulleyBodyPointA{0.0f};
@@ -45,6 +48,9 @@ struct ConstraintComponent
         WILL_FIELD(bLimits, .key = "limits", WILL_SHOW_IF(self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider)),
         WILL_FIELD(limitMin, .speed = 0.05f, WILL_SHOW_IF(self.bLimits && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
         WILL_FIELD(limitMax, .speed = 0.05f, WILL_SHOW_IF(self.bLimits && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
+        WILL_FIELD(motorFrequency, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider)),
+        WILL_FIELD(motorDamping, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.motorFrequency > 0.0f && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
+        WILL_FIELD(motorTarget, .speed = 0.05f, WILL_SHOW_IF(self.motorFrequency > 0.0f && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
         WILL_FIELD(pulleyFixedA, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
         WILL_FIELD(pulleyFixedB, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
         WILL_FIELD(pulleyBodyPointA, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),

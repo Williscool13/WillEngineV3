@@ -64,6 +64,9 @@ static Physics::ConstraintDesc MakeDesc(const Component::ConstraintComponent& co
     const bool bHinge = constraint.type == Physics::ConstraintType::Hinge;
     desc.limitMin = bHinge ? glm::radians(constraint.limitMin) : constraint.limitMin;
     desc.limitMax = bHinge ? glm::radians(constraint.limitMax) : constraint.limitMax;
+    desc.motorFrequency = constraint.motorFrequency;
+    desc.motorDamping = constraint.motorDamping;
+    desc.motorTarget = bHinge ? glm::radians(constraint.motorTarget) : constraint.motorTarget;
     desc.pulleyBodyPointA = poseA.translation + poseA.rotation * runtime.pointA;
     desc.pulleyBodyPointB = poseB.translation + poseB.rotation * runtime.pointB;
     desc.pulleyFixedA = runtime.pulleyFixedA;
