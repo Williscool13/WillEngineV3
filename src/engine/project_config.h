@@ -93,6 +93,7 @@ struct ProjectConfig
     Render::AntiAliasingConfiguration aaConfig{};
 
     float resolutionScale{1.0f};
+    bool bVolumetrics{true};
 
     /** World-space wireframe line widths, one field per debug-draw category. */
     float reflectionProbeLineWidth{0.02f};

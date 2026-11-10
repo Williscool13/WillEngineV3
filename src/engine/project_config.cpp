@@ -34,6 +34,7 @@ ProjectConfig ReadProjectConfig()
     config.bUseRuntimeScenes = r.Bool("bUseRuntimeScenes", config.bUseRuntimeScenes);
 
     config.bLimitFps = r.Bool("bLimitFps", config.bLimitFps);
+    config.bVolumetrics = r.Bool("bVolumetrics", config.bVolumetrics);
     config.frameLimitTarget = r.Int("frameLimitTarget", config.frameLimitTarget);
 
     config.bAutoSaveProjectConfig = r.Bool("bAutoSaveProjectConfig", config.bAutoSaveProjectConfig);
@@ -93,6 +94,7 @@ void SerializeProjectConfig(const ProjectConfig& config, Core::Vector<std::byte>
     w.Key("defaultScene", config.defaultScene.id);
     w.Key("bUseRuntimeScenes", config.bUseRuntimeScenes);
     w.Key("bLimitFps", config.bLimitFps);
+    w.Key("bVolumetrics", config.bVolumetrics);
     w.Key("frameLimitTarget", config.frameLimitTarget);
     w.Key("bAutoSaveProjectConfig", config.bAutoSaveProjectConfig);
     w.Key("bAutoSaveLighting", config.bAutoSaveLighting);

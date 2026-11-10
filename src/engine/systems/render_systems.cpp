@@ -1165,6 +1165,10 @@ void GatherFogVolumes(Engine::EngineContext* ctx, Engine::EngineState* state, En
 {
     ZoneScoped;
     Render::ViewFamilyFog& fog = registry.FrameMut<Render::ViewFamilyFog>();
+    if (!state->projectConfig.bVolumetrics) {
+        fog.volumetricFog.bEnabled = false;
+        return;
+    }
     const Vec3 cameraPos = registry.Frame<Render::RenderView>().currentViewData.cameraPos;
     const float froxelReach = fog.volumetricFog.bEnabled ? fog.volumetricFog.maxDistance : Render::VolumetricFog{}.maxDistance;
 

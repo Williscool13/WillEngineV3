@@ -40,7 +40,7 @@ struct BreakableRuntime
     static constexpr const char* COMPONENT_NAME = "BreakableRuntime";
 
     Assets::StaticModelHandle model{};
-    Core::InlineVector<Assets::PhysicsColliderHandle, 32> colliders{};
+    Core::InlineVector<Assets::PhysicsColliderHandle, 64> colliders{};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
