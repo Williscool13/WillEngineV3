@@ -44,6 +44,7 @@
 #include "engine/systems/camera_system.h"
 #include "engine/systems/common_systems.h"
 #include "engine/systems/motion_systems.h"
+#include "engine/systems/rope_system.h"
 #include "engine/systems/physics_system.h"
 #include "engine/systems/render_systems.h"
 #include "engine/systems/render_systems_helpers.h"
@@ -288,6 +289,10 @@ void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& grap
         Access<
             Reads<Component::PhysicsBodyRuntime, Component::DirtyTransformRequest, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::HierarchyComponent, Component::NameComponent>,
             Writes<Component::StaticFollowWarnedFlag, Component::DirtyKinematicPhysicsTransformRequest, Component::TeleportPhysicsTransformRequest, Component::SetVelocityRequest>>());
+
+    graph.Add("UpdateRopes",
+        &UpdateRopes,
+        AccessSet::EXCLUSIVE);
 
     graph.Add("ResolveWorldTransforms",
         &ResolveWorldTransforms,

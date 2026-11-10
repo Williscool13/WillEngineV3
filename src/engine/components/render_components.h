@@ -54,8 +54,23 @@ struct RenderFlagsComponent
         WILL_FIELD(bEmissiveLight, .key = "emissiveLight"),
         WILL_FIELD(bCameraMotionBlur, .key = "cameraMotionBlur"))
 
+    static void OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+    static void OnUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+    static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
     static void OnEditPreview(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
     static void OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+};
+
+struct RenderFlagsRuntime
+{
+    static constexpr const char* COMPONENT_NAME = "RenderFlagsRuntime";
+
+    bool bVisible{true};
+    bool bDdgiContribute{true};
+    bool bMotionBlur{true};
+    bool bAlphaCutout{true};
+    bool bEmissiveLight{false};
+    bool bCameraMotionBlur{true};
 };
 
 enum RenderFlagToggle : uint32_t

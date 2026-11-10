@@ -133,6 +133,8 @@ add_library(engine STATIC
         components/physics/physics_body_desc.h
         components/physics/physics_components.cpp
         components/physics/physics_components.h
+        components/physics/rope_component.cpp
+        components/physics/rope_component.h
         components/physics/physics_shape_helpers.cpp
         components/physics/physics_shape_helpers.h
         components/physics/physics_shape_runtime.h
@@ -172,6 +174,8 @@ add_library(engine STATIC
         systems/motion_systems.h
         systems/physics_system.cpp
         systems/physics_system.h
+        systems/rope_system.cpp
+        systems/rope_system.h
         systems/render_systems.cpp
         systems/render_systems.h
         systems/render_systems_assets.cpp

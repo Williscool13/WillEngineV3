@@ -5,6 +5,7 @@
 #include "physics_world.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
@@ -17,13 +18,17 @@
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/Constraints/PulleyConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <fmt/format.h>
+#include <glm/gtx/quaternion.hpp>
 #include <spdlog/spdlog.h>
 
 #include "jolt_world.h"
@@ -198,11 +203,13 @@ void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const 
     } else {
         physicsSystem.DrawBodies(settings, debugRenderer, nullptr);
     }
-    physicsSystem.DrawConstraints(debugRenderer);
+    for (const ConstraintEntry& entry : constraints) {
+        if (entry.constraint && entry.bDebugDraw) { entry.constraint->DrawConstraint(debugRenderer); }
+    }
 #endif
 }
 
-ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint)
+ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint, bool bDebugDraw)
 {
     const ConstraintHandle handle = constraintHandles.Add();
     if (!handle.IsValid()) {
@@ -210,7 +217,7 @@ ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint)
         delete constraint;
         return handle;
     }
-    constraints[handle.index] = {constraint, handle};
+    constraints[handle.index] = {constraint, handle, bDebugDraw};
     physicsSystem.AddConstraint(constraint);
     physicsSystem.GetBodyInterface().ActivateConstraint(constraint);
     return handle;
@@ -446,10 +453,20 @@ ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
             settings = pulley;
             break;
         }
+        case ConstraintType::Distance: {
+            auto* distance = new JPH::DistanceConstraintSettings();
+            distance->mPoint1 = point;
+            distance->mPoint2 = ToJoltR(desc.distancePointB);
+            distance->mMinDistance = std::max(desc.distanceMin, 0.0f);
+            distance->mMaxDistance = desc.distanceMax;
+            settings = distance;
+            break;
+        }
     }
     settings->mDrawConstraintSize = DRAW_SIZE;
 
-    JPH::TwoBodyConstraint* constraint = jolt->GetBodyInterface().CreateConstraint(settings, bodyA, bodyB);
+    const bool bMeasureA = desc.type == ConstraintType::Hinge || desc.type == ConstraintType::Slider;
+    JPH::TwoBodyConstraint* constraint = bMeasureA ? jolt->GetBodyInterface().CreateConstraint(settings, bodyB, bodyA) : jolt->GetBodyInterface().CreateConstraint(settings, bodyA, bodyB);
     if (!constraint) { return ConstraintHandle::INVALID; }
     if (desc.motorFrequency > 0.0f) {
         if (desc.type == ConstraintType::Hinge) {
@@ -463,7 +480,7 @@ ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
             slider->SetTargetPosition(desc.motorTarget);
         }
     }
-    return jolt->AddConstraint(constraint);
+    return jolt->AddConstraint(constraint, desc.bDebugDraw);
 }
 
 void PhysicsWorld::DestroyConstraint(ConstraintHandle constraint)
@@ -479,6 +496,86 @@ bool PhysicsWorld::IsConstraintAlive(ConstraintHandle constraint) const
 void PhysicsWorld::DestroyConstraintsOnBody(BodyHandle body)
 {
     jolt->RemoveConstraintsOnBody(ToJolt(body));
+}
+
+static void DestroyLinks(JoltWorld& jolt, Core::Span<BodyHandle> links, size_t count)
+{
+    JPH::BodyInterface& bodies = jolt.GetBodyInterface();
+    for (size_t i = 0; i < count; ++i) {
+        jolt.RemoveConstraintsOnBody(ToJolt(links[i]));
+        bodies.RemoveBody(ToJolt(links[i]));
+        bodies.DestroyBody(ToJolt(links[i]));
+        links[i] = {};
+    }
+}
+
+bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links, Core::Span<ConstraintHandle> joints)
+{
+    constexpr uint32_t VELOCITY_STEPS = 16;
+    constexpr uint32_t POSITION_STEPS = 6;
+    if (desc.points.Size() < 2) { return false; }
+    const size_t count = desc.points.Size() - 1;
+    if (links.Size() < count || joints.Size() < count + 1) { return false; }
+
+    const auto axis = [&](size_t i) {
+        const Vec3 span = desc.points[i + 1] - desc.points[i];
+        const float length = glm::length(span);
+        return length > 1e-5f ? span / length : Vec3(0.0f, 1.0f, 0.0f);
+    };
+
+    JPH::BodyInterface& bodies = jolt->GetBodyInterface();
+    const float linkMass = std::max(desc.mass / static_cast<float>(count), 0.001f);
+    for (size_t i = 0; i < count; ++i) {
+        const Vec3 span = desc.points[i + 1] - desc.points[i];
+        const auto* shape = new JPH::CapsuleShape(std::max(0.5f * glm::length(span) - desc.radius, 0.001f), desc.radius);
+        JPH::BodyCreationSettings settings(shape, ToJoltR(desc.points[i] + 0.5f * span), ToJolt(glm::rotation(Vec3(0.0f, 1.0f, 0.0f), axis(i))), JPH::EMotionType::Dynamic, desc.layer);
+        settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        settings.mMassPropertiesOverride.mMass = linkMass;
+        settings.mLinearDamping = 0.1f;
+        settings.mAngularDamping = 0.5f;
+        settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+        const JPH::BodyID body = bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
+        if (body.IsInvalid()) {
+            DestroyLinks(*jolt, links, i);
+            return false;
+        }
+        links[i] = ToHandle(body);
+    }
+
+    for (size_t i = 0; i <= count; ++i) {
+        JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
+        if (i > 0 && i < count && desc.maxBend > 0.0f) {
+            const Vec3 in = axis(i - 1);
+            const Vec3 out = axis(i);
+            const Vec3 plane = glm::normalize(glm::cross(in, std::abs(in.y) < 0.9f ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f)));
+            auto* swing = new JPH::SwingTwistConstraintSettings();
+            swing->mPosition1 = swing->mPosition2 = ToJoltR(desc.points[i]);
+            swing->mTwistAxis1 = ToJolt(out);
+            swing->mPlaneAxis1 = ToJolt(glm::rotation(in, out) * plane);
+            swing->mTwistAxis2 = ToJolt(in);
+            swing->mPlaneAxis2 = ToJolt(plane);
+            swing->mNormalHalfConeAngle = swing->mPlaneHalfConeAngle = std::min(desc.maxBend, JPH::JPH_PI);
+            swing->mTwistMinAngle = -JPH::JPH_PI;
+            swing->mTwistMaxAngle = JPH::JPH_PI;
+            settings = swing;
+        }
+        else {
+            auto* point = new JPH::PointConstraintSettings();
+            point->mPoint1 = point->mPoint2 = ToJoltR(desc.points[i]);
+            settings = point;
+        }
+        settings->mNumVelocityStepsOverride = VELOCITY_STEPS;
+        settings->mNumPositionStepsOverride = POSITION_STEPS;
+        const JPH::BodyID link = ToJolt(links[std::min(i, count - 1)]);
+        const BodyHandle other = i == 0 ? desc.bodyA : i == count ? desc.bodyB : links[i - 1];
+        JPH::TwoBodyConstraint* constraint = bodies.CreateConstraint(settings, link, other.IsValid() ? ToJolt(other) : JPH::BodyID{});
+        joints[i] = constraint ? jolt->AddConstraint(constraint, false) : ConstraintHandle::INVALID;
+        if (!joints[i].IsValid()) {
+            DestroyLinks(*jolt, links, count);
+            return false;
+        }
+    }
+    return true;
 }
 
 class IgnoredLayersFilter final : public JPH::ObjectLayerFilter

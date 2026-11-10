@@ -56,6 +56,10 @@ void ConnectRenderObservers(Engine::Registry& registry)
     registry.ConnectDestroy<Component::LightSurfaceRuntime, &Component::LightSurfaceRuntime::OnDestroy>();
     registry.ConnectDestroy<Component::TextRuntime, &Component::TextRuntime::OnDestroy>();
 
+    registry.ConnectConstruct<Component::RenderFlagsComponent, &Component::RenderFlagsComponent::OnConstruct>();
+    registry.ConnectUpdate<Component::RenderFlagsComponent, &Component::RenderFlagsComponent::OnUpdate>();
+    registry.ConnectDestroy<Component::RenderFlagsComponent, &Component::RenderFlagsComponent::OnDestroy>();
+
     registry.ConnectConstruct<Component::StaticMeshComponent, &Component::StaticMeshComponent::OnConstruct>();
     registry.ConnectDestroy<Component::StaticMeshComponent, &Component::StaticMeshComponent::OnDestroy>();
 
@@ -105,6 +109,10 @@ void DisconnectRenderObservers(Engine::Registry& registry)
     registry.DisconnectConstruct<Component::LightSurfaceRuntime, &Component::LightSurfaceRuntime::OnConstruct>();
     registry.DisconnectDestroy<Component::LightSurfaceRuntime, &Component::LightSurfaceRuntime::OnDestroy>();
     registry.DisconnectDestroy<Component::TextRuntime, &Component::TextRuntime::OnDestroy>();
+
+    registry.DisconnectConstruct<Component::RenderFlagsComponent, &Component::RenderFlagsComponent::OnConstruct>();
+    registry.DisconnectUpdate<Component::RenderFlagsComponent, &Component::RenderFlagsComponent::OnUpdate>();
+    registry.DisconnectDestroy<Component::RenderFlagsComponent, &Component::RenderFlagsComponent::OnDestroy>();
 
     registry.DisconnectConstruct<Component::StaticMeshComponent, &Component::StaticMeshComponent::OnConstruct>();
     registry.DisconnectDestroy<Component::StaticMeshComponent, &Component::StaticMeshComponent::OnDestroy>();
@@ -518,11 +526,11 @@ void ReflectionProbeLoadResolve(Engine::EngineContext* ctx, Engine::EngineState*
 
 static bool HasEmissiveLightFlag(const Engine::SystemRegistry& registry, entt::entity entity)
 {
-    const auto* renderFlags = registry.TryGet<Component::RenderFlagsComponent>(entity);
+    const auto* renderFlags = registry.TryGet<Component::RenderFlagsRuntime>(entity);
     return renderFlags && renderFlags->bEmissiveLight;
 }
 
-static bool IsBakeStatic(const Engine::SystemRegistry& registry, entt::entity entity, const Component::RenderFlagsComponent& renderFlags)
+static bool IsBakeStatic(const Engine::SystemRegistry& registry, entt::entity entity, const Component::RenderFlagsRuntime& renderFlags)
 {
     const auto* transform = registry.TryGet<Component::TransformComponent>(entity);
     if (!transform || transform->mobility != Component::Mobility::Static || registry.Has<Component::DynamicPhysicsBodyRuntime>(entity)) { return false; }
@@ -530,7 +538,7 @@ static bool IsBakeStatic(const Engine::SystemRegistry& registry, entt::entity en
     return body == nullptr || body->motionType == Component::PhysicsMotionType::Static;
 }
 
-static uint32_t InstanceFlagsFrom(const Engine::SystemRegistry& registry, entt::entity entity, const Component::RenderFlagsComponent& renderFlags)
+static uint32_t InstanceFlagsFrom(const Engine::SystemRegistry& registry, entt::entity entity, const Component::RenderFlagsRuntime& renderFlags)
 {
     return (renderFlags.bMotionBlur ? INSTANCE_FLAG_MOTION_BLUR : 0u)
            | (renderFlags.bAlphaCutout ? INSTANCE_FLAG_ALPHA_CUTOUT : 0u)
@@ -542,12 +550,12 @@ static uint32_t InstanceFlagsFrom(const Engine::SystemRegistry& registry, entt::
 void EvaluateInstanceRenderState(Engine::EngineState* state, entt::entity entity, Engine::SystemRegistry& registry)
 {
     auto* runtime = registry.TryGet<Component::MeshRuntime>(entity);
-    const auto* renderFlags = registry.TryGet<Component::RenderFlagsComponent>(entity);
+    const auto* renderFlags = registry.TryGet<Component::RenderFlagsRuntime>(entity);
     if (!runtime || !renderFlags) { return; }
 
     if (!runtime->range.IsValid()) { return; }
 
-    const bool bVisible = renderFlags->bVisible &&!registry.Has<Component::ProbeBakeHiddenFlag>(entity);
+    const bool bVisible = renderFlags->bVisible && !registry.Has<Component::ProbeBakeHiddenFlag>(entity);
     const uint32_t flags = InstanceFlagsFrom(registry, entity, *renderFlags);
 
     const Engine::InstanceSource& src = registry.ServiceMut<Engine::InstanceStore>()[runtime->range.offset];
@@ -561,7 +569,7 @@ void EvaluateAllInstanceRenderStates(Engine::EngineState* state, Engine::SystemR
     Engine::InstanceStore& store = registry.ServiceMut<Engine::InstanceStore>();
     const bool bAnyHideTags = registry.View<Component::ProbeBakeHiddenFlag>().size() > 0;
 
-    for (auto [entity, renderFlags, runtime] : registry.View<Component::RenderFlagsComponent, Component::MeshRuntime>().each()) {
+    for (auto [entity, renderFlags, runtime] : registry.View<Component::RenderFlagsRuntime, Component::MeshRuntime>().each()) {
         if (!runtime.range.IsValid()) { continue; }
 
         bool bVisible = renderFlags.bVisible;

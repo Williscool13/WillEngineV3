@@ -15,9 +15,13 @@
 #include "engine/components/common_components.h"
 #include "engine/components/component_registration.h"
 #include "engine/components/core_components.h"
+#include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
+#include "engine/components/render_components.h"
+#include "engine/resources/light/tri_light_store.h"
+#include "engine/resources/model/instance_store.h"
 #include "engine/components/motion/path_mover_component.h"
 #include "engine/components/motion/rotate_in_place_component.h"
 #include "engine/systems/system_graph.h"
@@ -43,6 +47,8 @@
 #include "game/ballance/launcher/launcher_systems.h"
 #include "game/ballance/lava/lava_component.h"
 #include "game/ballance/lava/lava_systems.h"
+#include "game/ballance/power/power_component.h"
+#include "game/ballance/power/power_systems.h"
 #include "game/ballance/sequence/sequence_component.h"
 #include "game/ballance/sequence/sequence_systems.h"
 #include "physics/physics_world.h"
@@ -77,6 +83,9 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::BallControlComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::SequenceComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::SequenceEventComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::PowerGroupComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::IndicatorComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::PowerRadioTag>(componentRegistry, Engine::Origin::Game, false, false);
 
     Engine::RegisterRuntimeState<Component::CrusherRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
@@ -93,6 +102,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::SequenceRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::SequenceEventRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::SequencePlayRequest>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::PowerGroupRuntime>(componentRegistry, Engine::Origin::Game);
 }
 
 void RegisterCommands(Engine::EngineState* state)
@@ -110,6 +120,19 @@ void RegisterCommands(Engine::EngineState* state)
             character->SetAirJumps(static_cast<uint32_t>(std::strtoul(args[1], nullptr, 10)));
         }
         Engine::Console::Print(state, Core::InlineString<64>::Format("  air jumps %u", character->GetAirJumps()).c_str());
+    });
+    Engine::Console::Register(state, Engine::Origin::Game, "b.ball", "`b.ball x y z [vx vy vz]` puts the ball at a world position, optionally moving (play)", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+        PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
+        if (!character || args.Size() < 4) {
+            Engine::Console::Print(state, "  b.ball x y z [vx vy vz], in play");
+            return;
+        }
+        Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Console/b.ball"};
+        const entt::entity ball = character->GetEntity();
+        const auto arg = [&](size_t i) { return i < args.Size() ? std::strtof(args[i], nullptr) : 0.0f; };
+        registry.GetMut<Component::TransformComponent>(ball).translation = Vec3(arg(1), arg(2), arg(3));
+        registry.Set<Component::TeleportPhysicsTransformRequest>(ball);
+        registry.Set<Component::SetVelocityRequest>(ball, Component::SetVelocityRequest{.linearVelocity = Vec3(arg(4), arg(5), arg(6))});
     });
 }
 
@@ -171,7 +194,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &UpdateLaunchers,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::PistonComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
+            Engine::Reads<Component::PistonComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
     graph.Add("Ballance/UpdateSequences",
@@ -180,9 +203,17 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::SequenceComponent, Component::SequenceEventComponent, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::CheckpointComponent, Component::BreakableComponent, Component::BreakableRuntime,
                 Component::PhysicsBodyRuntime, Component::CrusherComponent, Component::CrateFeederComponent, Component::CaneLiftComponent, Component::ConveyorComponent, Component::PathMoverComponent, Component::RotateInPlaceComponent,
-                Physics::PhysicsWorld, PhysicsPlayerController>,
+                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
-            Engine::Writes<Component::SequenceRuntime, Component::SequenceEventRuntime, Component::SequencePlayRequest, Component::TimeScaleRuntime, Engine::SceneState>>());
+            Engine::Writes<Component::SequenceRuntime, Component::SequenceEventRuntime, Component::SequencePlayRequest, Component::TimeScaleRuntime, Component::PowerGroupRuntime,
+                Component::ConstraintReleaseRequest, Engine::SceneState>>());
+    graph.Add("Ballance/UpdateIndicators",
+        &UpdateIndicators,
+        Engine::SystemWhen::Running,
+        Engine::Access<
+            Engine::Reads<Component::IndicatorComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::RenderFlagsComponent,
+                Component::MeshRuntime, Component::TransformComponent, Component::PhysicsBodyDesc>,
+            Engine::Writes<Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore>>());
     graph.Add("Ballance/LavaContacts",
         &LavaContacts,
         Engine::SystemWhen::WorldRunning,

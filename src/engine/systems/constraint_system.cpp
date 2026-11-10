@@ -14,6 +14,7 @@
 #include "engine/components/core_components.h"
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
+#include "engine/components/physics/rope_component.h"
 #include "physics/physics_world.h"
 
 namespace Engine
@@ -40,12 +41,14 @@ static void BuildFrame(const Component::ConstraintComponent& constraint, Compone
         runtime.pulleyFixedB = frame.translation + frame.rotation * constraint.pulleyFixedB;
     }
     else {
+        const glm::vec3 anchorB = constraint.type == Physics::ConstraintType::Distance ? frame.translation + frame.rotation * constraint.distanceEnd : frame.translation;
         const glm::quat inverseA = glm::inverse(poseA.rotation);
         const glm::quat inverseB = glm::inverse(poseB.rotation);
         runtime.pointA = inverseA * (frame.translation - poseA.translation);
         runtime.rotationA = inverseA * frame.rotation;
-        runtime.pointB = inverseB * (frame.translation - poseB.translation);
+        runtime.pointB = inverseB * (anchorB - poseB.translation);
         runtime.rotationB = inverseB * frame.rotation;
+        runtime.distanceMax = constraint.distanceMax >= 0.0f ? constraint.distanceMax : glm::length(anchorB - frame.translation);
     }
     runtime.bHasFrame = true;
 }
@@ -74,6 +77,9 @@ static Physics::ConstraintDesc MakeDesc(const Component::ConstraintComponent& co
     desc.pulleyRatio = constraint.pulleyRatio;
     desc.pulleyMinLength = constraint.pulleyMinLength;
     desc.pulleyMaxLength = constraint.pulleyMaxLength;
+    desc.distancePointB = poseB.translation + poseB.rotation * runtime.pointB;
+    desc.distanceMin = glm::min(constraint.distanceMin, runtime.distanceMax);
+    desc.distanceMax = runtime.distanceMax;
     return desc;
 }
 
@@ -88,6 +94,18 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
     }
 
     Physics::PhysicsWorld& physics = registry.ServiceMut<Physics::PhysicsWorld>();
+    auto releases = registry.View<Component::ConstraintReleaseRequest, Component::ConstraintRuntime>();
+    if (releases.size_hint() > 0) {
+        auto due = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), releases.size_hint());
+        for (const entt::entity entity : releases) { due.PushBack(entity); }
+        for (const entt::entity entity : due) {
+            auto& runtime = registry.GetMut<Component::ConstraintRuntime>(entity);
+            physics.DestroyConstraint(runtime.handle);
+            runtime.handle = Physics::ConstraintHandle::INVALID;
+            runtime.bReleased = true;
+            registry.Remove<Component::ConstraintReleaseRequest>(entity);
+        }
+    }
     for (auto [entity, constraint, runtime] : registry.View<Component::ConstraintComponent, Engine::Mut<Component::ConstraintRuntime>>().each()) {
         if (runtime.bReleased) { continue; }
         if (!runtime.bResolved) {
@@ -114,7 +132,8 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         }
         const Physics::BodyHandle handleA = bodyA->bodyID;
         const Physics::BodyHandle handleB = bodyB ? bodyB->bodyID : Physics::BodyHandle{};
-        if (physics.IsConstraintAlive(runtime.handle) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }
+        const bool bChain = constraint.type == Physics::ConstraintType::Distance && registry.Has<Component::RopeComponent>(entity);
+        if ((bChain || physics.IsConstraintAlive(runtime.handle)) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }
         physics.DestroyConstraint(runtime.handle);
 
         const Pose poseA = PoseOf(registry, runtime.entityA);
@@ -124,6 +143,7 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         }
         runtime.bodyA = handleA;
         runtime.bodyB = handleB;
+        if (bChain) { continue; }
         runtime.handle = physics.CreateConstraint(MakeDesc(constraint, runtime, poseA, poseB));
         if (!runtime.handle.IsValid()) { runtime.bReleased = true; }
     }

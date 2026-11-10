@@ -36,6 +36,10 @@ set(GAME_SOURCES
         ballance/lava/lava_systems.cpp
         ballance/lava/lava_systems.h
 
+        ballance/power/power_component.h
+        ballance/power/power_systems.cpp
+        ballance/power/power_systems.h
+
         ballance/sequence/sequence_component.h
         ballance/sequence/sequence_systems.cpp
         ballance/sequence/sequence_systems.h

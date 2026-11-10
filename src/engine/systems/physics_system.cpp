@@ -22,6 +22,7 @@
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_shape_runtime.h"
+#include "engine/components/physics/rope_component.h"
 #include "engine/components/render_components.h"
 #include "engine/systems/constraint_system.h"
 #include "engine/systems/scene_system.h"
@@ -53,6 +54,7 @@ void ConnectPhysicsObservers(Engine::Registry& registry)
     registry.ConnectDestroy<Component::PhysicsBodyRuntime, &Component::PhysicsBodyRuntime::OnDestroy>();
     registry.ConnectDestroy<Component::PhysicsShapeRuntime, &Component::PhysicsShapeRuntime::OnDestroy>();
     registry.ConnectDestroy<Component::ConstraintRuntime, &Component::ConstraintRuntime::OnDestroy>();
+    registry.ConnectDestroy<Component::RopeRuntime, &Component::RopeRuntime::OnDestroy>();
 }
 
 void DisconnectPhysicsObservers(Engine::Registry& registry)
@@ -63,6 +65,7 @@ void DisconnectPhysicsObservers(Engine::Registry& registry)
     registry.DisconnectDestroy<Component::PhysicsBodyRuntime, &Component::PhysicsBodyRuntime::OnDestroy>();
     registry.DisconnectDestroy<Component::PhysicsShapeRuntime, &Component::PhysicsShapeRuntime::OnDestroy>();
     registry.DisconnectDestroy<Component::ConstraintRuntime, &Component::ConstraintRuntime::OnDestroy>();
+    registry.DisconnectDestroy<Component::RopeRuntime, &Component::RopeRuntime::OnDestroy>();
 }
 
 void WakeBodiesAround(JPH::BodyInterface& bodyInterface, const JPH::BodyID& bodyId)

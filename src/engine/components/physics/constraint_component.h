@@ -18,7 +18,10 @@
 
 namespace Engine::Component
 {
-/** Unset bodyB is the world. The entity transform is the joint frame: +Y hinge/slider axis, +X normal. */
+/**
+ * Unset bodyB is the world. The entity transform is the joint frame: +Y hinge/slider axis, +X normal.
+ * Distance: a rope from the frame origin on A to `distanceEnd` (frame space) on B; distanceMax -1 takes the length at creation.
+ */
 struct ConstraintComponent
 {
     static constexpr const char* COMPONENT_NAME = "ConstraintComponent";
@@ -39,10 +42,13 @@ struct ConstraintComponent
     float pulleyRatio{1.0f};
     float pulleyMinLength{0.0f};
     float pulleyMaxLength{-1.0f};
+    glm::vec3 distanceEnd{0.0f, -1.0f, 0.0f};
+    float distanceMin{0.0f};
+    float distanceMax{-1.0f};
     bool bReattachOnBreak{true};
 
     WILL_REFLECT(ConstraintComponent,
-        WILL_FIELD(type, .enumNames = "Fixed\0Point\0Hinge\0Slider\0Pulley\0"),
+        WILL_FIELD(type, .enumNames = "Fixed\0Point\0Hinge\0Slider\0Pulley\0Distance\0"),
         WILL_FIELD(bodyA),
         WILL_FIELD(bodyB),
         WILL_FIELD(bLimits, .key = "limits", WILL_SHOW_IF(self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider)),
@@ -58,12 +64,19 @@ struct ConstraintComponent
         WILL_FIELD(pulleyRatio, .min = 0.01f, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
         WILL_FIELD(pulleyMinLength, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
         WILL_FIELD(pulleyMaxLength, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Pulley)),
+        WILL_FIELD(distanceEnd, WILL_SHOW_IF(self.type == Physics::ConstraintType::Distance)),
+        WILL_FIELD(distanceMin, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Distance)),
+        WILL_FIELD(distanceMax, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Distance)),
         WILL_FIELD(bReattachOnBreak, .key = "reattachOnBreak"))
 
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 };
 
-/** Frame relative to each entity. */
+struct ConstraintReleaseRequest
+{
+    static constexpr const char* COMPONENT_NAME = "ConstraintReleaseRequest";
+};
+
 struct ConstraintRuntime
 {
     static constexpr const char* COMPONENT_NAME = "ConstraintRuntime";
@@ -79,6 +92,7 @@ struct ConstraintRuntime
     glm::quat rotationB{1.0f, 0.0f, 0.0f, 0.0f};
     glm::vec3 pulleyFixedA{0.0f};
     glm::vec3 pulleyFixedB{0.0f};
+    float distanceMax{-1.0f};
     bool bResolved{false};
     bool bHasFrame{false};
     bool bReleased{false};

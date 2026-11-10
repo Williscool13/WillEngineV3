@@ -56,6 +56,18 @@ Engine::ComponentEditorResult ConstraintComponent::DrawEditor(Engine::EngineCont
         return result;
     }
 
+    if (constraint.type == Physics::ConstraintType::Distance) {
+        const glm::vec3 end = frame.translation + frame.rotation * constraint.distanceEnd;
+        DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = frame.translation, .end = end, .color = ROPE_COLOR, .width = 0.02f});
+        if (entityA != entt::null) {
+            DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = frame.translation, .end = ComputeWorldTransform(registry, entityA).translation, .color = BODY_A_COLOR, .width = 0.02f});
+        }
+        if (entityB != entt::null) {
+            DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = end, .end = ComputeWorldTransform(registry, entityB).translation, .color = BODY_B_COLOR, .width = 0.02f});
+        }
+        return result;
+    }
+
     if (constraint.type == Physics::ConstraintType::Slider && constraint.bLimits) {
         DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = frame.translation + axis * constraint.limitMin, .end = frame.translation + axis * constraint.limitMax, .color = AXIS_COLOR, .width = 0.02f});
     }

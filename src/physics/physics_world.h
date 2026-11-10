@@ -68,7 +68,7 @@ struct BodyTouch
     float maxPenetration{-1e30f};
 };
 
-enum class ConstraintType : uint8_t { Fixed, Point, Hinge, Slider, Pulley };
+enum class ConstraintType : uint8_t { Fixed, Point, Hinge, Slider, Pulley, Distance };
 
 /** World space; an invalid bodyB is the world. */
 struct ConstraintDesc
@@ -93,6 +93,21 @@ struct ConstraintDesc
     float pulleyMinLength{0.0f};
     /** -1 takes the length at creation. */
     float pulleyMaxLength{-1.0f};
+    Vec3 distancePointB{0.0f};
+    float distanceMin{0.0f};
+    float distanceMax{-1.0f};
+    bool bDebugDraw{true};
+};
+
+struct RopeDesc
+{
+    Core::Span<const Vec3> points;
+    BodyHandle bodyA;
+    BodyHandle bodyB;
+    float radius{0.05f};
+    float mass{1.0f};
+    float maxBend{0.0f};
+    uint16_t layer{Layers::MOVING};
 };
 
 class PhysicsWorld
@@ -141,6 +156,8 @@ public:
     bool IsConstraintAlive(ConstraintHandle constraint) const;
     /** Before the body is destroyed. */
     void DestroyConstraintsOnBody(BodyHandle body);
+
+    bool CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links, Core::Span<ConstraintHandle> joints);
 
     /**
      * Replaces the object layers' collision rules; layers past the end of `layers` collide with everything. Bodies already added keep the

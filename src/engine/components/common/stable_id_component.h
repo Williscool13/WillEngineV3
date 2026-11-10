@@ -47,6 +47,13 @@ struct StableIdComponent
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 };
 
+struct StableIdProxyRuntime
+{
+    static constexpr const char* COMPONENT_NAME = "StableIdProxyRuntime";
+
+    StringID id;
+};
+
 }
 
 #endif //WILL_ENGINE_STABLE_ID_COMPONENT_H

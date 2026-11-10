@@ -17,6 +17,7 @@
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
+#include "engine/components/physics/rope_component.h"
 #include "engine/components/render/procedural_mesh_component.h"
 #include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render/module_mesh_component.h"
@@ -114,6 +115,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterComponent<Component::DrawPhysicsDebugTag>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::ConveyorComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::ConstraintComponent>(componentRegistry, Origin::Engine, false, false);
+    RegisterComponent<Component::RopeComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::PathMoverComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::RotateInPlaceComponent>(componentRegistry, Origin::Engine, false, false);
 

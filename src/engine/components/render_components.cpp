@@ -17,13 +17,44 @@
 
 namespace Engine::Component
 {
+static void MirrorRenderFlags(Engine::SystemRegistry& registry, entt::entity entity)
+{
+    const auto& flags = registry.Get<RenderFlagsComponent>(entity);
+    registry.Set<RenderFlagsRuntime>(entity, RenderFlagsRuntime{
+        .bVisible = flags.bVisible,
+        .bDdgiContribute = flags.bDdgiContribute,
+        .bMotionBlur = flags.bMotionBlur,
+        .bAlphaCutout = flags.bAlphaCutout,
+        .bEmissiveLight = flags.bEmissiveLight,
+        .bCameraMotionBlur = flags.bCameraMotionBlur,
+    });
+}
+
+void RenderFlagsComponent::OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
+{
+    MirrorRenderFlags(registry, entity);
+}
+
+void RenderFlagsComponent::OnUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
+{
+    MirrorRenderFlags(registry, entity);
+    EvaluateInstanceRenderState(state, entity, registry);
+}
+
+void RenderFlagsComponent::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
+{
+    registry.Remove<RenderFlagsRuntime>(entity);
+}
+
 void RenderFlagsComponent::OnEditPreview(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
+    MirrorRenderFlags(registry, entity);
     EvaluateInstanceRenderState(state, entity, registry);
 }
 
 void RenderFlagsComponent::OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
+    MirrorRenderFlags(registry, entity);
     EvaluateInstanceRenderState(state, entity, registry);
 }
 
@@ -66,6 +97,9 @@ void MeshRuntime::OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* s
 {
     if (const auto* stable = registry.TryGet<StableIdComponent>(entity)) {
         registry.GetMut<MeshRuntime>(entity).stableId = stable->id.id;
+    }
+    else if (const auto* proxy = registry.TryGet<StableIdProxyRuntime>(entity)) {
+        registry.GetMut<MeshRuntime>(entity).stableId = proxy->id.id;
     }
 }
 

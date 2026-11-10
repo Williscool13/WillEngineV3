@@ -23,9 +23,14 @@ enum class SequenceAction : uint32_t
     Rotate = 3,
     Checkpoint = 4,
     Play = 5,
+    Power = 6,
+    Release = 7,
 };
 
-/** Plays its children's events from 0 when the ball enters the trigger box (zero for none), on a Play event or on `b.seq <name>`. */
+/**
+ * Plays its children's events from 0 when the ball enters the trigger box (zero for none), on a Play event or on `b.seq <name>`.
+ * minPressSpeed is along -Y.
+ */
 struct SequenceComponent
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
@@ -33,10 +38,14 @@ struct SequenceComponent
 
     Vec3 triggerHalfExtents{0.0f};
     bool bOnce{true};
+    float minPressSpeed{0.0f};
+    Engine::EntityRef watch;
 
     WILL_REFLECT(SequenceComponent,
         WILL_FIELD(triggerHalfExtents, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(bOnce))
+        WILL_FIELD(bOnce),
+        WILL_FIELD(minPressSpeed, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(watch))
 };
 
 struct SequenceRuntime
@@ -57,7 +66,10 @@ struct SequencePlayRequest
     static constexpr const char* COMPONENT_NAME = "SequencePlayRequest";
 };
 
-/** TimeScale and Break act on everything under `target`, the whole scene when unset; Rotate's offset is axis-angle degrees in the target's frame. */
+/**
+ * TimeScale, Break and Release act on everything under `target`, the whole scene when unset.
+ * Rotate's offset is axis-angle degrees in the target's frame; Power: value 1 on, 0 off.
+ */
 struct SequenceEventComponent
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
@@ -72,9 +84,9 @@ struct SequenceEventComponent
 
     WILL_REFLECT(SequenceEventComponent,
         WILL_FIELD(time, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0"),
+        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0"),
         WILL_FIELD(target),
-        WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale)),
+        WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power)),
         WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)))
 };

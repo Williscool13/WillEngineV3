@@ -70,7 +70,7 @@ public:
 #endif
     void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor);
 
-    ConstraintHandle AddConstraint(JPH::TwoBodyConstraint* constraint);
+    ConstraintHandle AddConstraint(JPH::TwoBodyConstraint* constraint, bool bDebugDraw = true);
     void RemoveConstraint(ConstraintHandle handle);
     JPH::TwoBodyConstraint* GetConstraint(ConstraintHandle handle) const;
     void RemoveConstraintsOnBody(const JPH::BodyID& body);
@@ -100,6 +100,7 @@ private:
     {
         JPH::Ref<JPH::TwoBodyConstraint> constraint;
         ConstraintHandle handle{ConstraintHandle::INVALID};
+        bool bDebugDraw{true};
     };
     ConstraintEntry constraints[MAX_PHYSICS_CONSTRAINTS]{};
 

@@ -21,6 +21,7 @@
 #include "game/ballance/fwd_components.h"
 #include "game/ballance/state.h"
 #include "game/ballance/launcher/launcher_component.h"
+#include "game/ballance/power/power_systems.h"
 #include "physics/physics_world.h"
 
 namespace Ballance
@@ -144,7 +145,7 @@ static bool Touched(Engine::EngineState* state, entt::entity head, const Mat4& t
     return (bAdded || hits(state->physics.resolvedPersistedEvents)) && OverFace(ToLocal(toWorld, ball.position), face, BODY_REACH);
 }
 
-static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::PistonComponent& piston, Component::PistonRuntime& run, const Ball& ball, float dt)
+static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::PistonComponent& piston, Component::PistonRuntime& run, const Ball& ball, bool bPowered, float dt)
 {
     const entt::entity head = piston.head.Get(state, registry);
     const auto* headBody = Component::FindBody(registry, head);
@@ -161,6 +162,10 @@ static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state,
     bool bFire = false;
     switch (run.phase) {
         case Component::PistonPhase::Retracted:
+            if (!bPowered) {
+                if (piston.trigger == Component::PistonTrigger::Charge) { run.timer = 0.0f; }
+                break;
+            }
             switch (piston.trigger) {
                 case Component::PistonTrigger::Charge:
                     run.timer = bBall && OverFace(local, face, ball.radius + SIT_MARGIN) ? run.timer + dt : 0.0f;
@@ -282,7 +287,7 @@ void UpdateLaunchers(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     for (const auto& [entity, piston] : registry.View<Component::PistonComponent>().each()) {
         Component::PistonRuntime* existing = registry.TryGetMut<Component::PistonRuntime>(entity);
         Component::PistonRuntime added{.timer = piston.trigger == Component::PistonTrigger::Timer ? piston.startDelay : 0.0f};
-        UpdatePiston(ctx, state, registry, piston, existing ? *existing : added, ball, dt);
+        UpdatePiston(ctx, state, registry, piston, existing ? *existing : added, ball, IsPowered(registry, entity), dt);
         if (!existing) { registry.Set<Component::PistonRuntime>(entity, added); }
     }
     for (const auto& [entity, cannon] : registry.View<Component::CannonComponent>().each()) {
