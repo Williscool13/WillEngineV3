@@ -30,6 +30,7 @@
 #include "game/ballance/cane/cane_lift_component.h"
 #include "game/ballance/checkpoint/checkpoint_component.h"
 #include "game/ballance/crusher/crusher_component.h"
+#include "game/ballance/launcher/launcher_component.h"
 #include "game/ballance/power/power_systems.h"
 #include "game/ballance/sequence/sequence_component.h"
 #include "physics/physics_world.h"
@@ -160,6 +161,9 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
             break;
         case Component::SequenceAction::Release:
             ReleaseUnder(registry, target, bWholeScene);
+            break;
+        case Component::SequenceAction::Aim:
+            if (target != entt::null && registry.Has<Component::CannonComponent>(target)) { registry.Set<Component::CannonAimRequest>(target, Component::CannonAimRequest{.tilt = event.value}); }
             break;
     }
     return f >= 1.0f;

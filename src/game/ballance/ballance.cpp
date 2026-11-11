@@ -95,6 +95,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::CaneCartRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::PistonRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CannonRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::CannonAimRequest>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ShardSleepRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolvingRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolveKeepTag>(componentRegistry, Engine::Origin::Game);
@@ -196,17 +197,17 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::PistonComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
-            Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
+            Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::CannonAimRequest, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
     graph.Add("Ballance/UpdateSequences",
         &UpdateSequences,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
             Engine::Reads<Component::SequenceComponent, Component::SequenceEventComponent, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::CheckpointComponent, Component::BreakableComponent, Component::BreakableRuntime,
                 Component::PhysicsBodyRuntime, Component::CrusherComponent, Component::CrateFeederComponent, Component::CaneLiftComponent, Component::ConveyorComponent, Component::PathMoverComponent, Component::RotateInPlaceComponent,
-                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Physics::PhysicsWorld, PhysicsPlayerController>,
+                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::CannonComponent, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::SequenceRuntime, Component::SequenceEventRuntime, Component::SequencePlayRequest, Component::TimeScaleRuntime, Component::PowerGroupRuntime,
-                Component::ConstraintReleaseRequest, Engine::SceneState>>());
+                Component::ConstraintReleaseRequest, Component::CannonAimRequest, Engine::SceneState>>());
     graph.Add("Ballance/UpdateIndicators",
         &UpdateIndicators,
         Engine::SystemWhen::Running,

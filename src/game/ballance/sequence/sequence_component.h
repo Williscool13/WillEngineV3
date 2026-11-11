@@ -25,6 +25,7 @@ enum class SequenceAction : uint32_t
     Play = 5,
     Power = 6,
     Release = 7,
+    Aim = 8,
 };
 
 /**
@@ -69,6 +70,7 @@ struct SequencePlayRequest
 /**
  * TimeScale, Break and Release act on everything under `target`, the whole scene when unset.
  * Rotate's offset is axis-angle degrees in the target's frame; Power: value 1 on, 0 off.
+ * Aim: the target cannon rests and fires at `value` degrees of tilt from then on, turning there at its own tiltSpeed.
  */
 struct SequenceEventComponent
 {
@@ -84,9 +86,9 @@ struct SequenceEventComponent
 
     WILL_REFLECT(SequenceEventComponent,
         WILL_FIELD(time, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0"),
+        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0Aim\0"),
         WILL_FIELD(target),
-        WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power)),
+        WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power || self.action == SequenceAction::Aim)),
         WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)))
 };

@@ -101,10 +101,10 @@ enum class CannonPhase : uint32_t
 };
 
 /**
- * On a cannon's pitch pivot, which idles with its barrel along its parent's +Y and whose chamber is a box of `chamberHalfExtents` round it in its frame.
- * Once the ball's centre is inside, the ball is held there while the pivot tilts `tiltDegrees` towards its +X at `tiltSpeed` degrees a second; after
- * `fireDelay` the ball leaves from `muzzle` along the muzzle's +Y at exactly `launchSpeed` with no spin, and `returnDelay` later the pivot tilts back up.
- * Mount it under a turret to aim it.
+ * On a cannon's pitch pivot, which idles at its authored tilt (its +Y leaned towards its +X, 0 = along its parent's +Y) and whose chamber is a box of
+ * `chamberHalfExtents` round it in its frame. Once the ball's centre is inside, the ball is held there while the pivot tilts to `tiltDegrees` at `tiltSpeed`
+ * degrees a second; after `fireDelay` the ball leaves from `muzzle` along the muzzle's +Y at exactly `launchSpeed` with no spin, and `returnDelay` later
+ * the pivot tilts back to its authored tilt. Mount it under a turret to aim it. A CannonAimRequest replaces both tilts for the rest of the run.
  */
 struct CannonComponent
 {
@@ -138,8 +138,21 @@ struct CannonRuntime
     CannonPhase phase{CannonPhase::Idle};
     float phaseTime{0.0f};
     float tilt{0.0f};
+    float restTilt{0.0f};
+    bool bAimed{false};
+    float aimTilt{0.0f};
 
-    WILL_REFLECT(CannonRuntime, WILL_FIELD(phase), WILL_FIELD(phaseTime), WILL_FIELD(tilt))
+    WILL_REFLECT(CannonRuntime, WILL_FIELD(phase), WILL_FIELD(phaseTime), WILL_FIELD(tilt), WILL_FIELD(restTilt), WILL_FIELD(bAimed), WILL_FIELD(aimTilt))
+};
+
+struct CannonAimRequest
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "CannonAimRequest";
+
+    float tilt{0.0f};
+
+    WILL_REFLECT(CannonAimRequest, WILL_FIELD(tilt))
 };
 
 /** On a turret's root, which turns about its parent's +Y while the ball is inside any of its zones. A launcher mounted under it turns with it. */

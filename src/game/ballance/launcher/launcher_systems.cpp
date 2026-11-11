@@ -240,22 +240,42 @@ static void Pitch(Engine::SystemRegistry& registry, entt::entity entity, float d
     SetMoved(registry, entity, transform);
 }
 
-static void UpdateCannon(Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Component::CannonComponent& cannon, Component::CannonRuntime& run, const Ball& ball, float dt)
+static float TiltToward(float tilt, float target, float step)
+{
+    return tilt < target ? glm::min(target, tilt + step) : glm::max(target, tilt - step);
+}
+
+static void UpdateCannon(Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Component::CannonComponent& cannon, Component::CannonRuntime& run, const Ball& ball, float dt,
+                         bool bFresh)
 {
     const auto* world = registry.TryGet<Component::WorldTransformRuntime>(entity);
     if (!world) { return; }
+    if (const auto* aim = registry.TryGet<Component::CannonAimRequest>(entity)) {
+        run.bAimed = true;
+        run.aimTilt = aim->tilt;
+        registry.Remove<Component::CannonAimRequest>(entity);
+    }
+    if (bFresh) {
+        const Vec3 up = registry.Get<Component::TransformComponent>(entity).rotation * Vec3(0.0f, 1.0f, 0.0f);
+        run.restTilt = glm::degrees(std::atan2(up.x, up.y));
+        run.tilt = run.restTilt;
+    }
+    const float rest = run.bAimed ? run.aimTilt : run.restTilt;
+    const float fire = run.bAimed ? run.aimTilt : cannon.tiltDegrees;
+    const float step = cannon.tiltSpeed * dt;
     const bool bLoaded = ball.entity != entt::null && InBox(Component::GetMatrix(*world), ball.position, cannon.chamberHalfExtents);
 
     const float previous = run.tilt;
     run.phaseTime += dt;
     switch (run.phase) {
         case Component::CannonPhase::Idle:
+            run.tilt = TiltToward(run.tilt, rest, step);
             if (bLoaded) { Enter(run, Component::CannonPhase::Tilting); }
             break;
         case Component::CannonPhase::Tilting:
-            run.tilt = glm::min(cannon.tiltDegrees, run.tilt + cannon.tiltSpeed * dt);
+            run.tilt = TiltToward(run.tilt, fire, step);
             if (!bLoaded) { Enter(run, Component::CannonPhase::Returning); }
-            else if (run.tilt >= cannon.tiltDegrees) { Enter(run, Component::CannonPhase::Aimed); }
+            else if (run.tilt == fire) { Enter(run, Component::CannonPhase::Aimed); }
             break;
         case Component::CannonPhase::Aimed:
             if (!bLoaded) { Enter(run, Component::CannonPhase::Returning); }
@@ -268,8 +288,8 @@ static void UpdateCannon(Engine::EngineState* state, Engine::SystemRegistry& reg
             if (run.phaseTime >= cannon.returnDelay) { Enter(run, Component::CannonPhase::Returning); }
             break;
         case Component::CannonPhase::Returning:
-            run.tilt = glm::max(0.0f, run.tilt - cannon.tiltSpeed * dt);
-            if (run.tilt <= 0.0f) { Enter(run, Component::CannonPhase::Idle); }
+            run.tilt = TiltToward(run.tilt, rest, step);
+            if (run.tilt == rest) { Enter(run, Component::CannonPhase::Idle); }
             break;
     }
     if (bLoaded && (run.phase == Component::CannonPhase::Tilting || run.phase == Component::CannonPhase::Aimed)) {
@@ -293,7 +313,7 @@ void UpdateLaunchers(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     for (const auto& [entity, cannon] : registry.View<Component::CannonComponent>().each()) {
         Component::CannonRuntime* existing = registry.TryGetMut<Component::CannonRuntime>(entity);
         Component::CannonRuntime added{};
-        UpdateCannon(state, registry, entity, cannon, existing ? *existing : added, ball, dt);
+        UpdateCannon(state, registry, entity, cannon, existing ? *existing : added, ball, dt, !existing);
         if (!existing) { registry.Set<Component::CannonRuntime>(entity, added); }
     }
 }
