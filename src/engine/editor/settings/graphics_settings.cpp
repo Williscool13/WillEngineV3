@@ -474,6 +474,7 @@ void DrawProjectConfigWindow(Engine::EngineContext* ctx, Engine::EngineState* st
             if (Widgets::SliderInt("##fps_cap", &state->projectConfig.frameLimitTarget, 15, 240)) { changed = true; }
         }
         if (Widgets::SliderFloat("Render Resolution##graphics", &state->projectConfig.resolutionScale, 0.33f, 1.0f, {.format = "%.3f", .commitOnRelease = true})) { changed = true; }
+        if (ImGui::Checkbox("Volumetrics", &state->projectConfig.bVolumetrics)) { changed = true; }
 
         const char* aaModes[] = {"None", "SMAA (reference)", "TAA (reference)", "SMAA T2X (reference)", "Naive TAA (reference)", "Donut TAA (reference)", "FSR 2"};
         int currentAA = static_cast<int>(state->lighting.aaConfig.mode);
