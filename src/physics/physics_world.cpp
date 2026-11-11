@@ -204,7 +204,20 @@ void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const 
         physicsSystem.DrawBodies(settings, debugRenderer, nullptr);
     }
     for (const ConstraintEntry& entry : constraints) {
-        if (entry.constraint && entry.bDebugDraw) { entry.constraint->DrawConstraint(debugRenderer); }
+        const JPH::TwoBodyConstraint* constraint = entry.constraint.GetPtr();
+        if (!constraint || !entry.bDebugDraw) { continue; }
+        if (constraint->GetSubType() != JPH::EConstraintSubType::Fixed) {
+            constraint->DrawConstraint(debugRenderer);
+            continue;
+        }
+        const JPH::Body* body1 = constraint->GetBody1();
+        const JPH::Body* body2 = constraint->GetBody2();
+        if (body1 != &JPH::Body::sFixedToWorld) {
+            debugRenderer->DrawLine(body1->GetCenterOfMassPosition(), body1->GetCenterOfMassTransform() * constraint->GetConstraintToBody1Matrix().GetTranslation(), JPH::Color::sGreen);
+        }
+        if (body2 != &JPH::Body::sFixedToWorld) {
+            debugRenderer->DrawLine(body2->GetCenterOfMassPosition(), body2->GetCenterOfMassTransform() * constraint->GetConstraintToBody2Matrix().GetTranslation(), JPH::Color::sBlue);
+        }
     }
 #endif
 }
