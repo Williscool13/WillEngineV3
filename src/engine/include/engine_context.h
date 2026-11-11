@@ -80,6 +80,7 @@ class IAssetLoader;
 class SystemGraph;
 class SystemRegistry;
 class WillEngine;
+struct GameAPI;
 }
 
 struct ImGuiContext;
@@ -299,6 +300,7 @@ struct EngineContext
 
     enki::TaskScheduler* scheduler{nullptr};
     SystemGraph* systemGraph{nullptr};
+    const GameAPI* gameApi{nullptr};
     Core::MemoryManager* memoryManager{nullptr};
     Core::VirtualArena gameplayArena{};
     Core::VirtualArena editorArena{};
@@ -323,6 +325,7 @@ struct EngineContext
     bool bImguiKeyboardCaptured = false;
     bool bImguiMouseCaptured = false;
     bool bImGuiWantsTextInput = false;
+    bool bDrawGameImgui = false;
     uint64_t lastKnownStableIdUnderCursor{0};
     // ImGui texture preview (routed through engine DLL where Vulkan fn ptrs are loaded) handles are opaque uint64_t (VkSampler, VkImageView, VkDescriptorSet)
     Core::InlineFunction<uint64_t(uint64_t, uint64_t)> addImguiTextureFn;

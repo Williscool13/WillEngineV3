@@ -18,6 +18,7 @@ inline const Engine::ActionHandle ACTION_LOOK_GAMEPAD{"Look_Gamepad"_sid.id};
 inline const Engine::ActionHandle ACTION_DEBUG_PLAY_MUSIC{"Debug_PlayMusic"_sid.id};
 inline const Engine::ActionHandle ACTION_DEBUG_MUSIC_VOL_LOW{"Debug_MusicVolLow"_sid.id};
 inline const Engine::ActionHandle ACTION_DEBUG_MUSIC_VOL_FULL{"Debug_MusicVolFull"_sid.id};
+inline const Engine::ActionHandle ACTION_DEBUG_MENU{"Debug_Menu"_sid.id};
 } // Game::Actions
 
 #endif //WILL_ENGINE_GAME_ACTIONS_H

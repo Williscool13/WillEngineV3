@@ -224,7 +224,7 @@ FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Render::FrameBuffer& 
         .viewFamily = viewFamily,
         .frameIndex = frameIndex,
         .renderExtent = renderExtents->GetScaledExtent(),
-        .outputExtent = renderExtents->GetViewportExtent(),
+        .outputExtent = renderExtents->GetOutputExtent(),
     };
     ctx.postAaExtent = ctx.renderExtent;
     ctx.displayAspect = static_cast<float>(ctx.outputExtent.width) / static_cast<float>(ctx.outputExtent.height);

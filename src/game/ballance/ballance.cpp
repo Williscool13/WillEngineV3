@@ -284,6 +284,9 @@ void PrepareFrame(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
 {
 #ifdef WDEBUG
     DebugRender(ctx, state, registry);
+#if !WILL_EDITOR
+    DrawDebugMenu(ctx, state, registry);
+#endif
 #endif
 }
 

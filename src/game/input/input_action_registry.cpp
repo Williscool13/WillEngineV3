@@ -17,6 +17,7 @@ void RegisterInputActions(Engine::InputState& input)
     AddDefaultAllContexts(input, ORIGIN, Game::Actions::ACTION_DEBUG_PLAY_MUSIC, BindingSource::FromKey(Key::M));
     AddDefaultAllContexts(input, ORIGIN, Game::Actions::ACTION_DEBUG_MUSIC_VOL_LOW, BindingSource::FromKey(Key::N));
     AddDefaultAllContexts(input, ORIGIN, Game::Actions::ACTION_DEBUG_MUSIC_VOL_FULL, BindingSource::FromKey(Key::B));
+    AddDefaultAllContexts(input, ORIGIN, Game::Actions::ACTION_DEBUG_MENU, BindingSource::FromKey(Key::D));
 
     AddDefaultComposite2D(input, ORIGIN, Game::Actions::ACTION_MOVE, InputContext::Gameplay, {
         BindingSource::FromKey(Key::W),

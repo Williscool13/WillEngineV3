@@ -26,6 +26,7 @@ using GameUnloadFunc = void(*)(Engine::EngineContext*, Engine::EngineState*);
 using GameHotReloadSaveFunc = void(*)(Engine::EngineContext*, Engine::EngineState*);
 using GameHotReloadLoadFunc = void(*)(Engine::EngineContext*, Engine::EngineState*);
 using GameShutdownFunc = void(*)(Engine::EngineContext*, Engine::EngineState*);
+using GameDrawGameplayWindowFunc = void(*)(Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry&);
 
 size_t StubGetStateSize();
 
@@ -43,6 +44,8 @@ void StubUnload(Engine::EngineContext* ctx, Engine::EngineState* state);
 
 void StubShutdown(Engine::EngineContext* ctx, Engine::EngineState* state);
 
+void StubDrawGameplayWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
 struct GameAPI
 {
     GameGetStateSizeFunc gameGetStateSize;
@@ -55,6 +58,7 @@ struct GameAPI
     GameShutdownFunc gameShutdown;
     GameHotReloadSaveFunc gameHotReloadSave;
     GameHotReloadLoadFunc gameHotReloadLoad;
+    GameDrawGameplayWindowFunc gameDrawGameplayWindow;
 
     void Stub()
     {
@@ -68,6 +72,7 @@ struct GameAPI
         gameShutdown = StubShutdown;
         gameHotReloadSave = StubUnload;
         gameHotReloadLoad = StubLoad;
+        gameDrawGameplayWindow = StubDrawGameplayWindow;
     }
 };
 } // Engine
@@ -156,6 +161,14 @@ GAME_API void GameHotReloadSave(Engine::EngineContext* ctx, Engine::EngineState*
  * @param state
  */
 GAME_API void GameHotReloadLoad(Engine::EngineContext* ctx, Engine::EngineState* state);
+
+/**
+ * Called by the editor between its Gameplay window's ImGui::Begin and ImGui::End
+ * @param ctx
+ * @param state
+ * @param registry
+ */
+GAME_API void GameDrawGameplayWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 }
 
 #endif // WILL_ENGINE_GAME_INTERFACE_H

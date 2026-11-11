@@ -39,7 +39,11 @@ public:
     [[nodiscard]] glm::vec3 GetLinearVelocity(Engine::SystemRegistry& registry) const;
     [[nodiscard]] bool IsGrounded() const;
     [[nodiscard]] float GetRadius() const { return sphereRadius; }
-    void SetAirJumps(uint32_t count) { airJumpsUnlocked = count; }
+    void SetAirJumps(uint32_t count)
+    {
+        airJumpsUnlocked = count;
+        airJumpsLeft = count;
+    }
     [[nodiscard]] uint32_t GetAirJumps() const { return airJumpsUnlocked; }
 
 private:

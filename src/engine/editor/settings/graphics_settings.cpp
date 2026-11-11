@@ -29,6 +29,7 @@
 #include "physics/physics_world.h"
 #include "engine/engine_api.h"
 #include "engine/profiles/profile_library.h"
+#include "engine/editor/open_assets.h"
 #include "render/passes/ddgi_passes.h"
 #include "render/shaders/lights_interop.h"
 #include "render/shaders/reflection_interop.h"
@@ -183,6 +184,7 @@ static void HandleLightingSectionAction(Engine::EngineState* state, const Widget
         LightingBundle bundle = lightingBaseline.bundle;
         Engine::Profiles::LoadLightingProfile(name, bundle);
         copy(Engine::Profiles::CaptureLightingProfile(*state), bundle);
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
         if (Engine::Profiles::SaveLightingProfile(name, bundle, state->allocator)) {
             lightingBaseline.bundle = bundle;
         }
@@ -199,6 +201,7 @@ static void SaveLightingTab(Engine::EngineState* state)
     Engine::ProjectConfig& cfg = state->projectConfig;
     if (!cfg.activeLightingProfile.IsEmpty()) {
         const LightingBundle bundle = Engine::Profiles::CaptureLightingProfile(*state);
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
         if (Engine::Profiles::SaveLightingProfile(cfg.activeLightingProfile.c_str(), bundle, state->allocator)) {
             lightingBaseline.bundle = bundle;
             lightingBaseline.name = cfg.activeLightingProfile;
@@ -229,6 +232,45 @@ static void RefreshPostProcessBaseline(Engine::EngineState* state)
     if (name.IsEmpty()) { return; }
     postProcessBaseline.config = state->lighting.postProcess;
     postProcessBaseline.bValid = Engine::Profiles::LoadPostProcessProfile(name.c_str(), postProcessBaseline.config);
+}
+
+bool IsLightingProfileUnsaved(Engine::EngineState* state)
+{
+    RefreshLightingBaseline(state);
+    return lightingBaseline.bValid && !(Engine::Profiles::CaptureLightingProfile(*state) == lightingBaseline.bundle);
+}
+
+bool IsPostProcessProfileUnsaved(Engine::EngineState* state)
+{
+    RefreshPostProcessBaseline(state);
+    return postProcessBaseline.bValid && !(state->lighting.postProcess == postProcessBaseline.config);
+}
+
+ProfileDiskSync SyncLightingProfileFromDisk(Engine::EngineState* state)
+{
+    RefreshLightingBaseline(state);
+    if (!lightingBaseline.bValid) { return ProfileDiskSync::Unreadable; }
+    LightingBundle disk = lightingBaseline.bundle;
+    if (!Engine::Profiles::LoadLightingProfile(lightingBaseline.name.c_str(), disk)) { return ProfileDiskSync::Unreadable; }
+    if (disk == lightingBaseline.bundle) { return ProfileDiskSync::Unchanged; }
+    if (IsLightingProfileUnsaved(state)) { return ProfileDiskSync::Conflict; }
+    Engine::Profiles::ApplyLightingProfile(*state, disk);
+    lightingBaseline.bundle = disk;
+    state->requests.RequestRenderReset(Render::RenderReset::Flush);
+    return ProfileDiskSync::Applied;
+}
+
+ProfileDiskSync SyncPostProcessProfileFromDisk(Engine::EngineState* state)
+{
+    RefreshPostProcessBaseline(state);
+    if (!postProcessBaseline.bValid) { return ProfileDiskSync::Unreadable; }
+    Render::PostProcessConfiguration disk = postProcessBaseline.config;
+    if (!Engine::Profiles::LoadPostProcessProfile(postProcessBaseline.name.c_str(), disk)) { return ProfileDiskSync::Unreadable; }
+    if (disk == postProcessBaseline.config) { return ProfileDiskSync::Unchanged; }
+    if (IsPostProcessProfileUnsaved(state)) { return ProfileDiskSync::Conflict; }
+    state->lighting.postProcess = disk;
+    postProcessBaseline.config = disk;
+    return ProfileDiskSync::Applied;
 }
 
 static void CopyExposureSection(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to)
@@ -352,6 +394,7 @@ static void HandlePostProcessSectionAction(Engine::EngineState* state, const Wid
         Render::PostProcessConfiguration config = postProcessBaseline.config;
         Engine::Profiles::LoadPostProcessProfile(name, config);
         copy(state->lighting.postProcess, config);
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
         if (Engine::Profiles::SavePostProcessProfile(name, config, state->allocator)) {
             postProcessBaseline.config = config;
         }
@@ -365,6 +408,7 @@ static void SavePostProcessTab(Engine::EngineState* state)
 {
     Engine::ProjectConfig& cfg = state->projectConfig;
     if (!cfg.activePostProcessProfile.IsEmpty()) {
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
         if (Engine::Profiles::SavePostProcessProfile(cfg.activePostProcessProfile.c_str(), state->lighting.postProcess, state->allocator)) {
             postProcessBaseline.config = state->lighting.postProcess;
             postProcessBaseline.name = cfg.activePostProcessProfile;
@@ -398,6 +442,7 @@ static void DrawLightingProfiles(Engine::EngineState* state)
     ImGui::SameLine();
     ImGui::BeginDisabled(cfg.activeLightingProfile.IsEmpty());
     if (ImGui::Button("Delete##lightingprofile")) {
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
         Engine::Profiles::DeleteLightingProfile(cfg.activeLightingProfile.c_str());
         cfg.activeLightingProfile = Core::InlineString<64>();
         Engine::WriteProjectConfig(cfg, state->allocator);
@@ -409,6 +454,7 @@ static void DrawLightingProfiles(Engine::EngineState* state)
     ImGui::InputText("##lightingnewname", lightingNewName, sizeof(lightingNewName));
     ImGui::SameLine();
     if (ImGui::Button("Save As##lightingprofile") && lightingNewName[0] != '\0') {
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
         Engine::Profiles::SaveLightingProfile(lightingNewName, Engine::Profiles::CaptureLightingProfile(*state), state->allocator);
         cfg.activeLightingProfile = Core::InlineString<64>(lightingNewName);
         lightingBaseline.bValid = false;
@@ -437,6 +483,7 @@ static void DrawPostProcessProfiles(Engine::EngineState* state)
     ImGui::SameLine();
     ImGui::BeginDisabled(cfg.activePostProcessProfile.IsEmpty());
     if (ImGui::Button("Delete##ppprofile")) {
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
         Engine::Profiles::DeletePostProcessProfile(cfg.activePostProcessProfile.c_str());
         cfg.activePostProcessProfile = Core::InlineString<64>();
         Engine::WriteProjectConfig(cfg, state->allocator);
@@ -448,6 +495,7 @@ static void DrawPostProcessProfiles(Engine::EngineState* state)
     ImGui::InputText("##ppnewname", ppNewName, sizeof(ppNewName));
     ImGui::SameLine();
     if (ImGui::Button("Save As##ppprofile") && ppNewName[0] != '\0') {
+        Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
         Engine::Profiles::SavePostProcessProfile(ppNewName, state->lighting.postProcess, state->allocator);
         cfg.activePostProcessProfile = Core::InlineString<64>(ppNewName);
         postProcessBaseline.bValid = false;

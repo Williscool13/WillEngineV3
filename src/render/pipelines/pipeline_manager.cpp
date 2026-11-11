@@ -323,6 +323,7 @@ void PipelineManager::HandlePipelineCompletion(PipelineData& pipeline, bool bSuc
     }
     else {
         LOG_ERROR(Renderer, "Pipeline '{}' async load failed", pipeline.pipelineId.ToString());
+        failedPipelineQueue.enqueue(pipeline.pipelineId);
         pipeline.loadingEntry = {};
         pipeline.bLoading = false;
     }

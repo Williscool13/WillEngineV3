@@ -29,6 +29,7 @@ void DebugApplyGroundForces(Engine::EngineContext* ctx, Engine::EngineState* sta
 
 #ifdef WDEBUG
 void DebugRender(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+void DrawDebugMenu(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 #endif
 } // Ballance
 

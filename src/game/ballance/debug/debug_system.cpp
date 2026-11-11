@@ -19,10 +19,31 @@
 #include "physics/physics_world.h"
 #include "platform/paths.h"
 
+#ifdef WDEBUG
+#include <algorithm>
+#include <cstring>
+
+#include "imgui.h"
+
+#include "core/containers/arena_fixed_vector.h"
+#include "engine/input/engine_actions.h"
+#include "game/ballance/state.h"
+#include "game/ballance/breakable/breakable_component.h"
+#include "game/ballance/breakable/breakable_systems.h"
+#include "game/ballance/sequence/sequence_component.h"
+#endif
+
 namespace Ballance
 {
+#ifdef WDEBUG
+static void UpdateDebugMenu(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+#endif
+
 void DebugUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+#ifdef WDEBUG
+    UpdateDebugMenu(ctx, state, registry);
+#endif
     if (state->input.GetActionState(Game::Actions::ACTION_DEBUG_PLAY_MUSIC).pressed) {
         auto musicPath = Platform::GetAssetPath() / "audio/the_entertainer.ogg";
         auto _musicPath = Core::Path(musicPath);
@@ -98,6 +119,150 @@ void DebugRender(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
             break;
         }
     }
+}
+#endif
+
+#ifdef WDEBUG
+static constexpr const char* E_STOP_SEQUENCE = "Pillar Hall E-Stop";
+
+static bool MatchesFilter(const char* name, const char* filter)
+{
+    return filter[0] == '\0' || std::strstr(name, filter) != nullptr;
+}
+
+static void DrawPlayerSection(State* gameState)
+{
+    ImGui::SeparatorText("Player");
+    PhysicsCharacter* character = gameState->playerController.GetCharacter();
+    if (!character) {
+        ImGui::TextDisabled("No player (Play only)");
+        return;
+    }
+    int32_t airJumps = static_cast<int32_t>(character->GetAirJumps());
+    if (ImGui::InputInt("Air jumps", &airJumps)) {
+        character->SetAirJumps(static_cast<uint32_t>(std::max(airJumps, 0)));
+    }
+}
+
+static void DrawSequenceSection(DebugMenuState& menu, Engine::SystemRegistry& registry)
+{
+    ImGui::SeparatorText("Pillar Hall");
+    for (const auto& [entity, sequence, name] : registry.View<Component::SequenceComponent, Component::NameComponent>().each()) {
+        if (std::strcmp(name.name.c_str(), E_STOP_SEQUENCE) != 0) { continue; }
+        const auto* run = registry.TryGet<Component::SequenceRuntime>(entity);
+        const bool bSpent = run && sequence.bOnce && run->bPlayed;
+        ImGui::BeginDisabled(bSpent || (run && run->bPlaying));
+        if (ImGui::Button("Press E-Stop")) { menu.pendingSequence = entity; }
+        ImGui::EndDisabled();
+        if (run && (run->bPlaying || bSpent)) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", run->bPlaying ? "playing" : "done");
+        }
+        return;
+    }
+    ImGui::TextDisabled("No %s sequence loaded", E_STOP_SEQUENCE);
+}
+
+static void DrawBreakableSection(DebugMenuState& menu, Engine::SystemRegistry& registry)
+{
+    ImGui::SeparatorText("Breakables");
+    ImGui::InputText("Filter", menu.breakFilter, sizeof(menu.breakFilter));
+    if (ImGui::Button("Break all matching")) { menu.bPendingBreakMatching = true; }
+    if (ImGui::BeginChild("##breakables", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders)) {
+        for (const auto& [entity, breakable, name] : registry.View<Component::BreakableComponent, Component::NameComponent>().each()) {
+            if (!MatchesFilter(name.name.c_str(), menu.breakFilter)) { continue; }
+            ImGui::PushID(static_cast<int32_t>(entt::to_integral(entity)));
+            if (ImGui::SmallButton("Break")) { menu.pendingBreak = entity; }
+            ImGui::SameLine();
+            ImGui::TextUnformatted(name.name.c_str());
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+}
+
+static void DrawDebugMenuSections(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    State* gameState = ctx->GetGameState<State>();
+    if (!Engine::IsRunning(state)) {
+        ImGui::TextDisabled("Debug actions need Play or Simulate");
+        return;
+    }
+    DrawPlayerSection(gameState);
+    DrawSequenceSection(gameState->debugMenu, registry);
+    DrawBreakableSection(gameState->debugMenu, registry);
+}
+
+void DrawDebugMenu(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+#if WILL_EDITOR
+    DrawDebugMenuSections(ctx, state, registry);
+#else
+    DebugMenuState& menu = ctx->GetGameState<State>()->debugMenu;
+    if (!menu.bOpen) { return; }
+    ImGui::SetNextWindowPos(ImVec2(24.0f, 24.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(340.0f, 420.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Ballance Debug", &menu.bOpen)) {
+        DrawDebugMenuSections(ctx, state, registry);
+    }
+    ImGui::End();
+#endif
+}
+
+#if !WILL_EDITOR
+static void ToggleDebugMenuWindow(Engine::EngineContext* ctx, Engine::EngineState* state, DebugMenuState& menu)
+{
+    const Engine::InputState& input = state->input;
+    if (input.GetActionState(Engine::Actions::ACTION_MODIFIER_CTRL).down && input.GetActionState(Engine::Actions::ACTION_MODIFIER_SHIFT).down &&
+        input.GetActionState(Game::Actions::ACTION_DEBUG_MENU).pressed) {
+        menu.bOpen = !menu.bOpen;
+    }
+    if (menu.bOpen == menu.bShown) { return; }
+    menu.bShown = menu.bOpen;
+    ctx->bDrawGameImgui = menu.bOpen;
+    if (menu.bOpen) {
+        menu.prevContext = state->inputContext;
+        state->inputContext = Engine::InputContext::Menu;
+        ctx->setCursorHiddenFn(false);
+    }
+    else if (state->inputContext == Engine::InputContext::Menu) {
+        state->inputContext = menu.prevContext;
+        ctx->setCursorHiddenFn(menu.prevContext == Engine::InputContext::Gameplay);
+    }
+}
+#endif
+
+static void ApplyDebugMenuClicks(Engine::EngineContext* ctx, DebugMenuState& menu, Engine::SystemRegistry& registry)
+{
+    if (menu.pendingSequence != entt::null && registry.Valid(menu.pendingSequence)) {
+        registry.Set<Component::SequencePlayRequest>(menu.pendingSequence);
+    }
+    if (menu.pendingBreak != entt::null && registry.Valid(menu.pendingBreak)) {
+        Break(ctx, menu.pendingBreak, registry);
+    }
+    if (menu.bPendingBreakMatching) {
+        auto view = registry.View<Component::BreakableComponent>();
+        auto matching = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), std::max(view.size(), size_t{1}));
+        for (const entt::entity entity : view) {
+            const auto* name = registry.TryGet<Component::NameComponent>(entity);
+            if (name && MatchesFilter(name->name.c_str(), menu.breakFilter)) { matching.PushBack(entity); }
+        }
+        for (const entt::entity entity : matching) {
+            Break(ctx, entity, registry);
+        }
+    }
+}
+
+static void UpdateDebugMenu(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    DebugMenuState& menu = ctx->GetGameState<State>()->debugMenu;
+#if !WILL_EDITOR
+    ToggleDebugMenuWindow(ctx, state, menu);
+#endif
+    if (Engine::IsRunning(state)) { ApplyDebugMenuClicks(ctx, menu, registry); }
+    menu.pendingSequence = entt::null;
+    menu.pendingBreak = entt::null;
+    menu.bPendingBreakMatching = false;
 }
 #endif
 } // Ballance

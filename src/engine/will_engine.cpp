@@ -613,6 +613,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->services.physicsWorld = physicsWorld;
         engineContext->scheduler = scheduler;
         engineContext->systemGraph = &systemGraph;
+        engineContext->gameApi = &gameFunctions;
         systemGraph.SetDumpSink(&SystemGraphDumpSink);
         systemGraph.SetDotSink(&SystemGraphDotSink);
         systemGraph.SetAllocator(&memoryManager.General());
@@ -694,6 +695,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         gameFunctions.gameShutdown = &GameShutdown;
         gameFunctions.gameHotReloadSave = &GameHotReloadSave;
         gameFunctions.gameHotReloadLoad = &GameHotReloadLoad;
+        gameFunctions.gameDrawGameplayWindow = &GameDrawGameplayWindow;
 #else
         if (gameDll.Load("game.dll", "game_temp.dll")) {
             engineContext->bGameLoaded = true;
@@ -707,6 +709,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
             gameFunctions.gameShutdown = gameDll.GetFunction<Engine::GameShutdownFunc>("GameShutdown");
             gameFunctions.gameHotReloadSave = gameDll.GetFunction<Engine::GameHotReloadSaveFunc>("GameHotReloadSave");
             gameFunctions.gameHotReloadLoad = gameDll.GetFunction<Engine::GameHotReloadLoadFunc>("GameHotReloadLoad");
+            gameFunctions.gameDrawGameplayWindow = gameDll.GetFunction<Engine::GameDrawGameplayWindowFunc>("GameDrawGameplayWindow");
         }
         else {
             LOG_WARN(Engine, "game.dll failed to load; running with the stub game");
@@ -813,6 +816,7 @@ void WillEngine::HotReloadGame()
             gameFunctions.gameShutdown = gameDll.GetFunction<Engine::GameShutdownFunc>("GameShutdown");
             gameFunctions.gameHotReloadSave = gameDll.GetFunction<Engine::GameHotReloadSaveFunc>("GameHotReloadSave");
             gameFunctions.gameHotReloadLoad = gameDll.GetFunction<Engine::GameHotReloadLoadFunc>("GameHotReloadLoad");
+            gameFunctions.gameDrawGameplayWindow = gameDll.GetFunction<Engine::GameDrawGameplayWindowFunc>("GameDrawGameplayWindow");
             break;
         case Platform::DllLoadResponse::FailedToLoad:
             gameFunctions.Stub();
@@ -2053,7 +2057,7 @@ void WillEngine::EngineThreadMain()
                 currentFrameBuffer->currentFrameBuffer = engineRenderSynchronization->currentRenderFrame;
                 currentFrameBuffer->bLogRDG = bLogRDG || engineState->requests.bLogRDG;
                 engineState->requests.bLogRDG = false;
-                currentFrameBuffer->bDrawImgui = bDrawImgui;
+                currentFrameBuffer->bDrawImgui = bDrawImgui || engineContext->bDrawGameImgui;
 
                 engineRenderSynchronization->renderFrameBuffer[engineRenderSynchronization->currentRenderFrame] = engineRenderSynchronization->currentFrameBufferIndex;
 

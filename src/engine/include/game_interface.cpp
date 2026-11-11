@@ -34,6 +34,11 @@ void StubPrepareFrame(Engine::EngineContext* ctx, Engine::EngineState* state)
 
 }
 
+void StubDrawGameplayWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+
+}
+
 void StubEndFrame(Engine::EngineContext* ctx, Engine::EngineState* state)
 {
 

@@ -34,6 +34,7 @@
 #include "core/containers/arena_array.h"
 #include "core/containers/arena_fixed_vector.h"
 #include "engine/include/engine_context.h"
+#include "engine/include/game_interface.h"
 #include "engine/input/input_frame.h"
 #include "core/math/constants.h"
 #include "core/math/euler.h"
@@ -63,7 +64,7 @@ static bool HandleViewportSelection(Engine::EngineContext* ctx, Engine::EngineSt
 
 static void HandleEditorHotkeys(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
-static void DrawGameplayWindow(Engine::EngineState* state);
+static void DrawGameplayWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 static void DrawViewManipulatorAndOverlay(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
@@ -640,7 +641,7 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
     }
     {
         ZoneScopedN("DrawGameplayWindow");
-        DrawGameplayWindow(state);
+        DrawGameplayWindow(ctx, state, registry);
     }
 
     ImGuizmo::SetOrthographic(false);
@@ -959,7 +960,7 @@ static void DrawScreenFadeConfig(Render::ScreenFadeState& fade)
     }
 }
 
-static void DrawGameplayWindow(Engine::EngineState* state)
+static void DrawGameplayWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_GAMEPLAY];
     if (!bOpen) { return; }
@@ -971,6 +972,8 @@ static void DrawGameplayWindow(Engine::EngineState* state)
         else {
             ImGui::TextDisabled("Not playing");
         }
+
+        ctx->gameApi->gameDrawGameplayWindow(ctx, state, registry);
 
         ImGui::SeparatorText("Screen Fade");
         DrawScreenFadeConfig(state->screenFade);

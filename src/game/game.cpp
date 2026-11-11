@@ -24,6 +24,7 @@
 #include "logging/game_log_category.h"
 #include "ballance/ballance.h"
 #include "ballance/state.h"
+#include "ballance/debug/debug_system.h"
 #include "clay/clay.h"
 
 extern "C"
@@ -92,6 +93,13 @@ GAME_API void GamePrepareFrame(Engine::EngineContext* ctx, Engine::EngineState* 
 
 GAME_API void GameEndFrame(Engine::EngineContext* ctx, Engine::EngineState* state)
 {
+}
+
+GAME_API void GameDrawGameplayWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+#if defined(WDEBUG) && WILL_EDITOR
+    Ballance::DrawDebugMenu(ctx, state, registry);
+#endif
 }
 
 GAME_API void GameUnload(Engine::EngineContext* ctx, Engine::EngineState* state)
