@@ -418,7 +418,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
     }
 
     const uint32_t instanceCount = viewFamily.renderables.instanceCount;
-    auto lodBias = static_cast<int32_t>(LOD_BIAS);
+    const int32_t lodBias = debug.lodBias;
     auto highestMeshletCount = bufferSizes.geometryCull.visibleMeshletUpperBound;
 
     const StringID visBitsId = "instance_vis_bits"_sid;

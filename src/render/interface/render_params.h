@@ -621,6 +621,7 @@ struct DebugRenderParams
     bool bCullMeshletFrustum{true};
     bool bCullMeshletCone{true};
     bool bCullMeshletContribution{true};
+    int32_t lodBias{0};
 };
 } // Render
 

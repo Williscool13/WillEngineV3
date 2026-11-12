@@ -191,6 +191,7 @@ SHADER_PUBLIC SHADER_CONST uint32_t DEFORM_INDEX_NONE = 0xFFFFFFFFu;
 SHADER_PUBLIC SHADER_CONST uint32_t MAX_DEFORM_SLOTS = 4096;
 SHADER_PUBLIC SHADER_CONST uint32_t MAX_DEFORM_VERTICES = 1048576;
 SHADER_PUBLIC SHADER_CONST uint32_t DEFORM_VERTEX_VERSIONS = 4;
+SHADER_PUBLIC SHADER_CONST uint32_t MAX_DEFORM_POSE_JOINTS = 65536;
 
 SHADER_PUBLIC struct DeformedVertex
 {
@@ -199,6 +200,12 @@ SHADER_PUBLIC struct DeformedVertex
     SHADER_PUBLIC float positionZ;
     SHADER_PUBLIC uint32_t normal; // octahedral, snorm16x2
     SHADER_PUBLIC uint32_t tangent; // octahedral, snorm16x2
+};
+
+SHADER_PUBLIC struct DeformJoint
+{
+    SHADER_PUBLIC float4 position; // w: arc length from the first joint
+    SHADER_PUBLIC float4 rotation; // quaternion xyzw, template +Y to the rope direction
 };
 
 /**

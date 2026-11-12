@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "core/containers/heap_array.h"
+#include "core/containers/span.h"
 #include "core/containers/vector.h"
 #include "core/memory/dirty_bits.h"
 #include "core/memory/range_allocator.h"
@@ -26,6 +27,7 @@ public:
     static constexpr const char* COMPONENT_NAME = "DeformStore";
 
     static constexpr uint32_t INVALID_SLOT = ~0u;
+    static constexpr uint32_t INVALID_POSE = ~0u;
     static constexpr uint32_t REUSE_DELAY_FRAMES = DEFORM_VERTEX_VERSIONS;
 
     void Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::TlsfAllocator* alloc, Core::AllocTag tag = Core::AllocTag::RenderMesh);
@@ -41,6 +43,15 @@ public:
     void Settle(uint32_t slot);
 
     void SetBounds(uint32_t slot, const Vec4& sphere, const Vec3& boxMin, const Vec3& boxMax);
+
+    uint32_t PushPose(Core::Span<const DeformJoint> joints);
+
+    [[nodiscard]] Core::Span<const DeformJoint> Poses() const { return {poses_.Data(), poses_.Size()}; }
+    void ClearPoses()
+    {
+        poses_.Clear();
+        bPoseOverflowLogged_ = false;
+    }
 
     [[nodiscard]] const DeformedGeometry& GetGeometry(uint32_t slot) const { return rows_[slot]; }
     [[nodiscard]] const DeformedGeometry* Geometries() const { return rows_.Data(); }
@@ -86,6 +97,8 @@ private:
     Core::HeapArray<SlotInfo> infos_{};
     Core::DirtyBits dirty_{};
     Core::Vector<PendingFree> pendingFrees_{};
+    Core::Vector<DeformJoint> poses_{};
+    bool bPoseOverflowLogged_{false};
     uint64_t frame_{0};
 };
 } // Engine

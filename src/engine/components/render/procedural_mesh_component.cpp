@@ -148,6 +148,18 @@ void Component::ProceduralMeshComponent::OnEditCommit(Engine::EngineContext* ctx
     RecreateProceduralMesh(registry.GetMut<ProceduralMeshComponent>(entity), registry, entity);
 }
 
+static constexpr const char* gShapeNames[] = {
+    "", "Staircase", "Box", "Cylinder", "Capsule", "Torus", "Arch", "Wedge", "Cone", "Door", "Plane", "Sphere", "Subdivided Sphere", "Hemisphere", "Pipe", "Tetrahedron", "Octahedron",
+    "Icosahedron", "Dodecahedron", "Klein Bottle", "Trefoil Knot", "Curved Ramp", "Bowl", "Spiral Staircase", "Ring", "Wall", "Lattice", "Corrugated Panel", "Terrace", "Pyramid",
+    "Slanted Beam", "Pilaster", "Coffered Slab", "Tube"
+};
+static_assert(std::size(gShapeNames) == std::variant_size_v<Assets::ProceduralParams>);
+
+const char* Component::ProceduralShapeName(size_t index)
+{
+    return index < std::size(gShapeNames) ? gShapeNames[index] : "";
+}
+
 template<size_t... I>
 static Assets::ProceduralParams DefaultProceduralParams(size_t index, std::index_sequence<I...>)
 {
@@ -344,16 +356,10 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
             edit.ForEachTarget<ProceduralMeshComponent>([&registry](entt::entity e) { registry.Set<ProceduralMeshLoadingFlag>(e); });
         }
 
-        static constexpr const char* shapeNames[] = {
-            "", "Staircase", "Box", "Cylinder", "Capsule", "Torus", "Arch", "Wedge", "Cone", "Door", "Plane", "Sphere", "Subdivided Sphere", "Hemisphere", "Pipe", "Tetrahedron", "Octahedron",
-            "Icosahedron", "Dodecahedron", "Klein Bottle", "Trefoil Knot", "Curved Ramp", "Bowl", "Spiral Staircase", "Ring", "Wall", "Lattice", "Corrugated Panel", "Terrace", "Pyramid",
-            "Slanted Beam", "Pilaster", "Coffered Slab"
-        };
-        static_assert(std::size(shapeNames) == std::variant_size_v<Assets::ProceduralParams>);
         const size_t shapeIndex = component.params.index();
-        if (ImGui::BeginCombo("Shape", shapeNames[shapeIndex])) {
-            for (size_t i = 1; i < std::size(shapeNames); ++i) {
-                if (ImGui::Selectable(shapeNames[i], i == shapeIndex) && i != shapeIndex) {
+        if (ImGui::BeginCombo("Shape", gShapeNames[shapeIndex])) {
+            for (size_t i = 1; i < std::size(gShapeNames); ++i) {
+                if (ImGui::Selectable(gShapeNames[i], i == shapeIndex) && i != shapeIndex) {
                     component.params = DefaultProceduralParams(i, std::make_index_sequence<std::variant_size_v<Assets::ProceduralParams>>{});
                     bCommit = true;
                 }
@@ -1050,6 +1056,10 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                         dirty |= ImGui::IsItemDeactivatedAfterEdit();
                         if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Bends the slab across X into a barrel vault, beams inside; 0 = flat, 180 = half cylinder. Springing edges stay on y = 0"); }
                     }
+                }
+                else if constexpr (std::is_same_v<T, Assets::TubeParams>) {
+                    ImGui::DragInt("Links", &p.linkCount, 0.1f, 1, Assets::MAX_TUBE_LINKS);
+                    dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
             }, component.params);
 

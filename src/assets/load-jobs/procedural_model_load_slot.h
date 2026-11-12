@@ -8,6 +8,7 @@
 #include <TaskScheduler.h>
 
 #include "assets/asset_load_types.h"
+#include "assets/meshlet_lods.h"
 
 #include "core/containers/inline_function.h"
 #include "render/vulkan/vk_resources.h"
@@ -103,6 +104,8 @@ private:
 
     bool FinalizeGeometry(Core::Span<const Assets::FullVertex> vertices, Core::Span<const uint32_t> indices);
 
+    bool WriteSinglePrimitive(Core::Span<Assets::FullVertex> vertices, const MeshletLods& lods, uint32_t levelCount);
+
     struct ModuleGroupRange
     {
         uint32_t indexStart{0};
@@ -183,6 +186,7 @@ private:
     bool GenerateSlantedBeam(const Assets::SlantedBeamParams& p);
     bool GeneratePilaster(const Assets::PilasterParams& p);
     bool GenerateCofferedSlab(const Assets::CofferedSlabParams& p);
+    bool GenerateTube(const Assets::TubeParams& p);
     bool GenerateRepeated(Assets::ProceduralParams& params, const Assets::ProceduralRepeat& repeat);
 
     bool GenerateModule(const Assets::ModuleParams& p);

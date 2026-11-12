@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <entt/entt.hpp>
 
+#include "assets/asset_manager_types.h"
 #include "assets/ids/model_id.h"
 #include "core/containers/inline_vector.h"
 #include "core/types/math.h"
@@ -53,6 +54,7 @@ struct RopeRuntime
     Core::InlineVector<float, RopeComponent::MAX_LINKS> linkLengths;
     Physics::BodyHandle pinnedA;
     Physics::BodyHandle pinnedB;
+    Assets::StaticModelHandle templates[3]{};
     Vec3 lastA{0.0f};
     Vec3 lastB{0.0f};
     float lastLength{-1.0f};

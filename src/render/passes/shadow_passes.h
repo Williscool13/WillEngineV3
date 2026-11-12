@@ -33,6 +33,7 @@ RDGTexture SetupCSMDepth(RenderGraph& graph,
                          const SceneResources& scene,
                          RDGBuffer csmData,
                          uint32_t cascadeCount,
+                         int32_t lodBias,
                          uint32_t sceneIndex);
 
 /**
@@ -46,6 +47,7 @@ RDGTexture SetupLocalShadowDepth(RenderGraph& graph,
                                  const SceneBufferSizes& bufferSizes,
                                  const SceneResources& scene,
                                  glm::uvec2& liveAtlasExtent,
+                                 int32_t lodBias,
                                  uint32_t sceneIndex);
 
 /**

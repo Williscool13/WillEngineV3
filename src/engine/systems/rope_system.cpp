@@ -11,6 +11,7 @@
 
 #include "core/containers/arena_fixed_vector.h"
 #include "core/types/math.h"
+#include "engine/asset_loader.h"
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
 #include "engine/components/common_components.h"
@@ -19,6 +20,7 @@
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/rope_component.h"
 #include "engine/components/render/static_mesh_component.h"
+#include "engine/resources/model/deform_store.h"
 #include "engine/systems/command_queue.h"
 #include "engine/systems/scene_system.h"
 #include "physics/physics_world.h"
@@ -168,6 +170,35 @@ static uint32_t PlaceCurve(SystemRegistry& registry, entt::entity entity, const 
     return count;
 }
 
+static Vec3 JointTangent(const RopePoints& points, uint32_t i, const Vec3& fallback)
+{
+    const auto direction = [](const Vec3& d) {
+        const float length = glm::length(d);
+        return length > 1e-6f ? d / length : Vec3(0.0f);
+    };
+    Vec3 sum{0.0f};
+    if (i > 0) { sum += direction(points[i] - points[i - 1]); }
+    if (i + 1 < points.Size()) { sum += direction(points[i + 1] - points[i]); }
+    const float length = glm::length(sum);
+    return length > 1e-5f ? sum / length : fallback;
+}
+
+static void PushPose(SystemRegistry& registry, const RopePoints& points, Quat frame)
+{
+    if (points.Size() < 2) { return; }
+    DeformJoint joints[Component::RopeComponent::MAX_LINKS + 1];
+    Vec3 previous = frame * UP;
+    float arc = 0.0f;
+    for (uint32_t i = 0; i < points.Size(); ++i) {
+        const Vec3 tangent = JointTangent(points, i, previous);
+        frame = glm::normalize(glm::rotation(previous, tangent) * frame);
+        previous = tangent;
+        if (i > 0) { arc += glm::length(points[i] - points[i - 1]); }
+        joints[i] = DeformJoint{.position = Vec4(points[i], arc), .rotation = Vec4(frame.x, frame.y, frame.z, frame.w)};
+    }
+    registry.ServiceMut<DeformStore>().PushPose(Core::Span<const DeformJoint>(joints, points.Size()));
+}
+
 static void PlacePreview(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Vec3& a, const Vec3& b,
                          float length)
 {
@@ -180,6 +211,22 @@ static void PlacePreview(SystemRegistry& registry, entt::entity entity, const Co
     const Vec3 span = points[1] - points[0];
     const Quat frame = glm::length(span) > 1e-5f ? glm::rotation(UP, glm::normalize(span)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
     ResizeSegments(registry, entity, rope, run, PlaceCurve(registry, entity, rope, run, 0, points, frame));
+    PushPose(registry, points, frame);
+}
+
+static uint32_t CutJoint(const Component::RopeComponent& rope, uint32_t count)
+{
+    return glm::clamp(static_cast<uint32_t>(std::lround(rope.cutAt * static_cast<float>(count))), 1u, count - 1);
+}
+
+static void RequestTemplates(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t count)
+{
+    const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
+    const uint32_t linkCounts[3]{count, cut, count - cut};
+    for (uint32_t i = 0; i < (count > 1 ? 3u : 1u); ++i) {
+        if (run.templates[i].IsValid()) { continue; }
+        run.templates[i] = registry.Assets().LoadProceduralModel(Assets::TubeParams{.linkCount = static_cast<int32_t>(linkCounts[i])});
+    }
 }
 
 static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Component::ConstraintRuntime& joint, const Vec3& a,
@@ -249,7 +296,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         bMoved = true;
         const bool bEndsKept = registry.Valid(joint.entityA) && (joint.entityB == entt::null || registry.Valid(joint.entityB));
         if (bEndsKept && count > 1) {
-            const uint32_t cut = glm::clamp(static_cast<uint32_t>(std::lround(rope.cutAt * static_cast<float>(count))), 1u, count - 1);
+            const uint32_t cut = CutJoint(rope, count);
             physics.DestroyConstraint(run.joints[cut]);
             run.joints[cut] = Physics::ConstraintHandle::INVALID;
         }
@@ -267,6 +314,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         LinkEnds(physics, run, i, start, end, rotation);
         if (i == 0 || !physics.IsConstraintAlive(run.joints[i])) {
             used += PlaceCurve(registry, entity, rope, run, used, points, frame);
+            PushPose(registry, points, frame);
             points.Clear();
             points.PushBack(start);
             frame = rotation;
@@ -274,6 +322,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         points.PushBack(end);
     }
     used += PlaceCurve(registry, entity, rope, run, used, points, frame);
+    PushPose(registry, points, frame);
     ResizeSegments(registry, entity, rope, run, used);
 }
 
@@ -316,6 +365,7 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
             length = joint->distanceMax;
             if (bRunning && !run.bChainFailed && joint->bodyA.IsValid()) {
                 if (BuildChain(physics, rope, run, *joint, a, b)) {
+                    RequestTemplates(registry, rope, run, run.links.Size());
                     UpdateChain(registry, entity, physics, rope, run, *joint);
                     continue;
                 }

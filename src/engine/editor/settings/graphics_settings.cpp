@@ -1167,6 +1167,7 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
             Widgets::Checkbox("Mlet Cone##Cull", &render.bCullMeshletCone);
             Widgets::SameLine();
             Widgets::Checkbox("Mlet Contribution##Cull", &render.bCullMeshletContribution);
+            Widgets::SliderInt("LOD Bias##Cull", &render.lodBias, 0, static_cast<int>(LOD_COUNT) - 1);
             Widgets::Checkbox("Occlusion Culling##HiZ", &render.bOcclusionCulling,
                               "Two-phase Hi-Z occlusion culling of the visibility-buffer geometry pass. Phase 1 draws what was visible last frame, phase 2 re-tests everything against the fresh depth pyramid and late-draws disocclusions, so the final image is identical to no culling. Off = frustum-only.");
             Widgets::SameLine();

@@ -348,6 +348,10 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
             memcpy(renderables.deformPayload.Data() + base, storeRows + offset, count * sizeof(DeformedGeometry));
             renderables.deformRuns.PushBack(Core::DirtyRun{offset, count});
         });
+        const Core::Span<const DeformJoint> poses = deformStore.Poses();
+        renderables.deformPoses.ResizeUninitialized(poses.Size());
+        memcpy(renderables.deformPoses.Data(), poses.Data(), poses.Size() * sizeof(DeformJoint));
+        deformStore.ClearPoses();
     }
 
     //

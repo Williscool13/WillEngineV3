@@ -357,13 +357,6 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
             else if (auto* collider = std::get_if<ColliderShape>(&shape.geometry)) {
                 bool bHasAny = false;
                 const auto* meta = registry.Assets().GetModelMetadata(collider->meshSourceModelId);
-                static constexpr Core::Array<const char*, 33> kProceduralNames = {
-                    nullptr, "Staircase", "Box", "Cylinder", "Capsule", "Torus", "Arch",
-                    "Wedge", "Cone", "Door", "Plane", "Sphere", "Subdivided Sphere",
-                    "Hemisphere", "Pipe", "Tetrahedron", "Octahedron", "Icosahedron",
-                    "Dodecahedron", "Klein Bottle", "Trefoil Knot", "Curved Ramp", "Bowl", "Spiral Staircase", "Ring",
-                    "Wall", "Lattice", "Corrugated Panel", "Terrace", "Pyramid", "Slanted Beam", "Pilaster", "Coffered Slab",
-                };
                 const size_t idx = collider->proceduralParams.index();
 
                 if (meta) {
@@ -382,12 +375,12 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
                     }
                     ImGui::EndDisabled();
                 }
-                else if (idx > 0 && idx < kProceduralNames.Size()) {
+                else if (idx > 0) {
                     if (collider->proceduralRepeat.IsActive()) {
-                        ImGui::Text("Mesh Source: Procedural %s x%d", kProceduralNames[idx], collider->proceduralRepeat.Total());
+                        ImGui::Text("Mesh Source: Procedural %s x%d", Component::ProceduralShapeName(idx), collider->proceduralRepeat.Total());
                     }
                     else {
-                        ImGui::Text("Mesh Source: Procedural %s", kProceduralNames[idx]);
+                        ImGui::Text("Mesh Source: Procedural %s", Component::ProceduralShapeName(idx));
                     }
                     bHasAny = true;
                     if (auto* terrace = std::get_if<Assets::TerraceParams>(&collider->proceduralParams)) {

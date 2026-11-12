@@ -32,6 +32,8 @@ using MeshletLods = Core::Array<MeshletLod, LOD_COUNT>;
  * Builds levelCount LODs over one vertex buffer. level 0 from lod0Indices, each later level simplified from the one before.
  */
 void BuildMeshletLods(Core::TlsfAllocator* scratch, Core::AllocTag tag, Core::Span<const FullVertex> vertices, Core::HeapArray<uint32_t>&& lod0Indices, uint32_t levelCount, MeshletLods& out);
+
+void BuildMeshletsForLods(Core::TlsfAllocator* scratch, Core::AllocTag tag, Core::Span<const FullVertex> vertices, uint32_t levelCount, MeshletLods& out);
 } // Assets
 
 #endif //WILL_ENGINE_MESHLET_LODS_H

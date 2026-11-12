@@ -74,6 +74,11 @@ void BuildMeshletLods(Core::TlsfAllocator* scratch, Core::AllocTag tag, Core::Sp
     for (uint32_t lod = 1; lod < levelCount; ++lod) {
         SimplifyLevel(scratch, tag, vertices, out[lod - 1], out[lod], THRESHOLDS[lod - 1]);
     }
+    BuildMeshletsForLods(scratch, tag, vertices, levelCount, out);
+}
+
+void BuildMeshletsForLods(Core::TlsfAllocator* scratch, Core::AllocTag tag, Core::Span<const FullVertex> vertices, uint32_t levelCount, MeshletLods& out)
+{
     for (uint32_t lod = 0; lod < levelCount; ++lod) {
         BuildLevelMeshlets(scratch, tag, vertices, out[lod]);
     }

@@ -47,6 +47,26 @@ uint32_t Call::GetArraySize(const char* key) const
     return token && token->type == JsonType::Array ? static_cast<uint32_t>(token->childCount) : 0;
 }
 
+static int32_t FindMember(const Call::Impl& impl, const char* objectKey, const char* key)
+{
+    const int32_t object = FindArg(impl, objectKey);
+    return object >= 0 && impl.args->TypeOf(object) == JsonType::Object ? impl.args->Find(object, key) : -1;
+}
+
+bool Call::GetMemberNumber(const char* objectKey, const char* key, double& out) const
+{
+    return impl->args && impl->args->GetNumber(FindMember(*impl, objectKey, key), out);
+}
+
+bool Call::GetMemberBool(const char* objectKey, const char* key, bool& out) const
+{
+    if (!impl->args) { return false; }
+    const int32_t member = FindMember(*impl, objectKey, key);
+    if (member < 0 || impl->args->TypeOf(member) != JsonType::Bool) { return false; }
+    out = impl->args->GetBool(member, false);
+    return true;
+}
+
 const char* Call::GetArrayString(const char* key, const uint32_t index, const char* fallback) const
 {
     if (!impl->args) { return fallback; }

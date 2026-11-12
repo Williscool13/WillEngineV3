@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstring>
+#include <utility>
+#include <variant>
 
 #include "core/time/frame_stamp.h"
 #include "engine/engine_api.h"
@@ -274,13 +277,68 @@ static bool ResolveModelArg(Engine::EngineContext* ctx, Engine::EngineState* sta
     return false;
 }
 
+static bool SameShapeName(const char* a, const char* b)
+{
+    while (true) {
+        while (*a == ' ') { ++a; }
+        while (*b == ' ') { ++b; }
+        if (std::tolower(static_cast<unsigned char>(*a)) != std::tolower(static_cast<unsigned char>(*b))) { return false; }
+        if (*a == '\0') { return true; }
+        ++a;
+        ++b;
+    }
+}
+
+static size_t FindProceduralShape(const char* name)
+{
+    for (size_t i = 1; i < std::variant_size_v<Assets::ProceduralParams>; ++i) {
+        if (SameShapeName(name, Component::ProceduralShapeName(i))) { return i; }
+    }
+    return 0;
+}
+
+template<typename T>
+static void ReadProceduralFields(const Call& call, T& shape)
+{
+    Core::ForEachField<T>([&](const auto& field) {
+        using M = Core::FieldMemberType<decltype(field)>;
+        auto& value = shape.*(field.member);
+        if constexpr (std::is_same_v<M, bool>) {
+            bool b = false;
+            if (call.GetMemberBool("params", field.Key(), b)) { value = b; }
+        }
+        else if constexpr (std::is_floating_point_v<M>) {
+            double d = 0.0;
+            if (call.GetMemberNumber("params", field.Key(), d)) { value = static_cast<M>(d); }
+        }
+        else if constexpr (std::is_integral_v<M> || std::is_enum_v<M>) {
+            double d = 0.0;
+            if (call.GetMemberNumber("params", field.Key(), d)) { value = static_cast<M>(static_cast<int64_t>(d)); }
+        }
+    });
+    if constexpr (Core::HasSanitize<T>) { T::Sanitize(shape); }
+}
+
+static Assets::ProceduralParams MakeProceduralParams(const Call& call, size_t index)
+{
+    Assets::ProceduralParams params;
+    [&]<size_t... I>(std::index_sequence<I...>) {
+        ((I == index ? (void) params.emplace<I>() : (void) 0), ...);
+    }(std::make_index_sequence<std::variant_size_v<Assets::ProceduralParams>>{});
+    std::visit([&call](auto& shape) {
+        if constexpr (Core::Reflected<std::decay_t<decltype(shape)>>) { ReadProceduralFields(call, shape); }
+    }, params);
+    return params;
+}
+
 static ToolResult SpawnEntity(Engine::EngineContext* ctx, Engine::EngineState* state, Call& call)
 {
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/spawn_entity"};
     const char* prefab = call.GetString("prefab", "");
     const char* model = call.GetString("model", "");
-    if (*prefab && *model) {
-        call.SetError("Give either prefab or model, not both");
+    const char* procedural = call.GetString("procedural", "");
+    if ((*prefab != '\0') + (*model != '\0') + (*procedural != '\0') > 1) {
+        call.SetError("Give only one of prefab, model or procedural");
         return ToolResult::Error;
     }
     const Vec3 position{static_cast<float>(call.GetFloat("x", 0.0)), static_cast<float>(call.GetFloat("y", 0.0)), static_cast<float>(call.GetFloat("z", 0.0))};
@@ -312,6 +370,16 @@ static ToolResult SpawnEntity(Engine::EngineContext* ctx, Engine::EngineState* s
         const auto spawned = Engine::SpawnModel(ctx, state, registry, modelId, position);
         entity = spawned.IsEmpty() ? entt::null : spawned[0];
     }
+    else if (*procedural) {
+        const size_t shape = FindProceduralShape(procedural);
+        if (shape == 0) {
+            call.SetError("Unknown procedural shape; use a name from the Procedural Mesh Shape list, e.g. Tube");
+            return ToolResult::Error;
+        }
+        entity = Engine::CreateSceneEntity(state, registry);
+        registry.GetMut<Component::TransformComponent>(entity).translation = position;
+        registry.Add<Component::ProceduralMeshComponent>(entity, Component::ProceduralMeshComponent{.params = MakeProceduralParams(call, shape)});
+    }
     else {
         entity = Engine::CreateSceneEntity(state, registry);
         registry.GetMut<Component::TransformComponent>(entity).translation = position;
@@ -325,6 +393,12 @@ static ToolResult SpawnEntity(Engine::EngineContext* ctx, Engine::EngineState* s
     const char* name = call.GetString("name", "");
     if (*name) {
         registry.GetOrAdd<Component::NameComponent>(entity).name = Core::InlineString<128>(std::string_view(name));
+    }
+    if (call.HasArg("scaleX") || call.HasArg("scaleY") || call.HasArg("scaleZ")) {
+        auto& transform = registry.GetMut<Component::TransformComponent>(entity);
+        transform.scale = Vec3(static_cast<float>(call.GetFloat("scaleX", transform.scale.x)), static_cast<float>(call.GetFloat("scaleY", transform.scale.y)),
+                               static_cast<float>(call.GetFloat("scaleZ", transform.scale.z)));
+        registry.Set<Component::DirtyTransformRequest>(entity);
     }
     if (parent != entt::null) {
         Engine::SetParent(state, entity, parent, registry);
@@ -382,10 +456,13 @@ void RegisterMCPTools(Engine::EngineState* state)
     RegisterTool(state, {
         .id = "spawn_entity"_sid,
         .name = "spawn_entity",
-        .description = "Spawns into the current scene: a prefab, a whole model, or an empty entity when neither is given. Returns the new entity's detail immediately; meshes and physics stream in over later frames, so poll get_engine_status.settled.",
+        .description = "Spawns into the current scene: a prefab, a whole model, a procedural mesh, or an empty entity when none is given. Returns the new entity's detail immediately; meshes and physics stream in over later frames, so poll get_engine_status.settled.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "prefab":{"type":"string","description":"Prefab name or hex id"},
             "model":{"type":"string","description":"Model name or hex id"},
+            "procedural":{"type":"string","description":"Procedural shape as named in the editor Shape list (case and spaces ignored), e.g. Tube, Box, Coffered Slab"},
+            "params":{"type":"object","description":"Procedural shape fields by their scene-file key, e.g. {\"linkCount\":64}; numbers and bools only, omitted fields keep defaults"},
+            "scaleX":{"type":"number"},"scaleY":{"type":"number"},"scaleZ":{"type":"number"},
             "name":{"type":"string","description":"Override the entity name"},
             "x":{"type":"number","default":0},"y":{"type":"number","default":0},"z":{"type":"number","default":0},
             "parentStableId":{"type":"string","description":"Parent under this entity, keeping world pose"}}})",

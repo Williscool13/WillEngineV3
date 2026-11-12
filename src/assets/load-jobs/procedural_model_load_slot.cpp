@@ -284,6 +284,7 @@ bool ProceduralModelLoadSlot::GenerateShapeVariant(Assets::ProceduralParams& par
                    [&](const Assets::SlantedBeamParams& p) { bSuccess = GenerateSlantedBeam(p); },
                    [&](const Assets::PilasterParams& p) { bSuccess = GeneratePilaster(p); },
                    [&](const Assets::CofferedSlabParams& p) { bSuccess = GenerateCofferedSlab(p); },
+                   [&](const Assets::TubeParams& p) { bSuccess = GenerateTube(p); },
                }, params);
     return bSuccess;
 }
@@ -454,14 +455,19 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
     meshopt_optimizeOverdraw(remappedIndices.Data(), remappedIndices.Data(), remappedIndices.Size(), &remappedVertices[0].position.x, uniqueVertices, sizeof(Assets::FullVertex), 1.05f);
     meshopt_optimizeVertexFetch(remappedVertices.Data(), remappedIndices.Data(), remappedIndices.Size(), remappedVertices.Data(), uniqueVertices, sizeof(Assets::FullVertex));
 
-    const size_t indexCount = remappedIndices.Size();
-    const uint32_t levelCount = ProceduralLodLevels(indexCount);
+    const uint32_t levelCount = ProceduralLodLevels(remappedIndices.Size());
     MeshletLods lods;
     BuildMeshletLods(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, Core::Span<const FullVertex>(remappedVertices.Data(), remappedVertices.Size()), std::move(remappedIndices), levelCount, lods);
+    return WriteSinglePrimitive(Core::Span<FullVertex>(remappedVertices.Data(), remappedVertices.Size()), lods, levelCount);
+}
+
+bool ProceduralModelLoadSlot::WriteSinglePrimitive(Core::Span<Assets::FullVertex> vertices, const MeshletLods& lods, uint32_t levelCount)
+{
     const LodSizes sizes = SumLodSizes(lods, levelCount);
+    const size_t indexCount = lods[0].indexCount;
 
     // Compute bounds for position quantization and rendering
-    Assets::MeshBounds bounds = CalculateMeshBounds(remappedVertices);
+    Assets::MeshBounds bounds = CalculateMeshBounds(vertices);
     if (bounds.aabbExtents.x < DIVISION_EPSILON) { bounds.aabbExtents.x = 1.0f; }
     if (bounds.aabbExtents.y < DIVISION_EPSILON) { bounds.aabbExtents.y = 1.0f; }
     if (bounds.aabbExtents.z < DIVISION_EPSILON) { bounds.aabbExtents.z = 1.0f; }
@@ -470,13 +476,13 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
     assert(rawData.vertices.Size() == 0);
     assert(rawData.indices.Size() == 0);
 
-    rawData.vertices = Core::HeapArray<Assets::Vertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, remappedVertices.Size());
+    rawData.vertices = Core::HeapArray<Assets::Vertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, vertices.Size());
     rawData.indices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, indexCount);
     rawData.meshletVertices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, sizes.meshletVertices);
     rawData.meshletTriangles = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, sizes.meshletTriangles);
     rawData.meshlets = Core::HeapArray<Meshlet>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, sizes.meshlets);
 
-    CompressVertices(scheduler, remappedVertices.Data(), static_cast<uint32_t>(remappedVertices.Size()), bounds, rawData.vertices.Data());
+    CompressVertices(scheduler, vertices.Data(), static_cast<uint32_t>(vertices.Size()), bounds, rawData.vertices.Data());
     for (size_t i = 0; i < indexCount; ++i) {
         rawData.indices[i] = lods[0].indices[i];
     }
@@ -486,7 +492,7 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
     rawData.allMeshes[0].primitiveProperties.PushBack({static_cast<uint32_t>(rawData.primitives.Size()), -1});
 
     rawData.primitives = Core::HeapArray<Primitive>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, 1);
-    WriteLods(lods, levelCount, Core::Span<const FullVertex>(remappedVertices.Data(), remappedVertices.Size()), 0, {}, rawData, rawData.primitives[0]);
+    WriteLods(lods, levelCount, vertices, 0, {}, rawData, rawData.primitives[0]);
     rawData.primitives[0].boundingSphere = {bounds.sphere.center, bounds.sphere.radius};
     rawData.primitives[0].boundingBoxMin = bounds.aabb.min;
     rawData.primitives[0].boundingBoxMax = bounds.aabb.max;
@@ -498,9 +504,9 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
 
     // Calculate procedural model bounds from full fidelity buffers
     {
-        Core::HeapArray<Vec3> allPositions(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, remappedVertices.Size());
-        for (size_t i = 0; i < remappedVertices.Size(); ++i) {
-            allPositions[i] = remappedVertices[i].position;
+        Core::HeapArray<Vec3> allPositions(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, vertices.Size());
+        for (size_t i = 0; i < vertices.Size(); ++i) {
+            allPositions[i] = vertices[i].position;
         }
         outputModel->bounds = ComputeBounds(allPositions);
     }
@@ -2107,6 +2113,108 @@ bool ProceduralModelLoadSlot::GenerateTerrace(const Assets::TerraceParams& p)
 
     if (indices.IsEmpty()) { return false; }
     return FinalizeGeometry(Core::Span<const Assets::FullVertex>(vertices.Data(), vertices.Size()), Core::Span<const uint32_t>(indices.Data(), indices.Size()));
+}
+
+bool ProceduralModelLoadSlot::GenerateTube(const Assets::TubeParams& p)
+{
+    ZoneScopedN("GenerateTube");
+
+    constexpr int32_t ANGLES = Assets::TUBE_ANGLE_STEPS;
+    constexpr int32_t CAP_CENTRE = ANGLES;
+    constexpr uint32_t UNSET = ~0u;
+    Core::TlsfAllocator* scratch = &memoryManager->AssetsScratch();
+    const int32_t links = p.Links();
+    const int32_t halfRings = 2 * links;
+    const int32_t sideKeys = (halfRings + 1) * (ANGLES + 1);
+
+    Core::HeapArray<uint32_t> lookup(scratch, Core::AllocTag::AssetModel, sideKeys + 2 * (ANGLES + 1));
+    for (size_t i = 0; i < lookup.Size(); ++i) { lookup[i] = UNSET; }
+    const auto sideKey = [&](int32_t h, int32_t a) { return h * (ANGLES + 1) + a; };
+    const auto capKey = [&](bool bTop, int32_t a) { return sideKeys + (bTop ? ANGLES + 1 : 0) + a; };
+
+    Core::Vector<Assets::FullVertex> vertices(scratch, Core::AllocTag::AssetModel);
+    vertices.Reserve(Assets::TubeLodVertexCount(links, 0));
+    const auto add = [&](int32_t key, const Assets::FullVertex& v) {
+        if (lookup[key] != UNSET) { return; }
+        lookup[key] = static_cast<uint32_t>(vertices.Size());
+        vertices.PushBack(v);
+    };
+    const auto sideVertex = [&](int32_t h, int32_t a) {
+        const float theta = TAU * static_cast<float>(a) / ANGLES;
+        const float c = glm::cos(theta);
+        const float s = glm::sin(theta);
+        const float y = 0.5f * static_cast<float>(h);
+        return Assets::FullVertex{
+            .position = {c, y, s}, .uv = {static_cast<float>(a) / ANGLES, y}, .normal = {c, 0.0f, s}, .tangent = {-s, 0.0f, c, -1.0f}, .color = Vec4(1.0f)};
+    };
+    const auto capVertex = [&](bool bTop, int32_t a) {
+        const float y = bTop ? static_cast<float>(links) : 0.0f;
+        const float theta = TAU * static_cast<float>(a) / ANGLES;
+        const Vec2 r = a == CAP_CENTRE ? Vec2(0.0f) : Vec2(glm::cos(theta), glm::sin(theta));
+        return Assets::FullVertex{
+            .position = {r.x, y, r.y}, .uv = 0.5f + 0.5f * r, .normal = {0.0f, bTop ? 1.0f : -1.0f, 0.0f}, .tangent = {1.0f, 0.0f, 0.0f, bTop ? -1.0f : 1.0f}, .color = Vec4(1.0f)};
+    };
+    const auto addCap = [&](bool bTop, int32_t step) {
+        add(capKey(bTop, CAP_CENTRE), capVertex(bTop, CAP_CENTRE));
+        for (int32_t a = 0; a < ANGLES; a += step) { add(capKey(bTop, a), capVertex(bTop, a)); }
+    };
+
+    uint32_t prefix[LOD_COUNT]{};
+    for (int32_t lod = LOD_COUNT - 1; lod >= 0; --lod) {
+        const int32_t step = ANGLES / Assets::TUBE_LOD_SIDES[lod];
+        const int32_t ringStep = Assets::TUBE_LOD_RING_STEP[lod];
+        for (int32_t h = 0; h <= halfRings; h += ringStep) {
+            if (h == 0) { addCap(false, step); }
+            for (int32_t a = 0; a <= ANGLES; a += step) { add(sideKey(h, a), sideVertex(h, a)); }
+            if (h == halfRings) { addCap(true, step); }
+        }
+        prefix[lod] = static_cast<uint32_t>(vertices.Size());
+        assert(prefix[lod] == Assets::TubeLodVertexCount(links, static_cast<uint32_t>(lod)));
+    }
+
+    MeshletLods lods;
+    for (uint32_t lod = 0; lod < LOD_COUNT; ++lod) {
+        const int32_t sides = Assets::TUBE_LOD_SIDES[lod];
+        const int32_t step = ANGLES / sides;
+        const int32_t ringStep = Assets::TUBE_LOD_RING_STEP[lod];
+        const size_t indexCount = static_cast<size_t>(6 * sides * (halfRings / ringStep + 1));
+        Core::HeapArray<uint32_t> indices(scratch, Core::AllocTag::AssetModel, indexCount);
+        size_t cursor = 0;
+        const auto tri = [&](uint32_t a, uint32_t b, uint32_t c) {
+            assert(a < prefix[lod] && b < prefix[lod] && c < prefix[lod]);
+            indices[cursor++] = a;
+            indices[cursor++] = b;
+            indices[cursor++] = c;
+        };
+        for (int32_t h = 0; h < halfRings; h += ringStep) {
+            for (int32_t a0 = 0; a0 < ANGLES; a0 += step) {
+                const uint32_t i00 = lookup[sideKey(h, a0)];
+                const uint32_t i01 = lookup[sideKey(h, a0 + step)];
+                const uint32_t i10 = lookup[sideKey(h + ringStep, a0)];
+                const uint32_t i11 = lookup[sideKey(h + ringStep, a0 + step)];
+                tri(i00, i10, i01);
+                tri(i01, i10, i11);
+            }
+        }
+        for (int32_t a0 = 0; a0 < ANGLES; a0 += step) {
+            const int32_t a1 = (a0 + step) % ANGLES;
+            tri(lookup[capKey(false, CAP_CENTRE)], lookup[capKey(false, a0)], lookup[capKey(false, a1)]);
+            tri(lookup[capKey(true, CAP_CENTRE)], lookup[capKey(true, a1)], lookup[capKey(true, a0)]);
+        }
+        assert(cursor == indexCount);
+
+        if (moduleSinkVertices != nullptr) {
+            return FinalizeGeometry(Core::Span<const Assets::FullVertex>(vertices.Data(), vertices.Size()), Core::Span<const uint32_t>(indices.Data(), indices.Size()));
+        }
+
+        meshopt_optimizeVertexCache(indices.Data(), indices.Data(), indexCount, prefix[lod]);
+        meshopt_optimizeOverdraw(indices.Data(), indices.Data(), indexCount, &vertices[0].position.x, prefix[lod], sizeof(Assets::FullVertex), 1.05f);
+        lods[lod].indexCount = static_cast<uint32_t>(indexCount);
+        lods[lod].indices = std::move(indices);
+    }
+
+    BuildMeshletsForLods(scratch, Core::AllocTag::AssetModel, Core::Span<const FullVertex>(vertices.Data(), vertices.Size()), LOD_COUNT, lods);
+    return WriteSinglePrimitive(Core::Span<FullVertex>(vertices.Data(), vertices.Size()), lods, LOD_COUNT);
 }
 
 bool ProceduralModelLoadSlot::GenerateModule(const Assets::ModuleParams& p)

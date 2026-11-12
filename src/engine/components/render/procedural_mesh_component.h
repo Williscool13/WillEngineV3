@@ -56,6 +56,8 @@ struct ProceduralMeshLoadingFlag
 };
 
 void RecreateProceduralMesh(ProceduralMeshComponent& component, Engine::SystemRegistry& registry, entt::entity entity);
+
+const char* ProceduralShapeName(size_t index);
 }
 
 #endif //WILL_ENGINE_PROCEDURAL_MESH_COMPONENT_H

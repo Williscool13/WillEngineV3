@@ -35,6 +35,7 @@ struct ShadowDepthDesc
     float slopeBias;
     size_t readbackOffset;
     uint32_t requiredInstanceFlags;
+    int32_t lodBias;
 };
 
 static StringID ShadowPassID(const char* prefix, const char* base)
@@ -64,7 +65,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
     const uint32_t instanceCount = viewFamily.renderables.instanceCount;
     const uint32_t elementCount = instanceCount * viewCount;
     const uint32_t meshletUpperBound = cullSizes.visibleMeshletUpperBound;
-    const auto lodBias = static_cast<int32_t>(LOD_BIAS);
+    const int32_t lodBias = desc.lodBias;
 
     const glm::uvec2 atlasExtent = desc.atlasExtent;
     const RDGTexture atlas = desc.atlas.IsValid() ? desc.atlas : graph.CreateTexture(desc.atlasName, TextureInfo{CSM_DEPTH_FORMAT, atlasExtent.x, atlasExtent.y, 1}, CLEAR_DEPTH_FAR);
@@ -225,6 +226,7 @@ RDGTexture SetupCSMDepth(RenderGraph& graph,
                          const SceneResources& scene,
                          RDGBuffer csmData,
                          uint32_t cascadeCount,
+                         int32_t lodBias,
                          uint32_t sceneIndex)
 {
     const ShadowDepthDesc desc{
@@ -240,6 +242,7 @@ RDGTexture SetupCSMDepth(RenderGraph& graph,
         .slopeBias = viewFamily.settings.csm.slopeBias,
         .readbackOffset = offsetof(ReadbackStruct, shadowMeshletCount),
         .requiredInstanceFlags = 0,
+        .lodBias = lodBias,
     };
     return SetupShadowViewDepth(graph, pipelineManager, viewFamily, bufferSizes.shadowCull, scene, csmData, cascadeCount, desc, sceneIndex);
 }
@@ -250,6 +253,7 @@ RDGTexture SetupLocalShadowDepth(RenderGraph& graph,
                                  const SceneBufferSizes& bufferSizes,
                                  const SceneResources& scene,
                                  glm::uvec2& liveAtlasExtent,
+                                 int32_t lodBias,
                                  uint32_t sceneIndex)
 {
     ZoneScoped;
@@ -279,6 +283,7 @@ RDGTexture SetupLocalShadowDepth(RenderGraph& graph,
         .slopeBias = viewFamily.settings.localShadows.slopeBias,
         .readbackOffset = offsetof(ReadbackStruct, localShadowMeshletCount),
         .requiredInstanceFlags = 0,
+        .lodBias = lodBias,
     };
 
     const HostBufferMapping drawViews = graph.OpenHostBuffer("local_shadow_draw_views"_sid, LOCAL_SHADOW_MAX_VIEWS * sizeof(ShadowViewGPU));
@@ -321,6 +326,7 @@ void SetupShadowBake(RenderGraph& graph,
         .slopeBias = slopeBias,
         .readbackOffset = offsetof(ReadbackStruct, localShadowMeshletCount),
         .requiredInstanceFlags = INSTANCE_FLAG_BAKE_STATIC,
+        .lodBias = 0,
     };
     const RDGTexture depth = SetupShadowViewDepth(graph, pipelineManager, viewFamily, bufferSizes.localShadowCull, scene, viewMapping.buffer, 1, desc, sceneIndex);
     if (!depth.IsValid()) {

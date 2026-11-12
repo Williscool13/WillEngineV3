@@ -56,6 +56,7 @@ inline const StringID GEOMETRY_MESHLET_TRIANGLE_BUFFER = "meshlet_triangle_buffe
 inline const StringID GEOMETRY_MESHLET_BUFFER = "meshlet_buffer"_sid;
 inline const StringID GEOMETRY_MATERIAL_BUFFER = "material_buffer"_sid;
 inline const StringID GEOMETRY_DEFORM_TABLE_BUFFER = "deform_table_buffer"_sid;
+inline const StringID GEOMETRY_DEFORM_POSE_BUFFER = "deform_pose_buffer"_sid;
 
 inline const StringID SPRITE_BUFFER = "sprite_buffer"_sid;
 
@@ -137,7 +138,6 @@ inline constexpr int32_t POST_PROCESS_LUMINANCE_BUFFER_SIZE = sizeof(uint32_t) *
 
 inline constexpr uint32_t HALTON_SEQUENCE_COUNT = 16;
 
-inline constexpr uint32_t LOD_BIAS = 0;
 
 struct HaltonSample
 {

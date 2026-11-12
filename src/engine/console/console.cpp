@@ -393,6 +393,13 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, state->debug.render.bDisableAsyncCompute ? "  asyncqueue 0 (all passes on graphics)" : "  asyncqueue 1");
     });
 
+    Register(state, Origin::Engine, "r.lod_bias", "`r.lod_bias <0-3>` adds to every instance's picked LOD in the main view and live shadows", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() > 1) {
+            state->debug.render.lodBias = std::clamp(static_cast<int32_t>(std::strtol(args[1], nullptr, 10)), 0, static_cast<int32_t>(LOD_COUNT) - 1);
+        }
+        Print(state, Core::InlineString<64>::Format("  lod_bias %d", state->debug.render.lodBias).c_str());
+    });
+
     Register(state, Origin::Engine, "w.fpsmax", "`w.fpsmax <n>` caps the frame rate (15-240); 0 = uncapped", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
         Engine::ProjectConfig& config = state->projectConfig;
         if (args.Size() > 1) {

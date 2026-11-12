@@ -17,6 +17,7 @@ void DeformStore::Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::Tls
     infos_ = Core::HeapArray<SlotInfo>(alloc, tag, slotCapacity);
     dirty_.Init(slotCapacity, Render::FRAME_BUFFER_COUNT, alloc, tag);
     pendingFrees_ = Core::Vector<PendingFree>(alloc, tag);
+    poses_ = Core::Vector<DeformJoint>(alloc, tag);
 }
 
 uint32_t DeformStore::Allocate(uint32_t vertexCount, uint32_t templateVertexBase)
@@ -85,5 +86,17 @@ void DeformStore::SetBounds(uint32_t slot, const Vec4& sphere, const Vec3& boxMi
     row.boundingBoxMin = boxMin;
     row.boundingBoxMax = boxMax;
     Write(slot, row);
+}
+
+uint32_t DeformStore::PushPose(Core::Span<const DeformJoint> joints)
+{
+    if (poses_.Size() + joints.Size() > MAX_DEFORM_POSE_JOINTS) {
+        if (!bPoseOverflowLogged_) { LOG_WARN(Engine, "Deform poses full ({} joints); dropping poses until the next render frame", MAX_DEFORM_POSE_JOINTS); }
+        bPoseOverflowLogged_ = true;
+        return INVALID_POSE;
+    }
+    const auto offset = static_cast<uint32_t>(poses_.Size());
+    for (const DeformJoint& joint : joints) { poses_.PushBack(joint); }
+    return offset;
 }
 } // Engine

@@ -20,6 +20,7 @@
 #include "core/math/constants.h"
 #include "core/types/math.h"
 #include "core/reflection/reflection.h"
+#include "render/shaders/constants_interop.h"
 
 namespace Render
 {
@@ -1218,6 +1219,32 @@ inline int32_t CofferedSlabBeamBands(const CofferedSlabParams& p, float size, in
 
 inline constexpr int32_t MAX_COFFERED_BANDS = 2 * (64 + 1);
 
+inline constexpr int32_t MAX_TUBE_LINKS = 64;
+
+struct TubeParams
+{
+    int32_t linkCount{8};
+
+    WILL_REFLECT(TubeParams, WILL_FIELD(linkCount))
+
+    [[nodiscard]] int32_t Links() const { return glm::clamp(linkCount, 1, MAX_TUBE_LINKS); }
+};
+
+inline constexpr int32_t TUBE_ANGLE_STEPS = 24;
+inline constexpr int32_t TUBE_LOD_SIDES[LOD_COUNT]{8, 4, 4, 3};
+inline constexpr int32_t TUBE_LOD_RING_STEP[LOD_COUNT]{1, 1, 2, 2};
+
+inline uint32_t TubeLodVertexCount(int32_t linkCount, uint32_t lod)
+{
+    const auto joints = static_cast<uint32_t>(linkCount + 1);
+    const auto mids = static_cast<uint32_t>(linkCount);
+    uint32_t count = 4 * joints + 8;
+    if (lod <= 2) { count += 3 * joints + 6; }
+    if (lod <= 1) { count += 5 * mids; }
+    if (lod == 0) { count += 4 * joints + 4 * mids + 8; }
+    return count;
+}
+
 inline constexpr int32_t MAX_PROCEDURAL_REPEAT = 256;
 inline constexpr int32_t MAX_PROCEDURAL_REPEAT_TOTAL = 1024;
 
@@ -1262,7 +1289,7 @@ struct ProceduralRepeat
 
 using ProceduralParams = std::variant<std::monostate, StaircaseParams, BoxParams, CylinderParams, CapsuleParams, TorusParams, ArchParams, WedgeParams, ConeParams, DoorParams, PlaneParams, SphereParams
     , SubdividedSphereParams, HemisphereParams, PipeParams, TetrahedronParams, OctahedronParams, IcosahedronParams, DodecahedronParams, KleinBottleParams, TrefoilKnotParams, CurvedRampParams, BowlParams, SpiralStaircaseParams, RingParams, WallParams, LatticeParams, CorrugatedPanelParams
-    , TerraceParams, PyramidParams, SlantedBeamParams, PilasterParams, CofferedSlabParams>;
+    , TerraceParams, PyramidParams, SlantedBeamParams, PilasterParams, CofferedSlabParams, TubeParams>;
 
 inline constexpr int32_t MAX_MODULE_PARTS = 32;
 inline constexpr int32_t MAX_MODULE_SLOTS = 8;

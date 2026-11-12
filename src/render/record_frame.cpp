@@ -675,7 +675,7 @@ void RenderThread::RecordLightingAnalytic(FrameContext& ctx)
         }
         localShadows.data = mapping.buffer;
         if (viewFamily.lights.localShadowActiveTiles != 0u) {
-            localShadows.atlas = SetupLocalShadowDepth(*renderGraph, pipelineManager, viewFamily, ctx.bufferSizes, ctx.scene, localShadowAtlasExtent, 0);
+            localShadows.atlas = SetupLocalShadowDepth(*renderGraph, pipelineManager, viewFamily, ctx.bufferSizes, ctx.scene, localShadowAtlasExtent, ctx.frameBuffer.debug.lodBias, 0);
         }
     }
 
@@ -766,7 +766,7 @@ void RenderThread::RecordSunShadows(FrameContext& ctx)
         data.tanAngularRadius = glm::tan(glm::radians(glm::clamp(viewFamily.lights.directionalLight.angularRadiusDegrees, 0.0f, 30.0f)));
         const HostBufferMapping csmMapping = renderGraph->OpenHostBuffer("csm_data"_sid, sizeof(CSMData));
         memcpy(csmMapping.data, &data, sizeof(CSMData));
-        const RDGTexture atlas = SetupCSMDepth(*renderGraph, pipelineManager, viewFamily, ctx.bufferSizes, ctx.scene, csmMapping.buffer, frame.cascadeCount, 0);
+        const RDGTexture atlas = SetupCSMDepth(*renderGraph, pipelineManager, viewFamily, ctx.bufferSizes, ctx.scene, csmMapping.buffer, frame.cascadeCount, ctx.frameBuffer.debug.lodBias, 0);
         ctx.sunShadow = SetupCSMResolve(*renderGraph, pipelineManager, renderExtent, ctx.targets, ctx.scene, csmMapping.buffer, atlas, 0, frameNumber,
                                          viewFamily.settings.csm.bRayTraceBeyond, viewFamily.settings.sigmaParams.bAlphaTest);
         if (viewFamily.settings.csm.bContactShadows && ctx.sunShadow.IsValid()) {
