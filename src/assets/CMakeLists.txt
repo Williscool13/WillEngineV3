@@ -29,6 +29,8 @@ add_library(assets STATIC
         load-jobs/par_shapes_impl.cpp
         asset_load_utils.cpp
         asset_load_utils.h
+        meshlet_lods.cpp
+        meshlet_lods.h
         load-jobs/procedural_texture_load_slot.cpp
         load-jobs/procedural_texture_load_slot.h
         load-jobs/text3d_geometry.cpp

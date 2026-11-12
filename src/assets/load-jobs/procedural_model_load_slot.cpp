@@ -22,6 +22,7 @@
 #include <mutex>
 
 #include "assets/asset_load_utils.h"
+#include "assets/meshlet_lods.h"
 #include "render/render_utils.h"
 #include "core/containers/heap_array.h"
 #include "core/memory/memory_manager.h"
@@ -355,6 +356,75 @@ bool ProceduralModelLoadSlot::GenerateStaircase(const Assets::StaircaseParams& p
     return FinalizeGeometry(vertices, indices);
 }
 
+static constexpr uint32_t PROCEDURAL_LOD_MIN_TRIANGLES = 2048;
+
+static uint32_t ProceduralLodLevels(size_t indexCount)
+{
+    return indexCount / 3 >= PROCEDURAL_LOD_MIN_TRIANGLES ? LOD_COUNT : 1;
+}
+
+struct LodSizes
+{
+    size_t meshlets{0};
+    size_t meshletVertices{0};
+    size_t meshletTriangles{0};
+};
+
+static LodSizes SumLodSizes(const MeshletLods& lods, uint32_t levelCount)
+{
+    LodSizes sizes;
+    for (uint32_t lod = 0; lod < levelCount; ++lod) {
+        sizes.meshlets += lods[lod].meshletCount;
+        sizes.meshletVertices += lods[lod].meshletVertexCount;
+        sizes.meshletTriangles += lods[lod].meshletTriangleCount;
+    }
+    return sizes;
+}
+
+/** Writes each built level's meshlets from base on; LOD slots past levelCount reuse the last built level. */
+static void WriteLods(const MeshletLods& lods, uint32_t levelCount, Core::Span<const FullVertex> vertices, uint32_t vertexOffset, LodSizes base, UnpackedStaticModel& raw, Primitive& primitive)
+{
+    IVec4 levelOffset{0};
+    IVec4 levelMeshlets{0};
+    for (uint32_t lod = 0; lod < levelCount; ++lod) {
+        const MeshletLod& level = lods[lod];
+        for (uint32_t i = 0; i < level.meshletVertexCount; ++i) {
+            raw.meshletVertices[base.meshletVertices + i] = level.meshletVertices[i];
+        }
+        for (uint32_t i = 0; i < level.meshletTriangleCount; ++i) {
+            raw.meshletTriangles[base.meshletTriangles + i] = level.meshletTriangles[i];
+        }
+        for (uint32_t i = 0; i < level.meshletCount; ++i) {
+            const meshopt_Meshlet& m = level.meshlets[i];
+            const meshopt_Bounds mBounds = meshopt_computeMeshletBounds(
+                &level.meshletVertices[m.vertex_offset], &level.meshletTriangles[m.triangle_offset], m.triangle_count,
+                reinterpret_cast<const float*>(vertices.Data()), vertices.Size(), sizeof(FullVertex));
+
+            raw.meshlets[base.meshlets + i] = {
+                .meshletBoundingSphere = {mBounds.center[0], mBounds.center[1], mBounds.center[2], mBounds.radius},
+                .coneApex = {mBounds.cone_apex[0], mBounds.cone_apex[1], mBounds.cone_apex[2]},
+                .coneCutoff = mBounds.cone_cutoff,
+                .coneAxis = {mBounds.cone_axis[0], mBounds.cone_axis[1], mBounds.cone_axis[2]},
+                .vertexOffset = vertexOffset,
+                .meshletVertexOffset = static_cast<uint32_t>(base.meshletVertices) + m.vertex_offset,
+                .meshletTriangleOffset = static_cast<uint32_t>(base.meshletTriangles) + m.triangle_offset,
+                .meshletVertexCount = m.vertex_count,
+                .meshletTriangleCount = m.triangle_count,
+            };
+        }
+        levelOffset[lod] = static_cast<int>(base.meshlets);
+        levelMeshlets[lod] = static_cast<int>(level.meshletCount);
+        base.meshlets += level.meshletCount;
+        base.meshletVertices += level.meshletVertexCount;
+        base.meshletTriangles += level.meshletTriangleCount;
+    }
+    for (uint32_t lod = 0; lod < LOD_COUNT; ++lod) {
+        const uint32_t level = glm::min(lod, levelCount - 1);
+        primitive.meshletOffset[lod] = levelOffset[level];
+        primitive.meshletCount[lod] = levelMeshlets[level];
+    }
+}
+
 bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVertex> vertices, Core::Span<const uint32_t> indices)
 {
     if (vertices.IsEmpty() || indices.IsEmpty()) return false;
@@ -384,26 +454,11 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
     meshopt_optimizeOverdraw(remappedIndices.Data(), remappedIndices.Data(), remappedIndices.Size(), &remappedVertices[0].position.x, uniqueVertices, sizeof(Assets::FullVertex), 1.05f);
     meshopt_optimizeVertexFetch(remappedVertices.Data(), remappedIndices.Data(), remappedIndices.Size(), remappedVertices.Data(), uniqueVertices, sizeof(Assets::FullVertex));
 
-    // Build meshlets
-    size_t maxMeshlets = meshopt_buildMeshletsBound(remappedIndices.Size(), MESHLET_MAX_VERTICES, MESHLET_MAX_TRIANGLES);
-    Core::HeapArray<meshopt_Meshlet> meshlets(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, maxMeshlets);
-    Core::HeapArray<uint32_t> meshletVertices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, maxMeshlets * MESHLET_MAX_VERTICES);
-    Core::HeapArray<uint8_t> meshletTriangles(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, maxMeshlets * MESHLET_MAX_TRIANGLES * 3);
-
-    size_t meshletCount = meshopt_buildMeshlets(
-        meshlets.Data(), meshletVertices.Data(), meshletTriangles.Data(),
-        remappedIndices.Data(), remappedIndices.Size(),
-        &remappedVertices[0].position.x, remappedVertices.Size(), sizeof(Assets::FullVertex),
-        MESHLET_MAX_VERTICES, MESHLET_MAX_TRIANGLES, 0.0f);
-
-    const meshopt_Meshlet& lastMeshlet = meshlets[meshletCount - 1];
-    size_t meshletVertexCount = lastMeshlet.vertex_offset + lastMeshlet.vertex_count;
-    size_t meshletTriangleCount = lastMeshlet.triangle_offset + lastMeshlet.triangle_count * 3;
-
-    for (size_t i = 0; i < meshletCount; ++i) {
-        meshopt_optimizeMeshlet(&meshletVertices[meshlets[i].vertex_offset], &meshletTriangles[meshlets[i].triangle_offset], meshlets[i].triangle_count, meshlets[i].vertex_count);
-    }
-    ReorderIndicesByMeshlets(Core::Span<uint32_t>(remappedIndices.Data(), remappedIndices.Size()), meshlets.Data(), meshletCount, meshletVertices.Data(), meshletTriangles.Data());
+    const size_t indexCount = remappedIndices.Size();
+    const uint32_t levelCount = ProceduralLodLevels(indexCount);
+    MeshletLods lods;
+    BuildMeshletLods(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, Core::Span<const FullVertex>(remappedVertices.Data(), remappedVertices.Size()), std::move(remappedIndices), levelCount, lods);
+    const LodSizes sizes = SumLodSizes(lods, levelCount);
 
     // Compute bounds for position quantization and rendering
     Assets::MeshBounds bounds = CalculateMeshBounds(remappedVertices);
@@ -412,46 +467,18 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
     if (bounds.aabbExtents.z < DIVISION_EPSILON) { bounds.aabbExtents.z = 1.0f; }
 
     // Fill rawData
-    auto vertexOffset = static_cast<uint32_t>(rawData.vertices.Size());
     assert(rawData.vertices.Size() == 0);
     assert(rawData.indices.Size() == 0);
-    auto meshletVertexOffset = static_cast<uint32_t>(rawData.meshletVertices.Size());
-    auto meshletTriangleOffset = static_cast<uint32_t>(rawData.meshletTriangles.Size());
-    auto meshletBaseOffset = static_cast<uint32_t>(rawData.meshlets.Size());
 
     rawData.vertices = Core::HeapArray<Assets::Vertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, remappedVertices.Size());
-    rawData.indices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, remappedIndices.Size());
-    rawData.meshletVertices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, meshletVertexCount);
-    rawData.meshletTriangles = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, meshletTriangleCount);
-    rawData.meshlets = Core::HeapArray<Meshlet>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, meshletCount);
+    rawData.indices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, indexCount);
+    rawData.meshletVertices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, sizes.meshletVertices);
+    rawData.meshletTriangles = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, sizes.meshletTriangles);
+    rawData.meshlets = Core::HeapArray<Meshlet>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, sizes.meshlets);
 
     CompressVertices(scheduler, remappedVertices.Data(), static_cast<uint32_t>(remappedVertices.Size()), bounds, rawData.vertices.Data());
-    for (size_t i = 0; i < remappedIndices.Size(); ++i) {
-        rawData.indices[i] = remappedIndices[i];
-    }
-    for (size_t i = 0; i < meshletVertexCount; ++i) {
-        rawData.meshletVertices[i] = meshletVertices[i];
-    }
-    for (size_t i = 0; i < meshletTriangleCount; ++i) {
-        rawData.meshletTriangles[i] = meshletTriangles[i];
-    }
-    for (size_t i = 0; i < meshletCount; ++i) {
-        const meshopt_Meshlet& m = meshlets[i];
-        meshopt_Bounds mBounds = meshopt_computeMeshletBounds(
-            &meshletVertices[m.vertex_offset], &meshletTriangles[m.triangle_offset], m.triangle_count,
-            reinterpret_cast<const float*>(remappedVertices.Data()), remappedVertices.Size(), sizeof(Assets::FullVertex));
-
-        rawData.meshlets[i] = {
-            .meshletBoundingSphere = {mBounds.center[0], mBounds.center[1], mBounds.center[2], mBounds.radius},
-            .coneApex = {mBounds.cone_apex[0], mBounds.cone_apex[1], mBounds.cone_apex[2]},
-            .coneCutoff = mBounds.cone_cutoff,
-            .coneAxis = {mBounds.cone_axis[0], mBounds.cone_axis[1], mBounds.cone_axis[2]},
-            .vertexOffset = vertexOffset,
-            .meshletVertexOffset = meshletVertexOffset + m.vertex_offset,
-            .meshletTriangleOffset = meshletTriangleOffset + m.triangle_offset,
-            .meshletVertexCount = m.vertex_count,
-            .meshletTriangleCount = m.triangle_count,
-        };
+    for (size_t i = 0; i < indexCount; ++i) {
+        rawData.indices[i] = lods[0].indices[i];
     }
 
     rawData.allMeshes = Core::HeapArray<Assets::MeshInformation>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, 1);
@@ -459,8 +486,7 @@ bool ProceduralModelLoadSlot::FinalizeGeometry(Core::Span<const Assets::FullVert
     rawData.allMeshes[0].primitiveProperties.PushBack({static_cast<uint32_t>(rawData.primitives.Size()), -1});
 
     rawData.primitives = Core::HeapArray<Primitive>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, 1);
-    rawData.primitives[0].meshletOffset = IVec4(static_cast<int>(meshletBaseOffset));
-    rawData.primitives[0].meshletCount = IVec4(static_cast<int>(meshletCount));
+    WriteLods(lods, levelCount, Core::Span<const FullVertex>(remappedVertices.Data(), remappedVertices.Size()), 0, {}, rawData, rawData.primitives[0]);
     rawData.primitives[0].boundingSphere = {bounds.sphere.center, bounds.sphere.radius};
     rawData.primitives[0].boundingBoxMin = bounds.aabb.min;
     rawData.primitives[0].boundingBoxMax = bounds.aabb.max;
@@ -490,13 +516,10 @@ bool ProceduralModelLoadSlot::FinalizeGeometryGroups(Core::Span<const Assets::Fu
     struct GroupBuild
     {
         Core::HeapArray<Assets::FullVertex> verts;
-        Core::HeapArray<uint32_t> indices;
-        Core::HeapArray<meshopt_Meshlet> meshlets;
-        Core::HeapArray<uint32_t> meshletVertices;
-        Core::HeapArray<uint8_t> meshletTriangles;
-        size_t meshletCount{0};
-        size_t meshletVertexCount{0};
-        size_t meshletTriangleCount{0};
+        size_t indexCount{0};
+        MeshletLods lods;
+        uint32_t levelCount{1};
+        LodSizes sizes;
         Assets::MeshBounds bounds{};
     };
     GroupBuild builds[Assets::MAX_MODULE_SLOTS];
@@ -513,34 +536,20 @@ bool ProceduralModelLoadSlot::FinalizeGeometryGroups(Core::Span<const Assets::Fu
         Core::HeapArray<uint32_t> remap(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, vertices.Size());
         size_t uniqueVertices = meshopt_generateVertexRemap(remap.Data(), groupIdx, groupIdxCount, vertices.Data(), vertices.Size(), sizeof(Assets::FullVertex));
 
-        gb.indices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, groupIdxCount);
-        meshopt_remapIndexBuffer(gb.indices.Data(), groupIdx, groupIdxCount, remap.Data());
+        Core::HeapArray<uint32_t> groupIndices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, groupIdxCount);
+        meshopt_remapIndexBuffer(groupIndices.Data(), groupIdx, groupIdxCount, remap.Data());
 
         gb.verts = Core::HeapArray<Assets::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, uniqueVertices);
         meshopt_remapVertexBuffer(gb.verts.Data(), vertices.Data(), vertices.Size(), sizeof(Assets::FullVertex), remap.Data());
 
-        meshopt_optimizeVertexCache(gb.indices.Data(), gb.indices.Data(), groupIdxCount, uniqueVertices);
-        meshopt_optimizeOverdraw(gb.indices.Data(), gb.indices.Data(), groupIdxCount, &gb.verts[0].position.x, uniqueVertices, sizeof(Assets::FullVertex), 1.05f);
-        meshopt_optimizeVertexFetch(gb.verts.Data(), gb.indices.Data(), groupIdxCount, gb.verts.Data(), uniqueVertices, sizeof(Assets::FullVertex));
+        meshopt_optimizeVertexCache(groupIndices.Data(), groupIndices.Data(), groupIdxCount, uniqueVertices);
+        meshopt_optimizeOverdraw(groupIndices.Data(), groupIndices.Data(), groupIdxCount, &gb.verts[0].position.x, uniqueVertices, sizeof(Assets::FullVertex), 1.05f);
+        meshopt_optimizeVertexFetch(gb.verts.Data(), groupIndices.Data(), groupIdxCount, gb.verts.Data(), uniqueVertices, sizeof(Assets::FullVertex));
 
-        size_t maxMeshlets = meshopt_buildMeshletsBound(groupIdxCount, MESHLET_MAX_VERTICES, MESHLET_MAX_TRIANGLES);
-        gb.meshlets = Core::HeapArray<meshopt_Meshlet>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, maxMeshlets);
-        gb.meshletVertices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, maxMeshlets * MESHLET_MAX_VERTICES);
-        gb.meshletTriangles = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, maxMeshlets * MESHLET_MAX_TRIANGLES * 3);
-
-        gb.meshletCount = meshopt_buildMeshlets(
-            gb.meshlets.Data(), gb.meshletVertices.Data(), gb.meshletTriangles.Data(),
-            gb.indices.Data(), groupIdxCount,
-            &gb.verts[0].position.x, uniqueVertices, sizeof(Assets::FullVertex),
-            MESHLET_MAX_VERTICES, MESHLET_MAX_TRIANGLES, 0.0f);
-
-        const meshopt_Meshlet& lastMeshlet = gb.meshlets[gb.meshletCount - 1];
-        gb.meshletVertexCount = lastMeshlet.vertex_offset + lastMeshlet.vertex_count;
-        gb.meshletTriangleCount = lastMeshlet.triangle_offset + lastMeshlet.triangle_count * 3;
-        for (size_t i = 0; i < gb.meshletCount; ++i) {
-            meshopt_optimizeMeshlet(&gb.meshletVertices[gb.meshlets[i].vertex_offset], &gb.meshletTriangles[gb.meshlets[i].triangle_offset], gb.meshlets[i].triangle_count, gb.meshlets[i].vertex_count);
-        }
-        ReorderIndicesByMeshlets(Core::Span<uint32_t>(gb.indices.Data(), gb.indices.Size()), gb.meshlets.Data(), gb.meshletCount, gb.meshletVertices.Data(), gb.meshletTriangles.Data());
+        gb.indexCount = groupIdxCount;
+        gb.levelCount = ProceduralLodLevels(groupIdxCount);
+        BuildMeshletLods(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, Core::Span<const FullVertex>(gb.verts.Data(), gb.verts.Size()), std::move(groupIndices), gb.levelCount, gb.lods);
+        gb.sizes = SumLodSizes(gb.lods, gb.levelCount);
 
         gb.bounds = CalculateMeshBounds(gb.verts);
         if (gb.bounds.aabbExtents.x < DIVISION_EPSILON) { gb.bounds.aabbExtents.x = 1.0f; }
@@ -549,9 +558,9 @@ bool ProceduralModelLoadSlot::FinalizeGeometryGroups(Core::Span<const Assets::Fu
 
         totalVerts += gb.verts.Size();
         totalIndices += groupIdxCount;
-        totalMeshlets += gb.meshletCount;
-        totalMeshletVerts += gb.meshletVertexCount;
-        totalMeshletTris += gb.meshletTriangleCount;
+        totalMeshlets += gb.sizes.meshlets;
+        totalMeshletVerts += gb.sizes.meshletVertices;
+        totalMeshletTris += gb.sizes.meshletTriangles;
     }
 
     assert(rawData.vertices.Size() == 0);
@@ -570,36 +579,10 @@ bool ProceduralModelLoadSlot::FinalizeGeometryGroups(Core::Span<const Assets::Fu
     for (size_t g = 0; g < groupCount; ++g) {
         GroupBuild& gb = builds[g];
         CompressVertices(scheduler, gb.verts.Data(), static_cast<uint32_t>(gb.verts.Size()), gb.bounds, rawData.vertices.Data() + vBase);
-        for (size_t i = 0; i < gb.indices.Size(); ++i) {
-            rawData.indices[iBase + i] = gb.indices[i] + static_cast<uint32_t>(vBase);
+        for (size_t i = 0; i < gb.indexCount; ++i) {
+            rawData.indices[iBase + i] = gb.lods[0].indices[i] + static_cast<uint32_t>(vBase);
         }
-        for (size_t i = 0; i < gb.meshletVertexCount; ++i) {
-            rawData.meshletVertices[mvBase + i] = gb.meshletVertices[i];
-        }
-        for (size_t i = 0; i < gb.meshletTriangleCount; ++i) {
-            rawData.meshletTriangles[mtBase + i] = gb.meshletTriangles[i];
-        }
-        for (size_t i = 0; i < gb.meshletCount; ++i) {
-            const meshopt_Meshlet& m = gb.meshlets[i];
-            meshopt_Bounds mBounds = meshopt_computeMeshletBounds(
-                &gb.meshletVertices[m.vertex_offset], &gb.meshletTriangles[m.triangle_offset], m.triangle_count,
-                reinterpret_cast<const float*>(gb.verts.Data()), gb.verts.Size(), sizeof(Assets::FullVertex));
-
-            rawData.meshlets[mBase + i] = {
-                .meshletBoundingSphere = {mBounds.center[0], mBounds.center[1], mBounds.center[2], mBounds.radius},
-                .coneApex = {mBounds.cone_apex[0], mBounds.cone_apex[1], mBounds.cone_apex[2]},
-                .coneCutoff = mBounds.cone_cutoff,
-                .coneAxis = {mBounds.cone_axis[0], mBounds.cone_axis[1], mBounds.cone_axis[2]},
-                .vertexOffset = static_cast<uint32_t>(vBase),
-                .meshletVertexOffset = static_cast<uint32_t>(mvBase) + m.vertex_offset,
-                .meshletTriangleOffset = static_cast<uint32_t>(mtBase) + m.triangle_offset,
-                .meshletVertexCount = m.vertex_count,
-                .meshletTriangleCount = m.triangle_count,
-            };
-        }
-
-        rawData.primitives[g].meshletOffset = IVec4(static_cast<int>(mBase));
-        rawData.primitives[g].meshletCount = IVec4(static_cast<int>(gb.meshletCount));
+        WriteLods(gb.lods, gb.levelCount, Core::Span<const FullVertex>(gb.verts.Data(), gb.verts.Size()), static_cast<uint32_t>(vBase), {mBase, mvBase, mtBase}, rawData, rawData.primitives[g]);
         rawData.primitives[g].boundingSphere = {gb.bounds.sphere.center, gb.bounds.sphere.radius};
         rawData.primitives[g].boundingBoxMin = gb.bounds.aabb.min;
         rawData.primitives[g].boundingBoxMax = gb.bounds.aabb.max;
@@ -608,10 +591,10 @@ bool ProceduralModelLoadSlot::FinalizeGeometryGroups(Core::Span<const Assets::Fu
         rawData.allMeshes[0].primitiveProperties.PushBack({static_cast<uint32_t>(g), groups[g].slot});
 
         vBase += gb.verts.Size();
-        iBase += gb.indices.Size();
-        mBase += gb.meshletCount;
-        mvBase += gb.meshletVertexCount;
-        mtBase += gb.meshletTriangleCount;
+        iBase += gb.indexCount;
+        mBase += gb.sizes.meshlets;
+        mvBase += gb.sizes.meshletVertices;
+        mtBase += gb.sizes.meshletTriangles;
     }
 
     {

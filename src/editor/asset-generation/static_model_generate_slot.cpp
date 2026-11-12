@@ -21,6 +21,7 @@
 #include "assets/resources/texture/texture_format.h"
 #include "assets/resources/asset_binary.h"
 #include "assets/asset_load_utils.h"
+#include "assets/meshlet_lods.h"
 #include "render/render_utils.h"
 #include "render/shaders/constants_interop.h"
 #include "platform/file_utils.h"
@@ -1015,150 +1016,42 @@ bool StaticModelGenerateSlot::LoadGltf()
                         allPositions.PushBack(v.position);
                     }
 
-                    Core::Array<Core::HeapArray<uint32_t>, LOD_COUNT> lodIndices{};
-                    Core::Array<Core::HeapArray<meshopt_Meshlet>, LOD_COUNT> lodMeshlets{};
-                    Core::Array<Core::HeapArray<uint32_t>, LOD_COUNT> lodMeshletVertices{};
-                    Core::Array<Core::HeapArray<uint8_t>, LOD_COUNT> lodMeshletTriangles{};
+                    Assets::MeshletLods lods;
+                    Assets::BuildMeshletLods(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, Core::Span<const Assets::FullVertex>(primitiveVertices.Data(), primitiveVertices.Size()),
+                                             std::move(primitiveIndices), LOD_COUNT, lods);
 
-                    struct LodInformation
-                    {
-                        int32_t indexCount;
-                        int32_t meshletCount;
-                        int32_t meshletVertexCount;
-                        int32_t meshletTriangleCount;
-                    };
-                    Core::Array<LodInformation, LOD_COUNT> lodInformation;
-
-                    lodIndices[0] = std::move(primitiveIndices);
-                    lodInformation[0].indexCount = lodIndices[0].Size();
-
-                    //
-                    {
-                        for (uint32_t lod = 1; lod < LOD_COUNT; ++lod) {
-                            ZoneScopedN("Generate LOD");
-
-                            constexpr float thresholds[LOD_COUNT - 1]{0.5f, 0.5f, 0.3f};
-                            const int32_t prevIndexCount = lodInformation[lod - 1].indexCount;
-                            size_t targetIndexCount = prevIndexCount * thresholds[lod - 1];
-                            targetIndexCount = targetIndexCount / 3 * 3;
-
-                            lodIndices[lod] = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, lodIndices[lod - 1].Size());
-
-                            if (targetIndexCount < 3) {
-                                // Too small to simplify; duplicate the previous LOD
-                                memcpy(lodIndices[lod].Data(), lodIndices[lod - 1].Data(), prevIndexCount * sizeof(uint32_t));
-                                lodInformation[lod].indexCount = prevIndexCount;
-                            }
-                            else {
-                                constexpr float normalWeights[3]{1.0f, 1.0f, 1.0f};
-                                size_t simplifiedCount = meshopt_simplifyWithAttributes(
-                                    lodIndices[lod].Data(),
-                                    lodIndices[lod - 1].Data(),
-                                    prevIndexCount,
-                                    &primitiveVertices[0].position.x,
-                                    primitiveVertices.Size(),
-                                    sizeof(Assets::FullVertex),
-                                    &primitiveVertices[0].normal.x,
-                                    sizeof(Assets::FullVertex),
-                                    normalWeights,
-                                    3,
-                                    nullptr,
-                                    targetIndexCount,
-                                    0.01f
-                                );
-
-                                if (simplifiedCount < 3) {
-                                    memcpy(lodIndices[lod].Data(), lodIndices[lod - 1].Data(), prevIndexCount * sizeof(uint32_t));
-                                    lodInformation[lod].indexCount = prevIndexCount;
-                                }
-                                else {
-                                    lodInformation[lod].indexCount = simplifiedCount;
-                                }
-                            }
-                        }
-
-                        for (size_t lod = 0; lod < LOD_COUNT; ++lod) {
-                            ZoneScopedN("Build Meshlets LOD");
-
-                            size_t maxMeshlets = meshopt_buildMeshletsBound(
-                                lodInformation[lod].indexCount,
-                                MESHLET_MAX_VERTICES,
-                                MESHLET_MAX_TRIANGLES
-                            );
-
-                            lodMeshlets[lod] = Core::HeapArray<meshopt_Meshlet>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxMeshlets);
-                            lodMeshletVertices[lod] = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxMeshlets * MESHLET_MAX_VERTICES);
-                            lodMeshletTriangles[lod] = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxMeshlets * MESHLET_MAX_TRIANGLES * 3);
-
-                            size_t meshletCount = meshopt_buildMeshlets(
-                                lodMeshlets[lod].Data(),
-                                lodMeshletVertices[lod].Data(),
-                                lodMeshletTriangles[lod].Data(),
-                                lodIndices[lod].Data(),
-                                lodInformation[lod].indexCount,
-                                &primitiveVertices[0].position.x,
-                                primitiveVertices.Size(),
-                                sizeof(Assets::FullVertex),
-                                MESHLET_MAX_VERTICES,
-                                MESHLET_MAX_TRIANGLES,
-                                0.0f
-                            );
-
-                            lodInformation[lod].meshletCount = meshletCount;
-
-                            // Optimize each meshlet
-                            {
-                                ZoneScopedN("Optimize Meshlets");
-                                for (int32_t m = 0; m < lodInformation[lod].meshletCount; ++m) {
-                                    auto& meshlet = lodMeshlets[lod][m];
-                                    meshopt_optimizeMeshlet(
-                                        &lodMeshletVertices[lod][meshlet.vertex_offset],
-                                        &lodMeshletTriangles[lod][meshlet.triangle_offset],
-                                        meshlet.triangle_count,
-                                        meshlet.vertex_count
-                                    );
-                                }
-                            }
-
-                            // Trim
-                            const meshopt_Meshlet& last = lodMeshlets[lod][meshletCount - 1];
-                            lodInformation[lod].meshletVertexCount = last.vertex_offset + last.vertex_count;
-                            lodInformation[lod].meshletTriangleCount = last.triangle_offset + last.triangle_count * 3;
-                        }
-                    }
-
-                    Assets::ReorderIndicesByMeshlets(Core::Span<uint32_t>(lodIndices[0].Data(), lodInformation[0].indexCount), lodMeshlets[0].Data(), lodInformation[0].meshletCount, lodMeshletVertices[0].Data(), lodMeshletTriangles[0].Data());
                     primitiveData.indexOffset = static_cast<uint32_t>(rawModel.indices.Size());
-                    rawModel.indices.Reserve(rawModel.indices.Size() + lodInformation[0].indexCount);
-                    for (int32_t i = 0; i < lodInformation[0].indexCount; ++i) {
-                        rawModel.indices.PushBack(lodIndices[0][i] + vertexOffset);
+                    rawModel.indices.Reserve(rawModel.indices.Size() + lods[0].indexCount);
+                    for (uint32_t i = 0; i < lods[0].indexCount; ++i) {
+                        rawModel.indices.PushBack(lods[0].indices[i] + vertexOffset);
                     }
 
                     for (size_t lod = 0; lod < LOD_COUNT; ++lod) {
+                        const Assets::MeshletLod& level = lods[lod];
                         primitiveData.meshletOffset[lod] = static_cast<int32_t>(rawModel.meshlets.Size());
-                        primitiveData.meshletCount[lod] = lodInformation[lod].meshletCount;
+                        primitiveData.meshletCount[lod] = static_cast<int32_t>(level.meshletCount);
 
                         uint32_t meshletVertexOffset = rawModel.meshletVertices.Size();
                         uint32_t meshletTrianglesOffset = rawModel.meshletTriangles.Size();
 
-                        rawModel.meshletVertices.Reserve(rawModel.meshletVertices.Size() + lodInformation[lod].meshletVertexCount);
-                        for (int i = 0; i < lodInformation[lod].meshletVertexCount; ++i) {
-                            rawModel.meshletVertices.PushBack(lodMeshletVertices[lod][i]);
+                        rawModel.meshletVertices.Reserve(rawModel.meshletVertices.Size() + level.meshletVertexCount);
+                        for (uint32_t i = 0; i < level.meshletVertexCount; ++i) {
+                            rawModel.meshletVertices.PushBack(level.meshletVertices[i]);
                         }
 
-                        rawModel.meshletTriangles.Reserve(rawModel.meshletTriangles.Size() + lodInformation[lod].meshletTriangleCount);
-                        for (int i = 0; i < lodInformation[lod].meshletTriangleCount; ++i) {
-                            rawModel.meshletTriangles.PushBack(lodMeshletTriangles[lod][i]);
+                        rawModel.meshletTriangles.Reserve(rawModel.meshletTriangles.Size() + level.meshletTriangleCount);
+                        for (uint32_t i = 0; i < level.meshletTriangleCount; ++i) {
+                            rawModel.meshletTriangles.PushBack(level.meshletTriangles[i]);
                         }
 
                         //
                         {
                             ZoneScopedN("ComputeMeshletBounds");
-                            for (int32_t m = 0; m < lodInformation[lod].meshletCount; ++m) {
-                                auto& meshlet = lodMeshlets[lod][m];
+                            for (uint32_t m = 0; m < level.meshletCount; ++m) {
+                                const auto& meshlet = level.meshlets[m];
                                 meshopt_Bounds bounds = meshopt_computeMeshletBounds(
-                                    &lodMeshletVertices[lod][meshlet.vertex_offset],
-                                    &lodMeshletTriangles[lod][meshlet.triangle_offset],
+                                    &level.meshletVertices[meshlet.vertex_offset],
+                                    &level.meshletTriangles[meshlet.triangle_offset],
                                     meshlet.triangle_count,
                                     reinterpret_cast<const float*>(primitiveVertices.Data()),
                                     primitiveVertices.Size(),
