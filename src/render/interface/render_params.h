@@ -565,6 +565,13 @@ struct ReflectionProbeConfiguration
     bool operator==(const ReflectionProbeConfiguration&) const = default;
 };
 
+enum class MaterialViewMode : uint8_t
+{
+    Lit = 0,
+    DetailLighting = 1,
+    LightingOnly = 2,
+};
+
 enum class BucketDebugMode : int32_t
 {
     Off = 0,
@@ -578,6 +585,7 @@ enum class BucketDebugMode : int32_t
 struct DebugRenderParams
 {
     bool bWireframe{false};
+    MaterialViewMode materialView{MaterialViewMode::Lit};
     BucketDebugMode bucketDebugMode{BucketDebugMode::Off};
     bool bEnableGPUDebug{false};
     bool bLockGPUDebug{false};

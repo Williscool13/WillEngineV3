@@ -240,6 +240,20 @@ struct DebugState
     DebugTransformationType transformationType{};
     Render::DebugViewAspect viewAspect{};
 
+    void SetView(const char* name, DebugTransformationType transform, Render::DebugViewAspect aspect)
+    {
+        resourceName = Core::InlineString(name);
+        transformationType = transform;
+        viewAspect = aspect;
+        render.materialView = Render::MaterialViewMode::Lit;
+    }
+
+    void SetMaterialView(Render::MaterialViewMode mode)
+    {
+        render.materialView = mode;
+        if (mode != Render::MaterialViewMode::Lit) { resourceName.Clear(); }
+    }
+
     int32_t profileCameraSlot{-1};
 };
 

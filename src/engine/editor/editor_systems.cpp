@@ -769,9 +769,7 @@ static void ToggleDebugView(Engine::EngineState* state, const DebugHotkey& hotke
         state->debug.resourceName.Clear();
     }
     else {
-        state->debug.resourceName = Core::InlineString(hotkey.resourceName);
-        state->debug.transformationType = hotkey.transform;
-        state->debug.viewAspect = hotkey.aspect;
+        state->debug.SetView(hotkey.resourceName, hotkey.transform, hotkey.aspect);
     }
 }
 

@@ -393,6 +393,21 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, state->debug.render.bDisableAsyncCompute ? "  asyncqueue 0 (all passes on graphics)" : "  asyncqueue 1");
     });
 
+    Register(state, Origin::Engine, "r.lit", "`r.lit` materials as authored (turns off r.detail_lighting / r.lighting_only)", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*>) {
+        state->debug.SetMaterialView(Render::MaterialViewMode::Lit);
+        Print(state, "  lit");
+    });
+
+    Register(state, Origin::Engine, "r.detail_lighting", "`r.detail_lighting` white base colour, no specular, normal maps kept; turns off r.view", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*>) {
+        state->debug.SetMaterialView(Render::MaterialViewMode::DetailLighting);
+        Print(state, "  detail lighting");
+    });
+
+    Register(state, Origin::Engine, "r.lighting_only", "`r.lighting_only` white base colour, no specular, no normal maps; turns off r.view", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*>) {
+        state->debug.SetMaterialView(Render::MaterialViewMode::LightingOnly);
+        Print(state, "  lighting only");
+    });
+
     Register(state, Origin::Engine, "r.lod_bias", "`r.lod_bias <0-3>` adds to every instance's picked LOD in the main view and live shadows", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
         if (args.Size() > 1) {
             state->debug.render.lodBias = std::clamp(static_cast<int32_t>(std::strtol(args[1], nullptr, 10)), 0, static_cast<int32_t>(LOD_COUNT) - 1);
@@ -477,13 +492,12 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
             state->debug.resourceName.Clear();
         }
         else {
-            state->debug.resourceName = Core::InlineString(args[1]);
-            state->debug.transformationType = args.Size() > 2 ? static_cast<DebugTransformationType>(std::strtoul(args[2], nullptr, 10)) : DebugTransformationType::None;
-            state->debug.viewAspect = Render::DebugViewAspect::None;
+            Render::DebugViewAspect aspect = Render::DebugViewAspect::None;
             if (args.Size() > 3) {
-                if (strcmp(args[3], "depth") == 0) { state->debug.viewAspect = Render::DebugViewAspect::Depth; }
-                else if (strcmp(args[3], "stencil") == 0) { state->debug.viewAspect = Render::DebugViewAspect::Stencil; }
+                if (strcmp(args[3], "depth") == 0) { aspect = Render::DebugViewAspect::Depth; }
+                else if (strcmp(args[3], "stencil") == 0) { aspect = Render::DebugViewAspect::Stencil; }
             }
+            state->debug.SetView(args[1], args.Size() > 2 ? static_cast<DebugTransformationType>(std::strtoul(args[2], nullptr, 10)) : DebugTransformationType::None, aspect);
         }
         Print(state, state->debug.resourceName.IsEmpty() ? "  view off" : Core::InlineString<256>::Format("  view %s", state->debug.resourceName.c_str()).c_str());
     });

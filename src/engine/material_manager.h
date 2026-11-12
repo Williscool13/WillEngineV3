@@ -50,6 +50,13 @@ public:
         bits.MarkRange(0, Render::BINDLESS_MATERIAL_BUFFER_COUNT);
     }
 
+    void SetMaterialView(Render::MaterialViewMode mode)
+    {
+        if (mode == uploadedMaterialView) { return; }
+        uploadedMaterialView = mode;
+        bits.MarkRange(0, Render::BINDLESS_MATERIAL_BUFFER_COUNT);
+    }
+
     /** Fn: emit(offset, count) */
     template<typename Fn>
     void Drain(uint32_t setIndex, uint32_t limit, Fn&& emit) { bits.Drain(setIndex, limit, std::forward<Fn>(emit)); }
@@ -57,6 +64,7 @@ public:
 private:
     Core::DirtyBits bits;
     Render::LightingMode uploadedLightingMode{Render::LightingMode::Analytic};
+    Render::MaterialViewMode uploadedMaterialView{Render::MaterialViewMode::Lit};
 };
 
 /** Active material slots whose payload changed since the last drain, independent of upload. */

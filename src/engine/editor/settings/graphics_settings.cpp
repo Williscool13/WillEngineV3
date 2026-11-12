@@ -738,9 +738,7 @@ static void DrawSearchBar(ImGuiTextFilter& filter, const char* id)
 static void SetDebugViewTarget(Engine::EngineState* state, const char* resourceName, bool bEnabled)
 {
     if (bEnabled) {
-        state->debug.resourceName = Core::InlineString(resourceName);
-        state->debug.transformationType = DebugTransformationType::None;
-        state->debug.viewAspect = Render::DebugViewAspect::None;
+        state->debug.SetView(resourceName, DebugTransformationType::None, Render::DebugViewAspect::None);
     }
     else if (state->debug.resourceName == resourceName) {
         state->debug.resourceName.Clear();
@@ -755,9 +753,7 @@ static void DebugViewButton(Engine::EngineState* state, const char* label, const
         state->debug.resourceName.Clear();
     }
     else {
-        state->debug.resourceName = Core::InlineString(resourceName);
-        state->debug.transformationType = transform;
-        state->debug.viewAspect = aspect;
+        state->debug.SetView(resourceName, transform, aspect);
     }
 }
 
@@ -784,6 +780,21 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
         ImGui::Checkbox("Enable UI", &state->debug.bEnableUI);
         ImGui::SameLine();
         ImGui::Checkbox("Wireframe", &render.bWireframe);
+
+        constexpr struct
+        {
+            const char* label;
+            Render::MaterialViewMode mode;
+            const char* tooltip;
+        } MATERIAL_VIEWS[] = {
+            {"Lit##materialview", Render::MaterialViewMode::Lit, "Materials as authored"},
+            {"Detail Lighting##materialview", Render::MaterialViewMode::DetailLighting, "White base colour, no specular, normal maps kept. Cutout materials keep their texture for the alpha mask. Turns off the debug view"},
+            {"Lighting Only##materialview", Render::MaterialViewMode::LightingOnly, "Detail Lighting without normal maps. Turns off the debug view"},
+        };
+        for (const auto& entry : MATERIAL_VIEWS) {
+            if (&entry != &MATERIAL_VIEWS[0]) { Widgets::SameLine(); }
+            if (Widgets::ToggleButton(entry.label, render.materialView == entry.mode, entry.tooltip)) { state->debug.SetMaterialView(entry.mode); }
+        }
 
         ImGui::Text("View: %s", state->debug.resourceName.IsEmpty() ? "None" : state->debug.resourceName.c_str());
         ImGui::SameLine();

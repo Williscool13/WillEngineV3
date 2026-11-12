@@ -372,6 +372,8 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         Render::PipelineManager* pipelineManager = ctx->pipelineManager;
         Engine::MaterialUploadDirty& uploadDirty = registry.ServiceMut<Engine::MaterialUploadDirty>();
         uploadDirty.SetLightingMode(lightingMode);
+        const Render::MaterialViewMode materialView = state->debug.render.materialView;
+        uploadDirty.SetMaterialView(materialView);
         uploadDirty.Drain(static_cast<uint32_t>(ctx->currentRenderFrame), watermark, [&](uint32_t offset, uint32_t count) {
             const size_t base = renderables.materialPayload.Size();
             renderables.materialPayload.ResizeUninitialized(base + count);
@@ -386,6 +388,13 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
                 const Render::RenderMaterial material = materialStore->GetRenderMaterial(entry.id);
                 props = material.props;
                 props.shadingBucketIndex = slot;
+                if (materialView != Render::MaterialViewMode::Lit) {
+                    props.colorFactor = Vec4(1.0f, 1.0f, 1.0f, props.colorFactor.a);
+                    if (static_cast<uint32_t>(props.alphaProperties.y) != MATERIAL_ALPHA_CUTOUT) { props.textureImageIndices.x = -1; }
+                    props.textureImageIndices.y = -1;
+                    props.metalRoughFactors = Vec4(0.0f, 1.0f, props.metalRoughFactors.z, props.metalRoughFactors.w);
+                    if (materialView == Render::MaterialViewMode::LightingOnly) { props.textureImageIndices.z = -1; }
+                }
                 const StringID lightingShader = pipelineManager->ResolveLightingShaderForMode(material.lightingShader, lightingMode);
                 props.lightingBucketIndex = pipelineManager->GetLightingShaderIndex(lightingShader);
                 props.lightingFlags = lightingShader == "default_black"_sid ? GBUFFER1_BLACK_BIT : lightingShader == "default_unlit"_sid ? GBUFFER1_UNLIT_BIT : 0u;
