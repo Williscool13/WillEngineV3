@@ -66,6 +66,8 @@ add_library(engine STATIC
         resources/model/instance_store.cpp
         resources/model/model_store.h
         resources/model/model_store.cpp
+        resources/model/deform_store.h
+        resources/model/deform_store.cpp
         resources/light/analytic_light_store.h
         resources/light/analytic_light_store.cpp
         resources/light/tri_light_store.h

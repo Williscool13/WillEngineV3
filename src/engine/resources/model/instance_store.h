@@ -48,6 +48,7 @@ struct InstanceSource
     Vec4 localBounds{0.0f};
     uint64_t stableId{0};
     uint32_t lightIndex{~0u};
+    uint32_t deformIndex{DEFORM_INDEX_NONE};
     uint32_t flags{INSTANCE_FLAG_MOTION_BLUR | INSTANCE_FLAG_ALPHA_CUTOUT | INSTANCE_FLAG_DDGI_VISIBLE | INSTANCE_FLAG_CAMERA_MOTION_BLUR};
     bool bVisible{true};
 
@@ -181,7 +182,7 @@ public:
     using ACCESS_PARTS = Core::AccessParts<InstanceRecords, InstanceWorldBounds, InstanceBoundsChanges, InstanceDirty>;
 
     using Range = Core::RangeAllocator::Range;
-    static constexpr Instance DEAD_INSTANCE{.primitiveIndex = DEAD_SLOT_PRIMITIVE_INDEX};
+    static constexpr Instance DEAD_INSTANCE{.primitiveIndex = DEAD_SLOT_PRIMITIVE_INDEX, .deformIndex = DEFORM_INDEX_NONE};
 
     void Init(uint32_t capacity, Core::TlsfAllocator* alloc, Core::VirtualMemoryManager* vm, Core::AllocTag tag = Core::AllocTag::RenderMesh);
 
@@ -197,6 +198,8 @@ public:
     void SetMaterial(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::MaterialID material);
 
     void SetLightIndex(uint32_t slot, TriLightStore* triLightStore, uint32_t lightIndex);
+
+    void SetDeformIndex(Range range, TriLightStore* triLightStore, uint32_t deformIndex);
 
     void SetRenderState(Range range, TriLightStore* triLightStore, bool bVisible, uint32_t flags, uint64_t stableId);
 

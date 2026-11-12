@@ -61,6 +61,7 @@ class InstanceWorldBounds;
 class InstanceBoundsChanges;
 class InstanceDirty;
 class ModelStore;
+class DeformStore;
 class TriLightStore;
 class AnalyticLightStore;
 struct LocalShadowSelection;
@@ -356,6 +357,7 @@ private:
         else if constexpr (std::is_same_v<T, InstanceBoundsChanges>) { return ctx.services.instanceBoundsChanges; }
         else if constexpr (std::is_same_v<T, InstanceDirty>) { return ctx.services.instanceDirty; }
         else if constexpr (std::is_same_v<T, ModelStore>) { return ctx.services.modelStore; }
+        else if constexpr (std::is_same_v<T, DeformStore>) { return ctx.services.deformStore; }
         else if constexpr (std::is_same_v<T, TriLightStore>) { return ctx.services.triLightStore; }
         else if constexpr (std::is_same_v<T, AnalyticLightStore>) { return ctx.services.analyticLightStore; }
         else if constexpr (std::is_same_v<T, LocalShadowSelection>) { return ctx.services.localShadowSelection; }

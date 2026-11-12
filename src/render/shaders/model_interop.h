@@ -187,6 +187,35 @@ SHADER_PUBLIC SHADER_CONST uint32_t DEAD_SLOT_PRIMITIVE_INDEX = 0xFFFFFFFFu;
 
 SHADER_PUBLIC SHADER_CONST uint32_t MAX_INSTANCE_SLOTS = 1048576;
 
+SHADER_PUBLIC SHADER_CONST uint32_t DEFORM_INDEX_NONE = 0xFFFFFFFFu;
+SHADER_PUBLIC SHADER_CONST uint32_t MAX_DEFORM_SLOTS = 4096;
+SHADER_PUBLIC SHADER_CONST uint32_t MAX_DEFORM_VERTICES = 1048576;
+SHADER_PUBLIC SHADER_CONST uint32_t DEFORM_VERTEX_VERSIONS = 4;
+
+SHADER_PUBLIC struct DeformedVertex
+{
+    SHADER_PUBLIC float positionX;
+    SHADER_PUBLIC float positionY;
+    SHADER_PUBLIC float positionZ;
+    SHADER_PUBLIC uint32_t normal; // octahedral, snorm16x2
+    SHADER_PUBLIC uint32_t tangent; // octahedral, snorm16x2
+};
+
+/**
+ * A deform slot's current and previous pose in the deformed vertex pool..
+ */
+SHADER_PUBLIC struct DeformedGeometry
+{
+    SHADER_PUBLIC int32_t vertexDelta;
+    SHADER_PUBLIC int32_t prevVertexDelta;
+    SHADER_PUBLIC uint64_t blasDeviceAddress;
+    SHADER_PUBLIC float4 boundingSphere;
+    SHADER_PUBLIC float3 boundingBoxMin;
+    SHADER_PUBLIC uint32_t _pad0;
+    SHADER_PUBLIC float3 boundingBoxMax;
+    SHADER_PUBLIC uint32_t _pad1;
+};
+
 SHADER_PUBLIC struct Instance
 {
     SHADER_PUBLIC uint32_t primitiveIndex;
@@ -199,6 +228,9 @@ SHADER_PUBLIC struct Instance
     // Base index into LightData.lights of this instance's emissive-triangle lights (+PrimitiveIndex())
     SHADER_PUBLIC uint32_t emissiveTriLightBase;
     SHADER_PUBLIC uint64_t blasDeviceAddress;
+    // DeformedGeometry row, or DEFORM_INDEX_NONE for static geometry
+    SHADER_PUBLIC uint32_t deformIndex;
+    SHADER_PUBLIC uint32_t _pad0;
 };
 
 /**  VkAccelerationStructureInstanceKHR */

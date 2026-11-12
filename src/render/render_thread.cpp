@@ -960,6 +960,19 @@ void RenderThread::UploadModelUniforms(Render::ViewFamily& viewFamily, const Sce
         }
     }
 
+    //
+    {
+        ZoneScopedN("DeformedGeometry");
+        const HostBufferWrite dst = renderGraph->OpenHostBufferMirrored(GEOMETRY_DEFORM_TABLE_BUFFER, DEFORM_TABLE_BUFFER_SIZE);
+        scene.deformTable = dst.buffer;
+        const DeformedGeometry* payload = viewFamily.renderables.deformPayload.Data();
+        size_t cursor = 0;
+        for (const Core::DirtyRun& run : viewFamily.renderables.deformRuns) {
+            dst.Write(run.offset * sizeof(DeformedGeometry), payload + cursor, run.count * sizeof(DeformedGeometry));
+            cursor += run.count;
+        }
+    }
+
     if (viewFamily.renderables.materialCount > 0) {
         {
             ZoneScopedN("Materials");

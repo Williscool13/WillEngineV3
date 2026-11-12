@@ -462,7 +462,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
         &GatherRenderables,
         Access<
             Reads<IMaterialStore, InstanceRecords>,
-            Writes<InstanceDirty, ModelStore, MaterialUploadDirty, Render::ViewFamilyRenderables>>());
+            Writes<InstanceDirty, ModelStore, DeformStore, MaterialUploadDirty, Render::ViewFamilyRenderables>>());
     graph.Add("GatherLights",
         &GatherLights,
         Access<

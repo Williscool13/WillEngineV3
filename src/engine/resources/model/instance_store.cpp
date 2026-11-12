@@ -143,6 +143,7 @@ Instance InstanceStore::MakeRecord(uint32_t slot, const TriLightStore* triLightS
         .lightIndex = src.lightIndex,
         .emissiveTriLightBase = src.emissiveMeshSlot != TriLightStore::INVALID_MESH_SLOT ? static_cast<uint32_t>(MAX_ANALYTIC_LIGHTS) + triLightStore->Get(src.emissiveMeshSlot).range.offset : ~0u,
         .blasDeviceAddress = src.blasDeviceAddress,
+        .deformIndex = src.deformIndex,
     };
 }
 
@@ -175,6 +176,14 @@ void InstanceStore::SetLightIndex(uint32_t slot, TriLightStore* triLightStore, u
 {
     records.sources[slot].lightIndex = lightIndex;
     WriteRecord(slot, triLightStore);
+}
+
+void InstanceStore::SetDeformIndex(Range range, TriLightStore* triLightStore, uint32_t deformIndex)
+{
+    for (uint32_t i = 0; i < range.count; ++i) {
+        records.sources[range.offset + i].deformIndex = deformIndex;
+        WriteRecord(range.offset + i, triLightStore);
+    }
 }
 
 void InstanceStore::SetRenderState(Range range, TriLightStore* triLightStore, bool bVisible, uint32_t flags, uint64_t stableId)

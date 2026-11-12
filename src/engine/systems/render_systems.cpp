@@ -333,6 +333,22 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
             renderables.modelRuns.PushBack(Core::DirtyRun{offset, count});
         });
     }
+    //
+    {
+        ZoneScopedN("DeformedGeometry");
+        Engine::DeformStore& deformStore = registry.ServiceMut<Engine::DeformStore>();
+        deformStore.Tick(ctx->currentRenderFrame);
+        const DeformedGeometry* storeRows = deformStore.Geometries();
+        renderables.deformCount = deformStore.GetWatermark();
+        renderables.deformPayload.Clear();
+        renderables.deformRuns.Clear();
+        deformStore.DrainDirty(static_cast<uint32_t>(ctx->currentRenderFrame), [&](uint32_t offset, uint32_t count) {
+            const size_t base = renderables.deformPayload.Size();
+            renderables.deformPayload.ResizeUninitialized(base + count);
+            memcpy(renderables.deformPayload.Data() + base, storeRows + offset, count * sizeof(DeformedGeometry));
+            renderables.deformRuns.PushBack(Core::DirtyRun{offset, count});
+        });
+    }
 
     //
     {

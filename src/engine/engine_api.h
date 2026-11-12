@@ -46,6 +46,7 @@
 #include "engine/editor_texture_residency.h"
 #include "engine/resources/model/instance_store.h"
 #include "engine/resources/model/model_store.h"
+#include "engine/resources/model/deform_store.h"
 #include "engine/resources/light/analytic_light_store.h"
 #include "engine/resources/light/tri_light_store.h"
 
@@ -351,6 +352,7 @@ struct EngineState
 private:
     InstanceStore instanceStore{};
     ModelStore modelStore{};
+    DeformStore deformStore{};
     AnalyticLightStore analyticLightStore{};
     LocalShadowSelection localShadowSelection{};
     TriLightStore triLightStore{};

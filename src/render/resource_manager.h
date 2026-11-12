@@ -61,6 +61,7 @@ struct ResourceManager
     AllocatedBuffer megaIndexBuffer;
     AllocatedBuffer megaBLASBuffer;
     AllocatedBuffer megaFontCurveBuffer;
+    AllocatedBuffer deformVertexPool;
     BindlessResourcesSamplerImages bindlessSamplerTextureDescriptorBuffer{};
 
     // 1x1 black texture

@@ -55,6 +55,7 @@ inline const StringID GEOMETRY_MESHLET_VERTEX_BUFFER = "meshlet_vertex_buffer"_s
 inline const StringID GEOMETRY_MESHLET_TRIANGLE_BUFFER = "meshlet_triangle_buffer"_sid;
 inline const StringID GEOMETRY_MESHLET_BUFFER = "meshlet_buffer"_sid;
 inline const StringID GEOMETRY_MATERIAL_BUFFER = "material_buffer"_sid;
+inline const StringID GEOMETRY_DEFORM_TABLE_BUFFER = "deform_table_buffer"_sid;
 
 inline const StringID SPRITE_BUFFER = "sprite_buffer"_sid;
 
@@ -119,6 +120,8 @@ inline constexpr int32_t MEGA_MESHLET_VERTEX_BUFFER_SIZE = 1 << 27; // 64MB indi
 inline constexpr int32_t MEGA_MESHLET_TRIANGLE_BUFFER_SIZE = 1 << 27; // 64MB triangles
 inline constexpr int32_t MEGA_MESHLET_BUFFER_SIZE = 1 << 24; // 2MB meshlets
 inline constexpr int32_t MEGA_FONT_CURVE_BUFFER_SIZE = 1 << 25; // 32MB Slug curve texels (ASCII fonts ~1-2MB each)
+inline constexpr int32_t DEFORM_TABLE_BUFFER_SIZE = sizeof(DeformedGeometry) * MAX_DEFORM_SLOTS;
+inline constexpr int32_t DEFORM_VERTEX_POOL_SIZE = sizeof(DeformedVertex) * MAX_DEFORM_VERTICES; // 20MB
 
 inline constexpr int32_t BINDLESS_COMBINED_IMAGE_SAMPLER_COUNT = 1;
 inline constexpr int32_t BINDLESS_STORAGE_IMAGE_COUNT = 128;

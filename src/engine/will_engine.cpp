@@ -590,6 +590,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->services.instanceBoundsChanges = engineState->instanceStore.GetBoundsChanges();
         engineContext->services.instanceDirty = engineState->instanceStore.GetDirty();
         engineContext->services.modelStore = &engineState->modelStore;
+        engineContext->services.deformStore = &engineState->deformStore;
         engineContext->services.triLightStore = &engineState->triLightStore;
         engineContext->services.analyticLightStore = &engineState->analyticLightStore;
         engineContext->services.localShadowSelection = &engineState->localShadowSelection;

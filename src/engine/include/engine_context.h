@@ -72,6 +72,7 @@ class InstanceWorldBounds;
 class InstanceBoundsChanges;
 class InstanceDirty;
 class ModelStore;
+class DeformStore;
 class TriLightStore;
 class AnalyticLightStore;
 struct LocalShadowSelection;
@@ -282,6 +283,7 @@ class EngineServices
     InstanceBoundsChanges* instanceBoundsChanges{nullptr};
     InstanceDirty* instanceDirty{nullptr};
     ModelStore* modelStore{nullptr};
+    DeformStore* deformStore{nullptr};
     TriLightStore* triLightStore{nullptr};
     AnalyticLightStore* analyticLightStore{nullptr};
     LocalShadowSelection* localShadowSelection{nullptr};
