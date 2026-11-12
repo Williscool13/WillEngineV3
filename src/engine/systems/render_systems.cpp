@@ -103,6 +103,15 @@ void ResolveRenderTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
     }
 }
 
+void ResolveDirtyLights(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    for (const entt::entity entity : registry.View<Component::DirtyLightRequest>()) {
+        registry.Set<Component::MultiframeDirtyRequest>(entity);
+    }
+    registry.ClearDeferred<Component::DirtyLightRequest>();
+}
+
 void UpdateUIPointerState(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     const Vec2 mousePos = state->input.mousePositionAbsolute;
@@ -214,12 +223,12 @@ void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
 
         for (auto [entity, light, runtime, transform, dirty] : registry.View<Component::AreaLightComponent, Component::AreaLightRuntime, Component::RenderWorldTransformRuntime, Component::MultiframeDirtyRequest>().each()) {
             if (runtime.lightSlot == Engine::AnalyticLightStore::INVALID_SLOT) { continue; }
-            lightStore.SetLight(runtime.lightSlot, bHiddenLight(entity) ? LightInfo{} : Component::ComputeAreaLightInfo(transform, light));
+            lightStore.SetLight(runtime.lightSlot, bHiddenLight(entity) ? LightInfo{} : Component::ComputeAreaLightInfo(transform, light, runtime));
         }
 
         for (auto [entity, light, runtime, transform, dirty] : registry.View<Component::SphereLightComponent, Component::SphereLightRuntime, Component::RenderWorldTransformRuntime, Component::MultiframeDirtyRequest>().each()) {
             if (runtime.lightSlot == Engine::AnalyticLightStore::INVALID_SLOT) { continue; }
-            lightStore.SetLight(runtime.lightSlot, bHiddenLight(entity) ? LightInfo{} : Component::ComputeSphereLightInfo(transform, light));
+            lightStore.SetLight(runtime.lightSlot, bHiddenLight(entity) ? LightInfo{} : Component::ComputeSphereLightInfo(transform, light, runtime));
         }
     }
 
@@ -270,11 +279,11 @@ void SyncLightSurfaces(Engine::EngineContext* ctx, Engine::EngineState* state, E
         }
     };
 
-    for (auto [entity, light, surfaceRuntime] : registry.View<Component::AreaLightComponent, Engine::Mut<Component::LightSurfaceRuntime>>().each()) {
-        emitSurface(entity, surfaceRuntime, light.color, light.intensity, light.drawEmissiveSurface && light.bEnabled);
+    for (auto [entity, light, runtime, surfaceRuntime] : registry.View<Component::AreaLightComponent, Component::AreaLightRuntime, Engine::Mut<Component::LightSurfaceRuntime>>().each()) {
+        emitSurface(entity, surfaceRuntime, light.color, light.intensity * runtime.intensityScale, light.drawEmissiveSurface && light.bEnabled && runtime.bSwitchedOn);
     }
-    for (auto [entity, light, surfaceRuntime] : registry.View<Component::SphereLightComponent, Engine::Mut<Component::LightSurfaceRuntime>>(entt::exclude<Component::AreaLightComponent>).each()) {
-        emitSurface(entity, surfaceRuntime, light.color, light.intensity, light.drawEmissiveSurface && light.bEnabled);
+    for (auto [entity, light, runtime, surfaceRuntime] : registry.View<Component::SphereLightComponent, Component::SphereLightRuntime, Engine::Mut<Component::LightSurfaceRuntime>>(entt::exclude<Component::AreaLightComponent>).each()) {
+        emitSurface(entity, surfaceRuntime, light.color, light.intensity * runtime.intensityScale, light.drawEmissiveSurface && light.bEnabled && runtime.bSwitchedOn);
     }
 }
 
@@ -599,10 +608,10 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
 static void MarkAnalyticLightsDirty(Engine::SystemRegistry& registry)
 {
     for (auto entity : registry.View<Component::AreaLightComponent>()) {
-        registry.Set<Component::MultiframeDirtyRequest>(entity);
+        registry.Set<Component::DirtyLightRequest>(entity);
     }
     for (auto entity : registry.View<Component::SphereLightComponent>()) {
-        registry.Set<Component::MultiframeDirtyRequest>(entity);
+        registry.Set<Component::DirtyLightRequest>(entity);
     }
 }
 

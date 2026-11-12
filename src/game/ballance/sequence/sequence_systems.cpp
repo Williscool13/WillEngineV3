@@ -84,22 +84,30 @@ static float CurrentTimeScale(const Engine::SystemRegistry& registry, entt::enti
     return 1.0f;
 }
 
-static void ApplyMotion(Engine::SystemRegistry& registry, entt::entity entity, const Component::SequenceEventComponent& event, float delta)
+struct PendingMotion
 {
-    const auto* current = registry.TryGet<Component::TransformComponent>(entity);
-    if (!current || delta == 0.0f) { return; }
-    Component::TransformComponent transform = *current;
+    entt::entity entity;
+    Component::TransformComponent transform;
+};
+
+using PendingMotions = Core::ArenaFixedVector<PendingMotion>;
+
+static void ApplyMotion(const Engine::SystemRegistry& registry, PendingMotions& pending, entt::entity entity, const Component::SequenceEventComponent& event, float delta)
+{
+    if (delta == 0.0f) { return; }
+    PendingMotion* motion = std::find_if(pending.begin(), pending.end(), [entity](const PendingMotion& m) { return m.entity == entity; });
+    if (motion == pending.end()) {
+        const auto* current = registry.TryGet<Component::TransformComponent>(entity);
+        if (!current) { return; }
+        motion = &pending.EmplaceBack(PendingMotion{entity, *current});
+    }
     if (event.action == Component::SequenceAction::Move) {
-        transform.translation += event.offset * delta;
+        motion->transform.translation += event.offset * delta;
+        return;
     }
-    else {
-        const float degrees = glm::length(event.offset);
-        if (degrees <= 1e-4f) { return; }
-        transform.rotation = glm::normalize(transform.rotation * glm::angleAxis(glm::radians(degrees * delta), event.offset / degrees));
-    }
-    registry.Set<Component::TransformComponent>(entity, transform);
-    registry.Set<Component::DirtyTransformRequest>(entity);
-    registry.Set<Component::SaveTransformFlag>(entity);
+    const float degrees = glm::length(event.offset);
+    if (degrees <= 1e-4f) { return; }
+    motion->transform.rotation = glm::normalize(motion->transform.rotation * glm::angleAxis(glm::radians(degrees * delta), event.offset / degrees));
 }
 
 static void BreakUnder(Engine::EngineContext* ctx, Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene)
@@ -127,7 +135,7 @@ static float Ease(Component::SequenceAction action, float f)
     return f * f * (3.0f - 2.0f * f);
 }
 
-static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::SequenceEventComponent& event, Component::SequenceEventRuntime& run, float time, bool bFirst)
+static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, PendingMotions& pending, const Component::SequenceEventComponent& event, Component::SequenceEventRuntime& run, float time, bool bFirst)
 {
     const bool bWholeScene = !event.target.stableId.IsValid();
     const entt::entity target = bWholeScene ? entt::null : event.target.Get(state, registry);
@@ -141,7 +149,7 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
             break;
         case Component::SequenceAction::Move:
         case Component::SequenceAction::Rotate:
-            ApplyMotion(registry, target, event, eased - run.applied);
+            if (target != entt::null) { ApplyMotion(registry, pending, target, event, eased - run.applied); }
             run.applied = eased;
             break;
         case Component::SequenceAction::Break:
@@ -207,6 +215,8 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     const bool bBall = ballBody != nullptr;
     const Vec3 ball = bBall ? registry.Service<Physics::PhysicsWorld>().GetCenterOfMassPosition(ballBody->bodyID) : Vec3(0.0f);
     const Vec3 ballVelocity = bBall ? registry.Service<Physics::PhysicsWorld>().GetLinearVelocity(ballBody->bodyID) : Vec3(0.0f);
+    auto eventView = registry.View<Component::SequenceEventComponent, Component::HierarchyComponent>();
+    auto pending = PendingMotions(&ctx->gameplayArena.Get(), std::max(eventView.size_hint(), size_t{1}));
 
     for (const auto& [sequence, desc, world] : view.each()) {
         Component::SequenceRuntime* existing = registry.TryGetMut<Component::SequenceRuntime>(sequence);
@@ -225,7 +235,7 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         if (run.bPlaying) {
             run.time += dt;
             bool bAllDone = true;
-            for (const auto& [event, eventDesc, hierarchy] : registry.View<Component::SequenceEventComponent, Component::HierarchyComponent>().each()) {
+            for (const auto& [event, eventDesc, hierarchy] : eventView.each()) {
                 if (hierarchy.parent != sequence) { continue; }
                 Component::SequenceEventRuntime* eventExisting = registry.TryGetMut<Component::SequenceEventRuntime>(event);
                 if (eventExisting && eventExisting->bDone) { continue; }
@@ -235,13 +245,19 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
                 }
                 Component::SequenceEventRuntime eventAdded{};
                 Component::SequenceEventRuntime& eventRun = eventExisting ? *eventExisting : eventAdded;
-                eventRun.bDone = Step(ctx, state, registry, eventDesc, eventRun, run.time, !eventExisting);
+                eventRun.bDone = Step(ctx, state, registry, pending, eventDesc, eventRun, run.time, !eventExisting);
                 bAllDone = bAllDone && eventRun.bDone;
                 if (!eventExisting) { registry.Set<Component::SequenceEventRuntime>(event, eventAdded); }
             }
             run.bPlaying = !bAllDone;
         }
         if (!existing) { registry.Set<Component::SequenceRuntime>(sequence, added); }
+    }
+
+    for (const PendingMotion& motion : pending) {
+        registry.Set<Component::TransformComponent>(motion.entity, motion.transform);
+        registry.Set<Component::DirtyTransformRequest>(motion.entity);
+        registry.Set<Component::SaveTransformFlag>(motion.entity);
     }
 }
 

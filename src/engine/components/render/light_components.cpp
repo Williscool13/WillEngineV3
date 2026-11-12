@@ -85,7 +85,7 @@ static void ClaimShadowId(Engine::EngineContext* ctx, Engine::EngineState* state
 
 void Component::AreaLightComponent::OnEditPreview(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
-    registry.Set<MultiframeDirtyRequest>(entity);
+    registry.Set<DirtyLightRequest>(entity);
 }
 
 void Component::AreaLightComponent::OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
@@ -93,19 +93,19 @@ void Component::AreaLightComponent::OnEditCommit(Engine::EngineContext* ctx, Eng
     auto& light = registry.GetMut<AreaLightComponent>(entity);
     ClaimShadowId(ctx, state, registry, entity, light.shadowMode, light.shadowId);
     registry.Set<LightSurfaceRequest>(entity);
-    registry.Set<MultiframeDirtyRequest>(entity);
+    registry.Set<DirtyLightRequest>(entity);
 }
 
 void Component::SphereLightComponent::OnEditPreview(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
-    registry.Set<MultiframeDirtyRequest>(entity);
+    registry.Set<DirtyLightRequest>(entity);
 }
 
 void Component::SphereLightComponent::OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
     auto& light = registry.GetMut<SphereLightComponent>(entity);
     ClaimShadowId(ctx, state, registry, entity, light.shadowMode, light.shadowId);
-    registry.Set<MultiframeDirtyRequest>(entity);
+    registry.Set<DirtyLightRequest>(entity);
 }
 
 static void DrawShadowBakeControls(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, uint64_t shadowId)
@@ -273,9 +273,9 @@ glm::mat4 Component::ComputeAreaLightQuadMatrix(const Transform& world, const Ar
     return m;
 }
 
-LightInfo Component::ComputeAreaLightInfo(const Transform& world, const AreaLightComponent& light)
+LightInfo Component::ComputeAreaLightInfo(const Transform& world, const AreaLightComponent& light, const AreaLightRuntime& runtime)
 {
-    if (!light.bEnabled) { return LightInfo{}; }
+    if (!light.bEnabled || !runtime.bSwitchedOn) { return LightInfo{}; }
     const glm::mat3 rot = glm::mat3_cast(world.rotation);
     const float halfWidth = light.halfWidth * world.scale.x;
     const float outerDegrees = glm::max(light.coneOuterDegrees, AREA_LIGHT_MIN_CONE_DEGREES);
@@ -287,7 +287,7 @@ LightInfo Component::ComputeAreaLightInfo(const Transform& world, const AreaLigh
         .right = {rot[0], halfWidth},
         .up = {rot[1], light.bDisk ? halfWidth : light.halfHeight * world.scale.y},
         .packedColor = Render::PackColorRGBA8(glm::vec4(light.color, light.drawEmissiveSurface ? 1.0f : 0.0f)),
-        .intensity = light.intensity,
+        .intensity = light.intensity * runtime.intensityScale,
         .range = light.range,
         .type = light.bDisk ? LIGHT_TYPE_DISK : LIGHT_TYPE_AREA,
         .falloffBias = 2.0f - light.falloffExponent,
@@ -303,7 +303,7 @@ void Component::AreaLightComponent::OnConstruct(Engine::EngineContext* ctx, Engi
     ClaimShadowId(ctx, state, registry, entity, light.shadowMode, light.shadowId);
     registry.Set<AreaLightRuntime>(entity);
     registry.PushCommand({.type = CommandType::AreaLightConstruct, .entity = entity});
-    registry.Set<MultiframeDirtyRequest>(entity);
+    registry.Set<DirtyLightRequest>(entity);
     registry.Set<LightSurfaceRequest>(entity);
 }
 
@@ -317,6 +317,35 @@ static void ReleaseLightRuntime(Engine::SystemRegistry& registry, entt::entity e
     if (runtime.lightSlot != AnalyticLightStore::INVALID_SLOT) {
         registry.PushCommand({.type = CommandType::LightSlotFree, .payload = {.lightSlot = runtime.lightSlot}});
     }
+}
+
+void Component::SwitchLight(Engine::SystemRegistry& registry, entt::entity entity, bool bOn)
+{
+    bool bChanged = false;
+    if (auto* area = registry.TryGetMut<AreaLightRuntime>(entity); area && area->bSwitchedOn != bOn) {
+        area->bSwitchedOn = bOn;
+        bChanged = true;
+    }
+    if (auto* sphere = registry.TryGetMut<SphereLightRuntime>(entity); sphere && sphere->bSwitchedOn != bOn) {
+        sphere->bSwitchedOn = bOn;
+        bChanged = true;
+    }
+    if (bChanged) { registry.Set<DirtyLightRequest>(entity); }
+}
+
+void Component::ScaleLightIntensity(Engine::SystemRegistry& registry, entt::entity entity, float scale)
+{
+    scale = glm::max(scale, 0.0f);
+    bool bChanged = false;
+    if (auto* area = registry.TryGetMut<AreaLightRuntime>(entity); area && area->intensityScale != scale) {
+        area->intensityScale = scale;
+        bChanged = true;
+    }
+    if (auto* sphere = registry.TryGetMut<SphereLightRuntime>(entity); sphere && sphere->intensityScale != scale) {
+        sphere->intensityScale = scale;
+        bChanged = true;
+    }
+    if (bChanged) { registry.Set<DirtyLightRequest>(entity); }
 }
 
 void Component::AreaLightRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
@@ -379,16 +408,16 @@ glm::mat4 Component::ComputeSphereLightMatrix(const Transform& world, const Sphe
     return m;
 }
 
-LightInfo Component::ComputeSphereLightInfo(const Transform& world, const SphereLightComponent& light)
+LightInfo Component::ComputeSphereLightInfo(const Transform& world, const SphereLightComponent& light, const SphereLightRuntime& runtime)
 {
-    if (!light.bEnabled) { return LightInfo{}; }
+    if (!light.bEnabled || !runtime.bSwitchedOn) { return LightInfo{}; }
     return LightInfo{
         .position = {world.translation, 0.0f},
         .normal = {0.0f, 0.0f, 0.0f, 0.0f},
         .right = {0.0f, 0.0f, 0.0f, light.radius * world.scale.x},
         .up = {0.0f, 0.0f, 0.0f, 0.0f},
         .packedColor = Render::PackColorRGBA8(glm::vec4(light.color, light.drawEmissiveSurface ? 1.0f : 0.0f)),
-        .intensity = light.intensity,
+        .intensity = light.intensity * runtime.intensityScale,
         .range = light.range,
         .type = LIGHT_TYPE_SPHERE,
         .falloffBias = 2.0f - light.falloffExponent,
@@ -404,7 +433,7 @@ void Component::SphereLightComponent::OnConstruct(Engine::EngineContext* ctx, En
     ClaimShadowId(ctx, state, registry, entity, light.shadowMode, light.shadowId);
     registry.Set<SphereLightRuntime>(entity);
     registry.PushCommand({.type = CommandType::SphereLightConstruct, .entity = entity});
-    registry.Set<MultiframeDirtyRequest>(entity);
+    registry.Set<DirtyLightRequest>(entity);
     registry.Set<LightSurfaceRequest>(entity);
 }
 

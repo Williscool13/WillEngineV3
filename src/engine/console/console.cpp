@@ -741,7 +741,7 @@ static void VerifyLights(Engine::EngineState* state, Engine::SystemRegistry& reg
         }
         owned[slot >> 5] |= 1u << (slot & 31u);
         ++checked;
-        if (registry.Has<Engine::Component::MultiframeDirtyRequest>(entity) || memcmp(&lights[slot], &expected, sizeof(LightInfo)) == 0) { return; }
+        if (registry.HasAny<Engine::Component::MultiframeDirtyRequest, Engine::Component::DirtyLightRequest>(entity) || memcmp(&lights[slot], &expected, sizeof(LightInfo)) == 0) { return; }
         ++stale;
         const LightInfo& actual = lights[slot];
         report(Core::InlineString<256>::Format("  stale slot %u '%s': store pos (%.2f %.2f %.2f) n (%.2f %.2f %.2f) i %.0f, expected pos (%.2f %.2f %.2f) n (%.2f %.2f %.2f) i %.0f", slot, nameOf(entity),
@@ -751,10 +751,10 @@ static void VerifyLights(Engine::EngineState* state, Engine::SystemRegistry& reg
 
     auto hidden = [&](entt::entity entity) { return registry.Has<Engine::Component::ProbeBakeHiddenFlag>(entity); };
     for (const auto& [entity, light, runtime, world] : registry.View<Engine::Component::AreaLightComponent, Engine::Component::AreaLightRuntime, Engine::Component::RenderWorldTransformRuntime>().each()) {
-        check(entity, runtime.lightSlot, hidden(entity) ? LightInfo{} : Engine::Component::ComputeAreaLightInfo(world, light));
+        check(entity, runtime.lightSlot, hidden(entity) ? LightInfo{} : Engine::Component::ComputeAreaLightInfo(world, light, runtime));
     }
     for (const auto& [entity, light, runtime, world] : registry.View<Engine::Component::SphereLightComponent, Engine::Component::SphereLightRuntime, Engine::Component::RenderWorldTransformRuntime>().each()) {
-        check(entity, runtime.lightSlot, hidden(entity) ? LightInfo{} : Engine::Component::ComputeSphereLightInfo(world, light));
+        check(entity, runtime.lightSlot, hidden(entity) ? LightInfo{} : Engine::Component::ComputeSphereLightInfo(world, light, runtime));
     }
 
     const LightInfo empty{};

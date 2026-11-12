@@ -9,6 +9,7 @@
 #include "engine/engine_api.h"
 #include "engine/components/core_components.h"
 #include "engine/components/render_components.h"
+#include "engine/components/render/light_components.h"
 #include "engine/include/engine_context.h"
 #include "engine/systems/render_systems.h"
 #include "game/ballance/fwd_components.h"
@@ -50,6 +51,7 @@ void UpdateIndicators(Engine::EngineContext* ctx, Engine::EngineState* state, En
     for (const auto& [entity, indicator] : registry.View<Component::IndicatorComponent>().each()) {
         const entt::entity group = indicator.group.Get(state, registry);
         const bool bOn = IsPowered(registry, group != entt::null ? group : entity);
+        Component::SwitchLight(registry, entity, bOn);
         auto* flags = registry.TryGetMut<Component::RenderFlagsRuntime>(entity);
         const auto* authored = registry.TryGet<Component::RenderFlagsComponent>(entity);
         if (!flags || !authored || flags->bVisible == (bOn && authored->bVisible)) { continue; }

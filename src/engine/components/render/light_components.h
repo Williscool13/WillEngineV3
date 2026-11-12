@@ -23,6 +23,8 @@ struct ViewFamilyDebugDraws;
 namespace Engine::Component
 {
 struct TransformComponent;
+struct AreaLightRuntime;
+struct SphereLightRuntime;
 
 enum class LightShadowMode : uint32_t
 {
@@ -105,7 +107,7 @@ struct AreaLightComponent
  */
 glm::mat4 ComputeAreaLightQuadMatrix(const Transform& world, const AreaLightComponent& light);
 
-LightInfo ComputeAreaLightInfo(const Transform& world, const AreaLightComponent& light);
+LightInfo ComputeAreaLightInfo(const Transform& world, const AreaLightComponent& light, const AreaLightRuntime& runtime);
 
 struct SphereLightComponent
 {
@@ -157,14 +159,15 @@ struct SphereLightComponent
  */
 glm::mat4 ComputeSphereLightMatrix(const Transform& world, const SphereLightComponent& light);
 
-LightInfo ComputeSphereLightInfo(const Transform& world, const SphereLightComponent& light);
+LightInfo ComputeSphereLightInfo(const Transform& world, const SphereLightComponent& light, const SphereLightRuntime& runtime);
 
-/** Emplaced by the light's OnConstruct; the slot is allocated at command playback. bakedShadow is resident while the bake matches the light. */
 struct AreaLightRuntime
 {
     static constexpr const char* COMPONENT_NAME = "AreaLightRuntime";
     uint32_t lightSlot{Engine::AnalyticLightStore::INVALID_SLOT};
     Assets::TextureArrayHandle bakedShadow{Assets::TextureArrayHandle::INVALID};
+    bool bSwitchedOn{true};
+    float intensityScale{1.0f};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
@@ -174,6 +177,8 @@ struct SphereLightRuntime
     static constexpr const char* COMPONENT_NAME = "SphereLightRuntime";
     uint32_t lightSlot{Engine::AnalyticLightStore::INVALID_SLOT};
     Assets::TextureArrayHandle bakedShadow{Assets::TextureArrayHandle::INVALID};
+    bool bSwitchedOn{true};
+    float intensityScale{1.0f};
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
@@ -185,6 +190,10 @@ inline uint32_t FindLightSlot(const Engine::SystemRegistry& registry, entt::enti
     if (const auto* sphere = registry.TryGet<SphereLightRuntime>(entity)) { return sphere->lightSlot; }
     return Engine::AnalyticLightStore::INVALID_SLOT;
 }
+
+void SwitchLight(Engine::SystemRegistry& registry, entt::entity entity, bool bOn);
+
+void ScaleLightIntensity(Engine::SystemRegistry& registry, entt::entity entity, float scale);
 
 struct LightSurfaceRuntime
 {
@@ -201,6 +210,11 @@ struct LightSurfaceRuntime
 struct LightSurfaceRequest
 {
     static constexpr const char* COMPONENT_NAME = "LightSurfaceRequest";
+};
+
+struct DirtyLightRequest
+{
+    static constexpr const char* COMPONENT_NAME = "DirtyLightRequest";
 };
 
 struct DirectionalLightComponent

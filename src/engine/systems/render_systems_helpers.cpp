@@ -28,7 +28,7 @@ void VerifyAnalyticLightStore(Engine::EngineState* state, Engine::SystemRegistry
 
     for (const auto& [entity, light, runtime, transform] : registry.View<Component::AreaLightComponent, Component::AreaLightRuntime, Component::RenderWorldTransformRuntime>(entt::exclude<Component::ProbeBakeHiddenFlag>).each()) {
         if (runtime.lightSlot == Engine::AnalyticLightStore::INVALID_SLOT) { continue; }
-        const LightInfo expected = Component::ComputeAreaLightInfo(transform, light);
+        const LightInfo expected = Component::ComputeAreaLightInfo(transform, light, runtime);
         if (memcmp(&expected, &lights[runtime.lightSlot], sizeof(LightInfo)) != 0) {
             if (staleCount++ == 0) { firstStaleSlot = runtime.lightSlot; }
         }
@@ -36,14 +36,14 @@ void VerifyAnalyticLightStore(Engine::EngineState* state, Engine::SystemRegistry
 
     for (const auto& [entity, light, runtime, transform] : registry.View<Component::SphereLightComponent, Component::SphereLightRuntime, Component::RenderWorldTransformRuntime>(entt::exclude<Component::ProbeBakeHiddenFlag>).each()) {
         if (runtime.lightSlot == Engine::AnalyticLightStore::INVALID_SLOT) { continue; }
-        const LightInfo expected = Component::ComputeSphereLightInfo(transform, light);
+        const LightInfo expected = Component::ComputeSphereLightInfo(transform, light, runtime);
         if (memcmp(&expected, &lights[runtime.lightSlot], sizeof(LightInfo)) != 0) {
             if (staleCount++ == 0) { firstStaleSlot = runtime.lightSlot; }
         }
     }
 
     if (staleCount > 0) {
-        LOG_ERROR(Engine, "{} analytic light(s) stale in the store, first at slot {}; a mutation did not mark MultiframeDirtyRequest", staleCount, firstStaleSlot);
+        LOG_ERROR(Engine, "{} analytic light(s) stale in the store, first at slot {}; a mutation did not mark DirtyLightRequest", staleCount, firstStaleSlot);
     }
     else {
         LOG_INFO(Engine, "Analytic light store clean");

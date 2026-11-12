@@ -62,6 +62,8 @@ void Text3DLoadResolve(Engine::EngineContext* ctx, Engine::EngineState* state, E
  */
 void ResolveRenderTransforms(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
+void ResolveDirtyLights(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
 void UpdateUIPointerState(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);

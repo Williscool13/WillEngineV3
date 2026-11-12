@@ -20,6 +20,7 @@
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render_components.h"
+#include "engine/components/render/light_components.h"
 #include "engine/resources/light/tri_light_store.h"
 #include "engine/resources/model/instance_store.h"
 #include "engine/components/motion/path_mover_component.h"
@@ -214,7 +215,8 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::IndicatorComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::RenderFlagsComponent,
                 Component::MeshRuntime, Component::TransformComponent, Component::PhysicsBodyDesc>,
-            Engine::Writes<Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore>>());
+            Engine::DeferredWrites<Component::DirtyLightRequest>,
+            Engine::Writes<Component::RenderFlagsRuntime, Component::AreaLightRuntime, Component::SphereLightRuntime, Engine::InstanceStore, Engine::TriLightStore>>());
     graph.Add("Ballance/LavaContacts",
         &LavaContacts,
         Engine::SystemWhen::WorldRunning,

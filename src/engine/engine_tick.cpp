@@ -429,6 +429,10 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
             Reads<Component::WorldTransformRuntime, Component::TransformComponent, Component::HierarchyComponent, Component::DynamicPhysicsBodyRuntime>,
             DeferredWrites<Component::RenderTransformDirtyRequest, Component::MultiframeDirtyRequest>,
             Writes<Component::RenderWorldTransformRuntime>>());
+    graph.Add("ResolveDirtyLights",
+        &ResolveDirtyLights,
+        Access<
+            DeferredWrites<Component::DirtyLightRequest, Component::MultiframeDirtyRequest>>());
     graph.Add("RenderPrepareTransforms",
         &RenderPrepareTransforms,
         Access<
@@ -437,7 +441,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
     graph.Add("SyncLightSurfaces",
         &SyncLightSurfaces,
         Access<
-            Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::ProbeBakeHiddenFlag, Component::ProbeBakeProxyHiddenFlag>,
+            Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::AreaLightRuntime, Component::SphereLightRuntime, Component::ProbeBakeHiddenFlag, Component::ProbeBakeProxyHiddenFlag>,
             Writes<Component::LightSurfaceRuntime, MaterialManager, InstanceStore, TriLightStore>>());
     graph.Add("ResolveSkyboxCubemaps",
         &ResolveSkyboxCubemaps,
