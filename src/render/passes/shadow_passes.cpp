@@ -205,6 +205,10 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
             pipelineManager->GetPipelineEntry(opaquePipeline),
             pipelineManager->GetPipelineEntry(cutoutPipeline),
             pipelineManager->GetPipelineEntry(cutoutPipeline),
+            pipelineManager->GetPipelineEntry(opaquePipeline),
+            pipelineManager->GetPipelineEntry(opaquePipeline),
+            pipelineManager->GetPipelineEntry(cutoutPipeline),
+            pipelineManager->GetPipelineEntry(cutoutPipeline),
         };
         for (uint32_t region = 0; region < MESHLET_REGION_COUNT; region++) {
             const PipelineEntry* entry = regionPipelines[region];

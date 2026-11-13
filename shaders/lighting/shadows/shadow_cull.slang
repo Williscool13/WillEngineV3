@@ -107,7 +107,7 @@ void ComputeShadowExpandMeshlets(uniform ShadowExpandMeshletsPushConstant pc, ui
     bool bCutout = alphaMode == MATERIAL_ALPHA_CUTOUT && (inst.flags & INSTANCE_FLAG_ALPHA_CUTOUT) != 0u;
     uint region = (bCutout ? MESHLET_REGION_CUTOUT : MESHLET_REGION_OPAQUE) | (bTwoSided ? 1u : 0u);
 
-    uint packedInstanceIndex = (instanceIndex & 0x1FFFFFFF) | (region << 29) | (bVisible ? 0x80000000 : 0);
+    uint packedInstanceIndex = (instanceIndex & MESHLET_INSTANCE_MASK) | (region << MESHLET_REGION_SHIFT) | (bVisible ? 0x80000000 : 0);
     uint packedLocalMeshlet = (meshletIndexWithinLOD & SHADOW_MESHLET_MASK) | (viewIndex << SHADOW_VIEW_SHIFT) | (lod << SHADOW_LOD_SHIFT);
 
     if (globalMeshletIndex < pc.currentFrameBufferMeshletLimit) {

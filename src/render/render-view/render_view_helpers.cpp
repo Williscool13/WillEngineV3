@@ -248,11 +248,11 @@ static MeshletCullBufferSizes ComputeMeshletCullBufferSizes(size_t elementCapaci
     sizes.intermediateMeshletBufferSize = meshletCapacity * sizeof(IntermediateMeshlet);
     const uint32_t meshletLevel1BlockCount = static_cast<uint32_t>((meshletCapacity + INSTANCING_PREFIX_SUM_DISPATCH_X - 1) / INSTANCING_PREFIX_SUM_DISPATCH_X);
     const uint32_t meshletLevel2BlockCount = (meshletLevel1BlockCount + INSTANCING_PREFIX_SUM_DISPATCH_X - 1) / INSTANCING_PREFIX_SUM_DISPATCH_X;
-    sizes.meshletLevel1SumsBufferSize = meshletCapacity * sizeof(uint4);
-    sizes.meshletLevel1BlockSumsBufferSize = meshletLevel1BlockCount * sizeof(uint4);
-    sizes.meshletLevel2SumsBufferSize = meshletLevel1BlockCount * sizeof(uint4);
-    sizes.meshletLevel2BlockSumsBufferSize = meshletLevel2BlockCount * sizeof(uint4);
-    sizes.meshletScannedLevel2BlockSumsBufferSize = glm::max(meshletLevel2BlockCount, INSTANCING_PREFIX_SUM_DISPATCH_X) * sizeof(uint4);
+    sizes.meshletLevel1SumsBufferSize = meshletCapacity * sizeof(RegionCounts);
+    sizes.meshletLevel1BlockSumsBufferSize = meshletLevel1BlockCount * sizeof(RegionCounts);
+    sizes.meshletLevel2SumsBufferSize = meshletLevel1BlockCount * sizeof(RegionCounts);
+    sizes.meshletLevel2BlockSumsBufferSize = meshletLevel2BlockCount * sizeof(RegionCounts);
+    sizes.meshletScannedLevel2BlockSumsBufferSize = glm::max(meshletLevel2BlockCount, INSTANCING_PREFIX_SUM_DISPATCH_X) * sizeof(RegionCounts);
 
     sizes.visibleMeshletsBufferSize = meshletCapacity * sizeof(CompactedMeshlet);
     sizes.visibleMeshletUpperBound = static_cast<uint32_t>(meshletCapacity);

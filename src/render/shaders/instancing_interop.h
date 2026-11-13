@@ -61,12 +61,22 @@ SHADER_PUBLIC struct InstancingMeshletDispatchIndirect
     SHADER_PUBLIC uint32_t totalMeshlets;
 };
 
-// Visible meshlets are partitioned into draw regions by material class x facing; index = (cutout ? 2 : 0) | (twoSided ? 1 : 0)
+// Visible meshlets are partitioned into draw regions by vertex source x material class x facing; index = (deformed ? 4 : 0) | (cutout ? 2 : 0) | (twoSided ? 1 : 0)
 SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_OPAQUE = 0;
 SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_OPAQUE_TWO_SIDED = 1;
 SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_CUTOUT = 2;
 SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_CUTOUT_TWO_SIDED = 3;
-SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_COUNT = 4;
+SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_DEFORMED = 4;
+SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_COUNT = 8;
+// IntermediateMeshlet::instanceIndex: bit 31 visible, bits 28..30 region, bits 0..27 instance
+SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_REGION_SHIFT = 28;
+SHADER_PUBLIC SHADER_CONST uint32_t MESHLET_INSTANCE_MASK = 0x0FFFFFFFu;
+
+SHADER_PUBLIC struct RegionCounts
+{
+    SHADER_PUBLIC uint4 low;
+    SHADER_PUBLIC uint4 high;
+};
 
 SHADER_PUBLIC struct IntermediateMeshlet
 {
@@ -85,7 +95,7 @@ SHADER_PUBLIC struct InstancingCompactedMeshletDispatchIndirect
     // Per region: xyz = mesh task dispatch, w = meshlet count
     SHADER_PUBLIC uint4 regionArgs[MESHLET_REGION_COUNT];
     // Start of each region in the visible meshlet buffer
-    SHADER_PUBLIC uint4 regionBase;
+    SHADER_PUBLIC uint32_t regionBase[MESHLET_REGION_COUNT];
     SHADER_PUBLIC uint32_t totalVisibleMeshlets;
 };
 

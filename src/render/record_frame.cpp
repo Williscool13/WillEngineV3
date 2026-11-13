@@ -245,7 +245,7 @@ FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Render::FrameBuffer& 
         statisticsManager.scratch.culledMeshletCone = readbackData->culledMeshletCone;
         statisticsManager.scratch.culledMeshletContribution = readbackData->culledMeshletContribution;
         statisticsManager.scratch.culledMeshletOcclusion = readbackData->culledMeshletOcclusion;
-        for (uint32_t r = 0; r < 4; r++) {
+        for (uint32_t r = 0; r < MESHLET_REGION_COUNT; r++) {
             statisticsManager.scratch.meshletRegionExpanded[r] = readbackData->meshletRegionExpanded[r];
             statisticsManager.scratch.meshletRegionVisible[r] = readbackData->meshletRegionVisible[r];
         }

@@ -40,34 +40,65 @@ static uint BlockExclusiveScan(uint value, uint threadIdx)
     return localScan + gsScanWaveSums[waveID];
 }
 
-groupshared uint4 gsRegionScanWaveSums[8];
+groupshared uint4 gsRegionScanWaveSumsLow[8];
+groupshared uint4 gsRegionScanWaveSumsHigh[8];
+
+static RegionCounts ZeroCounts()
+{
+    RegionCounts counts;
+    counts.low = uint4(0, 0, 0, 0);
+    counts.high = uint4(0, 0, 0, 0);
+    return counts;
+}
+
+static RegionCounts AddCounts(RegionCounts a, RegionCounts b)
+{
+    RegionCounts sum;
+    sum.low = a.low + b.low;
+    sum.high = a.high + b.high;
+    return sum;
+}
+
+static uint CountOf(RegionCounts counts, uint region)
+{
+    return region < 4 ? counts.low[region] : counts.high[region - 4];
+}
 
 // Region variant for the meshlet visibility scan: one visible-count lane per draw region
-static uint4 BlockExclusiveScan4(uint4 value, uint threadIdx)
+static RegionCounts BlockExclusiveScanRegions(RegionCounts value, uint threadIdx)
 {
-    uint4 localScan = WavePrefixSum(value);
+    RegionCounts localScan;
+    localScan.low = WavePrefixSum(value.low);
+    localScan.high = WavePrefixSum(value.high);
     uint waveIdx = WaveGetLaneIndex();
     uint waveID = threadIdx / WaveGetLaneCount();
     uint numWaves = (INSTANCING_PREFIX_SUM_DISPATCH_X + WaveGetLaneCount() - 1) / WaveGetLaneCount();
 
     if (waveIdx == WaveGetLaneCount() - 1) {
-        gsRegionScanWaveSums[waveID] = localScan + value;
+        gsRegionScanWaveSumsLow[waveID] = localScan.low + value.low;
+        gsRegionScanWaveSumsHigh[waveID] = localScan.high + value.high;
     }
 
     GroupMemoryBarrierWithGroupSync();
 
     if (threadIdx == 0) {
-        uint4 runningSum = uint4(0, 0, 0, 0);
+        uint4 runningLow = uint4(0, 0, 0, 0);
+        uint4 runningHigh = uint4(0, 0, 0, 0);
         for (uint i = 0; i < numWaves; i++) {
-            uint4 temp = gsRegionScanWaveSums[i];
-            gsRegionScanWaveSums[i] = runningSum;
-            runningSum += temp;
+            uint4 low = gsRegionScanWaveSumsLow[i];
+            uint4 high = gsRegionScanWaveSumsHigh[i];
+            gsRegionScanWaveSumsLow[i] = runningLow;
+            gsRegionScanWaveSumsHigh[i] = runningHigh;
+            runningLow += low;
+            runningHigh += high;
         }
     }
 
     GroupMemoryBarrierWithGroupSync();
 
-    return localScan + gsRegionScanWaveSums[waveID];
+    localScan.low += gsRegionScanWaveSumsLow[waveID];
+    localScan.high += gsRegionScanWaveSumsHigh[waveID];
+    return localScan;
 }
 
 // =============== Instancing Step 2a: Upsweep Level 1 ===============
@@ -166,7 +197,7 @@ void ComputePrefixSumDownsweep2(uniform PrefixSumDownsweep2PushConstant pc, uint
     pc.instanceMeshletOffsets[globalIdx].offset = pc.level1Sums[globalIdx] + blockOffset;
 }
 
-// Note: The meshlet visibility chain scans one visible-count lane per draw region (uint4); its middle steps are the region variants below.
+// Note: The meshlet visibility chain scans one visible-count lane per draw region (RegionCounts); its middle steps are the region variants below.
 // =============== Instancing Step 4a: Meshlet Visibility Upsweep Level 1 ===============
 [shader("compute")]
 [numthreads(INSTANCING_PREFIX_SUM_DISPATCH_X, 1, 1)]
@@ -175,22 +206,23 @@ void ComputeMeshletVisibilityPrefixSumUpsweep1(uniform MeshletVisibilityPrefixSu
     uint globalIdx = dtid.x;
     uint threadIdx = gtid.x;
 
-    uint4 value = uint4(0, 0, 0, 0);
+    RegionCounts value = ZeroCounts();
     uint limit = min(pc.currentFrameBufferMeshletLimit, pc.indirectDispatchBuffer->totalMeshlets);
     if (globalIdx < limit) {
         uint packed = pc.intermediateMeshlets[globalIdx].instanceIndex;
         uint visible = (packed >> 31) & 1;
-        uint region = (packed >> 29) & 3;
-        value[region] = visible;
+        uint region = (packed >> MESHLET_REGION_SHIFT) & 7;
+        if (region < 4) { value.low[region] = visible; }
+        else { value.high[region - 4] = visible; }
     }
 
-    uint4 blockLocalScan = BlockExclusiveScan4(value, threadIdx);
+    RegionCounts blockLocalScan = BlockExclusiveScanRegions(value, threadIdx);
     if (globalIdx < limit) {
         pc.meshletLevel1Sums[globalIdx] = blockLocalScan;
     }
 
     if (threadIdx == 255 && gid.x < pc.blockCount) {
-        pc.meshletLevel1BlockSums[gid.x] = blockLocalScan + value;
+        pc.meshletLevel1BlockSums[gid.x] = AddCounts(blockLocalScan, value);
     }
 }
 
@@ -202,18 +234,18 @@ void ComputeRegionPrefixSumUpsweep2(uniform RegionPrefixSumUpsweep2PushConstant 
     uint globalIdx = dtid.x;
     uint threadIdx = gtid.x;
 
-    uint4 value = uint4(0, 0, 0, 0);
+    RegionCounts value = ZeroCounts();
     if (globalIdx < pc.elementCount) {
         value = pc.level1BlockSums[globalIdx];
     }
 
-    uint4 blockLocalScan = BlockExclusiveScan4(value, threadIdx);
+    RegionCounts blockLocalScan = BlockExclusiveScanRegions(value, threadIdx);
     if (globalIdx < pc.elementCount) {
         pc.level2Sums[globalIdx] = blockLocalScan;
     }
 
     if (threadIdx == 255 && gid.x < pc.blockCount) {
-        pc.level2BlockSums[gid.x] = blockLocalScan + value;
+        pc.level2BlockSums[gid.x] = AddCounts(blockLocalScan, value);
     }
 }
 
@@ -224,24 +256,26 @@ void ComputeRegionPrefixSumScanBlocks(uniform RegionPrefixSumScanBlocksPushConst
 {
     uint threadIdx = gtid.x;
 
-    uint4 value = uint4(0, 0, 0, 0);
+    RegionCounts value = ZeroCounts();
     if (threadIdx < pc.blockCount) {
         value = pc.level2BlockSums[threadIdx];
     }
 
-    uint4 blockLocalScan = BlockExclusiveScan4(value, threadIdx);
+    RegionCounts blockLocalScan = BlockExclusiveScanRegions(value, threadIdx);
     if (threadIdx < pc.blockCount) {
         pc.scannedLevel2BlockSums[threadIdx] = blockLocalScan;
     }
 
     if (threadIdx == pc.blockCount - 1) {
-        uint4 totals = blockLocalScan + value;
-        uint4 bases = uint4(0, totals.x, totals.x + totals.y, totals.x + totals.y + totals.z);
+        RegionCounts totals = AddCounts(blockLocalScan, value);
+        uint base = 0;
         for (uint r = 0; r < MESHLET_REGION_COUNT; r++) {
-            pc.compactedDispatchBuffer->regionArgs[r].w = totals[r];
+            uint count = CountOf(totals, r);
+            pc.compactedDispatchBuffer->regionArgs[r].w = count;
+            pc.compactedDispatchBuffer->regionBase[r] = base;
+            base += count;
         }
-        pc.compactedDispatchBuffer->regionBase = bases;
-        pc.compactedDispatchBuffer->totalVisibleMeshlets = bases.w + totals.w;
+        pc.compactedDispatchBuffer->totalVisibleMeshlets = base;
     }
 }
 
@@ -256,8 +290,7 @@ void ComputeRegionPrefixSumDownsweep1(uniform RegionPrefixSumDownsweep1PushConst
         return;
     }
 
-    uint4 blockOffset = pc.scannedLevel2BlockSums[gid.x];
-    pc.level2Sums[globalIdx] += blockOffset;
+    pc.level2Sums[globalIdx] = AddCounts(pc.level2Sums[globalIdx], pc.scannedLevel2BlockSums[gid.x]);
 }
 
 // =============== Instancing Step 4e: Meshlet Visibility Downsweep Level 2 ===============
@@ -277,14 +310,14 @@ void ComputeMeshletVisibilityPrefixSumDownsweep2(uniform MeshletVisibilityPrefix
     if (!visible) {
         return;
     }
-    uint region = (packedInstance >> 29) & 3;
+    uint region = (packedInstance >> MESHLET_REGION_SHIFT) & 7;
 
     uint blockIdx = globalIdx / INSTANCING_PREFIX_SUM_DISPATCH_X;
-    uint4 ranks = pc.meshletLevel1Sums[globalIdx] + pc.meshletLevel2Sums[blockIdx];
-    uint compactOffset = pc.compactedDispatchBuffer->regionBase[region] + ranks[region];
+    RegionCounts ranks = AddCounts(pc.meshletLevel1Sums[globalIdx], pc.meshletLevel2Sums[blockIdx]);
+    uint compactOffset = pc.compactedDispatchBuffer->regionBase[region] + CountOf(ranks, region);
 
     if (compactOffset < limit) {
-        pc.visibleMeshlets[compactOffset].instanceIndex = packedInstance & 0x1FFFFFFF;
+        pc.visibleMeshlets[compactOffset].instanceIndex = packedInstance & MESHLET_INSTANCE_MASK;
         pc.visibleMeshlets[compactOffset].meshletIndexWithinLOD = pc.intermediateMeshlets[globalIdx].meshletIndexWithinLOD;
     }
 }

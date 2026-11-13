@@ -270,14 +270,14 @@ SHADER_PUBLIC struct ExpandMeshletsPushConstant
     SHADER_PUBLIC uint32_t cullFlags;
 };
 
-// Meshlet visibility scans run on uint4: one visible-count lane per draw region (MESHLET_REGION_*)
+// Meshlet visibility scans run on RegionCounts: one visible-count lane per draw region (MESHLET_REGION_*)
 SHADER_PUBLIC struct MeshletVisibilityPrefixSumUpsweep1PushConstant
 {
     SHADER_PUBLIC SHADER_PTR(IntermediateMeshlet) intermediateMeshlets;
     SHADER_PUBLIC SHADER_PTR(InstancingMeshletDispatchIndirect) indirectDispatchBuffer;
 
-    SHADER_PUBLIC SHADER_PTR(uint4) meshletLevel1Sums;
-    SHADER_PUBLIC SHADER_PTR(uint4) meshletLevel1BlockSums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) meshletLevel1Sums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) meshletLevel1BlockSums;
 
     SHADER_PUBLIC uint32_t blockCount;
     SHADER_PUBLIC uint32_t currentFrameBufferMeshletLimit;
@@ -285,10 +285,10 @@ SHADER_PUBLIC struct MeshletVisibilityPrefixSumUpsweep1PushConstant
 
 SHADER_PUBLIC struct RegionPrefixSumUpsweep2PushConstant
 {
-    SHADER_PUBLIC SHADER_PTR(uint4) level1BlockSums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) level1BlockSums;
 
-    SHADER_PUBLIC SHADER_PTR(uint4) level2Sums;
-    SHADER_PUBLIC SHADER_PTR(uint4) level2BlockSums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) level2Sums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) level2BlockSums;
 
     SHADER_PUBLIC uint32_t elementCount;
     SHADER_PUBLIC uint32_t blockCount;
@@ -296,9 +296,9 @@ SHADER_PUBLIC struct RegionPrefixSumUpsweep2PushConstant
 
 SHADER_PUBLIC struct RegionPrefixSumScanBlocksPushConstant
 {
-    SHADER_PUBLIC SHADER_PTR(uint4) level2BlockSums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) level2BlockSums;
 
-    SHADER_PUBLIC SHADER_PTR(uint4) scannedLevel2BlockSums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) scannedLevel2BlockSums;
     SHADER_PUBLIC SHADER_PTR(InstancingCompactedMeshletDispatchIndirect) compactedDispatchBuffer;
 
     SHADER_PUBLIC uint32_t blockCount;
@@ -306,17 +306,17 @@ SHADER_PUBLIC struct RegionPrefixSumScanBlocksPushConstant
 
 SHADER_PUBLIC struct RegionPrefixSumDownsweep1PushConstant
 {
-    SHADER_PUBLIC SHADER_PTR(uint4) scannedLevel2BlockSums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) scannedLevel2BlockSums;
 
-    SHADER_PUBLIC SHADER_PTR(uint4) level2Sums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) level2Sums;
 
     SHADER_PUBLIC uint32_t elementCount;
 };
 
 SHADER_PUBLIC struct MeshletVisibilityPrefixSumDownsweep2PushConstant
 {
-    SHADER_PUBLIC SHADER_PTR(uint4) meshletLevel1Sums;
-    SHADER_PUBLIC SHADER_PTR(uint4) meshletLevel2Sums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) meshletLevel1Sums;
+    SHADER_PUBLIC SHADER_PTR(RegionCounts) meshletLevel2Sums;
     SHADER_PUBLIC SHADER_PTR(IntermediateMeshlet) intermediateMeshlets;
     SHADER_PUBLIC SHADER_PTR(InstancingMeshletDispatchIndirect) indirectDispatchBuffer;
 

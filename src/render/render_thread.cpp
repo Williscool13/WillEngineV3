@@ -867,7 +867,7 @@ void RenderThread::RegisterDebugReadbacks()
         },
         [](const InstancingCompactedMeshletDispatchIndirect& d) {
             ImGui::Text("Total Visible Meshlets: %u", d.totalVisibleMeshlets);
-            static constexpr const char* REGION_NAMES[MESHLET_REGION_COUNT] = {"Opaque", "Opaque 2S", "Cutout", "Cutout 2S"};
+            static constexpr const char* REGION_NAMES[MESHLET_REGION_COUNT] = {"Opaque", "Opaque 2S", "Cutout", "Cutout 2S", "Deformed", "Deformed 2S", "Deformed Cut", "Deformed Cut 2S"};
             for (uint32_t r = 0; r < MESHLET_REGION_COUNT; r++) {
                 ImGui::Text("%-10s base %u count %u groups (%u, %u, %u)", REGION_NAMES[r], d.regionBase[r], d.regionArgs[r].w, d.regionArgs[r].x, d.regionArgs[r].y, d.regionArgs[r].z);
             }

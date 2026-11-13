@@ -696,6 +696,10 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                     pipelineManager->GetPipelineEntry("visibility_buffer_accumulate"_sid),
                     pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
                     pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
                 };
                 for (uint32_t region = 0; region < MESHLET_REGION_COUNT; region++) {
                     const PipelineEntry* entry = regionPipelines[region];

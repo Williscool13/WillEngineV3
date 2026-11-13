@@ -120,8 +120,7 @@ void ComputeExpandInstancesToMeshlets(uniform ExpandMeshletsPushConstant pc, uin
         }
     }
 
-    // Bit 31 visibility, bits 29..30 draw region
-    uint packedInstanceIndex = (instanceIndex & 0x1FFFFFFF) | (region << 29) | (bVisible ? 0x80000000 : 0);
+    uint packedInstanceIndex = (instanceIndex & MESHLET_INSTANCE_MASK) | (region << MESHLET_REGION_SHIFT) | (bVisible ? 0x80000000 : 0);
     // Meshlet 2 greatest bit indicates which LOD to use,
     uint packedLocalMeshlet = (meshletIndexWithinLOD & 0x3FFFFFFF) | (lod << 30);
 
