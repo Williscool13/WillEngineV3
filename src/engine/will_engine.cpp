@@ -291,7 +291,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         .physicsPoolBudget = 256ull * 1024 * 1024,
         .physicsGrowChunk = 16ull * 1024 * 1024,
         .renderPoolSize = 8ull * 1024 * 1024,
-        .renderPoolBudget = 64ull * 1024 * 1024,
+        .renderPoolBudget = 256ull * 1024 * 1024,
         .renderGrowChunk = 8ull * 1024 * 1024,
         .vulkanPoolSize = 48ull * 1024 * 1024,
         .vulkanPoolBudget = 512ull * 1024 * 1024,

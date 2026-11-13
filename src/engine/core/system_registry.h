@@ -279,7 +279,12 @@ public:
     void ClearDeferred()
     {
         CheckDeferredWrite<T>();
-        RunExclusive<&ApplyClear<T>>(ClearPayload{});
+        CheckNotInRanges();
+        if (commands != nullptr) {
+            commands->Record(&ApplyRunExclusive<&ApplyClear<T>, ClearPayload>, entt::null, ClearPayload{}, true, DeferredCommands::TypeId<T>());
+            return;
+        }
+        registry.Clear<T>();
     }
 
     /** fn(ctx, state, registry, const ParallelRange&). Blocks until done. Use only the registry fn is given, and allocate at most once per range. Runs inline under 2 * minRange. */

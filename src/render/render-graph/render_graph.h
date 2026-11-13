@@ -307,8 +307,11 @@ private:
 
     HostBufferSlots& GetHostBufferSlots(StringID name);
 
-    /** Returns the staging offset the caller's regions are relative to. */
-    VkDeviceSize QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, bool bFullCopy);
+    /** A full copy takes its staging now; a tracked copy packs its regions and takes exactly their bytes in AllocateHostBufferStaging. */
+    void QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, bool bFullCopy);
+
+    /** At the start of Compile, once every Write has landed and before anything records; staging growth after this would invalidate recorded copies. */
+    void AllocateHostBufferStaging();
 
     void ImportHostBuffer(StringID name);
     const RenderPass* currentRecordingPass{};

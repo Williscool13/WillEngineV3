@@ -17,6 +17,7 @@
 #include "core/containers/arena_string.h"
 #include "core/containers/inline_queue.h"
 #include "core/containers/inline_vector.h"
+#include "core/math/math_helpers.h"
 #include "utils/logging/engine_assert.h"
 #include "utils/logging/log.h"
 #include "render/resource_manager.h"
@@ -1518,6 +1519,8 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
 
 void RenderGraph::Compile(uint64_t currentFrame)
 {
+    AllocateHostBufferStaging();
+
     ExpandResourceReferences();
 
     AccumulateUsage();
@@ -1709,7 +1712,18 @@ void RenderGraph::FrameStartReset(uint32_t _currentFrameIndex, uint64_t currentF
     ZoneScoped;
 
     currentFrameIndex = _currentFrameIndex;
-    uploadArenas[currentFrameIndex].allocator.Reset();
+    //
+    {
+        TransientUploadArena& arena = uploadArenas[currentFrameIndex];
+        arena.peakUsed = std::max(arena.peakUsed, arena.allocator.GetUsed());
+        arena.allocator.Reset();
+        if (++arena.usesSinceShrinkCheck >= RDG_UPLOAD_ARENA_SHRINK_USES) {
+            const size_t target = std::max(static_cast<size_t>(RDG_DEFAULT_UPLOAD_LINEAR_ALLOCATOR_SIZE), NextPowerOfTwo(arena.peakUsed * 2));
+            if (arena.peakUsed * 4 <= arena.size && target < arena.size) { RecreateTransientArena(currentFrameIndex, target); }
+            arena.peakUsed = 0;
+            arena.usesSinceShrinkCheck = 0;
+        }
+    }
 
     for (int32_t i = static_cast<int32_t>(retiredBuffers.Size()) - 1; i >= 0; --i) {
         RetiredBuffer& retired = retiredBuffers[i];
@@ -2673,7 +2687,9 @@ UploadAllocation RenderGraph::AllocateTransient(size_t size)
 void RenderGraph::RecreateTransientArena(uint32_t frameIndex, size_t newSize)
 {
     TransientUploadArena& arena = uploadArenas[frameIndex];
-    Core::LinearAllocator newAllocator = Core::LinearAllocator::CreateExpanded(arena.allocator, newSize);
+    ENGINE_ASSERT(Renderer, newSize >= arena.size || arena.allocator.GetUsed() == 0, "Transient arena may only shrink while empty");
+    Core::LinearAllocator newAllocator = newSize >= arena.size ? Core::LinearAllocator::CreateExpanded(arena.allocator, newSize)
+                                                               : Core::LinearAllocator(newSize, arena.allocator.GetName());
 
     VkBufferCreateInfo bufferInfo = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bufferInfo.usage = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT;
@@ -2688,6 +2704,7 @@ void RenderGraph::RecreateTransientArena(uint32_t frameIndex, size_t newSize)
         allocFns.setDebugName(context, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(newAlloc.buffer), debugName.c_str());
     }
 
+    LOG_INFO(Renderer, "Transient upload arena {}: {} -> {} KiB", frameIndex, arena.size / 1024, newSize / 1024);
     memcpy(newAlloc.mappedData, arena.mappedData, arena.allocator.GetUsed());
     allocFns.destroyBuffer(context, arena.buffer, arena.bufferAllocation);
 
@@ -2819,13 +2836,12 @@ HostBufferWrite RenderGraph::OpenHostBufferMirrored(StringID name, VkDeviceSize 
         return {.buffer = FindBuffer(name), .mapped = slot.mappedData, .mirror = entry.mirror.IsEmpty() ? nullptr : entry.mirror.Data()};
     }
 
-    const VkDeviceSize stagingBase = QueueHostBufferStagingCopy(name, size, bReallocated);
+    QueueHostBufferStagingCopy(name, size, bReallocated);
     return {
         .buffer = FindBuffer(name),
         .mapped = nullptr,
         .mirror = entry.mirror.Data(),
         .regions = bReallocated ? nullptr : &entry.stagingRegions,
-        .stagingBase = stagingBase,
     };
 }
 
@@ -2849,26 +2865,27 @@ HostBufferMapping RenderGraph::OpenHostBuffer(StringID name, VkDeviceSize size, 
     return {.buffer = FindBuffer(name), .data = entry.mirror.Data()};
 }
 
-VkDeviceSize RenderGraph::QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, bool bFullCopy)
+void RenderGraph::QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, bool bFullCopy)
 {
-    UploadAllocation upload = AllocateTransient(size);
+    const size_t srcOffset = bFullCopy ? AllocateTransient(size).offset : 0;
 
     HostBufferSlots& entry = GetHostBufferSlots(name);
     entry.stagingRegions.Clear();
     entry.bStagingFullCopy = bFullCopy;
+    entry.bStagingQueued = true;
 
     auto passName = Core::InlineString<64>("Upload ");
     passName.Append(name.ToString());
     RenderPass& pass = AddPass(StringID(passName.c_str(), passName.Size()), VK_PIPELINE_STAGE_2_COPY_BIT, RenderCategory::Upload);
     const RDGBuffer target = FindBuffer(name);
     pass.WriteTransferBuffer(target);
-    pass.Execute([name, target, srcOffset = upload.offset, size](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+    pass.Execute([name, target, srcOffset, size](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         HostBufferSlots& slots = graph.GetHostBufferSlots(name);
         const auto* mirror = slots.mirror.Data();
-        auto* dst = static_cast<uint8_t*>(graph.GetTransientUploadMapped()) + srcOffset;
+        auto* staging = static_cast<uint8_t*>(graph.GetTransientUploadMapped());
 
         if (slots.bStagingFullCopy) {
-            memcpy(dst, mirror, size);
+            memcpy(staging + srcOffset, mirror, size);
             VkBufferCopy2 copy{
                 .sType = VK_STRUCTURE_TYPE_BUFFER_COPY_2,
                 .srcOffset = srcOffset,
@@ -2888,7 +2905,7 @@ VkDeviceSize RenderGraph::QueueHostBufferStagingCopy(StringID name, VkDeviceSize
 
         if (slots.stagingRegions.Size() == 0) { return; }
         for (const VkBufferCopy2& region : slots.stagingRegions) {
-            memcpy(static_cast<uint8_t*>(dst) + region.dstOffset, mirror + region.dstOffset, region.size);
+            memcpy(staging + region.srcOffset, mirror + region.dstOffset, region.size);
         }
         VkCopyBufferInfo2 copyInfo{
             .sType = VK_STRUCTURE_TYPE_COPY_BUFFER_INFO_2,
@@ -2899,8 +2916,19 @@ VkDeviceSize RenderGraph::QueueHostBufferStagingCopy(StringID name, VkDeviceSize
         };
         vkCmdCopyBuffer2(cmd, &copyInfo);
     });
+}
 
-    return upload.offset;
+void RenderGraph::AllocateHostBufferStaging()
+{
+    for (HostBufferSlots& entry : hostBuffers) {
+        const bool bQueued = entry.bStagingQueued;
+        entry.bStagingQueued = false;
+        if (!bQueued || entry.bStagingFullCopy || entry.stagingRegions.IsEmpty()) { continue; }
+
+        const VkBufferCopy2& last = entry.stagingRegions.Back();
+        const size_t base = AllocateTransient(last.srcOffset + last.size).offset;
+        for (VkBufferCopy2& region : entry.stagingRegions) { region.srcOffset += base; }
+    }
 }
 
 HostBufferSlots& RenderGraph::GetHostBufferSlots(StringID name)

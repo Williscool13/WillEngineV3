@@ -35,6 +35,9 @@ void CheckDeferredWriteAccess(const char* system, const AccessSet& access, Strin
 /** Two DeferredWrites systems in one wave set the same component on the same entity; the later one wins. Warns once per pair and type. */
 void ReportDeferredWriteCollision(const char* first, const char* second, StringID id, uint32_t entity);
 
+/** One system sets a component and then removes or clears it in the same wave; removes apply first, so the Set survives. Warns once per system and type. */
+void ReportSetThenRemove(const char* system, StringID id, uint32_t entity);
+
 /** A type without COMPONENT_NAME cannot be declared, so touching it from a non-exclusive system is a violation. */
 void CheckUnnamedAccess(const char* system, std::string_view typeName);
 

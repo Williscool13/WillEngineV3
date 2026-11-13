@@ -107,6 +107,10 @@ else()
     )
 endif()
 
+if (MSVC)
+    set_source_files_properties(ballance/ballance.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif ()
+
 target_include_directories(game PRIVATE ${GAME_INCLUDE_DIRS})
 if (NOT WILL_ENGINE_GAME_STATIC)
     target_link_libraries(game PRIVATE engine-runtime SDL3::SDL3)

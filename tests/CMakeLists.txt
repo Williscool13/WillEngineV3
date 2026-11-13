@@ -9,6 +9,7 @@ add_executable(engine-tests
         render/local_shadow_tests.cpp
         engine/wimage_tests.cpp
         engine/text_format_tests.cpp
+        engine/deferred_commands_tests.cpp
         stress/concurrency_stress_tests.cpp
         stress/parallel_for_stress_tests.cpp
 )

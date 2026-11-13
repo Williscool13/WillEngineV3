@@ -64,6 +64,12 @@ void ReportDeferredWriteCollision(const char* first, const char* second, StringI
     LOG_WARN(Engine, "[AccessCheck] {} and {} both set {} on entity {} in one wave; {} wins. Add After<> if {} needs {}'s result", first, second, id.ToString(), entity, second, second, first);
 }
 
+void ReportSetThenRemove(const char* system, StringID id, uint32_t entity)
+{
+    if (!FirstReport(Hash(system, StringIdLength(system)) ^ (id.id * 13) ^ 0x5e7u)) { return; }
+    LOG_WARN(Engine, "[AccessCheck] {} sets then removes {} on entity {} in one wave; removes apply before sets, so the component stays", system, id.ToString(), entity);
+}
+
 void CheckUnnamedAccess(const char* system, std::string_view typeName)
 {
     Report(system, "touches a type without COMPONENT_NAME:", typeName);

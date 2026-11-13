@@ -486,6 +486,8 @@ struct TransientUploadArena
     VkDeviceAddress address{0};
     Core::LinearAllocator allocator{RDG_DEFAULT_UPLOAD_LINEAR_ALLOCATOR_SIZE, "RdgTransientUpload"};
     size_t size{RDG_DEFAULT_UPLOAD_LINEAR_ALLOCATOR_SIZE};
+    size_t peakUsed{0};
+    uint32_t usesSinceShrinkCheck{0};
 };
 
 struct TransientReadback
@@ -563,16 +565,16 @@ struct HostBufferWrite
     void* mapped{nullptr};
     void* mirror{nullptr};
     Core::Vector<VkBufferCopy2>* regions{nullptr};
-    VkDeviceSize stagingBase{0};
 
     void Write(size_t byteOffset, const void* src, size_t byteSize) const
     {
         if (mapped != nullptr) { memcpy(static_cast<uint8_t*>(mapped) + byteOffset, src, byteSize); }
         if (mirror != nullptr) { memcpy(static_cast<uint8_t*>(mirror) + byteOffset, src, byteSize); }
         if (regions != nullptr) {
+            const VkDeviceSize packed = regions->IsEmpty() ? 0 : regions->Back().srcOffset + regions->Back().size;
             regions->PushBack(VkBufferCopy2{
                 .sType = VK_STRUCTURE_TYPE_BUFFER_COPY_2,
-                .srcOffset = stagingBase + byteOffset,
+                .srcOffset = packed,
                 .dstOffset = byteOffset,
                 .size = byteSize,
             });
@@ -598,6 +600,7 @@ struct HostBufferSlots
 
     Core::Vector<VkBufferCopy2> stagingRegions{};
     bool bStagingFullCopy{true};
+    bool bStagingQueued{false};
 };
 
 /** A buffer replaced by a larger one. Destruction waits out the frames in flight that may still reference it. */

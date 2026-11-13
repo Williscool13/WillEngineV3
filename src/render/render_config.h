@@ -97,6 +97,8 @@ inline constexpr uint32_t GPU_DEBUG_CUBE_VERTEX_COUNT = 6 * 6;
 inline constexpr int32_t RDG_MAX_MIP_LEVELS = 12;
 inline constexpr int32_t RDG_MAX_PASSES = 512;
 inline constexpr int32_t RDG_DEFAULT_UPLOAD_LINEAR_ALLOCATOR_SIZE = 1 * 1024 * 1024; // 1MB base (doubles as needed)
+// Uses of one frame-in-flight arena whose peak stayed under a quarter of its size before it shrinks
+inline constexpr uint32_t RDG_UPLOAD_ARENA_SHRINK_USES = 256;
 
 inline constexpr int32_t BINDLESS_MODEL_BUFFER_COUNT = 16384;
 inline constexpr int32_t BINDLESS_MODEL_BUFFER_SIZE = sizeof(Model) * BINDLESS_MODEL_BUFFER_COUNT;

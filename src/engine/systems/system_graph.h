@@ -380,6 +380,9 @@ private:
         StringID type;
         uint32_t entity;
         uint32_t node;
+        uint32_t order;
+        bool bRemove;
+        bool bDefault;
     };
 
     static bool DeclaresDeferredWrite(const AccessSet& access, StringID id)
@@ -392,31 +395,47 @@ private:
 
     void CheckDeferredWriteCollisions(const uint32_t* wave, uint32_t waveCount, uint32_t begin)
     {
-        uint32_t deferredWriters = 0;
-        for (uint32_t t = 0; t < waveCount; ++t) {
-            if (!nodes[wave[t]].access.deferredWrites.IsEmpty()) { ++deferredWriters; }
-        }
-        if (deferredWriters < 2) { return; }
-
         waveSets.Clear();
         for (uint32_t t = 0; t < waveCount; ++t) {
             const SystemNode& node = nodes[wave[t]];
             if (node.access.deferredWrites.IsEmpty()) { continue; }
-            commandBuffers[wave[t] - begin].ForEachSet([&](StringID type, entt::entity entity) {
-                if (DeclaresDeferredWrite(node.access, type)) { waveSets.PushBack({type, entt::to_integral(entity), wave[t]}); }
+            const size_t nodeStart = waveSets.Size();
+            uint32_t order = 0;
+            commandBuffers[wave[t] - begin].ForEachRecord([&](StringID type, entt::entity entity, bool bRemove, bool bDefault) {
+                if (!DeclaresDeferredWrite(node.access, type)) { return; }
+                if (bRemove && entity == entt::null) {
+                    for (size_t i = nodeStart; i < waveSets.Size(); ++i) {
+                        if (!waveSets[i].bRemove && waveSets[i].type == type) {
+                            ReportSetThenRemove(node.name, type, waveSets[i].entity);
+                            break;
+                        }
+                    }
+                    return;
+                }
+                waveSets.PushBack({type, entt::to_integral(entity), wave[t], order++, bRemove, bDefault});
             });
         }
         std::sort(waveSets.begin(), waveSets.end(), [](const WaveSet& a, const WaveSet& b) {
             if (a.type.id != b.type.id) { return a.type.id < b.type.id; }
             if (a.entity != b.entity) { return a.entity < b.entity; }
-            return a.node < b.node;
+            if (a.node != b.node) { return a.node < b.node; }
+            return a.order < b.order;
         });
-        for (size_t i = 1; i < waveSets.Size(); ++i) {
-            const WaveSet& previous = waveSets[i - 1];
+        size_t lastSet = SIZE_MAX;
+        for (size_t i = 0; i < waveSets.Size(); ++i) {
             const WaveSet& current = waveSets[i];
-            if (previous.type == current.type && previous.entity == current.entity && previous.node != current.node) {
-                ReportDeferredWriteCollision(nodes[previous.node].name, nodes[current.node].name, current.type, current.entity);
+            if (i > 0 && (waveSets[i - 1].type != current.type || waveSets[i - 1].entity != current.entity)) { lastSet = SIZE_MAX; }
+            if (current.bRemove) {
+                if (lastSet != SIZE_MAX && waveSets[lastSet].node == current.node) { ReportSetThenRemove(nodes[current.node].name, current.type, current.entity); }
+                continue;
             }
+            if (lastSet != SIZE_MAX) {
+                const WaveSet& previous = waveSets[lastSet];
+                if (previous.node != current.node && !(previous.bDefault && current.bDefault)) {
+                    ReportDeferredWriteCollision(nodes[previous.node].name, nodes[current.node].name, current.type, current.entity);
+                }
+            }
+            lastSet = i;
         }
     }
 #endif
