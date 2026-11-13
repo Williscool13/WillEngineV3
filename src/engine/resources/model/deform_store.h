@@ -27,31 +27,27 @@ public:
     static constexpr const char* COMPONENT_NAME = "DeformStore";
 
     static constexpr uint32_t INVALID_SLOT = ~0u;
-    static constexpr uint32_t INVALID_POSE = ~0u;
     static constexpr uint32_t REUSE_DELAY_FRAMES = DEFORM_VERTEX_VERSIONS;
 
     void Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::TlsfAllocator* alloc, Core::AllocTag tag = Core::AllocTag::RenderMesh);
 
-    uint32_t Allocate(uint32_t vertexCount, uint32_t templateVertexBase);
+    uint32_t Allocate(uint32_t vertexCount, uint32_t templateVertexBase, const Vec3& templateBoundsMin, const Vec3& templateBoundsMax);
 
     void Free(uint32_t& slot);
 
+    /** Once per render frame before the payload is read: frees quarantined slots and settles slots that moved last frame but got no pose since. */
     void Tick(uint64_t frame);
 
-    uint32_t Advance(uint32_t slot);
-
-    void Settle(uint32_t slot);
+    /** The slot's pose for the next render frame; a later call before ClearJobs replaces it. jointCount must stay the same for a slot. */
+    void SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius);
 
     void SetBounds(uint32_t slot, const Vec4& sphere, const Vec3& boxMin, const Vec3& boxMax);
 
-    uint32_t PushPose(Core::Span<const DeformJoint> joints);
-
     [[nodiscard]] Core::Span<const DeformJoint> Poses() const { return {poses_.Data(), poses_.Size()}; }
-    void ClearPoses()
-    {
-        poses_.Clear();
-        bPoseOverflowLogged_ = false;
-    }
+    [[nodiscard]] Core::Span<const DeformJob> Jobs() const { return {jobs_.Data(), jobs_.Size()}; }
+
+    /** After the jobs and poses are copied for the render frame. */
+    void ClearJobs();
 
     [[nodiscard]] const DeformedGeometry& GetGeometry(uint32_t slot) const { return rows_[slot]; }
     [[nodiscard]] const DeformedGeometry* Geometries() const { return rows_.Data(); }
@@ -65,12 +61,18 @@ public:
     [[nodiscard]] bool IsInitialized() const { return slots_.IsInitialized(); }
 
 private:
+    static constexpr uint32_t INVALID_JOB = ~0u;
+
     struct SlotInfo
     {
         Core::RangeAllocator::Range vertices{};
         uint32_t vertexCount{0};
         uint32_t templateVertexBase{0};
         uint32_t version{0};
+        uint32_t job{INVALID_JOB};
+        Vec3 templateBoundsMin{0.0f};
+        Vec3 templateBoundsMax{0.0f};
+        bool bPosed{false};
     };
 
     struct PendingFree
@@ -85,6 +87,10 @@ private:
         return static_cast<int32_t>(info.vertices.offset + version * info.vertexCount - info.templateVertexBase);
     }
 
+    uint32_t Advance(uint32_t slot);
+
+    void Settle(uint32_t slot);
+
     void Write(uint32_t slot, const DeformedGeometry& row)
     {
         rows_[slot] = row;
@@ -98,6 +104,9 @@ private:
     Core::DirtyBits dirty_{};
     Core::Vector<PendingFree> pendingFrees_{};
     Core::Vector<DeformJoint> poses_{};
+    Core::Vector<DeformJob> jobs_{};
+    Core::Vector<uint32_t> jobSlots_{};
+    Core::Vector<uint32_t> movedLastFrame_{};
     bool bPoseOverflowLogged_{false};
     uint64_t frame_{0};
 };

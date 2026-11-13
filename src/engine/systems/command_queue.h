@@ -29,6 +29,7 @@ enum class CommandType : uint32_t
     AreaLightConstruct,
     SphereLightConstruct,
     LightSlotFree,
+    DeformSlotFree,
     CubemapRelease,
     FontRelease,
     ProbeConstruct,
@@ -58,6 +59,7 @@ struct Command
         Physics::ConstraintHandle constraint;
         MeshReleasePayload meshRelease;
         uint32_t lightSlot;
+        uint32_t deformSlot;
         Assets::CubemapHandle cubemapHandle;
         Assets::FontHandle fontHandle;
     } payload{};

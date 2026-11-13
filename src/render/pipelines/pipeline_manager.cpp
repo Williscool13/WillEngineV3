@@ -582,6 +582,8 @@ void PipelineManager::RegisterPipelines()
 
     RegisterComputePipeline("copy_regions"_sid, src / "copy_regions.spv", "ComputeCopyRegions",
                             sizeof(CopyRegionsPushConstant), PipelineCategory::Critical);
+    RegisterComputePipeline("deform_vertices"_sid, src / "deform_vertices.spv", "ComputeDeformVertices",
+                            sizeof(DeformVerticesPushConstant), PipelineCategory::Critical);
     RegisterComputePipeline("tlas_instances"_sid, src / "tlas_instances.spv", "ComputeTLASInstances",
                             sizeof(TLASInstancePushConstant), PipelineCategory::Critical);
     RegisterComputePipeline("emissive_tri_lights"_sid, src / "emissive_tri_lights.spv", "ComputeEmissiveTriLights",

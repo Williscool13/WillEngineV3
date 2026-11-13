@@ -340,6 +340,8 @@ void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer cmd, VkCo
         scene.meshlets = importMega(GEOMETRY_MESHLET_BUFFER, resourceManager->megaMeshletBuffer);
         scene.primitives = importMega(GEOMETRY_PRIMITIVE_BUFFER, resourceManager->primitiveBuffer);
         scene.fontCurves = importMega(FONT_CURVE_BUFFER, resourceManager->megaFontCurveBuffer);
+        scene.deformVertices = renderGraph->ImportBuffer(GEOMETRY_DEFORM_VERTEX_POOL, resourceManager->deformVertexPool.handle, resourceManager->deformVertexPool.address,
+                                                         {resourceManager->deformVertexPool.allocationInfo.size, VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT}, {});
 #if WILL_EDITOR
         scene.debugReadback = renderGraph->ImportBuffer("debug_readback_buffer"_sid,
                                                         resourceManager->debugReadback.GetHandle(),
@@ -443,6 +445,8 @@ void RenderThread::RecordSceneServices(FrameContext& ctx)
     if (viewFamily.renderables.instanceCount == 0) {
         return;
     }
+
+    SetupDeformVertices(*renderGraph, pipelineManager, viewFamily, scene);
 
     const RDGTexture hizPyramid = SetupGeometryPass(*renderGraph, pipelineManager, viewFamily, ctx.bufferSizes, frameBuffer.debug, renderExtent, targets, scene, 0);
 

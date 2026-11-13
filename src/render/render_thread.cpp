@@ -988,6 +988,14 @@ void RenderThread::UploadModelUniforms(Render::ViewFamily& viewFamily, const Sce
         memcpy(dst.data, viewFamily.renderables.deformPoses.Data(), bytes);
     }
 
+    if (!viewFamily.renderables.deformJobs.IsEmpty()) {
+        ZoneScopedN("DeformJobs");
+        const size_t bytes = viewFamily.renderables.deformJobs.Size() * sizeof(DeformJob);
+        const HostBufferMapping dst = renderGraph->OpenHostBuffer(GEOMETRY_DEFORM_JOB_BUFFER, bytes);
+        scene.deformJobs = dst.buffer;
+        memcpy(dst.data, viewFamily.renderables.deformJobs.Data(), bytes);
+    }
+
     if (viewFamily.renderables.materialCount > 0) {
         {
             ZoneScopedN("Materials");

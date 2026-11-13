@@ -398,7 +398,10 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const Core::Span<const DeformJoint> poses = deformStore.Poses();
         renderables.deformPoses.ResizeUninitialized(poses.Size());
         memcpy(renderables.deformPoses.Data(), poses.Data(), poses.Size() * sizeof(DeformJoint));
-        deformStore.ClearPoses();
+        const Core::Span<const DeformJob> jobs = deformStore.Jobs();
+        renderables.deformJobs.ResizeUninitialized(jobs.Size());
+        memcpy(renderables.deformJobs.Data(), jobs.Data(), jobs.Size() * sizeof(DeformJob));
+        deformStore.ClearJobs();
     }
 
     //

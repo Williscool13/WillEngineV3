@@ -9,6 +9,7 @@
 #include <glm/gtx/quaternion.hpp>
 #include <tracy/Tracy.hpp>
 
+#include "assets/resources/model/static_model.h"
 #include "core/containers/arena_fixed_vector.h"
 #include "core/types/math.h"
 #include "engine/asset_loader.h"
@@ -183,9 +184,9 @@ static Vec3 JointTangent(const RopePoints& points, uint32_t i, const Vec3& fallb
     return length > 1e-5f ? sum / length : fallback;
 }
 
-static void PushPose(SystemRegistry& registry, const RopePoints& points, Quat frame)
+static void PushPose(SystemRegistry& registry, uint32_t slot, const RopePoints& points, Quat frame, float radius)
 {
-    if (points.Size() < 2) { return; }
+    if (slot == DeformStore::INVALID_SLOT || points.Size() < 2) { return; }
     DeformJoint joints[Component::RopeComponent::MAX_LINKS + 1];
     Vec3 previous = frame * UP;
     float arc = 0.0f;
@@ -196,7 +197,20 @@ static void PushPose(SystemRegistry& registry, const RopePoints& points, Quat fr
         if (i > 0) { arc += glm::length(points[i] - points[i - 1]); }
         joints[i] = DeformJoint{.position = Vec4(points[i], arc), .rotation = Vec4(frame.x, frame.y, frame.z, frame.w)};
     }
-    registry.ServiceMut<DeformStore>().PushPose(Core::Span<const DeformJoint>(joints, points.Size()));
+    Vec3 boxMin = points[0];
+    Vec3 boxMax = points[0];
+    float longest = 0.0f;
+    for (uint32_t i = 1; i < points.Size(); ++i) {
+        boxMin = glm::min(boxMin, points[i]);
+        boxMax = glm::max(boxMax, points[i]);
+        longest = glm::max(longest, glm::length(points[i] - points[i - 1]));
+    }
+    const Vec3 pad{radius + 0.25f * longest};
+    boxMin -= pad;
+    boxMax += pad;
+    DeformStore& store = registry.ServiceMut<DeformStore>();
+    store.SubmitPose(slot, Core::Span<const DeformJoint>(joints, points.Size()), radius);
+    store.SetBounds(slot, Vec4(0.5f * (boxMin + boxMax), 0.5f * glm::length(boxMax - boxMin)), boxMin, boxMax);
 }
 
 static void PlacePreview(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Vec3& a, const Vec3& b,
@@ -211,7 +225,6 @@ static void PlacePreview(SystemRegistry& registry, entt::entity entity, const Co
     const Vec3 span = points[1] - points[0];
     const Quat frame = glm::length(span) > 1e-5f ? glm::rotation(UP, glm::normalize(span)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
     ResizeSegments(registry, entity, rope, run, PlaceCurve(registry, entity, rope, run, 0, points, frame));
-    PushPose(registry, points, frame);
 }
 
 static uint32_t CutJoint(const Component::RopeComponent& rope, uint32_t count)
@@ -227,6 +240,32 @@ static void RequestTemplates(SystemRegistry& registry, const Component::RopeComp
         if (run.templates[i].IsValid()) { continue; }
         run.templates[i] = registry.Assets().LoadProceduralModel(Assets::TubeParams{.linkCount = static_cast<int32_t>(linkCounts[i])});
     }
+}
+
+static bool IsSplit(const Component::RopeComponent& rope, const Component::RopeRuntime& run)
+{
+    const uint32_t count = run.links.Size();
+    return run.bCut && count > 1 && !run.joints[CutJoint(rope, count)].IsValid();
+}
+
+static bool AllocateDeformSlots(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run)
+{
+    DeformStore& store = registry.ServiceMut<DeformStore>();
+    const bool bSplit = IsSplit(rope, run);
+    if (bSplit) { store.Free(run.deformSlots[0]); }
+    bool bAllocated = false;
+    for (uint32_t i = bSplit ? 1u : 0u; i < (bSplit ? 3u : 1u); ++i) {
+        if (run.deformSlots[i] != DeformStore::INVALID_SLOT || !run.templates[i].IsValid()) { continue; }
+        const Assets::StaticModel* model = registry.Assets().GetModel(run.templates[i]);
+        if (!model || model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) { continue; }
+        const auto* tube = std::get_if<Assets::TubeParams>(&model->proceduralParams);
+        if (!tube || model->modelData.meshes.Size() == 0 || model->modelData.meshes[0].primitiveProperties.Size() == 0) { continue; }
+        const Assets::PrimitiveProperty& primitive = model->modelData.meshes[0].primitiveProperties[0];
+        run.deformSlots[i] = store.Allocate(Assets::TubeLodVertexCount(tube->Links(), 0), static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)),
+                                            primitive.boundingBoxMin, primitive.boundingBoxMax);
+        bAllocated |= run.deformSlots[i] != DeformStore::INVALID_SLOT;
+    }
+    return bAllocated;
 }
 
 static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Component::ConstraintRuntime& joint, const Vec3& a,
@@ -302,27 +341,36 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         }
     }
 
+    bMoved |= AllocateDeformSlots(registry, rope, run);
     if (!bMoved) { return; }
 
+    const bool bSplit = IsSplit(rope, run);
     uint32_t used = 0;
+    uint32_t piece = 0;
     RopePoints points;
     Quat frame{1.0f, 0.0f, 0.0f, 0.0f};
+    const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
+    const auto flush = [&] {
+        used += PlaceCurve(registry, entity, rope, run, used, points, frame);
+        const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
+        const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
+        if (points.Size() == links + 1) { PushPose(registry, run.deformSlots[slot], points, frame, rope.radius); }
+        ++piece;
+    };
     for (uint32_t i = 0; i < count; ++i) {
         Vec3 start;
         Vec3 end;
         Quat rotation;
         LinkEnds(physics, run, i, start, end, rotation);
         if (i == 0 || !physics.IsConstraintAlive(run.joints[i])) {
-            used += PlaceCurve(registry, entity, rope, run, used, points, frame);
-            PushPose(registry, points, frame);
+            if (i > 0) { flush(); }
             points.Clear();
             points.PushBack(start);
             frame = rotation;
         }
         points.PushBack(end);
     }
-    used += PlaceCurve(registry, entity, rope, run, used, points, frame);
-    PushPose(registry, points, frame);
+    flush();
     ResizeSegments(registry, entity, rope, run, used);
 }
 

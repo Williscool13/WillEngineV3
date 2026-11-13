@@ -20,6 +20,7 @@ ViewFamily::ViewFamily(Core::Arena& arena, const ViewFamilyWatermarks& wm)
     renderables.deformPayload = Core::ArenaVector<DeformedGeometry>(&arena, wm.deformPayload);
     renderables.deformRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.deformRuns);
     renderables.deformPoses = Core::ArenaVector<DeformJoint>(&arena, wm.deformPoses);
+    renderables.deformJobs = Core::ArenaVector<DeformJob>(&arena, wm.deformJobs);
     lights.lightPayload = Core::ArenaVector<LightInfo>(&arena, wm.lightPayload);
     lights.lightRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.lightRuns);
     probes.reflectionProbes = Core::ArenaFixedVector<ReflectionProbeGPU>(&arena, MAX_REFLECTION_PROBES);
@@ -77,6 +78,7 @@ static ViewFamilyWatermarks ObservedWatermarks(const ViewFamily& vf)
     w.deformPayload = NextPowerOfTwo(vf.renderables.deformPayload.Size());
     w.deformRuns = NextPowerOfTwo(vf.renderables.deformRuns.Size());
     w.deformPoses = NextPowerOfTwo(vf.renderables.deformPoses.Size());
+    w.deformJobs = NextPowerOfTwo(vf.renderables.deformJobs.Size());
     w.lightPayload = NextPowerOfTwo(vf.lights.lightPayload.Size());
     w.lightRuns = NextPowerOfTwo(vf.lights.lightRuns.Size());
     w.materialPayload = NextPowerOfTwo(vf.renderables.materialPayload.Size());
@@ -113,6 +115,7 @@ static ViewFamilyWatermarks MaxWatermarks(const ViewFamilyWatermarks& a, const V
     w.deformPayload = std::max(a.deformPayload, b.deformPayload);
     w.deformRuns = std::max(a.deformRuns, b.deformRuns);
     w.deformPoses = std::max(a.deformPoses, b.deformPoses);
+    w.deformJobs = std::max(a.deformJobs, b.deformJobs);
     w.lightPayload = std::max(a.lightPayload, b.lightPayload);
     w.lightRuns = std::max(a.lightRuns, b.lightRuns);
     w.materialPayload = std::max(a.materialPayload, b.materialPayload);

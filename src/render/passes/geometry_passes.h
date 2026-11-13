@@ -51,6 +51,9 @@ void AddInstanceMeshletPrefixSum(RenderGraph& graph, PipelineManager* pipelineMa
 void AddMeshletCompaction(RenderGraph& graph, PipelineManager* pipelineManager, const MeshletCullBuffers& buffers, uint32_t meshletUpperBound, RDGBuffer readback, size_t meshletCountOffset,
                           bool bRegionStats, const char* passPrefix, RenderCategory category);
 
+/** Async compute: writes this frame's deformed vertices into the pool, one dispatch row per DeformJob. */
+void SetupDeformVertices(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, const SceneResources& scene);
+
 /**
  * Two-phase meshlet cull and visibility buffer draw.
  * @return the Hi-Z pyramid, invalid when phase 2 did not run

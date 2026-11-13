@@ -55,6 +55,7 @@ struct RopeRuntime
     Physics::BodyHandle pinnedA;
     Physics::BodyHandle pinnedB;
     Assets::StaticModelHandle templates[3]{};
+    uint32_t deformSlots[3]{~0u, ~0u, ~0u};
     Vec3 lastA{0.0f};
     Vec3 lastB{0.0f};
     float lastLength{-1.0f};

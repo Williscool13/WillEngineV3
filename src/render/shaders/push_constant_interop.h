@@ -2299,6 +2299,15 @@ SHADER_PUBLIC struct EmissiveTriLightPushConstant
     SHADER_PUBLIC uint _pad1;
 };
 
+SHADER_PUBLIC struct DeformVerticesPushConstant
+{
+    SHADER_PUBLIC SHADER_PTR(DeformJob) jobs;
+    SHADER_PUBLIC SHADER_PTR(DeformJoint) poses;
+    SHADER_PUBLIC SHADER_PTR(VertexPosition) vertexPosBuffer;
+    SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedVertex) outVertices;
+};
+
 SHADER_PUBLIC struct TLASInstancePushConstant
 {
     SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;

@@ -51,6 +51,37 @@ MeshletCullBuffers CreateMeshletCullBuffers(RenderGraph& graph, const MeshletCul
     return buffers;
 }
 
+void SetupDeformVertices(RenderGraph& graph, PipelineManager* pipelineManager, const Render::ViewFamily& viewFamily, const SceneResources& scene)
+{
+    const auto& jobs = viewFamily.renderables.deformJobs;
+    if (jobs.IsEmpty() || !scene.deformJobs.IsValid() || !scene.deformPoses.IsValid()) { return; }
+    uint32_t maxVertices = 0;
+    for (const DeformJob& job : jobs) { maxVertices = std::max(maxVertices, job.vertexCount); }
+    if (maxVertices == 0) { return; }
+    const auto jobCount = static_cast<uint32_t>(jobs.Size());
+
+    RenderPass& pass = graph.AddPass("Deform Vertices"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, RenderCategory::Geometry);
+    pass.AsyncCompute();
+    pass.ReadBuffer(scene.deformJobs);
+    pass.ReadBuffer(scene.deformPoses);
+    pass.ReadBuffer(scene.vertexPositions);
+    pass.ReadBuffer(scene.vertexAttributes);
+    pass.WriteBuffer(scene.deformVertices);
+    pass.Execute([pipelineManager, &scene, maxVertices, jobCount](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        const PipelineEntry* pipeline = pipelineManager->GetPipelineEntry("deform_vertices"_sid);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline->pipeline);
+        const DeformVerticesPushConstant pc{
+            .jobs = graph.GetBufferAddress(scene.deformJobs),
+            .poses = graph.GetBufferAddress(scene.deformPoses),
+            .vertexPosBuffer = graph.GetBufferAddress(scene.vertexPositions),
+            .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+            .outVertices = graph.GetBufferAddress(scene.deformVertices),
+        };
+        vkCmdPushConstants(cmd, pipeline->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+        vkCmdDispatch(cmd, (maxVertices + 63) / 64, jobCount, 1);
+    });
+}
+
 void AddMeshletCullClear(RenderGraph& graph, const MeshletCullBuffers& buffers, const char* passPrefix, RenderCategory category)
 {
     const RDGBuffer compactedMeshletDispatchArgs = buffers.compactedMeshletDispatchArgs;

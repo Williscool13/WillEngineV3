@@ -15,6 +15,7 @@
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render/light_components.h"
+#include "engine/resources/model/deform_store.h"
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/BodyID.h>
 
@@ -108,6 +109,11 @@ void PlaybackCommands(EngineContext* ctx, EngineState* state, SystemRegistry& re
                 if (slot != AnalyticLightStore::INVALID_SLOT) {
                     registry.ServiceMut<Engine::AnalyticLightStore>().Free(slot);
                 }
+                break;
+            }
+            case CommandType::DeformSlotFree: {
+                uint32_t slot = command.payload.deformSlot;
+                registry.ServiceMut<Engine::DeformStore>().Free(slot);
                 break;
             }
             case CommandType::CubemapRelease: {

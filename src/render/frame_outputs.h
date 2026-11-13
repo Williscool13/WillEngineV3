@@ -26,6 +26,8 @@ struct SceneResources
     RDGBuffer instances;
     RDGBuffer deformTable;
     RDGBuffer deformPoses;
+    RDGBuffer deformJobs;
+    RDGBuffer deformVertices;
     RDGBuffer materials;
     RDGBuffer primitives;
     RDGBuffer vertexPositions;

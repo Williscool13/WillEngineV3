@@ -57,6 +57,8 @@ inline const StringID GEOMETRY_MESHLET_BUFFER = "meshlet_buffer"_sid;
 inline const StringID GEOMETRY_MATERIAL_BUFFER = "material_buffer"_sid;
 inline const StringID GEOMETRY_DEFORM_TABLE_BUFFER = "deform_table_buffer"_sid;
 inline const StringID GEOMETRY_DEFORM_POSE_BUFFER = "deform_pose_buffer"_sid;
+inline const StringID GEOMETRY_DEFORM_JOB_BUFFER = "deform_job_buffer"_sid;
+inline const StringID GEOMETRY_DEFORM_VERTEX_POOL = "deform_vertex_pool"_sid;
 
 inline const StringID SPRITE_BUFFER = "sprite_buffer"_sid;
 

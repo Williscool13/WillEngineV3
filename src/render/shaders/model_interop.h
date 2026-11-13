@@ -209,6 +209,24 @@ SHADER_PUBLIC struct DeformJoint
 };
 
 /**
+ * One deform slot's work for a frame: bend the template's rest-pose vertices by its pose into the pool at outputOffset.
+ */
+SHADER_PUBLIC struct DeformJob
+{
+    SHADER_PUBLIC uint32_t poseOffset;
+    SHADER_PUBLIC uint32_t jointCount;
+    SHADER_PUBLIC uint32_t templateVertexBase;
+    SHADER_PUBLIC uint32_t vertexCount;
+    SHADER_PUBLIC uint32_t outputOffset;
+    SHADER_PUBLIC float radius;
+    SHADER_PUBLIC uint32_t _pad0;
+    SHADER_PUBLIC uint32_t _pad1;
+    // Template position quantization box (xyz)
+    SHADER_PUBLIC float4 templateBoundsMin;
+    SHADER_PUBLIC float4 templateBoundsExtent;
+};
+
+/**
  * A deform slot's current and previous pose in the deformed vertex pool..
  */
 SHADER_PUBLIC struct DeformedGeometry

@@ -21,5 +21,8 @@ void RopeRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* sta
     for (const Assets::StaticModelHandle handle : run.templates) {
         if (handle.IsValid()) { registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {0, 0, 0, 0, handle, Assets::StaticModelHandle::INVALID}}}); }
     }
+    for (const uint32_t slot : run.deformSlots) {
+        if (slot != ~0u) { registry.PushCommand({.type = CommandType::DeformSlotFree, .payload = {.deformSlot = slot}}); }
+    }
 }
 }

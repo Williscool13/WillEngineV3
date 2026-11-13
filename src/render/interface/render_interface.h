@@ -399,6 +399,7 @@ struct ViewFamilyWatermarks
     size_t deformPayload{16};
     size_t deformRuns{16};
     size_t deformPoses{256};
+    size_t deformJobs{16};
     size_t lightPayload{256};
     size_t lightRuns{64};
     size_t materialPayload{64};
@@ -484,6 +485,7 @@ struct ViewFamilyRenderables
     Core::ArenaVector<DeformedGeometry> deformPayload{};
     Core::ArenaVector<Core::DirtyRun> deformRuns{};
     Core::ArenaVector<DeformJoint> deformPoses{};
+    Core::ArenaVector<DeformJob> deformJobs{};
 
     uint32_t materialCount{0};
     Core::ArenaVector<MaterialProperties> materialPayload{};
