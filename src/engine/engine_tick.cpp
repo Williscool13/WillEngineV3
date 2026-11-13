@@ -437,7 +437,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
         &RenderPrepareTransforms,
         Access<
             Reads<Component::RenderWorldTransformRuntime, Component::MeshRuntime, Component::AreaLightComponent, Component::SphereLightComponent, Component::LightSurfaceRuntime, Component::TextRuntime, Component::AreaLightRuntime, Component::SphereLightRuntime, Component::ProbeBakeHiddenFlag, InstanceRecords>,
-            Writes<Component::RenderTransformRuntime, Component::MultiframeDirtyRequest, InstanceWorldBounds, InstanceBoundsChanges, ModelStore, TriLightStore, AnalyticLightStore>>());
+            Writes<Component::RenderTransformRuntime, Component::MultiframeDirtyRequest, InstanceWorldBounds, InstanceBoundsChanges, ModelStore, TriLightStore, AnalyticLightStore, InstanceDirty>>());
     graph.Add("SyncLightSurfaces",
         &SyncLightSurfaces,
         Access<

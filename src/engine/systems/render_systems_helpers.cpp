@@ -4,6 +4,21 @@
 
 #include "render_systems_helpers.h"
 
+#include "engine/engine_api.h"
+#include "engine/components/core_components.h"
+#include "engine/components/physics/physics_body_desc.h"
+
+namespace Engine
+{
+bool WantsDynamicModel(const Engine::SystemRegistry& registry, entt::entity entity)
+{
+    const auto* transform = registry.TryGet<Component::TransformComponent>(entity);
+    if (transform != nullptr && transform->mobility == Component::Mobility::Movable) { return true; }
+    const auto* body = registry.TryGet<Component::PhysicsBodyDesc>(entity);
+    return body != nullptr && body->motionType != Component::PhysicsMotionType::Static;
+}
+} // Engine
+
 #ifdef WDEBUG
 
 #include <cstring>

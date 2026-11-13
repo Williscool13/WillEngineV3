@@ -123,6 +123,17 @@ void UpdateUIPointerState(Engine::EngineContext* ctx, Engine::EngineState* state
     state->input.uiScrollAccum += state->input.GetActionState(Actions::ACTION_UI_SCROLL).axis;
 }
 
+static void SetSurfaceModel(Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::LightSurfaceRuntime& surfaceRuntime, const glm::mat4& matrix)
+{
+    Engine::ModelStore& modelStore = registry.ServiceMut<Engine::ModelStore>();
+    const uint32_t slot = surfaceRuntime.modelRange.offset;
+    const Model model{matrix, modelStore.GetModel(slot).modelMatrix};
+    if (modelStore.SetModel(slot, model)) { return; }
+    modelStore.MakeDynamic(surfaceRuntime.modelRange);
+    registry.ServiceMut<Engine::InstanceDirty>().MarkRange(surfaceRuntime.range.offset, surfaceRuntime.range.count);
+    modelStore.SetModel(slot, model);
+}
+
 void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
@@ -142,6 +153,8 @@ void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
         {
             Vec4* spheres;
             uint32_t count;
+            uint32_t* moved;
+            uint32_t movedCount;
         };
 
         constexpr uint32_t MESH_MIN_RANGE = 1024;
@@ -169,12 +182,15 @@ void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
 
             auto* spheres = static_cast<Vec4*>(arena.AllocRaw(capacity * sizeof(Vec4), 64));
             uint32_t sphereCount = 0;
+            auto* moved = static_cast<uint32_t*>(arena.AllocRaw((items.end - items.begin) * sizeof(uint32_t), 64));
+            uint32_t movedCount = 0;
             for (uint32_t e = items.begin; e < items.end; ++e) {
                 if (!meshView.contains(meshes[e])) { continue; }
                 const auto& runtime = meshView.get<Component::MeshRuntime>(meshes[e]);
                 if (!runtime.range.IsValid()) { continue; }
                 const auto& renderTransform = meshView.get<Component::RenderTransformRuntime>(meshes[e]);
                 uint32_t lastSlot = ~0u;
+                bool bMoved = false;
                 for (uint32_t i = 0; i < runtime.range.count; ++i) {
                     const uint32_t slot = runtime.range.offset + i;
                     const Engine::InstanceSource& inst = records[slot];
@@ -184,35 +200,52 @@ void RenderPrepareTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
                     worldBounds.SetConcurrent(slot, glm::vec4(glm::vec3(model * glm::vec4(glm::vec3(inst.localBounds), 1.0f)), inst.localBounds.w * scale), spheres, sphereCount);
                     if (inst.modelSlot == lastSlot) { continue; }
                     lastSlot = inst.modelSlot;
-                    modelStore.SetModelConcurrent(inst.modelSlot, {model, renderTransform.previousMatrix * inst.modelSpaceTransform});
+                    bMoved |= !modelStore.SetModelConcurrent(inst.modelSlot, {model, renderTransform.previousMatrix * inst.modelSpaceTransform});
                 }
+                if (bMoved) { moved[movedCount++] = e; }
             }
-            rangeChanges[items.index] = {spheres, sphereCount};
+            rangeChanges[items.index] = {spheres, sphereCount, moved, movedCount};
         });
 
         for (uint32_t r = 0; r < rangeCount; ++r) { boundsChanges.Append(rangeChanges[r].spheres, rangeChanges[r].count); }
+
+        Engine::InstanceDirty& instanceDirty = registry.ServiceMut<Engine::InstanceDirty>();
+        for (uint32_t r = 0; r < rangeCount; ++r) {
+            for (uint32_t m = 0; m < rangeChanges[r].movedCount; ++m) {
+                const entt::entity entity = meshes[rangeChanges[r].moved[m]];
+                const auto& runtime = meshView.get<Component::MeshRuntime>(entity);
+                const auto& renderTransform = meshView.get<Component::RenderTransformRuntime>(entity);
+                modelStore.MakeDynamic(runtime.modelRange);
+                instanceDirty.MarkRange(runtime.range.offset, runtime.range.count);
+                for (uint32_t i = 0; i < runtime.range.count; ++i) {
+                    const Engine::InstanceSource& inst = records[runtime.range.offset + i];
+                    modelStore.SetModel(inst.modelSlot, {renderTransform.modelMatrix * inst.modelSpaceTransform, renderTransform.previousMatrix * inst.modelSpaceTransform});
+                }
+            }
+        }
     }
 
     // Area light emissive quads
     for (auto [entity, light, transform, surfaceRuntime, dirty] : registry.View<Component::AreaLightComponent, Component::RenderWorldTransformRuntime, Component::LightSurfaceRuntime, Component::MultiframeDirtyRequest>().each()) {
         if (!surfaceRuntime.modelRange.IsValid()) { continue; }
-        Engine::ModelStore& modelStore = registry.ServiceMut<Engine::ModelStore>();
-        const Model& previous = modelStore.GetModel(surfaceRuntime.modelRange.offset);
-        modelStore.SetModel(surfaceRuntime.modelRange.offset, {Component::ComputeAreaLightQuadMatrix(transform, light), previous.modelMatrix});
+        SetSurfaceModel(state, registry, surfaceRuntime, Component::ComputeAreaLightQuadMatrix(transform, light));
     }
 
     // Sphere light emissive meshes
     for (auto [entity, light, transform, surfaceRuntime, dirty] : registry.View<Component::SphereLightComponent, Component::RenderWorldTransformRuntime, Component::LightSurfaceRuntime, Component::MultiframeDirtyRequest>(entt::exclude<Component::AreaLightComponent>).each()) {
         if (!surfaceRuntime.modelRange.IsValid()) { continue; }
-        Engine::ModelStore& modelStore = registry.ServiceMut<Engine::ModelStore>();
-        const Model& previous = modelStore.GetModel(surfaceRuntime.modelRange.offset);
-        modelStore.SetModel(surfaceRuntime.modelRange.offset, {Component::ComputeSphereLightMatrix(transform, light), previous.modelMatrix});
+        SetSurfaceModel(state, registry, surfaceRuntime, Component::ComputeSphereLightMatrix(transform, light));
     }
 
     // Text quads
     for (auto [entity, runtime, renderTransform, dirty] : registry.View<Component::TextRuntime, Component::RenderTransformRuntime, Component::MultiframeDirtyRequest>().each()) {
         if (!runtime.modelRange.IsValid()) { continue; }
-        registry.ServiceMut<Engine::ModelStore>().SetModel(runtime.modelRange.offset, {renderTransform.modelMatrix, renderTransform.previousMatrix});
+        Engine::ModelStore& modelStore = registry.ServiceMut<Engine::ModelStore>();
+        const Model model{renderTransform.modelMatrix, renderTransform.previousMatrix};
+        if (!modelStore.SetModel(runtime.modelRange.offset, model)) {
+            modelStore.MakeDynamic(runtime.modelRange);
+            modelStore.SetModel(runtime.modelRange.offset, model);
+        }
     }
 
     // Analytic light payload. A bake-hidden light writes dead, so the store stays the only authority on what the GPU sees.
@@ -335,9 +368,15 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         renderables.modelRuns.Clear();
         renderables.modelDynamicPayload.Clear();
         renderables.modelDynamicRows.Clear();
-        modelStore.DrainDirty(static_cast<uint32_t>(ctx->currentRenderFrame), [&](uint32_t row, const Model& model) {
-            renderables.modelDynamicPayload.PushBack(model);
-            renderables.modelDynamicRows.PushBack(row);
+        modelStore.DrainDirty(static_cast<uint32_t>(ctx->currentRenderFrame), [&](uint32_t row, const Model& model, bool bDynamic) {
+            if (bDynamic) {
+                renderables.modelDynamicPayload.PushBack(model);
+                renderables.modelDynamicRows.PushBack(row);
+                return;
+            }
+            renderables.modelPayload.PushBack(model);
+            if (!renderables.modelRuns.IsEmpty() && renderables.modelRuns.Back().offset + renderables.modelRuns.Back().count == row) { ++renderables.modelRuns.Back().count; }
+            else { renderables.modelRuns.PushBack(Core::DirtyRun{row, 1}); }
         });
         renderables.modelCount = modelStore.GetRowWatermark();
     }

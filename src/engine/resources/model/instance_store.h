@@ -141,6 +141,9 @@ public:
     template<typename Fn>
     void Drain(uint32_t setIndex, uint32_t limit, Fn&& emit) { bits.Drain(setIndex, limit, std::forward<Fn>(emit)); }
 
+    /** Re-sends records whose projection did not change but whose model slot moved to new rows. */
+    void MarkRange(uint32_t offset, uint32_t count) { bits.MarkRange(offset, count); }
+
 private:
     Core::DirtyBits bits{};
 

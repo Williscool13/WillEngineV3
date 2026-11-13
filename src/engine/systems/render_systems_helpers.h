@@ -5,6 +5,8 @@
 #ifndef WILL_ENGINE_RENDER_SYSTEMS_HELPERS_H
 #define WILL_ENGINE_RENDER_SYSTEMS_HELPERS_H
 
+#include <entt/entt.hpp>
+
 namespace Engine
 {
 struct EngineState;
@@ -13,6 +15,9 @@ class SystemRegistry;
 
 namespace Engine
 {
+/** Movable entities and moving bodies get a model slot with a row per frame in flight; anything else a single row, promoted the first time it changes. */
+bool WantsDynamicModel(const Engine::SystemRegistry& registry, entt::entity entity);
+
 #ifdef WDEBUG
 /** Catches a light mutated without marking MultiframeDirtyRequest, which nothing else would notice until the light looked wrong. No-op unless DebugState::bVerifyStoresOnce is raised. */
 void VerifyAnalyticLightStore(Engine::EngineState* state, Engine::SystemRegistry& registry);

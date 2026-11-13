@@ -15,6 +15,7 @@
 #include "engine/engine_api.h"
 #include "engine/components/component_editor.h"
 #include "engine/components/core_components.h"
+#include "engine/systems/render_systems_helpers.h"
 #include "engine/components/render_components.h"
 
 namespace Engine::Component
@@ -34,7 +35,7 @@ void LoadTextComponent(Engine::EngineContext* ctx, Engine::EngineState* state, E
     // Arm only; the load happens in ResolveTextFontPending (freeze-gated).
     auto& runtime = registry.GetOrAdd<TextRuntime>(entity);
     if (!runtime.modelRange.IsValid()) {
-        runtime.modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
+        runtime.modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, Engine::WantsDynamicModel(registry, entity));
     }
     if (comp.fontId.IsValid()) {
         registry.Set<TextFontRequest>(entity);
