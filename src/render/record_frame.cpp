@@ -142,6 +142,7 @@ RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, 
     ApplyRenderReset(frameBuffer.renderReset);
 
     renderGraph->FrameStartReset(frameIndex, frameNumber, RDG_PHYSICAL_RESOURCE_UNUSED_THRESHOLD);
+    if (const PipelineEntry* copyRegions = pipelineManager->GetPipelineEntry("copy_regions"_sid)) { renderGraph->SetCopyRegionsKernel(copyRegions->pipeline, copyRegions->layout); }
 
     FrameContext ctx = BeginFrame(frameIndex, frameBuffer);
     RecordFrameSetup(ctx, cmd, asyncCmd);

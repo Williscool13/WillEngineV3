@@ -3,6 +3,7 @@ import model_interop;
 import flags_interop;
 import instance_mask_interop;
 import push_constant_interop;
+import model_common;
 
 // =============== Shader Summary ============
 // One VkAccelerationStructureInstanceKHR per instance slot. Dead slots get a null reference, which the build skips, so nothing compacts.
@@ -25,7 +26,7 @@ void ComputeTLASInstances(uniform TLASInstancePushConstant pc, uint3 dtid : SV_D
     entry.accelerationStructureReference = 0;
 
     if (inst.blasDeviceAddress != 0) {
-        float4x4 m = pc.modelBuffer[inst.modelIndex].modelMatrix;
+        float4x4 m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
         entry.transformRow0 = m[0];
         entry.transformRow1 = m[1];
         entry.transformRow2 = m[2];

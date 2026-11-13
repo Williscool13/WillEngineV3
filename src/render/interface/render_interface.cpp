@@ -15,6 +15,8 @@ ViewFamily::ViewFamily(Core::Arena& arena, const ViewFamilyWatermarks& wm)
 {
     renderables.modelPayload = Core::ArenaVector<Model>(&arena, wm.modelPayload);
     renderables.modelRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.modelRuns);
+    renderables.modelDynamicPayload = Core::ArenaVector<Model>(&arena, wm.modelDynamicPayload);
+    renderables.modelDynamicRows = Core::ArenaVector<uint32_t>(&arena, wm.modelDynamicRows);
     renderables.deformPayload = Core::ArenaVector<DeformedGeometry>(&arena, wm.deformPayload);
     renderables.deformRuns = Core::ArenaVector<Core::DirtyRun>(&arena, wm.deformRuns);
     renderables.deformPoses = Core::ArenaVector<DeformJoint>(&arena, wm.deformPoses);
@@ -70,6 +72,8 @@ static ViewFamilyWatermarks ObservedWatermarks(const ViewFamily& vf)
     w.textInstances = NextPowerOfTwo(vf.text.textInstances.Size());
     w.modelPayload = NextPowerOfTwo(vf.renderables.modelPayload.Size());
     w.modelRuns = NextPowerOfTwo(vf.renderables.modelRuns.Size());
+    w.modelDynamicPayload = NextPowerOfTwo(vf.renderables.modelDynamicPayload.Size());
+    w.modelDynamicRows = NextPowerOfTwo(vf.renderables.modelDynamicRows.Size());
     w.deformPayload = NextPowerOfTwo(vf.renderables.deformPayload.Size());
     w.deformRuns = NextPowerOfTwo(vf.renderables.deformRuns.Size());
     w.deformPoses = NextPowerOfTwo(vf.renderables.deformPoses.Size());
@@ -104,6 +108,8 @@ static ViewFamilyWatermarks MaxWatermarks(const ViewFamilyWatermarks& a, const V
     w.textInstances = std::max(a.textInstances, b.textInstances);
     w.modelPayload = std::max(a.modelPayload, b.modelPayload);
     w.modelRuns = std::max(a.modelRuns, b.modelRuns);
+    w.modelDynamicPayload = std::max(a.modelDynamicPayload, b.modelDynamicPayload);
+    w.modelDynamicRows = std::max(a.modelDynamicRows, b.modelDynamicRows);
     w.deformPayload = std::max(a.deformPayload, b.deformPayload);
     w.deformRuns = std::max(a.deformRuns, b.deformRuns);
     w.deformPoses = std::max(a.deformPoses, b.deformPoses);

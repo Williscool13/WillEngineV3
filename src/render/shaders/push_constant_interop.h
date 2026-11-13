@@ -2283,6 +2283,7 @@ SHADER_PUBLIC struct HiZDebugPushConstant
 
 SHADER_PUBLIC struct EmissiveTriLightPushConstant
 {
+    SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
     SHADER_PUBLIC SHADER_PTR(EmissiveTriLightWork) workBuffer;
     SHADER_PUBLIC SHADER_PTR(LightData) lightData;
     SHADER_PUBLIC SHADER_PTR(Instance) instanceBuffer;
@@ -2300,6 +2301,7 @@ SHADER_PUBLIC struct EmissiveTriLightPushConstant
 
 SHADER_PUBLIC struct TLASInstancePushConstant
 {
+    SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
     SHADER_PUBLIC SHADER_PTR(Instance) instanceBuffer;
     SHADER_PUBLIC SHADER_PTR(Model) modelBuffer;
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
@@ -2540,6 +2542,7 @@ SHADER_PUBLIC struct ShadowInstanceCullPushConstant
 
 SHADER_PUBLIC struct ShadowExpandMeshletsPushConstant
 {
+    SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
     SHADER_PUBLIC SHADER_PTR(InstancingMeshletDispatchIndirect) indirectDispatchBuffer;
     SHADER_PUBLIC SHADER_PTR(InstanceMeshletOffsetPrefixSum) instanceMeshletOffsets;
     SHADER_PUBLIC SHADER_PTR(IntermediateMeshlet) intermediateMeshlets;
@@ -2556,6 +2559,7 @@ SHADER_PUBLIC struct ShadowExpandMeshletsPushConstant
 
 SHADER_PUBLIC struct ShadowDepthPushConstant
 {
+    SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
     SHADER_PUBLIC SHADER_PTR(ShadowViewGPU) views;
     SHADER_PUBLIC SHADER_PTR(VertexPosition) vertexPosBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
@@ -2600,6 +2604,24 @@ SHADER_PUBLIC struct CSMResolvePushConstant
     // ~0u = fade to unshadowed past the last cascade instead of tracing
     SHADER_PUBLIC uint32_t tlasIndex;
     SHADER_PUBLIC uint32_t bAlphaTest;
+};
+
+SHADER_PUBLIC SHADER_CONST uint32_t COPY_REGIONS_MAX_GROUPS_X = 65535;
+
+SHADER_PUBLIC struct CopyRegion
+{
+    SHADER_PUBLIC uint32_t sourceWord;
+    SHADER_PUBLIC uint32_t destinationWord;
+    SHADER_PUBLIC uint32_t wordCount;
+    SHADER_PUBLIC uint32_t _pad0;
+};
+
+SHADER_PUBLIC struct CopyRegionsPushConstant
+{
+    SHADER_PUBLIC SHADER_PTR(CopyRegion) regions;
+    SHADER_PUBLIC SHADER_PTR(uint) source;
+    SHADER_PUBLIC SHADER_PTR(uint) destination;
+    SHADER_PUBLIC uint32_t regionCount;
 };
 
 #endif //WILL_ENGINE_PUSH_CONSTANT_INTEROP_H

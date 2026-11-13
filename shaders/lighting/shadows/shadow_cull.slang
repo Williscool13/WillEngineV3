@@ -8,6 +8,7 @@ import shadow_interop;
 
 import shader_functions;
 import instancing_common;
+import model_common;
 
 static float ShadowTexelSize(ShadowViewGPU view, float3 center)
 {
@@ -40,7 +41,7 @@ void ComputeShadowInstanceCull(uniform ShadowInstanceCullPushConstant pc, uint3 
     ShadowViewGPU view = pc.views[viewIndex];
     if (inst.primitiveIndex != DEAD_SLOT_PRIMITIVE_INDEX && (inst.flags & pc.requiredInstanceFlags) == pc.requiredInstanceFlags && (inst.flags & view.excludedInstanceFlags) == 0u) {
         Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-        Model model = pc.modelBuffer[inst.modelIndex];
+        Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
         float4 worldBounds = ComputeInstanceWorldBounds(prim, model);
         bool bVisible = IsSphereInFrustum(view.frustum, worldBounds) && 2.0 * worldBounds.w >= ShadowTexelSize(view, worldBounds.xyz);
         if (bVisible) {
@@ -92,7 +93,7 @@ void ComputeShadowExpandMeshlets(uniform ShadowExpandMeshletsPushConstant pc, ui
 
     Instance inst = pc.instanceBuffer[instanceIndex];
     Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-    Model model = pc.modelBuffer[inst.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
     MaterialProperties material = pc.materialBuffer[inst.materialIndex];
     uint alphaMode = uint(material.alphaProperties.y);
     bool bTwoSided = material.alphaProperties.z != 0.0;

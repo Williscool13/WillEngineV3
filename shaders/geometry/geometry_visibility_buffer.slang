@@ -8,6 +8,7 @@ import limits_declarations;
 import bindless_declarations;
 
 import shader_functions;
+import model_common;
 
 // =============== Shader Summary ============
 /* Main geometry pass for opaque objects.
@@ -69,7 +70,7 @@ void MeshGeometryVisibilityBuffer(
 
     Instance inst = pc.instanceBuffer[instanceIndex];
     Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-    Model m = pc.modelBuffer[inst.modelIndex];
+    Model m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
 
     uint meshletIndex = prim.meshletOffset[lod] + meshletIndexWithinLOD;
     Meshlet meshlet = pc.meshletBuffer[meshletIndex];

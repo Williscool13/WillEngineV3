@@ -109,6 +109,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
     AddInstanceMeshletPrefixSum(graph, pipelineManager, cull, elementCount, prefix, CATEGORY);
 
     RenderPass& expand = graph.AddPass(ShadowPassID(prefix, "Expand Instance To Meshlet"), VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, CATEGORY);
+    expand.ReadBuffer(scene.sceneData);
     expand.ReadBuffer(views);
     expand.ReadBuffer(scene.instances);
     expand.ReadBuffer(scene.primitives);
@@ -121,6 +122,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
     expand.Execute([&scene, pipelineManager, views, instanceMeshletOffsets, meshletCountDispatchArgs, intermediateMeshlets, instanceCount, elementCount, meshletUpperBound](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("shadow_expand_meshlets"_sid);
         ShadowExpandMeshletsPushConstant pc{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
             .indirectDispatchBuffer = graph.GetBufferAddress(meshletCountDispatchArgs),
             .instanceMeshletOffsets = graph.GetBufferAddress(instanceMeshletOffsets),
             .intermediateMeshlets = graph.GetBufferAddress(intermediateMeshlets),
@@ -143,6 +145,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
 
     RenderPass& draw = graph.AddPass(ShadowPassID(prefix, "Depth"), VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, CATEGORY);
     draw.WriteDepthAttachment(atlas);
+    draw.ReadBuffer(scene.sceneData);
     draw.ReadBuffer(views);
     draw.ReadBuffer(scene.models);
     draw.ReadBuffer(scene.materials);
@@ -182,6 +185,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
         }
 
         ShadowDepthPushConstant pc{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
             .views = graph.GetBufferAddress(views),
             .vertexPosBuffer = graph.GetBufferAddress(scene.vertexPositions),
             .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),

@@ -311,10 +311,18 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         renderables.instanceCount = records.GetWatermark();
         renderables.instancePayload.Clear();
         renderables.instanceRuns.Clear();
+        const Engine::ModelStore& modelStore = registry.Service<Engine::ModelStore>();
         registry.ServiceMut<Engine::InstanceDirty>().Drain(static_cast<uint32_t>(ctx->currentRenderFrame), renderables.instanceCount, [&](uint32_t offset, uint32_t count) {
             const size_t base = renderables.instancePayload.Size();
             renderables.instancePayload.ResizeUninitialized(base + count);
-            memcpy(renderables.instancePayload.Data() + base, storeInstances + offset, count * sizeof(Instance));
+            Instance* dst = renderables.instancePayload.Data() + base;
+            memcpy(dst, storeInstances + offset, count * sizeof(Instance));
+            for (uint32_t i = 0; i < count; ++i) {
+                if (dst[i].primitiveIndex == DEAD_SLOT_PRIMITIVE_INDEX) { continue; }
+                const uint32_t slot = dst[i].modelIndex;
+                dst[i].modelIndex = modelStore.Row(slot);
+                if (modelStore.IsDynamic(slot)) { dst[i].flags |= INSTANCE_FLAG_DYNAMIC_MODEL; }
+            }
             renderables.instanceRuns.PushBack(Core::DirtyRun{offset, count});
         });
     }
@@ -322,16 +330,16 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
     {
         ZoneScopedN("ModelMatrices");
         Engine::ModelStore& modelStore = registry.ServiceMut<Engine::ModelStore>();
-        const Model* storeModels = modelStore.Models();
-        renderables.modelCount = modelStore.GetWatermark();
+        modelStore.Tick(ctx->currentRenderFrame);
         renderables.modelPayload.Clear();
         renderables.modelRuns.Clear();
-        modelStore.DrainDirty(static_cast<uint32_t>(ctx->currentRenderFrame), [&](uint32_t offset, uint32_t count) {
-            const size_t base = renderables.modelPayload.Size();
-            renderables.modelPayload.ResizeUninitialized(base + count);
-            memcpy(renderables.modelPayload.Data() + base, storeModels + offset, count * sizeof(Model));
-            renderables.modelRuns.PushBack(Core::DirtyRun{offset, count});
+        renderables.modelDynamicPayload.Clear();
+        renderables.modelDynamicRows.Clear();
+        modelStore.DrainDirty(static_cast<uint32_t>(ctx->currentRenderFrame), [&](uint32_t row, const Model& model) {
+            renderables.modelDynamicPayload.PushBack(model);
+            renderables.modelDynamicRows.PushBack(row);
         });
+        renderables.modelCount = modelStore.GetRowWatermark();
     }
     //
     {
@@ -567,7 +575,9 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
             case Assets::Text3DAnchor::Baseline: break;
         }
 
-        const uint32_t modelIndex = runtime.modelRange.offset;
+        const Engine::ModelStore& modelStore = registry.Service<Engine::ModelStore>();
+        const uint32_t modelIndex = modelStore.Row(runtime.modelRange.offset);
+        const uint32_t modelFlags = modelStore.IsDynamic(runtime.modelRange.offset) ? INSTANCE_FLAG_DYNAMIC_MODEL : 0u;
 
         const auto drawCallIndex = static_cast<uint32_t>(viewText.textInstances.Size());
         uint32_t quadCount = 0;
@@ -625,6 +635,7 @@ void GatherTextRenderables(Engine::EngineContext* ctx, Engine::EngineState* stat
 
         viewText.textInstances.PushBack({
             .modelIndex = modelIndex,
+            .modelFlags = modelFlags,
             .fontCurveByteOffset = font->curveByteOffset,
             .textMaterialIndex = matIndexRef,
             .fontAtlasIndex = bSdf ? static_cast<uint32_t>(font->atlasBindlessHandle.index) : 0u,

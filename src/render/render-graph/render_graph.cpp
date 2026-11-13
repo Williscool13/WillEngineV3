@@ -22,12 +22,19 @@
 #include "utils/logging/log.h"
 #include "render/resource_manager.h"
 #include "render/shaders/common_interop.h"
+#include "render/shaders/push_constant_interop.h"
 #include "render/vulkan/vk_context.h"
 #include "render/vulkan/vk_utils.h"
 #include "tracy/Tracy.hpp"
 
 namespace Render
 {
+static VkDeviceAddress BufferAddress(VkDevice device, VkBuffer buffer)
+{
+    const VkBufferDeviceAddressInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = buffer};
+    return vkGetBufferDeviceAddress(device, &info);
+}
+
 RenderGraph::RenderGraph(VulkanContext* context, ResourceManager* resourceManager, Core::TlsfAllocator& alloc, Core::Arena& arena, RenderGraphAllocFns inAllocFns)
     : context(context),
       resourceManager(resourceManager),
@@ -46,7 +53,7 @@ RenderGraph::RenderGraph(VulkanContext* context, ResourceManager* resourceManage
     gpuTimestampQuery.Init(context);
     for (int32_t i = 0; i < uploadArenas.Size(); ++i) {
         VkBufferCreateInfo bufferInfo = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        bufferInfo.usage = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT;
+        bufferInfo.usage = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT;
         bufferInfo.size = RDG_DEFAULT_UPLOAD_LINEAR_ALLOCATOR_SIZE;
         VmaAllocationCreateInfo vmaAllocInfo = {};
         vmaAllocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
@@ -55,7 +62,8 @@ RenderGraph::RenderGraph(VulkanContext* context, ResourceManager* resourceManage
         auto uploadAlloc = allocFns.createBuffer(context, bufferInfo, vmaAllocInfo);
         uploadArenas[i].buffer = uploadAlloc.buffer;
         uploadArenas[i].bufferAllocation = uploadAlloc.allocation;
-        uploadArenas[i].mappedData = uploadAlloc.mappedData; {
+        uploadArenas[i].mappedData = uploadAlloc.mappedData;
+        uploadArenas[i].address = BufferAddress(context->device, uploadAlloc.buffer); {
             auto debugName = Core::InlineString<>("rdgFrameBufferUploader_");
             debugName.Append(i);
             allocFns.setDebugName(context, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(uploadArenas[i].buffer), debugName.c_str());
@@ -1737,6 +1745,7 @@ void RenderGraph::FrameStartReset(uint32_t _currentFrameIndex, uint64_t currentF
         ZoneScopedN("CaptureRingVersions");
         CaptureRingVersions();
         for (auto& entry : hostBuffers) {
+            if (entry.bShared) { continue; }
             HostBuffer& slot = entry.slots[currentFrameIndex];
             if (slot.buffer == VK_NULL_HANDLE) { continue; }
             if (const BufferResource* buf = GetBuffer(entry.name)) {
@@ -2692,7 +2701,7 @@ void RenderGraph::RecreateTransientArena(uint32_t frameIndex, size_t newSize)
                                                                : Core::LinearAllocator(newSize, arena.allocator.GetName());
 
     VkBufferCreateInfo bufferInfo = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    bufferInfo.usage = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT;
+    bufferInfo.usage = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT;
     bufferInfo.size = newSize;
     VmaAllocationCreateInfo vmaAllocInfo = {};
     vmaAllocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
@@ -2711,6 +2720,7 @@ void RenderGraph::RecreateTransientArena(uint32_t frameIndex, size_t newSize)
     arena.buffer = newAlloc.buffer;
     arena.bufferAllocation = newAlloc.allocation;
     arena.mappedData = newAlloc.mappedData;
+    arena.address = BufferAddress(context->device, newAlloc.buffer);
     arena.allocator = newAllocator;
     arena.size = newSize;
 }
@@ -2749,7 +2759,7 @@ bool RenderGraph::EnsureHostBufferCapacity(StringID name, VkDeviceSize requiredS
     for (auto& entry : hostBuffers) {
         if (entry.name != name) { continue; }
 
-        HostBuffer& slot = entry.slots[currentFrameIndex];
+        HostBuffer& slot = entry.slots[entry.SlotIndex(currentFrameIndex)];
         if (requiredSize <= slot.capacity) { return false; }
 
         // The only BAR read, once per mirrored buffer at first growth while the old capacity is tiny.
@@ -2795,7 +2805,7 @@ bool RenderGraph::EnsureHostBufferCapacity(StringID name, VkDeviceSize requiredS
             const size_t seedSize = entry.mirror.Size() < requiredSize ? entry.mirror.Size() : requiredSize;
             memcpy(slot.mappedData, entry.mirror.Data(), seedSize);
         }
-        LOG_INFO(Renderer, "Host buffer '{}' slot {}: {}, {} KiB", name.ToString(), currentFrameIndex, slot.bREBAR ? "REBAR" : "staged upload", requiredSize / 1024);
+        LOG_INFO(Renderer, "Host buffer '{}' slot {}: {}, {} KiB", name.ToString(), entry.SlotIndex(currentFrameIndex), slot.bREBAR ? "REBAR" : "staged upload", requiredSize / 1024);
         return true;
     }
     ENGINE_ASSERT(Renderer, false, "EnsureHostBufferCapacity: buffer '{}' not registered", name.ToString());
@@ -2821,27 +2831,39 @@ void RenderGraph::RetireBuffer(VkBuffer buffer, VmaAllocation allocation)
 
 HostBufferWrite RenderGraph::OpenHostBufferMirrored(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage)
 {
-    ENGINE_ASSERT(Renderer, size > 0, "OpenHostBufferMirrored: buffer '{}' requested with zero size", name.ToString());
+    return OpenPersistentHostBuffer(name, size, extraUsage, false);
+}
+
+HostBufferWrite RenderGraph::OpenHostBufferShared(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage)
+{
+    return OpenPersistentHostBuffer(name, size, extraUsage, true);
+}
+
+HostBufferWrite RenderGraph::OpenPersistentHostBuffer(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage, bool bShared)
+{
+    ENGINE_ASSERT(Renderer, size > 0, "OpenHostBuffer: buffer '{}' requested with zero size", name.ToString());
 
     RegisterHostBuffer(name, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | extraUsage);
     GetHostBufferSlots(name).bMirrored = true;
+    GetHostBufferSlots(name).bShared = bShared;
 
     const bool bReallocated = EnsureHostBufferCapacity(name, size);
     ImportHostBuffer(name);
 
     HostBufferSlots& entry = GetHostBufferSlots(name);
-    HostBuffer& slot = entry.slots[currentFrameIndex];
+    HostBuffer& slot = entry.slots[entry.SlotIndex(currentFrameIndex)];
     slot.bContentsValid = true;
     if (slot.mappedData != nullptr) {
         return {.buffer = FindBuffer(name), .mapped = slot.mappedData, .mirror = entry.mirror.IsEmpty() ? nullptr : entry.mirror.Data()};
     }
 
-    QueueHostBufferStagingCopy(name, size, bReallocated);
+    const bool bFullCopy = bReallocated || copyRegionsPipeline == VK_NULL_HANDLE;
+    QueueHostBufferStagingCopy(name, size, bFullCopy);
     return {
         .buffer = FindBuffer(name),
         .mapped = nullptr,
         .mirror = entry.mirror.Data(),
-        .regions = bReallocated ? nullptr : &entry.stagingRegions,
+        .regions = bFullCopy ? nullptr : &entry.stagingRegions,
     };
 }
 
@@ -2876,9 +2898,10 @@ void RenderGraph::QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, b
 
     auto passName = Core::InlineString<64>("Upload ");
     passName.Append(name.ToString());
-    RenderPass& pass = AddPass(StringID(passName.c_str(), passName.Size()), VK_PIPELINE_STAGE_2_COPY_BIT, RenderCategory::Upload);
+    RenderPass& pass = AddPass(StringID(passName.c_str(), passName.Size()), bFullCopy ? VK_PIPELINE_STAGE_2_COPY_BIT : VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, RenderCategory::Upload);
     const RDGBuffer target = FindBuffer(name);
-    pass.WriteTransferBuffer(target);
+    if (bFullCopy) { pass.WriteTransferBuffer(target); }
+    else { pass.WriteBuffer(target); }
     pass.Execute([name, target, srcOffset, size](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         HostBufferSlots& slots = graph.GetHostBufferSlots(name);
         const auto* mirror = slots.mirror.Data();
@@ -2903,18 +2926,23 @@ void RenderGraph::QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, b
             return;
         }
 
-        if (slots.stagingRegions.Size() == 0) { return; }
-        for (const VkBufferCopy2& region : slots.stagingRegions) {
+        const auto regionCount = static_cast<uint32_t>(slots.stagingRegions.Size());
+        if (regionCount == 0) { return; }
+        auto* table = reinterpret_cast<CopyRegion*>(staging + slots.stagingTableOffset);
+        for (uint32_t i = 0; i < regionCount; ++i) {
+            const VkBufferCopy2& region = slots.stagingRegions[i];
             memcpy(staging + region.srcOffset, mirror + region.dstOffset, region.size);
+            table[i] = {.sourceWord = static_cast<uint32_t>(region.srcOffset / 4), .destinationWord = static_cast<uint32_t>(region.dstOffset / 4), .wordCount = static_cast<uint32_t>(region.size / 4)};
         }
-        VkCopyBufferInfo2 copyInfo{
-            .sType = VK_STRUCTURE_TYPE_COPY_BUFFER_INFO_2,
-            .srcBuffer = graph.GetTransientUploadBuffer(),
-            .dstBuffer = graph.GetBufferHandle(target),
-            .regionCount = static_cast<uint32_t>(slots.stagingRegions.Size()),
-            .pRegions = slots.stagingRegions.Data(),
+        const CopyRegionsPushConstant pc{
+            .regions = graph.GetTransientUploadAddress() + slots.stagingTableOffset,
+            .source = graph.GetTransientUploadAddress(),
+            .destination = graph.GetBufferAddress(target),
+            .regionCount = regionCount,
         };
-        vkCmdCopyBuffer2(cmd, &copyInfo);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, graph.copyRegionsPipeline);
+        vkCmdPushConstants(cmd, graph.copyRegionsLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+        vkCmdDispatch(cmd, std::min(regionCount, COPY_REGIONS_MAX_GROUPS_X), (regionCount + COPY_REGIONS_MAX_GROUPS_X - 1) / COPY_REGIONS_MAX_GROUPS_X, 1);
     });
 }
 
@@ -2926,8 +2954,13 @@ void RenderGraph::AllocateHostBufferStaging()
         if (!bQueued || entry.bStagingFullCopy || entry.stagingRegions.IsEmpty()) { continue; }
 
         const VkBufferCopy2& last = entry.stagingRegions.Back();
-        const size_t base = AllocateTransient(last.srcOffset + last.size).offset;
-        for (VkBufferCopy2& region : entry.stagingRegions) { region.srcOffset += base; }
+        const VkDeviceSize dataBytes = (last.srcOffset + last.size + alignof(CopyRegion) - 1) & ~static_cast<VkDeviceSize>(alignof(CopyRegion) - 1);
+        const size_t base = AllocateTransient(dataBytes + entry.stagingRegions.Size() * sizeof(CopyRegion)).offset;
+        entry.stagingTableOffset = base + dataBytes;
+        for (VkBufferCopy2& region : entry.stagingRegions) {
+            ENGINE_ASSERT(Renderer, (region.dstOffset | region.size) % 4 == 0, "Host buffer '{}' write at {} of {} bytes is not word aligned", entry.name.ToString(), region.dstOffset, region.size);
+            region.srcOffset += base;
+        }
     }
 }
 
@@ -2944,7 +2977,7 @@ HostBufferSlots& RenderGraph::GetHostBufferSlots(StringID name)
 HostBuffer& RenderGraph::GetHostBuffer(StringID name)
 {
     for (auto& entry : hostBuffers) {
-        if (entry.name == name) { return entry.slots[currentFrameIndex]; }
+        if (entry.name == name) { return entry.slots[entry.SlotIndex(currentFrameIndex)]; }
     }
     ENGINE_ASSERT(Renderer, false, "GetHostBuffer: buffer '{}' not registered", name.ToString());
     static HostBuffer dummy{};
@@ -2955,13 +2988,13 @@ void RenderGraph::ImportHostBuffer(StringID name)
 {
     for (const auto& entry : hostBuffers) {
         if (entry.name != name) { continue; }
-        const HostBuffer& slot = entry.slots[currentFrameIndex];
+        const HostBuffer& slot = entry.slots[entry.SlotIndex(currentFrameIndex)];
         if (slot.buffer == VK_NULL_HANDLE) {
             LOG_WARN(Renderer, "ImportHostBuffer: Attempted to import a persistent buffer that does not exist.");
             return;
         }
         const BufferInfo info{.size = slot.capacity, .usage = entry.usage};
-        ImportBuffer(name, slot.buffer, slot.address, info, slot.lastState);
+        ImportBuffer(name, slot.buffer, slot.address, info, entry.bShared ? PipelineEvent{} : slot.lastState);
         return;
     }
     ENGINE_ASSERT(Renderer, false, "ImportHostBuffer: buffer '{}' not registered", name.ToString());

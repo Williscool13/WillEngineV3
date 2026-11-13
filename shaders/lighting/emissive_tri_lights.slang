@@ -3,6 +3,7 @@ import model_interop;
 import lights_interop;
 import push_constant_interop;
 import shader_functions;
+import model_common;
 
 // =============== Shader Summary ============
 // One workgroup per dirty emissive primitive instance. Writes a LightInfo per triangle in BLAS index order (base + PrimitiveIndex() resolves a hit to its light), an EmissiveMeshlet per LOD0 meshlet
@@ -89,7 +90,7 @@ void ComputeEmissiveTriLights(uniform EmissiveTriLightPushConstant pc, uint3 gid
 
     Instance inst = pc.instanceBuffer[work.instanceSlot];
     Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-    float4x4 m = pc.modelBuffer[inst.modelIndex].modelMatrix;
+    float4x4 m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
     float3x3 m3 = (float3x3)m;
 
     float4 emissiveFactor = pc.materialBuffer[inst.materialIndex].emissiveFactor;

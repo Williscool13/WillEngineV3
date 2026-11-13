@@ -887,6 +887,7 @@ void RenderThread::UploadFrameUniforms(const Render::ViewFamily& viewFamily, con
     sceneData[0].preExposure = preExposure;
     sceneData[0].prevPreExposure = prevPreExposure;
     sceneData[0].framerateScale = framerateScale;
+    for (uint32_t view = 0; view < VIEW_COUNT; ++view) { sceneData[view].modelCopy = renderGraph->GetCurrentFrameIndex(); }
 
     const uint32_t analyticLightCount = viewFamily.lights.analyticLightCount;
     const uint32_t triLightCount = viewFamily.lights.triLightCount;
@@ -950,13 +951,19 @@ void RenderThread::UploadModelUniforms(Render::ViewFamily& viewFamily, const Sce
 
     if (viewFamily.renderables.modelCount > 0) {
         ZoneScopedN("Models");
-        const HostBufferWrite dst = renderGraph->OpenHostBufferMirrored(GEOMETRY_MODEL_BUFFER, bufferSizes.modelBufferSize);
+        const HostBufferWrite dst = renderGraph->OpenHostBufferShared(GEOMETRY_MODEL_BUFFER, bufferSizes.modelBufferSize);
         scene.models = dst.buffer;
         const Model* payload = viewFamily.renderables.modelPayload.Data();
         size_t cursor = 0;
         for (const Core::DirtyRun& run : viewFamily.renderables.modelRuns) {
             dst.Write(run.offset * sizeof(Model), payload + cursor, run.count * sizeof(Model));
             cursor += run.count;
+        }
+        const uint32_t copy = renderGraph->GetCurrentFrameIndex();
+        const Model* dynamicPayload = viewFamily.renderables.modelDynamicPayload.Data();
+        const uint32_t* dynamicRows = viewFamily.renderables.modelDynamicRows.Data();
+        for (size_t i = 0; i < viewFamily.renderables.modelDynamicRows.Size(); ++i) {
+            dst.Write((dynamicRows[i] + copy) * sizeof(Model), dynamicPayload + i, sizeof(Model));
         }
     }
 
@@ -1031,6 +1038,7 @@ void RenderThread::UploadTextUniforms(Render::ViewFamily& viewFamily, const Scen
             .modelIndex = src.modelIndex,
             .stableIdLo = static_cast<uint32_t>(src.stableId & 0xFFFFFFFFu),
             .stableIdHi = static_cast<uint32_t>(src.stableId >> 32u),
+            .flags = src.modelFlags,
         };
     }
 

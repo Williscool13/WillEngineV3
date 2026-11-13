@@ -9,6 +9,7 @@ import bindless_declarations;
 
 import shader_functions;
 import material_uv_common;
+import model_common;
 
 // Cutout variant of geometry_visibility_buffer.slang. Separate module: two mesh entries in one module trip slang's duplicate PerPrimitiveEXT decoration on SV_PrimitiveID.
 
@@ -56,7 +57,7 @@ void MeshGeometryVisibilityBufferCutout(
 
     Instance inst = pc.instanceBuffer[instanceIndex];
     Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-    Model m = pc.modelBuffer[inst.modelIndex];
+    Model m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
     MaterialProperties material = pc.materialBuffer[inst.materialIndex];
 
     uint meshletIndex = prim.meshletOffset[lod] + meshletIndexWithinLOD;

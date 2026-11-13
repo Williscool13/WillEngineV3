@@ -270,6 +270,12 @@ public:
     /** Only for buffers whose unwritten bytes must persist; a buffer rewritten in full every frame stays on OpenHostBuffer. */
     HostBufferWrite OpenHostBufferMirrored(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage = 0);
 
+    /**
+     * One buffer every frame in flight reads, instead of one per frame. A frame may only write bytes no frame in flight reads, so the import carries no state between frames.
+     * Persists like OpenHostBufferMirrored.
+     */
+    HostBufferWrite OpenHostBufferShared(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage = 0);
+
 
 public:
     UploadAllocation AllocateTransient(size_t size);
@@ -277,6 +283,17 @@ public:
     [[nodiscard]] VkBuffer GetTransientUploadBuffer() const { return uploadArenas[currentFrameIndex].buffer; }
 
     [[nodiscard]] void* GetTransientUploadMapped() const { return uploadArenas[currentFrameIndex].mappedData; }
+
+    [[nodiscard]] uint32_t GetCurrentFrameIndex() const { return currentFrameIndex; }
+
+    [[nodiscard]] VkDeviceAddress GetTransientUploadAddress() const { return uploadArenas[currentFrameIndex].address; }
+
+    /** The copy_regions pipeline, once per frame before recording; a null pipeline sends every staged upload through a full copy. */
+    void SetCopyRegionsKernel(VkPipeline pipeline, VkPipelineLayout layout)
+    {
+        copyRegionsPipeline = pipeline;
+        copyRegionsLayout = layout;
+    }
 
 public:
     [[nodiscard]] VkBuffer GetReadback() const { return meshletCountReadbacks[currentFrameIndex].buffer; }
@@ -305,9 +322,11 @@ private:
 
     HostBuffer& GetHostBuffer(StringID name);
 
+    HostBufferWrite OpenPersistentHostBuffer(StringID name, VkDeviceSize size, VkBufferUsageFlags extraUsage, bool bShared);
+
     HostBufferSlots& GetHostBufferSlots(StringID name);
 
-    /** A full copy takes its staging now; a tracked copy packs its regions and takes exactly their bytes in AllocateHostBufferStaging. */
+    /** A full copy takes its staging now; a tracked copy packs its regions, takes exactly their bytes plus a region table in AllocateHostBufferStaging, and runs copy_regions. */
     void QueueHostBufferStagingCopy(StringID name, VkDeviceSize size, bool bFullCopy);
 
     /** At the start of Compile, once every Write has landed and before anything records; staging growth after this would invalidate recorded copies. */
@@ -373,6 +392,8 @@ private:
     Core::Vector<ResourceRing> rings;
 
     uint32_t currentFrameIndex{0};
+    VkPipeline copyRegionsPipeline{VK_NULL_HANDLE};
+    VkPipelineLayout copyRegionsLayout{VK_NULL_HANDLE};
     Core::Array<TransientUploadArena, Render::FRAME_BUFFER_COUNT> uploadArenas{};
     Core::Array<TransientReadback, Render::FRAME_BUFFER_COUNT> meshletCountReadbacks{};
     Core::InlineVector<HostBufferSlots, 32> hostBuffers{};

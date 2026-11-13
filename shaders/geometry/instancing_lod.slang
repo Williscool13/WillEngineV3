@@ -9,6 +9,7 @@ import limits_declarations;
 import bindless_declarations;
 import hiz_common;
 import instancing_common;
+import model_common;
 
 // =============== Instancing Step 1, phase 1: frustum + contribution + last-frame visibility bit ===============
 [shader("compute")]
@@ -29,7 +30,7 @@ void ComputeInstanceLOD(uniform InstanceLODPushConstant pc, uint3 dtid : SV_Disp
         primitiveIndex = inst.primitiveIndex;
         if (inst.primitiveIndex != DEAD_SLOT_PRIMITIVE_INDEX) {
             Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-            Model model = pc.modelBuffer[inst.modelIndex];
+            Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
             float4 worldBounds = ComputeInstanceWorldBounds(prim, model);
 
             bFrustumCulled = (pc.cullFlags & CULL_FLAG_INSTANCE_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
@@ -87,7 +88,7 @@ void ComputeInstanceLODOcclusion(uniform InstanceLODOcclusionPushConstant pc, ui
         primitiveIndex = inst.primitiveIndex;
         if (inst.primitiveIndex != DEAD_SLOT_PRIMITIVE_INDEX) {
             Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-            Model model = pc.modelBuffer[inst.modelIndex];
+            Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
             float4 worldBounds = ComputeInstanceWorldBounds(prim, model);
 
             bool bFrustumCulled = (pc.cullFlags & CULL_FLAG_INSTANCE_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);

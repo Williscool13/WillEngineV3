@@ -631,7 +631,7 @@ static void ApplyLightSurfaceResolve(Engine::EngineContext* ctx, Engine::EngineS
 
     registry.Remove<Component::LightSurfaceRequest>(entity);
     registry.Remove<Component::LightSurfaceRuntime>(entity); // frees any stale ranges via OnDestroy
-    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     if (!modelRange.IsValid()) { return; }
     const Engine::InstanceStore::Range range = registry.ServiceMut<Engine::InstanceStore>().AllocateSingleMeshRange(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), model, materialID, modelRange.offset, false);
     if (!range.IsValid()) {
@@ -730,7 +730,7 @@ static void ApplyStaticMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
 
     releaseExisting();
 
-    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(contributingNodes);
+    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(contributingNodes, true);
     if (!modelRange.IsValid()) {
         registry.Remove<Component::StaticMeshLoadingFlag>(entity);
         return;
@@ -907,7 +907,7 @@ static void ApplyStaticMeshPrimitiveResolve(Engine::EngineContext* ctx, Engine::
     }
 
     Engine::InstanceStore& store = registry.ServiceMut<Engine::InstanceStore>();
-    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     if (!modelRange.IsValid()) {
         registry.Remove<Component::StaticMeshPrimitiveLoadingFlag>(entity);
         return;
@@ -983,7 +983,7 @@ static void ApplyProceduralMeshResolve(Engine::EngineContext* ctx, Engine::Engin
         matID = meshComponent.material;
     }
     releaseExisting();
-    runtime->modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+    runtime->modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     if (runtime->modelRange.IsValid()) {
         runtime->range = registry.ServiceMut<Engine::InstanceStore>().AllocateSingleMeshRange(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), model, matID, runtime->modelRange.offset, HasEmissiveLightFlag(registry, entity));
         EvaluateInstanceRenderState(state, entity, registry);
@@ -1017,7 +1017,7 @@ static void FillModuleMeshRange(Engine::EngineContext* ctx, Engine::EngineState*
     const auto count = static_cast<uint32_t>(mesh.primitiveProperties.Size());
     if (count == 0) { return; }
 
-    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+    Engine::ModelStore::Range modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     if (!modelRange.IsValid()) { return; }
 
     Engine::InstanceStore& store = registry.ServiceMut<Engine::InstanceStore>();
@@ -1157,7 +1157,7 @@ static void ApplySplineMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
         matID = meshComponent.material;
     }
     releaseExisting();
-    runtime->modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+    runtime->modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     if (runtime->modelRange.IsValid()) {
         runtime->range = registry.ServiceMut<Engine::InstanceStore>().AllocateSingleMeshRange(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), model, matID, runtime->modelRange.offset, HasEmissiveLightFlag(registry, entity));
         EvaluateInstanceRenderState(state, entity, registry);
@@ -1231,7 +1231,7 @@ static void ApplyText3DResolve(Engine::EngineContext* ctx, Engine::EngineState* 
     }
     registry.ServiceMut<Engine::InstanceStore>().ReleaseAndFree(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), runtime->range);
     registry.ServiceMut<Engine::ModelStore>().Free(runtime->modelRange);
-    runtime->modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+    runtime->modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     if (runtime->modelRange.IsValid()) {
         runtime->range = registry.ServiceMut<Engine::InstanceStore>().AllocateSingleMeshRange(&registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), model, matID, runtime->modelRange.offset, HasEmissiveLightFlag(registry, entity));
         EvaluateInstanceRenderState(state, entity, registry);

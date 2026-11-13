@@ -13,6 +13,7 @@ import packing_functions;
 import random_common;
 import rt_alpha_test_common;
 import material_uv_common;
+import model_common;
 
 static RTAlphaTestBuffers GTAlphaBuffers(RTGroundTruthGIPushConstant pc)
 {
@@ -71,7 +72,7 @@ static GTSurface FetchHitSurface(RTGroundTruthGIPushConstant pc, Instance instan
     float2 uv = bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2);
     float4 vertexColor = bary.x * DecodeColor(a0) + bary.y * DecodeColor(a1) + bary.z * DecodeColor(a2);
 
-    Model model = pc.modelBuffer[instance.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
 
     MaterialProperties material = pc.materialBuffer[instance.materialIndex];
     uv = MaterialBaseUV(material, uv, model.modelMatrix, worldPosition, normalOS);

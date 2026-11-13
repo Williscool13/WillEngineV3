@@ -6,6 +6,7 @@ import text_interop;
 import bindless_declarations;
 import shader_functions;
 import slug_functions;
+import model_common;
 
 // ==================== Mesh Shader ====================
 
@@ -54,7 +55,7 @@ void MeshTextDefault(
     if (tid < localQuadCount) {
         WorldGlyphQuad q = pc.worldGlyphQuads[globalQuadBase + tid];
         TextInstanceData inst = pc.textInstanceData[q.drawCallIndex];
-        float4x4 M = pc.modelBuffer[inst.modelIndex].modelMatrix;
+        float4x4 M = pc.modelBuffer[ModelRow(inst.modelIndex, inst.flags, pc.sceneData->modelCopy)].modelMatrix;
 
         float3 col0 = float3(M[0][0], M[1][0], M[2][0]);
         float3 col1 = float3(M[0][1], M[1][1], M[2][1]);
@@ -85,7 +86,7 @@ void MeshTextDefault(
 
         WorldGlyphQuad q = pc.worldGlyphQuads[globalQuadBase + quadIdx];
         TextInstanceData inst = pc.textInstanceData[q.drawCallIndex];
-        float4x4 M = pc.modelBuffer[inst.modelIndex].modelMatrix;
+        float4x4 M = pc.modelBuffer[ModelRow(inst.modelIndex, inst.flags, pc.sceneData->modelCopy)].modelMatrix;
 
         float3 col0 = float3(M[0][0], M[1][0], M[2][0]);
         float3 col1 = float3(M[0][1], M[1][1], M[2][1]);

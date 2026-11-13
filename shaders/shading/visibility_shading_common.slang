@@ -8,6 +8,7 @@ import push_constant_interop;
 import shader_functions;
 import bindless_declarations;
 import material_uv_common;
+import model_common;
 
 public struct ShadingInputs
 {
@@ -211,7 +212,7 @@ public ReconstructedShadingData ReconstructShadingInputs(
     }
 
     result.primitive = primitiveBuffer[result.instance.primitiveIndex];
-    result.model = modelBuffer[result.instance.modelIndex];
+    result.model = LoadModel(modelBuffer, result.instance, sceneData->modelCopy);
 
     Meshlet meshlet = meshletBuffer[meshletIndex];
     uint triangleIndex = meshlet.meshletTriangleOffset + triangleIndexWithinMeshlet;

@@ -45,7 +45,7 @@ SHADER_PUBLIC struct TextInstanceData
     SHADER_PUBLIC uint32_t modelIndex;
     SHADER_PUBLIC uint32_t stableIdLo;
     SHADER_PUBLIC uint32_t stableIdHi;
-    uint32_t _pad0;
+    SHADER_PUBLIC uint32_t flags;
 };
 
 SHADER_PUBLIC struct UIGlyphQuad

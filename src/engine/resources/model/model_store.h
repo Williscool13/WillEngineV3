@@ -7,9 +7,11 @@
 
 #include <cstdint>
 
+#include "core/containers/vector.h"
 #include "core/containers/virtual_array.h"
 #include "core/memory/dirty_bits.h"
 #include "core/memory/range_allocator.h"
+#include "render/interface/render_interface.h"
 #include "render/shaders/model_interop.h"
 
 namespace Engine
@@ -18,19 +20,24 @@ inline constexpr uint32_t MAX_MODEL_SLOTS = 1024 * 1024;
 
 /**
  * Persistent store of model matrices in a stable slot space, independent of the instance slot space.
- * A RangeAllocator hands out contiguous runs (one slot per unique source node for meshes; anything may hold slots with no instance attached).
- * Owners write matrices through SetModel and consumers upload only the slots that changed. Not thread-safe.
+ * A RangeAllocator hands out contiguous runs of slots (one slot per unique source node for meshes; anything may hold slots with no instance attached).
+ * Each slot owns rows in the one GPU model table every frame shares: a static slot one row, a dynamic slot one row per frame in flight, of which a frame reads its own.
+ * Rows of a freed slot are reused only once no frame in flight can read them. Not thread-safe.
  */
 class ModelStore
 {
 public:
     static constexpr const char* COMPONENT_NAME = "ModelStore";
 
+    static constexpr uint32_t DYNAMIC_ROWS = Render::FRAME_BUFFER_COUNT;
+    static constexpr uint32_t REUSE_DELAY_FRAMES = Render::FRAME_BUFFER_COUNT;
+    static constexpr uint32_t INVALID_ROW = ~0u;
+
     using Range = Core::RangeAllocator::Range;
 
     void Init(uint32_t capacity, Core::TlsfAllocator* alloc, Core::VirtualMemoryManager* vm, Core::AllocTag tag = Core::AllocTag::RenderMesh);
 
-    Range Allocate(uint32_t count);
+    Range Allocate(uint32_t count, bool bDynamic);
 
     void Free(Range& range);
 
@@ -48,22 +55,50 @@ public:
 
     const Model& GetModel(uint32_t slot) const { return models_[slot]; }
 
-    const Model* Models() const { return models_.Data(); }
+    /** First GPU row of the slot; a dynamic slot's frame reads this plus SceneData::modelCopy. */
+    [[nodiscard]] uint32_t Row(uint32_t slot) const { return rows_[slot] & ROW_MASK; }
 
+    [[nodiscard]] bool IsDynamic(uint32_t slot) const { return (rows_[slot] & DYNAMIC_BIT) != 0; }
+
+    /** Once per render frame before draining: releases rows no frame in flight can still read. */
+    void Tick(uint64_t frame);
+
+    /** emit(row, model) for every slot changed since this set last drained; a dynamic slot's row is its first. */
     template<typename Fn>
-    void DrainDirty(uint32_t setIndex, Fn&& emit) { dirty_.Drain(setIndex, GetWatermark(), std::forward<Fn>(emit)); }
+    void DrainDirty(uint32_t setIndex, Fn&& emit)
+    {
+        dirty_.Drain(setIndex, GetWatermark(), [&](uint32_t offset, uint32_t count) {
+            for (uint32_t slot = offset; slot < offset + count; ++slot) {
+                if (rows_[slot] != INVALID_ROW) { emit(Row(slot), models_[slot]); }
+            }
+        });
+    }
 
     /** Re-emits every live slot on the next drain of every host slot. Debug repair for a mutation that skipped SetModel. */
     void MarkAllDirty() { dirty_.MarkRange(0, GetWatermark()); }
 
-    [[nodiscard]] uint32_t GetWatermark() const { return ranges_.GetWatermark(); }
-    [[nodiscard]] Core::RangeAllocator::Stats GetStats() const { return ranges_.GetStats(); }
-    [[nodiscard]] bool IsInitialized() const { return ranges_.IsInitialized(); }
+    [[nodiscard]] uint32_t GetWatermark() const { return slots_.GetWatermark(); }
+    [[nodiscard]] uint32_t GetRowWatermark() const { return rowAllocator_.GetWatermark(); }
+    [[nodiscard]] Core::RangeAllocator::Stats GetStats() const { return slots_.GetStats(); }
+    [[nodiscard]] bool IsInitialized() const { return slots_.IsInitialized(); }
 
 private:
+    static constexpr uint32_t DYNAMIC_BIT = 1u << 31;
+    static constexpr uint32_t ROW_MASK = DYNAMIC_BIT - 1;
+
+    struct PendingFree
+    {
+        Range rows{};
+        uint64_t frame{0};
+    };
+
     Core::VirtualArray<Model> models_{};
-    Core::RangeAllocator ranges_{};
+    Core::VirtualArray<uint32_t> rows_{};
+    Core::RangeAllocator slots_{};
+    Core::RangeAllocator rowAllocator_{};
     Core::DirtyBits dirty_{};
+    Core::Vector<PendingFree> pendingFrees_{};
+    uint64_t frame_{0};
 };
 } // Engine
 

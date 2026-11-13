@@ -9,6 +9,7 @@ import flags_interop;
 import limits_declarations;
 import bindless_declarations;
 import hiz_common;
+import model_common;
 
 // =============== Instancing Step 2f: Gather total number of meshlets from final instance postfix sum ===============
 [shader("compute")]
@@ -64,7 +65,7 @@ void ComputeExpandInstancesToMeshlets(uniform ExpandMeshletsPushConstant pc, uin
     uint meshletIndexWithinLOD = globalMeshletIndex - meshletOffset;
     Instance inst = pc.instanceBuffer[instanceIndex];
     Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
-    Model model = pc.modelBuffer[inst.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
     MaterialProperties material = pc.materialBuffer[inst.materialIndex];
     uint alphaMode = uint(material.alphaProperties.y);
     bool bTwoSided = material.alphaProperties.z != 0.0;

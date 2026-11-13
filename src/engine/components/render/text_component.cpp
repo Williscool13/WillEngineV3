@@ -34,7 +34,7 @@ void LoadTextComponent(Engine::EngineContext* ctx, Engine::EngineState* state, E
     // Arm only; the load happens in ResolveTextFontPending (freeze-gated).
     auto& runtime = registry.GetOrAdd<TextRuntime>(entity);
     if (!runtime.modelRange.IsValid()) {
-        runtime.modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1);
+        runtime.modelRange = registry.ServiceMut<Engine::ModelStore>().Allocate(1, true);
     }
     if (comp.fontId.IsValid()) {
         registry.Set<TextFontRequest>(entity);

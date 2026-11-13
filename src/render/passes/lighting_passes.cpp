@@ -73,6 +73,7 @@ void SetupEmissiveTriLightPass(RenderGraph& graph, PipelineManager* pipelineMana
     RenderPass& pass = graph.AddPass("Emissive Tri Lights"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::ReSTIRDI);
     pass.AsyncCompute();
     pass.ReadBuffer(scene.emissiveTriWork);
+    pass.ReadBuffer(scene.sceneData);
     if (bHasInstances) {
         pass.ReadBuffer(scene.instances);
         pass.ReadBuffer(scene.models);
@@ -88,6 +89,7 @@ void SetupEmissiveTriLightPass(RenderGraph& graph, PipelineManager* pipelineMana
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineEntry->pipeline);
 
         EmissiveTriLightPushConstant pc{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
             .workBuffer = graph.GetBufferAddress(scene.emissiveTriWork),
             .lightData = graph.GetBufferAddress(scene.lightData),
             .instanceBuffer = bHasInstances ? graph.GetBufferAddress(scene.instances) : 0,

@@ -18,6 +18,7 @@ import radiance_cache_interop;
 import gi_gather_common;
 import reflection_probe_interop;
 import reflection_probe_common;
+import model_common;
 
 // Exposed units, relative to display white.
 static const float GI_GATHER_MAX_EXPOSED_RADIANCE = 40.0;
@@ -50,7 +51,7 @@ static GatherHitSurface DecodeGatherHit(GIGatherPushConstant pc, Instance instan
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
     float2 uv = bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2);
     float4 vertexColor = bary.x * DecodeColor(a0) + bary.y * DecodeColor(a1) + bary.z * DecodeColor(a2);
-    Model model = pc.modelBuffer[instance.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
 
     MaterialProperties material = pc.materialBuffer[instance.materialIndex];
     uv = MaterialBaseUV(material, uv, model.modelMatrix, worldPosition, normalOS);

@@ -21,10 +21,11 @@ import reflection_probe_common;
 import reflection_interop;
 import rt_alpha_test_common;
 import material_uv_common;
+import model_common;
 
 public static const float HIT_SHADING_TEXTURE_LOD = 3.0;
 
-static float3 DecodeHitNormalImpl(Primitive* primitiveBuffer, uint32_t* indexBuffer, VertexAttribute* vertexAttrBuffer, Model* modelBuffer, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
+static float3 DecodeHitNormalImpl(Primitive* primitiveBuffer, uint32_t* indexBuffer, VertexAttribute* vertexAttrBuffer, Model* modelBuffer, uint modelCopy, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
 {
     Primitive primitive = primitiveBuffer[instance.primitiveIndex];
     uint firstIndex = primitive.indexOffset + triangleIndex * 3;
@@ -33,18 +34,18 @@ static float3 DecodeHitNormalImpl(Primitive* primitiveBuffer, uint32_t* indexBuf
     VertexAttribute a2 = vertexAttrBuffer[indexBuffer[firstIndex + 2]];
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
-    Model model = modelBuffer[instance.modelIndex];
+    Model model = LoadModel(modelBuffer, instance, modelCopy);
     return normalize(mul(Adjugate((float3x3)model.modelMatrix), normalOS)) * (bMirror ? -1.0 : 1.0);
 }
 
 public float3 DecodeHitNormal(DDGIProbeTracePushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
 {
-    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, instance, triangleIndex, barycentrics, bMirror);
+    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, bMirror);
 }
 
 public float3 DecodeHitNormal(ReflectionShadePushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
 {
-    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, instance, triangleIndex, barycentrics, bMirror);
+    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, bMirror);
 }
 
 public float3 DecodeHitDiffuseEmissive(DDGIProbeTracePushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, float3 worldPosition, out float3 emissive)
@@ -59,7 +60,7 @@ public float3 DecodeHitDiffuseEmissive(DDGIProbeTracePushConstant pc, Instance i
 
     MaterialProperties material = pc.materialBuffer[instance.materialIndex];
     float3 normalOS = bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2);
-    float2 uv = MaterialBaseUV(material, bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2), pc.modelBuffer[instance.modelIndex].modelMatrix, worldPosition, normalOS);
+    float2 uv = MaterialBaseUV(material, bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2), LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy).modelMatrix, worldPosition, normalOS);
     float4 albedo = material.colorFactor * vertexColor;
     if (material.textureImageIndices.x >= 0) {
         float2 colorUV = uv * material.colorUvTransform.xy + material.colorUvTransform.zw;
@@ -95,9 +96,9 @@ public bool IsTwoSidedBackHit(ReflectionShadePushConstant pc, Instance instance,
     float3 p0 = DecodePosition(pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 0]], primitive.boundingBoxMin, extent);
     float3 p1 = DecodePosition(pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 1]], primitive.boundingBoxMin, extent);
     float3 p2 = DecodePosition(pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 2]], primitive.boundingBoxMin, extent);
-    Model model = pc.modelBuffer[instance.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
     float3 faceN = mul(Adjugate((float3x3)model.modelMatrix), cross(p1 - p0, p2 - p0));
-    float3 vertexN = DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, instance, triangleIndex, barycentrics, false);
+    float3 vertexN = DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, false);
     return dot(faceN, vertexN) * dot(faceN, rayDirection) > 0.0;
 }
 
@@ -219,7 +220,7 @@ public float3 ShadeProbeRayHitNEE(DDGIProbeTracePushConstant pc, Instance instan
     float2 uv = bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2);
     float4 vertexColor = bary.x * DecodeColor(a0) + bary.y * DecodeColor(a1) + bary.z * DecodeColor(a2);
 
-    Model model = pc.modelBuffer[instance.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
     float3 N = normalize(mul(Adjugate((float3x3)model.modelMatrix), normalOS)) * (bMirror ? -1.0 : 1.0);
 
     MaterialProperties material = pc.materialBuffer[instance.materialIndex];
@@ -346,7 +347,7 @@ public float3 ShadeReflectionRayHit(ReflectionShadePushConstant pc, Instance ins
     float2 uv = bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2);
     float4 vertexColor = bary.x * DecodeColor(a0) + bary.y * DecodeColor(a1) + bary.z * DecodeColor(a2);
 
-    Model model = pc.modelBuffer[instance.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
     float3 N = normalize(mul(Adjugate((float3x3)model.modelMatrix), normalOS)) * (bMirror ? -1.0 : 1.0);
 
     MaterialProperties material = pc.materialBuffer[instance.materialIndex];
@@ -496,7 +497,7 @@ public float3 ShadeRadianceCacheCell(RadianceCacheShadePushConstant pc, Instance
     float2 uv = bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2);
     float4 vertexColor = bary.x * DecodeColor(a0) + bary.y * DecodeColor(a1) + bary.z * DecodeColor(a2);
 
-    Model model = pc.modelBuffer[instance.modelIndex];
+    Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
     float3 N = normalize(mul(Adjugate((float3x3)model.modelMatrix), normalOS)) * (bMirror ? -1.0 : 1.0);
 
     VertexPosition p0 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 0]];

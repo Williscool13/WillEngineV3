@@ -310,6 +310,7 @@ struct TextDrawCall
 struct TextInstanceDataFull
 {
     uint32_t modelIndex{0};
+    uint32_t modelFlags{0};
     uint32_t fontCurveByteOffset{0};
     uint32_t textMaterialIndex{0};
     uint32_t fontAtlasIndex{0};
@@ -393,6 +394,8 @@ struct ViewFamilyWatermarks
     size_t textInstances{32};
     size_t modelPayload{256};
     size_t modelRuns{64};
+    size_t modelDynamicPayload{256};
+    size_t modelDynamicRows{256};
     size_t deformPayload{16};
     size_t deformRuns{16};
     size_t deformPoses{256};
@@ -474,6 +477,8 @@ struct ViewFamilyRenderables
     uint32_t modelCount{0};
     Core::ArenaVector<Model> modelPayload{};
     Core::ArenaVector<Core::DirtyRun> modelRuns{};
+    Core::ArenaVector<Model> modelDynamicPayload{};
+    Core::ArenaVector<uint32_t> modelDynamicRows{};
 
     uint32_t deformCount{0};
     Core::ArenaVector<DeformedGeometry> deformPayload{};

@@ -591,16 +591,20 @@ struct HostBufferMapping
 
 struct HostBufferSlots
 {
+    [[nodiscard]] uint32_t SlotIndex(uint32_t frameIndex) const { return bShared ? 0 : frameIndex; }
+
     StringID name{};
     VkBufferUsageFlags usage{};
     Core::Array<HostBuffer, Render::FRAME_BUFFER_COUNT> slots{};
 
     Core::HeapArray<uint8_t> mirror{};
     bool bMirrored{false};
+    bool bShared{false};
 
     Core::Vector<VkBufferCopy2> stagingRegions{};
     bool bStagingFullCopy{true};
     bool bStagingQueued{false};
+    VkDeviceSize stagingTableOffset{0};
 };
 
 /** A buffer replaced by a larger one. Destruction waits out the frames in flight that may still reference it. */

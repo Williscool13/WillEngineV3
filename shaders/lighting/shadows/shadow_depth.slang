@@ -10,6 +10,7 @@ import bindless_declarations;
 
 import shader_functions;
 import material_uv_common;
+import model_common;
 
 struct ShadowMeshlet
 {
@@ -33,7 +34,7 @@ static bool LoadShadowMeshlet(ShadowDepthPushConstant pc, uint3 gid, out ShadowM
     uint lod = packedLocal >> SHADOW_LOD_SHIFT;
     m.inst = pc.instanceBuffer[compacted.instanceIndex];
     m.prim = pc.primitiveBuffer[m.inst.primitiveIndex];
-    m.model = pc.modelBuffer[m.inst.modelIndex];
+    m.model = LoadModel(pc.modelBuffer, m.inst, pc.sceneData->modelCopy);
     m.meshlet = pc.meshletBuffer[m.prim.meshletOffset[lod] + (packedLocal & SHADOW_MESHLET_MASK)];
     m.view = pc.views[(packedLocal >> SHADOW_VIEW_SHIFT) & SHADOW_VIEW_MASK];
     return true;

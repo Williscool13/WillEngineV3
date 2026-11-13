@@ -471,7 +471,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
     graph.Add("GatherTextRenderables",
         &GatherTextRenderables,
         Access<
-            Reads<Component::TextComponent, Component::TextRuntime, Component::RenderTransformRuntime, Component::TextFontRequest, Component::StableIdComponent, IMaterialStore>,
+            Reads<Component::TextComponent, Component::TextRuntime, Component::RenderTransformRuntime, Component::TextFontRequest, Component::StableIdComponent, IMaterialStore, ModelStore>,
             Writes<Render::ViewFamilyText>>());
     graph.Add("GatherReflectionProbes",
         &GatherReflectionProbes,

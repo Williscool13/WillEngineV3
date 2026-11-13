@@ -23,12 +23,13 @@ import material_uv_common;
 import instance_mask_interop;
 
 import bindless_declarations;
+import model_common;
 
 /** Trace passes hit cutout as solid (no geometry buffers there); alpha-test the mirror hit here and finish the ray past any transparent texel. */
 static void ResolveCutoutHit(ReflectionShadePushConstant pc, float3 rayOrigin, inout ReflectionHitDescriptor hit)
 {
     RTAlphaTestBuffers alphaBuffers = { pc.instanceBuffer, pc.primitiveBuffer, pc.materialBuffer, pc.indexBuffer, pc.vertexAttrBuffer };
-    float4x4 modelMatrix = pc.modelBuffer[pc.instanceBuffer[hit.instanceID].modelIndex].modelMatrix;
+    float4x4 modelMatrix = LoadModel(pc.modelBuffer, pc.instanceBuffer[hit.instanceID], pc.sceneData->modelCopy).modelMatrix;
     if (RTAlphaTestPasses(alphaBuffers, hit.instanceID, hit.primIndex, hit.bary, modelMatrix, rayOrigin + hit.rayDir * hit.hitT)) {
         return;
     }
@@ -171,7 +172,7 @@ void ComputeReflectionShade(uniform ReflectionShadePushConstant pc, uint3 thread
                 VertexPosition p1 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 1]];
                 VertexPosition p2 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 2]];
                 float3 hitBary = float3(1.0 - hit.bary.x - hit.bary.y, hit.bary.x, hit.bary.y);
-                Model model = pc.modelBuffer[inst.modelIndex];
+                Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
                 float3 boundsExtent = primitive.boundingBoxMax - primitive.boundingBoxMin;
                 float3 hitDelta = InterpolatePosition(hitBary, p0, p1, p2, model.prevModelMatrix, primitive.boundingBoxMin, boundsExtent)
                     - InterpolatePosition(hitBary, p0, p1, p2, model.modelMatrix, primitive.boundingBoxMin, boundsExtent);

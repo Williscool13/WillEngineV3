@@ -67,6 +67,7 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
 
     RenderPass& fillPass = graph.AddPass("RT TLAS Instances"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, RenderCategory::RayTracing);
     fillPass.AsyncCompute();
+    fillPass.ReadBuffer(scene.sceneData);
     fillPass.ReadBuffer(scene.instances);
     fillPass.ReadBuffer(scene.models);
     fillPass.ReadBuffer(scene.materials);
@@ -76,6 +77,7 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline->pipeline);
 
         TLASInstancePushConstant pc{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
             .instanceBuffer = graph.GetBufferAddress(scene.instances),
             .modelBuffer = graph.GetBufferAddress(scene.models),
             .materialBuffer = graph.GetBufferAddress(scene.materials),
