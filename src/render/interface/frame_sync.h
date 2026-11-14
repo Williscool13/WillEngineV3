@@ -5,6 +5,7 @@
 #ifndef WILL_ENGINE_FRAME_SYNC_H
 #define WILL_ENGINE_FRAME_SYNC_H
 
+#include <mutex>
 #include <imgui/imgui_threaded_rendering.h>
 
 #include "core/containers/array.h"
@@ -25,6 +26,8 @@ struct FrameSync
 
     Core::Array<FrameBuffer, FRAME_BUFFER_COUNT + 1> frameBuffers{};
     Core::Array<ImDrawDataSnapshot, FRAME_BUFFER_COUNT + 1> imguiDataSnapshots{};
+    ImTextureQueue imguiTextureQueue{};
+    std::mutex imguiTextureQueueMutex;
 public: // Engine Thread
     /**
      * Gets the frame buffer from 3 FIFs ago, used to collect readbacks.

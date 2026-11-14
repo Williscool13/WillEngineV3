@@ -53,6 +53,15 @@ static bool IsTextureFiltered(const Engine::IAssetLoader::EditorTextureInfo& inf
     return false;
 }
 
+static void ImageNearest(uint64_t descSet, ImVec2 size)
+{
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    const ImGuiPlatformIO& platformIO = ImGui::GetPlatformIO();
+    drawList->AddCallback(platformIO.DrawCallback_SetSamplerNearest, nullptr);
+    ImGui::Image(descSet, size);
+    drawList->AddCallback(platformIO.DrawCallback_SetSamplerLinear, nullptr);
+}
+
 static int CompareNoCase(const char* a, const char* b)
 {
     while (*a && *b) {
@@ -660,7 +669,7 @@ static void DrawMaterialTextureSlots(Engine::EngineContext* ctx, Engine::EngineS
                             ImGui::BeginTooltip();
                             const uint64_t ds = state->editor.texResidency.GetDescSet(info.id, ctx);
                             if (ds) {
-                                ImGui::Image(ds, {128.0f, 128.0f});
+                                ImageNearest(ds, {128.0f, 128.0f});
                             }
                             else {
                                 ImGui::TextUnformatted("Loading...");
@@ -1178,7 +1187,7 @@ void DrawTexturesWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
             ImGui::BeginTooltip();
             const uint64_t ds = state->editor.texResidency.GetDescSet(s_previewId, ctx);
             if (ds) {
-                ImGui::Image(ds, {256.0f, 256.0f});
+                ImageNearest(ds, {256.0f, 256.0f});
             }
             else {
                 ImGui::TextUnformatted("Loading...");

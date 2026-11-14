@@ -329,8 +329,8 @@ struct EngineContext
     bool bImGuiWantsTextInput = false;
     bool bDrawGameImgui = false;
     uint64_t lastKnownStableIdUnderCursor{0};
-    // ImGui texture preview (routed through engine DLL where Vulkan fn ptrs are loaded) handles are opaque uint64_t (VkSampler, VkImageView, VkDescriptorSet)
-    Core::InlineFunction<uint64_t(uint64_t, uint64_t)> addImguiTextureFn;
+    // ImGui texture preview (routed through engine DLL where Vulkan fn ptrs are loaded) handles are opaque uint64_t (VkImageView, VkDescriptorSet)
+    Core::InlineFunction<uint64_t(uint64_t)> addImguiTextureFn;
     Core::InlineFunction<void(uint64_t)> removeImguiTextureFn;
 
     uint64_t currentRenderFrame{0};

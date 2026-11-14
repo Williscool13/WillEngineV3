@@ -27,7 +27,6 @@ struct ImguiWrapper
 
 private:
     VulkanContext* context{nullptr};
-    VkDescriptorPool imguiPool{VK_NULL_HANDLE};
 };
 }
 

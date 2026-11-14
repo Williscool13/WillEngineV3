@@ -29,12 +29,6 @@
 
 namespace Render
 {
-static VkDeviceAddress BufferAddress(VkDevice device, VkBuffer buffer)
-{
-    const VkBufferDeviceAddressInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = buffer};
-    return vkGetBufferDeviceAddress(device, &info);
-}
-
 RenderGraph::RenderGraph(VulkanContext* context, ResourceManager* resourceManager, Core::TlsfAllocator& alloc, Core::Arena& arena, RenderGraphAllocFns inAllocFns)
     : context(context),
       resourceManager(resourceManager),
@@ -63,7 +57,7 @@ RenderGraph::RenderGraph(VulkanContext* context, ResourceManager* resourceManage
         uploadArenas[i].buffer = uploadAlloc.buffer;
         uploadArenas[i].bufferAllocation = uploadAlloc.allocation;
         uploadArenas[i].mappedData = uploadAlloc.mappedData;
-        uploadArenas[i].address = BufferAddress(context->device, uploadAlloc.buffer); {
+        uploadArenas[i].address = allocFns.getBufferDeviceAddress(context, uploadAlloc.buffer); {
             auto debugName = Core::InlineString<>("rdgFrameBufferUploader_");
             debugName.Append(i);
             allocFns.setDebugName(context, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(uploadArenas[i].buffer), debugName.c_str());
@@ -2720,7 +2714,7 @@ void RenderGraph::RecreateTransientArena(uint32_t frameIndex, size_t newSize)
     arena.buffer = newAlloc.buffer;
     arena.bufferAllocation = newAlloc.allocation;
     arena.mappedData = newAlloc.mappedData;
-    arena.address = BufferAddress(context->device, newAlloc.buffer);
+    arena.address = allocFns.getBufferDeviceAddress(context, newAlloc.buffer);
     arena.allocator = newAllocator;
     arena.size = newSize;
 }

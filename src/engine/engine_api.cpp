@@ -42,27 +42,16 @@ void EditorTextureResidency::Acquire(EngineContext* ctx, EngineState* state, Sys
         }
     }
 
-    if (!sampler) {
-        Assets::SamplerDesc desc{};
-        desc.minFilter = VK_FILTER_NEAREST;
-        desc.magFilter = VK_FILTER_NEAREST;
-        sampler = registry.Assets().LoadSampler(desc);
-    }
-
     entries[id].texture = registry.Assets().LoadTexture(id);
 }
 
 uint64_t EditorTextureResidency::GetDescSet(Assets::TextureID id, EngineContext* ctx)
 {
-    if (sampler->loadState != Assets::Sampler::LoadState::Loaded) { return 0; }
-
     auto it = entries.Find(id);
     if (!it) { return 0; }
     Entry& e = *it;
     if (e.texture && e.texture->loadState == Assets::Texture::LoadState::Loaded && !e.descSet) {
-        e.descSet = ctx->addImguiTextureFn(
-            reinterpret_cast<uint64_t>(sampler->sampler.handle),
-            reinterpret_cast<uint64_t>(e.texture->imageView.handle));
+        e.descSet = ctx->addImguiTextureFn(reinterpret_cast<uint64_t>(e.texture->imageView.handle));
     }
     return e.descSet;
 }

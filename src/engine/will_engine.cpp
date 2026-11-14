@@ -669,11 +669,8 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
             requests.bImeVisible.store(data->WantVisible, std::memory_order_relaxed);
             self->RequestWindowUpdate();
         };
-        engineContext->addImguiTextureFn = [](uint64_t sampler, uint64_t imageView) -> uint64_t {
-            VkDescriptorSet ds = ImGui_ImplVulkan_AddTexture(
-                reinterpret_cast<VkSampler>(sampler),
-                reinterpret_cast<VkImageView>(imageView),
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        engineContext->addImguiTextureFn = [](uint64_t imageView) -> uint64_t {
+            VkDescriptorSet ds = ImGui_ImplVulkan_AddTexture(reinterpret_cast<VkImageView>(imageView), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
             return reinterpret_cast<uint64_t>(ds);
         };
         engineContext->removeImguiTextureFn = [](uint64_t descriptorSet) {
@@ -2089,6 +2086,10 @@ void WillEngine::EngineThreadMain()
                     const ImGuiMouseCursor imguiCursor = ImGui::GetMouseCursor();
                     const int32_t cursor = ImGui::GetIO().MouseDrawCursor || imguiCursor == ImGuiMouseCursor_None ? -1 : imguiCursor;
                     if (windowRequests.cursor.exchange(cursor, std::memory_order_relaxed) != cursor) { RequestWindowUpdate(); }
+                    {
+                        std::lock_guard lock(engineRenderSynchronization->imguiTextureQueueMutex);
+                        engineRenderSynchronization->imguiTextureQueue.PreNewFrame();
+                    }
                     ImGui::NewFrame();
 
                     EditorImgui();
@@ -2189,12 +2190,12 @@ void WillEngine::PrepareImgui(ImDrawDataSnapshot* imguiSnapshot)
 {
     ZoneScopedN("PreparingImGui")
     ImGui::Render();
-    imguiSnapshot->SnapUsingSwap(ImGui::GetDrawData(), ImGui::GetTime());
-    static int32_t first = 1;
-    if (first > 0) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        first--;
+    ImDrawData* drawData = ImGui::GetDrawData();
+    {
+        std::lock_guard lock(engineRenderSynchronization->imguiTextureQueueMutex);
+        engineRenderSynchronization->imguiTextureQueue.QueueRequests(drawData);
     }
+    imguiSnapshot->SnapUsingSwap(drawData, ImGui::GetTime());
 }
 
 void WillEngine::Cleanup()

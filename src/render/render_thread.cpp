@@ -73,6 +73,8 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
     };
     pipelineManager = new(memoryManager.RenderAllocRaw(sizeof(PipelineManager))) PipelineManager(context, resourceManager, renderAlloc, assetScratchAlloc, layouts);
     imgui = new(memoryManager.RenderAllocRaw(sizeof(ImguiWrapper))) ImguiWrapper(context, window, Render::FRAME_BUFFER_COUNT, swapchain->format, pipelineManager->GetPipelineCache());
+    engineRenderSynchronization->imguiTextureQueue.UpdateTexFunc = ImGui_ImplVulkan_UpdateTexture;
+    engineRenderSynchronization->imguiTextureQueue.InFlightFrames = Render::FRAME_BUFFER_COUNT;
 
     tempImageBarriers = Core::Vector<VkImageMemoryBarrier2>(&renderAlloc, Core::AllocTag::Render);
 
@@ -119,6 +121,10 @@ RenderThread::~RenderThread()
     renderGraph->~RenderGraph();
     resourceManager->~ResourceManager();
     renderExtents->~RenderExtents();
+    {
+        std::lock_guard lock(engineRenderSynchronization->imguiTextureQueueMutex);
+        engineRenderSynchronization->imguiTextureQueue.Shutdown();
+    }
     imgui->~ImguiWrapper();
     swapchain->~Swapchain();
     context->~VulkanContext();
@@ -427,6 +433,12 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 }
             }
 
+            //
+            {
+                ZoneScopedN("ImGuiTextures");
+                std::lock_guard lock(engineRenderSynchronization->imguiTextureQueueMutex);
+                engineRenderSynchronization->imguiTextureQueue.ProcessRequests(&imguiSnapshot.DrawData);
+            }
             //
             {
                 ZoneScopedN("PresentRecord");

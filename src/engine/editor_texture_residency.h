@@ -33,7 +33,6 @@ struct EditorTextureResidency
         uint64_t freeOnFrame{~0x0ULL};
     };
 
-    Assets::Sampler* sampler{nullptr};
     Core::Map<Assets::TextureID, Entry> entries{};
     Core::Vector<Entry> pendingRemoval{};
 

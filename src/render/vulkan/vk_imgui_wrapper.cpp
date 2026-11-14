@@ -19,24 +19,6 @@ namespace Render
 ImguiWrapper::ImguiWrapper(VulkanContext* context, SDL_Window* window, int32_t swapchainImageCount, VkFormat swapchainFormat, VkPipelineCache pipelineCache)
     : context(context)
 {
-    // DearImGui implementation, basically copied directly from the Vulkan/SDl3 from DearImGui samples.
-    // Descriptor Pool
-    {
-        VkDescriptorPoolSize pool_sizes[] =
-        {
-            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 100}, //IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE},
-        };
-        VkDescriptorPoolCreateInfo pool_info = {};
-        pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-        pool_info.maxSets = 0;
-        for (VkDescriptorPoolSize& pool_size : pool_sizes)
-            pool_info.maxSets += pool_size.descriptorCount;
-        pool_info.poolSizeCount = static_cast<uint32_t>(1);
-        pool_info.pPoolSizes = pool_sizes;
-        VK_CHECK(vkCreateDescriptorPool(context->device, &pool_info, context->HostAllocCallbacks(), &imguiPool));
-    }
-
     float main_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
 
 
@@ -68,7 +50,7 @@ ImguiWrapper::ImguiWrapper(VulkanContext* context, SDL_Window* window, int32_t s
     initInfo.QueueFamily = context->graphicsQueueFamily;
     initInfo.Queue = context->graphicsQueue;
     initInfo.PipelineCache = pipelineCache;
-    initInfo.DescriptorPool = imguiPool;
+    initInfo.DescriptorPoolSize = 100;
     initInfo.MinImageCount = swapchainImageCount;
     initInfo.ImageCount = swapchainImageCount;
     initInfo.MinAllocationSize = 1024 * 1024;
@@ -107,7 +89,6 @@ ImguiWrapper::~ImguiWrapper()
 {
     ImGuizmo::DestroyContext();
     ImGui_ImplVulkan_Shutdown();
-    vkDestroyDescriptorPool(context->device, imguiPool, context->HostAllocCallbacks());
 }
 
 void ImguiWrapper::HandleInput(const SDL_Event& e)
