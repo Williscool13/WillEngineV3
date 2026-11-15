@@ -2302,13 +2302,13 @@ void WillEngine::Cleanup()
     }
 
     {
-        ZoneScopedN("FrameSyncDestroy");
-        engineRenderSynchronization->~FrameSync();
+        ZoneScopedN("RenderThreadDestroy");
+        renderThread->~RenderThread();
     }
 
     {
-        ZoneScopedN("RenderThreadDestroy");
-        renderThread->~RenderThread();
+        ZoneScopedN("FrameSyncDestroy");
+        engineRenderSynchronization->~FrameSync();
     }
 
     {
