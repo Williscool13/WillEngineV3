@@ -35,7 +35,7 @@ inline constexpr uint32_t MAX_CONTACT_CONSTRAINTS = 32768;
 inline constexpr uint32_t MAX_BODY_ACTIVATION_EVENTS = 256;
 static constexpr uint32_t MAX_COLLISION_EVENTS = 8192;
 inline constexpr uint32_t MAX_CONVEYORS = 256;
-inline constexpr uint32_t MAX_PHYSICS_CONSTRAINTS = 1024;
+inline constexpr uint32_t MAX_PHYSICS_CONSTRAINTS = 65536;
 } // Physics
 
 #endif //WILL_ENGINE_PHYSICS_CONFIG_H

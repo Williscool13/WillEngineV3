@@ -230,7 +230,8 @@ ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint, bo
         delete constraint;
         return handle;
     }
-    constraints[handle.index] = {constraint, handle, bDebugDraw};
+    constraints[handle.index] = {.constraint = constraint, .handle = handle, .bDebugDraw = bDebugDraw};
+    LinkConstraint(handle.index);
     physicsSystem.AddConstraint(constraint);
     if (bActivate) { physicsSystem.GetBodyInterface().ActivateConstraint(constraint); }
     return handle;
@@ -242,6 +243,7 @@ void JoltWorld::RemoveConstraint(ConstraintHandle handle)
     ConstraintEntry& entry = constraints[handle.index];
     physicsSystem.GetBodyInterface().ActivateConstraint(entry.constraint);
     physicsSystem.RemoveConstraint(entry.constraint);
+    UnlinkConstraint(handle.index);
     entry = {};
     constraintHandles.Remove(handle);
 }
@@ -251,15 +253,49 @@ JPH::TwoBodyConstraint* JoltWorld::GetConstraint(ConstraintHandle handle) const
     return constraintHandles.IsValid(handle) ? constraints[handle.index].constraint.GetPtr() : nullptr;
 }
 
+static JPH::BodyID ConstraintBody(const JPH::TwoBodyConstraint& constraint, uint32_t side)
+{
+    return side == 0 ? constraint.GetBody1()->GetID() : constraint.GetBody2()->GetID();
+}
+
+uint32_t JoltWorld::SideOnBody(uint32_t slot, uint32_t bodyIndex) const
+{
+    const JPH::BodyID body1 = ConstraintBody(*constraints[slot].constraint, 0);
+    return !body1.IsInvalid() && body1.GetIndex() == bodyIndex ? 0 : 1;
+}
+
+void JoltWorld::LinkConstraint(uint32_t slot)
+{
+    const JPH::TwoBodyConstraint& constraint = *constraints[slot].constraint;
+    for (uint32_t side = 0; side < 2; ++side) {
+        const JPH::BodyID body = ConstraintBody(constraint, side);
+        if (body.IsInvalid() || (side == 1 && body == ConstraintBody(constraint, 0))) { continue; }
+        const uint32_t head = bodyConstraints[body.GetIndex()];
+        constraints[slot].nextOnBody[side] = head;
+        constraints[slot].prevOnBody[side] = 0;
+        if (head != 0) { constraints[head - 1].prevOnBody[SideOnBody(head - 1, body.GetIndex())] = slot + 1; }
+        bodyConstraints[body.GetIndex()] = slot + 1;
+    }
+}
+
+void JoltWorld::UnlinkConstraint(uint32_t slot)
+{
+    const JPH::TwoBodyConstraint& constraint = *constraints[slot].constraint;
+    for (uint32_t side = 0; side < 2; ++side) {
+        const JPH::BodyID body = ConstraintBody(constraint, side);
+        if (body.IsInvalid() || (side == 1 && body == ConstraintBody(constraint, 0))) { continue; }
+        const uint32_t prev = constraints[slot].prevOnBody[side];
+        const uint32_t next = constraints[slot].nextOnBody[side];
+        if (prev != 0) { constraints[prev - 1].nextOnBody[SideOnBody(prev - 1, body.GetIndex())] = next; }
+        else { bodyConstraints[body.GetIndex()] = next; }
+        if (next != 0) { constraints[next - 1].prevOnBody[SideOnBody(next - 1, body.GetIndex())] = prev; }
+    }
+}
+
 void JoltWorld::RemoveConstraintsOnBody(const JPH::BodyID& body)
 {
-    if (constraintHandles.GetCount() == 0) { return; }
-    for (const ConstraintEntry& entry : constraints) {
-        const JPH::TwoBodyConstraint* constraint = entry.constraint.GetPtr();
-        if (constraint && (constraint->GetBody1()->GetID() == body || constraint->GetBody2()->GetID() == body)) {
-            RemoveConstraint(entry.handle);
-        }
-    }
+    if (body.IsInvalid()) { return; }
+    while (bodyConstraints[body.GetIndex()] != 0) { RemoveConstraint(constraints[bodyConstraints[body.GetIndex()] - 1].handle); }
 }
 
 PhysicsWorld::PhysicsWorld(Core::MemoryManager& memoryManager, enki::TaskScheduler* scheduler)

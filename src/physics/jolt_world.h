@@ -100,9 +100,18 @@ private:
     {
         JPH::Ref<JPH::TwoBodyConstraint> constraint;
         ConstraintHandle handle{ConstraintHandle::INVALID};
+        // Neighbour slot + 1 in each body's list, 0 at either end
+        uint32_t nextOnBody[2]{};
+        uint32_t prevOnBody[2]{};
         bool bDebugDraw{true};
     };
     ConstraintEntry constraints[MAX_PHYSICS_CONSTRAINTS]{};
+    // First slot + 1 of each body's constraint list by body index, 0 when empty
+    uint32_t bodyConstraints[MAX_PHYSICS_BODIES]{};
+
+    uint32_t SideOnBody(uint32_t slot, uint32_t bodyIndex) const;
+    void LinkConstraint(uint32_t slot);
+    void UnlinkConstraint(uint32_t slot);
 
 #if JPH_DEBUG_RENDERER
     DebugRenderer* debugRenderer{};
