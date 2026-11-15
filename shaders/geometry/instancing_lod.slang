@@ -36,7 +36,7 @@ void ComputeInstanceLOD(uniform InstanceLODPushConstant pc, uint3 dtid : SV_Disp
             bFrustumCulled = (pc.cullFlags & CULL_FLAG_INSTANCE_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
             bContributionCulled = !bFrustumCulled && (pc.cullFlags & CULL_FLAG_INSTANCE_CONTRIBUTION) != 0u && IsContributionCulled(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].proj[1][1], pc.sceneData[pc.sceneDataIndex].mainRenderTargetSize.y, CONTRIBUTION_CULL_INSTANCE_MIN_PIXELS);
             if (!bFrustumCulled && !bContributionCulled) {
-                lod = SelectInstanceLOD(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].lodScreenSizeScale, pc.lodBias);
+                lod = InstanceLOD(inst, pc.deformTable, worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].lodScreenSizeScale, pc.lodBias);
 
                 // Occlusion gate: bit-clear instances keep their LOD but draw nothing in phase 1; the phase-2 pass re-derives them from count == 0
                 bool bPrevVisible = true;
@@ -94,7 +94,7 @@ void ComputeInstanceLODOcclusion(uniform InstanceLODOcclusionPushConstant pc, ui
             bool bFrustumCulled = (pc.cullFlags & CULL_FLAG_INSTANCE_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
             bool bContributionCulled = !bFrustumCulled && (pc.cullFlags & CULL_FLAG_INSTANCE_CONTRIBUTION) != 0u && IsContributionCulled(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].proj[1][1], pc.sceneData[pc.sceneDataIndex].mainRenderTargetSize.y, CONTRIBUTION_CULL_INSTANCE_MIN_PIXELS);
             if (!bFrustumCulled && !bContributionCulled) {
-                lod = SelectInstanceLOD(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].lodScreenSizeScale, pc.lodBias);
+                lod = InstanceLOD(inst, pc.deformTable, worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].lodScreenSizeScale, pc.lodBias);
                 if (IsDeformed(inst)) {
                     DeformedGeometry deformed = pc.deformTable[inst.deformIndex];
                     bOccluded = IsOccludedHiZBox(deformed.boundingBoxMin, deformed.boundingBoxMax, pc.sceneData[pc.sceneDataIndex].viewProj, pc.hizIndex, pc.hizMipCount, pc.hizExtent);

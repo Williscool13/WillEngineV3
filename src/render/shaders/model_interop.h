@@ -236,7 +236,7 @@ SHADER_PUBLIC struct DeformedGeometry
     SHADER_PUBLIC uint64_t blasDeviceAddress;
     SHADER_PUBLIC float4 boundingSphere;
     SHADER_PUBLIC float3 boundingBoxMin;
-    SHADER_PUBLIC uint32_t _pad0;
+    SHADER_PUBLIC uint32_t lod;
     SHADER_PUBLIC float3 boundingBoxMax;
     SHADER_PUBLIC uint32_t _pad1;
 };

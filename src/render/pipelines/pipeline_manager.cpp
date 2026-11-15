@@ -818,7 +818,7 @@ void PipelineManager::RegisterPipelines()
     };
 #endif
 
-    // Visibility Buffer: opaque, cutout and their deformed-vertex variants
+    // Visibility Buffer
     {
         struct Variant
         {
@@ -848,7 +848,7 @@ void PipelineManager::RegisterPipelines()
         }
     }
 
-    // Shadow depth: CSM and local (no depth clamp, so the light's own surface behind the near plane is clipped), each opaque, cutout and deformed-vertex variants
+    // Shadow depth
     {
         struct Variant
         {
@@ -862,6 +862,7 @@ void PipelineManager::RegisterPipelines()
             {"csm_depth_cutout"_sid, "MeshShadowDepthCutout", "FragmentShadowDepthCutout", true},
             {"csm_depth_deformed"_sid, "MeshShadowDepthDeformed", nullptr, true},
             {"csm_depth_cutout_deformed"_sid, "MeshShadowDepthCutoutDeformed", "FragmentShadowDepthCutout", true},
+            // Local shadow depth: no depth clamp, so the light's own surface behind the near plane is clipped
             {"local_shadow_depth"_sid, "MeshShadowDepth", nullptr, false},
             {"local_shadow_depth_cutout"_sid, "MeshShadowDepthCutout", "FragmentShadowDepthCutout", false},
             {"local_shadow_depth_deformed"_sid, "MeshShadowDepthDeformed", nullptr, false},

@@ -11,8 +11,6 @@ import shader_functions;
 import material_uv_common;
 import model_common;
 
-// Deformed variant of geometry_visibility_buffer_cutout.slang (its fragment entry is shared): world-space positions and normals from the deformed vertex pool, no model matrix.
-
 struct VertexOutputCutout
 {
     float4 position : SV_Position;

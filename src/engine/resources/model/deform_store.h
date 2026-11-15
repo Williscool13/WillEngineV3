@@ -28,10 +28,12 @@ public:
 
     static constexpr uint32_t INVALID_SLOT = ~0u;
     static constexpr uint32_t REUSE_DELAY_FRAMES = DEFORM_VERTEX_VERSIONS;
+    static constexpr uint32_t MAX_LOD_POINTS = 16;
 
     void Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::TlsfAllocator* alloc, Core::AllocTag tag = Core::AllocTag::RenderMesh);
 
-    uint32_t Allocate(uint32_t vertexCount, uint32_t templateVertexBase, const Vec3& templateBoundsMin, const Vec3& templateBoundsMax);
+    /** lodVertexCounts[l]: vertices LOD l and every coarser LOD use, a prefix of the template. */
+    uint32_t Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], uint32_t templateVertexBase, const Vec3& templateBoundsMin, const Vec3& templateBoundsMax);
 
     void Free(uint32_t& slot);
 
@@ -42,6 +44,18 @@ public:
     void SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius);
 
     void SetBounds(uint32_t slot, const Vec4& sphere, const Vec3& boxMin, const Vec3& boxMax);
+
+    /**
+     * What the LOD pick measures, kept until the next call: each LOD band's world-space error against the true surface, and a polyline through the shape for the
+     * nearest distance. Without it the pick falls back to the bounding sphere's screen size.
+     */
+    void SetLodShape(uint32_t slot, const float (&errors)[LOD_COUNT], Core::Span<const Vec3> points);
+
+    /** Once per render frame before the payload is read: each posed slot's coarsest LOD whose error stays under a pixel at the shape's nearest point. A coarser LOD applies at once, a finer one once a pose has deformed it. */
+    void PickLods(const Vec3& cameraPos, float lodScreenSizeScale, int32_t lodBias);
+
+    /** The slot's picked LOD is not drawn yet and waits on a pose, even if the pose has not changed. */
+    [[nodiscard]] bool NeedsPose(uint32_t slot) const { return infos_[slot].bPosed && rows_[slot].lod != infos_[slot].pickedLod; }
 
     [[nodiscard]] Core::Span<const DeformJoint> Poses() const { return {poses_.Data(), poses_.Size()}; }
     [[nodiscard]] Core::Span<const DeformJob> Jobs() const { return {jobs_.Data(), jobs_.Size()}; }
@@ -67,6 +81,12 @@ private:
     {
         Core::RangeAllocator::Range vertices{};
         uint32_t vertexCount{0};
+        uint32_t lodVertexCounts[LOD_COUNT]{};
+        uint32_t pickedLod{0};
+        float lodErrors[LOD_COUNT]{};
+        Vec3 lodPoints[MAX_LOD_POINTS]{};
+        uint32_t lodPointCount{0};
+        uint32_t writtenLod{0};
         uint32_t templateVertexBase{0};
         uint32_t version{0};
         uint32_t job{INVALID_JOB};

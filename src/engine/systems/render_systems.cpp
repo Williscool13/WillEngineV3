@@ -384,6 +384,9 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
     {
         ZoneScopedN("DeformedGeometry");
         Engine::DeformStore& deformStore = registry.ServiceMut<Engine::DeformStore>();
+        const float renderHeight = static_cast<float>(ctx->windowContext.viewportHeight) * state->projectConfig.resolutionScale;
+        const Render::ViewData& view = registry.Frame<Render::RenderView>().currentViewData;
+        deformStore.PickLods(view.cameraPos, renderHeight * 0.5f / glm::tan(view.fovRadians * 0.5f), state->debug.render.lodBias);
         deformStore.Tick(ctx->currentRenderFrame);
         const DeformedGeometry* storeRows = deformStore.Geometries();
         renderables.deformCount = deformStore.GetWatermark();

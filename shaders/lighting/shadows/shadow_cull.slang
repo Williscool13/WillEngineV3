@@ -46,7 +46,8 @@ void ComputeShadowInstanceCull(uniform ShadowInstanceCullPushConstant pc, uint3 
         bool bVisible = IsSphereInFrustum(view.frustum, worldBounds) && 2.0 * worldBounds.w >= ShadowTexelSize(view, worldBounds.xyz);
         if (bVisible) {
             // Perspective views pick LOD from the light so a cached map stays valid as the camera moves.
-            lod = view.eye.w == 0.0
+            lod = IsDeformed(inst) ? pc.deformTable[inst.deformIndex].lod
+                  : view.eye.w == 0.0
                       ? SelectInstanceLOD(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].lodScreenSizeScale, pc.lodBias)
                       : SelectInstanceLOD(worldBounds, view.eye.xyz, 1.0 / view.texelSize, pc.lodBias);
             count = prim.meshletCount[lod];

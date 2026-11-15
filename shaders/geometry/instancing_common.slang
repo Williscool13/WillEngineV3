@@ -37,13 +37,13 @@ public uint SelectInstanceLOD(float4 worldBounds, float3 cameraPos, float lodScr
     float screenSize = (worldBounds.w / distance) * lodScreenSizeScale;
 
     uint lod = 0;
-    if (screenSize < 10.0) {
+    if (screenSize < LOD_SCREEN_SIZE_3) {
         lod = 3;
     }
-    else if (screenSize < 50.0) {
+    else if (screenSize < LOD_SCREEN_SIZE_2) {
         lod = 2;
     }
-    else if (screenSize < 150.0) {
+    else if (screenSize < LOD_SCREEN_SIZE_1) {
         lod = 1;
     }
     else {
@@ -51,4 +51,12 @@ public uint SelectInstanceLOD(float4 worldBounds, float3 cameraPos, float lodScr
     }
 
     return min(lod + lodBias, LOD_COUNT - 1);
+}
+
+public uint InstanceLOD(Instance inst, DeformedGeometry* deformTable, float4 worldBounds, float3 cameraPos, float lodScreenSizeScale, int lodBias)
+{
+    if (inst.deformIndex != DEFORM_INDEX_NONE) {
+        return deformTable[inst.deformIndex].lod;
+    }
+    return SelectInstanceLOD(worldBounds, cameraPos, lodScreenSizeScale, lodBias);
 }

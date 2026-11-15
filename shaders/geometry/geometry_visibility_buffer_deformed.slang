@@ -10,8 +10,6 @@ import bindless_declarations;
 import shader_functions;
 import model_common;
 
-// Deformed variant of geometry_visibility_buffer.slang (its fragment entry is shared): world-space positions from the deformed vertex pool, no model matrix.
-
 struct VertexOutput
 {
     float4 position : SV_Position;

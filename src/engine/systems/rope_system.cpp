@@ -107,6 +107,41 @@ static Vec3 JointTangent(const RopePoints& points, uint32_t i, const Vec3& fallb
     return length > 1e-5f ? sum / length : fallback;
 }
 
+static const Assets::TubeParams* TemplateTube(SystemRegistry& registry, Assets::StaticModelHandle handle)
+{
+    const Assets::StaticModel* model = handle.IsValid() ? registry.Assets().GetModel(handle) : nullptr;
+    return model ? std::get_if<Assets::TubeParams>(&model->proceduralParams) : nullptr;
+}
+
+static void SetLodShape(SystemRegistry& registry, const Component::RopeComponent& rope, const Component::RopeRuntime& run, uint32_t section, const RopePoints& points)
+{
+    const Assets::TubeParams* tube = TemplateTube(registry, run.templates[section]);
+    if (!tube) { return; }
+    float longest = 0.0f;
+    float bend = 0.0f;
+    for (uint32_t i = 1; i < points.Size(); ++i) {
+        const Vec3 span = points[i] - points[i - 1];
+        longest = glm::max(longest, glm::length(span));
+        if (i + 1 < points.Size()) {
+            const Vec3 next = points[i + 1] - points[i];
+            const float lengths = glm::length(span) * glm::length(next);
+            if (lengths > 1e-12f) { bend = glm::max(bend, std::acos(glm::clamp(glm::dot(span, next) / lengths, -1.0f, 1.0f))); }
+        }
+    }
+    float errors[LOD_COUNT];
+    for (uint32_t l = 0; l < LOD_COUNT; ++l) {
+        const float spacing = static_cast<float>(tube->LodRingStep(l)) / static_cast<float>(tube->RingsPerLink());
+        const float sides = rope.radius * (1.0f - std::cos(glm::pi<float>() / static_cast<float>(tube->LodSides(l))));
+        errors[l] = glm::max(sides, longest * bend * spacing * spacing * 0.125f);
+    }
+    Vec3 shape[DeformStore::MAX_LOD_POINTS];
+    const uint32_t stride = (points.Size() + DeformStore::MAX_LOD_POINTS - 3) / (DeformStore::MAX_LOD_POINTS - 1);
+    uint32_t count = 0;
+    for (uint32_t i = 0; i + 1 < points.Size(); i += glm::max(stride, 1u)) { shape[count++] = points[i]; }
+    shape[count++] = points.Back();
+    registry.ServiceMut<DeformStore>().SetLodShape(run.deformSlots[section], errors, Core::Span<const Vec3>(shape, count));
+}
+
 static void PushPose(SystemRegistry& registry, const Component::RopeComponent& rope, const Component::RopeRuntime& run, uint32_t section, const RopePoints& points, Quat frame)
 {
     const uint32_t slot = run.deformSlots[section];
@@ -136,6 +171,7 @@ static void PushPose(SystemRegistry& registry, const Component::RopeComponent& r
     DeformStore& store = registry.ServiceMut<DeformStore>();
     store.SubmitPose(slot, Core::Span<const DeformJoint>(joints, points.Size()), rope.radius);
     store.SetBounds(slot, sphere, boxMin, boxMax);
+    SetLodShape(registry, rope, run, section, points);
     const InstanceStore::Range& instances = run.instances[section];
     for (uint32_t i = 0; i < instances.count; ++i) {
         registry.ServiceMut<InstanceWorldBounds>().Set(instances.offset + i, sphere, registry.ServiceMut<InstanceBoundsChanges>());
@@ -194,12 +230,6 @@ static Assets::TubeParams TubeFor(const Component::RopeComponent& rope, uint32_t
     return Assets::TubeParams{.linkCount = static_cast<int32_t>(links), .sides = rope.sides, .ringsPerLink = rope.ringsPerLink}.Normalized();
 }
 
-static const Assets::TubeParams* TemplateTube(SystemRegistry& registry, Assets::StaticModelHandle handle)
-{
-    const Assets::StaticModel* model = handle.IsValid() ? registry.Assets().GetModel(handle) : nullptr;
-    return model ? std::get_if<Assets::TubeParams>(&model->proceduralParams) : nullptr;
-}
-
 static bool IsTube(SystemRegistry& registry, Assets::StaticModelHandle handle, const Assets::TubeParams& params)
 {
     const Assets::TubeParams* tube = TemplateTube(registry, handle);
@@ -214,7 +244,6 @@ static void SetTemplate(SystemRegistry& registry, const Component::RopeComponent
     run.templates[section] = registry.Assets().LoadProceduralModel(params);
 }
 
-/** The preview keeps drawing its current tube until a template for the new shape has loaded, then swaps. */
 static void StagePreviewTemplate(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t links)
 {
     const Assets::TubeParams params = TubeFor(rope, links);
@@ -263,7 +292,6 @@ static void CreateSectionInstance(SystemRegistry& registry, entt::entity entity,
     run.instances[section] = range;
 }
 
-/** True when a section got a new instance, which needs a pose before it draws. */
 static bool AllocateSections(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run)
 {
     DeformStore& store = registry.ServiceMut<DeformStore>();
@@ -280,14 +308,25 @@ static bool AllocateSections(SystemRegistry& registry, entt::entity entity, cons
         if (!tube || model->modelData.meshes.Size() == 0 || model->modelData.meshes[0].primitiveProperties.Size() == 0) { continue; }
         if (run.deformSlots[i] == DeformStore::INVALID_SLOT) {
             const Assets::PrimitiveProperty& primitive = model->modelData.meshes[0].primitiveProperties[0];
-            run.deformSlots[i] = store.Allocate(Assets::TubeLodVertexCount(*tube, 0), static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)),
-                                                primitive.boundingBoxMin, primitive.boundingBoxMax);
+            uint32_t lodVertexCounts[LOD_COUNT];
+            for (uint32_t l = 0; l < LOD_COUNT; ++l) { lodVertexCounts[l] = Assets::TubeLodVertexCount(*tube, l); }
+            run.deformSlots[i] = store.Allocate(lodVertexCounts, static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)), primitive.boundingBoxMin,
+                                                primitive.boundingBoxMax);
             if (run.deformSlots[i] == DeformStore::INVALID_SLOT) { continue; }
         }
         CreateSectionInstance(registry, entity, run, i, model, material);
         bCreated |= run.instances[i].IsValid();
     }
     return bCreated;
+}
+
+static bool NeedsPose(const SystemRegistry& registry, const Component::RopeRuntime& run)
+{
+    const DeformStore& store = registry.Service<DeformStore>();
+    for (const uint32_t slot : run.deformSlots) {
+        if (slot != DeformStore::INVALID_SLOT && store.NeedsPose(slot)) { return true; }
+    }
+    return false;
 }
 
 static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Vec3& a, const Vec3& b,
@@ -298,7 +337,7 @@ static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const C
     if (!tube) { return; }
     const auto count = static_cast<uint32_t>(tube->linkCount);
     const bool bCreated = AllocateSections(registry, entity, rope, run);
-    if (!bCreated && a == run.lastA && b == run.lastB && length == run.lastLength && rope.radius == run.lastRadius) { return; }
+    if (!bCreated && !NeedsPose(registry, run) && a == run.lastA && b == run.lastB && length == run.lastLength && rope.radius == run.lastRadius) { return; }
     run.lastA = a;
     run.lastB = b;
     run.lastLength = length;
@@ -384,6 +423,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     }
 
     bMoved |= AllocateSections(registry, entity, rope, run);
+    bMoved |= NeedsPose(registry, run);
     if (!bMoved) { return; }
 
     const bool bSplit = IsSplit(rope, run);
