@@ -29,6 +29,8 @@
 #include "platform/paths.h"
 #include "render/renderer_statistics.h"
 #include "render/render-graph/render_graph_resources.h"
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 
 namespace Engine::MCP
 {
@@ -932,6 +934,130 @@ static ToolResult SetRunMode(EngineContext* ctx, EngineState* state, Call& call)
     return ToolResult::Complete;
 }
 
+static bool ResolveComponent(EngineContext* ctx, EngineState* state, SystemRegistry& registry, Call& call, entt::entity& outEntity, const ComponentEntry*& outEntry)
+{
+    uint64_t id = 0;
+    if (!ParseHexId(call.GetString("stableId"), id)) {
+        call.SetError("stableId must be 16 hex digits");
+        return false;
+    }
+    outEntity = FindEntity(state, StringID(id), registry);
+    if (outEntity == entt::null) {
+        call.SetError("No live entity has that stable id");
+        return false;
+    }
+    const char* name = call.GetString("component");
+    const size_t* index = state->componentRegistry.registryMapping.Find(StringID(Hash(name, strlen(name))));
+    outEntry = index ? &state->componentRegistry.registry[*index] : nullptr;
+    if (!outEntry || !outEntry->has || !outEntry->serialize || !outEntry->restore) {
+        call.SetError("Unknown or non-editable component type; names are the registered COMPONENT_NAME strings, e.g. TransformComponent");
+        return false;
+    }
+    if (!outEntry->has(ctx, state, registry, outEntity)) {
+        call.SetError("The entity does not carry that component");
+        return false;
+    }
+    return true;
+}
+
+static void SerializeComponent(EngineContext* ctx, EngineState* state, SystemRegistry& registry, const ComponentEntry& entry, entt::entity entity, Core::Vector<std::byte>& out)
+{
+    Core::TextWriter writer(out, true);
+    entry.serialize(ctx, state, registry, entity, writer);
+}
+
+static void AppendLine(Core::Vector<std::byte>& out, std::string_view line)
+{
+    const auto* p = reinterpret_cast<const std::byte*>(line.data());
+    out.Append(p, p + line.size());
+    out.PushBack(std::byte{'\n'});
+}
+
+static void WriteComponentText(Call& call, Core::Vector<std::byte>& text)
+{
+    text.PushBack(std::byte{0});
+    call.SetString("fields", reinterpret_cast<const char*>(text.Data()));
+}
+
+static ToolResult GetComponent(EngineContext* ctx, EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/get_component"};
+    entt::entity entity = entt::null;
+    const ComponentEntry* entry = nullptr;
+    if (!ResolveComponent(ctx, state, registry, call, entity, entry)) { return ToolResult::Error; }
+    Core::Vector<std::byte> text(state->allocator, Core::AllocTag::EngineState);
+    SerializeComponent(ctx, state, registry, *entry, entity, text);
+    WriteComponentText(call, text);
+    return ToolResult::Complete;
+}
+
+static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/set_component"};
+    entt::entity entity = entt::null;
+    const ComponentEntry* entry = nullptr;
+    if (!ResolveComponent(ctx, state, registry, call, entity, entry)) { return ToolResult::Error; }
+
+    const uint32_t fieldCount = call.GetArraySize("fields");
+    if (fieldCount == 0) {
+        call.SetError("fields must be a non-empty array of \"key|value\" lines");
+        return ToolResult::Error;
+    }
+    Core::InlineVector<std::string_view, 64> keys;
+    for (uint32_t i = 0; i < fieldCount && i < 64; ++i) {
+        const std::string_view line = call.GetArrayString("fields", i);
+        const size_t bar = line.find('|');
+        if (bar == std::string_view::npos || bar == 0 || line.find('\n') != std::string_view::npos) {
+            call.SetError("Each field is one \"key|value\" line as the scene file writes it, floats as 0x hex bits");
+            return ToolResult::Error;
+        }
+        keys.PushBack(line.substr(0, bar));
+    }
+
+    Core::Vector<std::byte> before(state->allocator, Core::AllocTag::EngineState);
+    SerializeComponent(ctx, state, registry, *entry, entity, before);
+    const std::string_view text(reinterpret_cast<const char*>(before.Data()), before.Size());
+
+    Core::Vector<std::byte> patched(state->allocator, Core::AllocTag::EngineState);
+    bool bUsed[64]{};
+    int32_t depth = 0;
+    size_t cursor = 0;
+    while (cursor < text.size()) {
+        size_t lineEnd = text.find('\n', cursor);
+        if (lineEnd == std::string_view::npos) { lineEnd = text.size(); }
+        const std::string_view line = text.substr(cursor, lineEnd - cursor);
+        cursor = lineEnd + 1;
+        const size_t bar = line.find('|');
+        if (line == ";") { --depth; }
+        else if (bar == std::string_view::npos) { ++depth; }
+        else if (depth == 0) {
+            bool bReplaced = false;
+            for (uint32_t k = 0; k < keys.Size(); ++k) {
+                if (keys[k] != line.substr(0, bar)) { continue; }
+                AppendLine(patched, call.GetArrayString("fields", k));
+                bUsed[k] = true;
+                bReplaced = true;
+                break;
+            }
+            if (bReplaced) { continue; }
+        }
+        AppendLine(patched, line);
+    }
+    for (uint32_t k = 0; k < keys.Size(); ++k) {
+        if (!bUsed[k]) { AppendLine(patched, call.GetArrayString("fields", k)); }
+    }
+
+    UndoStack& undo = state->editor.undo;
+    undo.Begin(ctx, state, registry, entry->typeId, Core::Span<const entt::entity>(&entity, 1));
+    entry->restore(ctx, state, registry, entity, Core::TextReader(patched.Data(), patched.Size()));
+    undo.End(ctx, state, registry, entry->typeId);
+
+    Core::Vector<std::byte> after(state->allocator, Core::AllocTag::EngineState);
+    SerializeComponent(ctx, state, registry, *entry, entity, after);
+    WriteComponentText(call, after);
+    return ToolResult::Complete;
+}
+
 void RegisterEngineTools(EngineState* state)
 {
     RegisterTool(state, {
@@ -1072,6 +1198,31 @@ void RegisterEngineTools(EngineState* state)
             "limit":{"type":"integer","default":100,"minimum":1,"maximum":1000},
             "offset":{"type":"integer","default":0,"minimum":0}}})",
         .invoke = &QueryScene,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "get_component"_sid,
+        .name = "get_component",
+        .description = "One component's fields on a live entity, as the \"key|value\" lines the scene file writes (floats as 0x hex bits, blocks closed by ';'), defaults included.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "stableId":{"type":"string","description":"16 hex digits"},
+            "component":{"type":"string","description":"Registered COMPONENT_NAME, e.g. TransformComponent"}},"required":["stableId","component"]})",
+        .invoke = &GetComponent,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "set_component"_sid,
+        .name = "set_component",
+        .description = "Edits a live entity's component as the inspector would: replaces the given top-level \"key|value\" lines (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "stableId":{"type":"string","description":"16 hex digits"},
+            "component":{"type":"string","description":"Registered COMPONENT_NAME, e.g. TransformComponent"},
+            "fields":{"type":"array","items":{"type":"string"},"description":"Lines like translation|0x3f800000|0x00000000|0x40000000"}},"required":["stableId","component","fields"]})",
+        .invoke = &SetComponent,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
