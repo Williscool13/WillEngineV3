@@ -31,6 +31,8 @@ struct RopeComponent
     Assets::ModelID segmentModel{};
     Assets::MaterialID material{};
     float radius{0.05f};
+    int32_t sides{16};
+    int32_t ringsPerLink{8};
     float segmentLength{0.5f};
     float mass{1.0f};
     float bendRadius{0.25f};
@@ -41,6 +43,8 @@ struct RopeComponent
         WILL_FIELD(segmentModel),
         WILL_FIELD(material),
         WILL_FIELD(radius, .min = 0.001f, .speed = 0.005f),
+        WILL_FIELD(sides, .min = 4, .max = 16),
+        WILL_FIELD(ringsPerLink, .min = 2, .max = 8),
         WILL_FIELD(segmentLength, .min = 0.05f, .speed = 0.01f),
         WILL_FIELD(mass, .min = 0.01f, .speed = 0.05f),
         WILL_FIELD(bendRadius, .min = 0.0f, .speed = 0.01f),

@@ -1059,6 +1059,8 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                 }
                 else if constexpr (std::is_same_v<T, Assets::TubeParams>) {
                     ImGui::DragInt("Links", &p.linkCount, 0.1f, 1, Assets::MAX_TUBE_LINKS);
+                    ImGui::DragInt("Sides", &p.sides, 0.1f, 4, 16);
+                    ImGui::DragInt("Rings Per Link", &p.ringsPerLink, 0.1f, 2, 8);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
             }, component.params);

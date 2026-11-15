@@ -4,7 +4,7 @@ import push_constant_interop;
 import shader_functions;
 
 // =============== Shader Summary ============
-// One thread per template vertex per job. Tube rest pose: unit radius along +Y, joint i at y = i, every vertex on a half-link ring.
+// One thread per template vertex per job. Tube rest pose: unit radius along +Y, joint i at y = i, every vertex on a ring.
 // The ring centre follows a Hermite curve between joints (tangents from the joint frames), the ring itself the nlerp of the joint frames.
 
 float3 RotateByQuat(float4 q, float3 v)
@@ -38,7 +38,7 @@ void ComputeDeformVertices(uniform DeformVerticesPushConstant pc, uint3 groupId 
     VertexAttribute attribute = pc.vertexAttrBuffer[source];
 
     uint links = job.jointCount - 1;
-    float y = clamp(round(rest.y * 2.0) * 0.5, 0.0, float(links));
+    float y = clamp(rest.y, 0.0, float(links));
     uint segment = min(uint(y), links - 1);
     float t = y - float(segment);
 

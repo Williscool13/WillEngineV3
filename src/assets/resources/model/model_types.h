@@ -6,6 +6,7 @@
 #define WILL_ENGINE_MODEL_TYPES_H
 
 #include <algorithm>
+#include <bit>
 #include <variant>
 
 #include <volk.h>
@@ -1221,28 +1222,51 @@ inline constexpr int32_t MAX_COFFERED_BANDS = 2 * (64 + 1);
 
 inline constexpr int32_t MAX_TUBE_LINKS = 64;
 
+inline constexpr int32_t TUBE_ANGLE_STEPS = 48;
+
+/** Sides are 4, 8 or 16 and rings per link 2, 4 or 8, so every coarser LOD's rings and sides are a subset of the finer one's (LOD3's 3 sides excepted). */
 struct TubeParams
 {
     int32_t linkCount{8};
+    int32_t sides{16};
+    int32_t ringsPerLink{8};
 
-    WILL_REFLECT(TubeParams, WILL_FIELD(linkCount))
+    WILL_REFLECT(TubeParams, WILL_FIELD(linkCount), WILL_FIELD(sides), WILL_FIELD(ringsPerLink))
 
     [[nodiscard]] int32_t Links() const { return glm::clamp(linkCount, 1, MAX_TUBE_LINKS); }
+    [[nodiscard]] int32_t Sides() const { return static_cast<int32_t>(std::bit_floor(static_cast<uint32_t>(glm::clamp(sides, 4, 16)))); }
+    [[nodiscard]] int32_t RingsPerLink() const { return static_cast<int32_t>(std::bit_floor(static_cast<uint32_t>(glm::clamp(ringsPerLink, 2, 8)))); }
+    [[nodiscard]] int32_t LodSides(uint32_t lod) const { return lod + 1 >= LOD_COUNT ? 3 : glm::max(Sides() >> lod, 4); }
+
+    /** Spacing between a LOD's rings, in 1 / RingsPerLink of a link. */
+    [[nodiscard]] int32_t LodRingStep(uint32_t lod) const
+    {
+        const int32_t rings = RingsPerLink();
+        const int32_t lodRings[LOD_COUNT]{rings, glm::max(rings / 2, 2), glm::max(rings / 4, 1), 1};
+        return rings / lodRings[glm::min(lod, LOD_COUNT - 1)];
+    }
+
+    [[nodiscard]] TubeParams Normalized() const { return {Links(), Sides(), RingsPerLink()}; }
 };
 
-inline constexpr int32_t TUBE_ANGLE_STEPS = 24;
-inline constexpr int32_t TUBE_LOD_SIDES[LOD_COUNT]{8, 4, 4, 3};
-inline constexpr int32_t TUBE_LOD_RING_STEP[LOD_COUNT]{1, 1, 2, 2};
-
-inline uint32_t TubeLodVertexCount(int32_t linkCount, uint32_t lod)
+/** Vertices LOD lod and every coarser LOD use; the template stores LOD3's first, then each finer LOD's additions. */
+inline uint32_t TubeLodVertexCount(const TubeParams& p, uint32_t lod)
 {
-    const auto joints = static_cast<uint32_t>(linkCount + 1);
-    const auto mids = static_cast<uint32_t>(linkCount);
-    uint32_t count = 4 * joints + 8;
-    if (lod <= 2) { count += 3 * joints + 6; }
-    if (lod <= 1) { count += 5 * mids; }
-    if (lod == 0) { count += 4 * joints + 4 * mids + 8; }
-    return count;
+    const int32_t rings = p.Links() * p.RingsPerLink();
+    uint32_t count = 0;
+    uint64_t capAngles = 0;
+    for (int32_t h = 0; h <= rings; ++h) {
+        uint64_t angles = 0;
+        for (uint32_t l = lod; l < LOD_COUNT; ++l) {
+            if (h % p.LodRingStep(l) != 0) { continue; }
+            for (int32_t a = 0; a <= TUBE_ANGLE_STEPS; a += TUBE_ANGLE_STEPS / p.LodSides(l)) { angles |= 1ull << a; }
+        }
+        count += static_cast<uint32_t>(std::popcount(angles));
+    }
+    for (uint32_t l = lod; l < LOD_COUNT; ++l) {
+        for (int32_t a = 0; a < TUBE_ANGLE_STEPS; a += TUBE_ANGLE_STEPS / p.LodSides(l)) { capAngles |= 1ull << a; }
+    }
+    return count + 2 * (static_cast<uint32_t>(std::popcount(capAngles)) + 1);
 }
 
 inline constexpr int32_t MAX_PROCEDURAL_REPEAT = 256;

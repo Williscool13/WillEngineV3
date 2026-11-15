@@ -2124,8 +2124,9 @@ bool ProceduralModelLoadSlot::GenerateTube(const Assets::TubeParams& p)
     constexpr uint32_t UNSET = ~0u;
     Core::TlsfAllocator* scratch = &memoryManager->AssetsScratch();
     const int32_t links = p.Links();
-    const int32_t halfRings = 2 * links;
-    const int32_t sideKeys = (halfRings + 1) * (ANGLES + 1);
+    const int32_t ringsPerLink = p.RingsPerLink();
+    const int32_t rings = links * ringsPerLink;
+    const int32_t sideKeys = (rings + 1) * (ANGLES + 1);
 
     Core::HeapArray<uint32_t> lookup(scratch, Core::AllocTag::AssetModel, sideKeys + 2 * (ANGLES + 1));
     for (size_t i = 0; i < lookup.Size(); ++i) { lookup[i] = UNSET; }
@@ -2133,7 +2134,7 @@ bool ProceduralModelLoadSlot::GenerateTube(const Assets::TubeParams& p)
     const auto capKey = [&](bool bTop, int32_t a) { return sideKeys + (bTop ? ANGLES + 1 : 0) + a; };
 
     Core::Vector<Assets::FullVertex> vertices(scratch, Core::AllocTag::AssetModel);
-    vertices.Reserve(Assets::TubeLodVertexCount(links, 0));
+    vertices.Reserve(Assets::TubeLodVertexCount(p, 0));
     const auto add = [&](int32_t key, const Assets::FullVertex& v) {
         if (lookup[key] != UNSET) { return; }
         lookup[key] = static_cast<uint32_t>(vertices.Size());
@@ -2143,7 +2144,7 @@ bool ProceduralModelLoadSlot::GenerateTube(const Assets::TubeParams& p)
         const float theta = TAU * static_cast<float>(a) / ANGLES;
         const float c = glm::cos(theta);
         const float s = glm::sin(theta);
-        const float y = 0.5f * static_cast<float>(h);
+        const float y = static_cast<float>(h) / static_cast<float>(ringsPerLink);
         return Assets::FullVertex{
             .position = {c, y, s}, .uv = {static_cast<float>(a) / ANGLES, y}, .normal = {c, 0.0f, s}, .tangent = {-s, 0.0f, c, -1.0f}, .color = Vec4(1.0f)};
     };
@@ -2161,23 +2162,23 @@ bool ProceduralModelLoadSlot::GenerateTube(const Assets::TubeParams& p)
 
     uint32_t prefix[LOD_COUNT]{};
     for (int32_t lod = LOD_COUNT - 1; lod >= 0; --lod) {
-        const int32_t step = ANGLES / Assets::TUBE_LOD_SIDES[lod];
-        const int32_t ringStep = Assets::TUBE_LOD_RING_STEP[lod];
-        for (int32_t h = 0; h <= halfRings; h += ringStep) {
+        const int32_t step = ANGLES / p.LodSides(static_cast<uint32_t>(lod));
+        const int32_t ringStep = p.LodRingStep(static_cast<uint32_t>(lod));
+        for (int32_t h = 0; h <= rings; h += ringStep) {
             if (h == 0) { addCap(false, step); }
             for (int32_t a = 0; a <= ANGLES; a += step) { add(sideKey(h, a), sideVertex(h, a)); }
-            if (h == halfRings) { addCap(true, step); }
+            if (h == rings) { addCap(true, step); }
         }
         prefix[lod] = static_cast<uint32_t>(vertices.Size());
-        assert(prefix[lod] == Assets::TubeLodVertexCount(links, static_cast<uint32_t>(lod)));
+        assert(prefix[lod] == Assets::TubeLodVertexCount(p, static_cast<uint32_t>(lod)));
     }
 
     MeshletLods lods;
     for (uint32_t lod = 0; lod < LOD_COUNT; ++lod) {
-        const int32_t sides = Assets::TUBE_LOD_SIDES[lod];
+        const int32_t sides = p.LodSides(lod);
         const int32_t step = ANGLES / sides;
-        const int32_t ringStep = Assets::TUBE_LOD_RING_STEP[lod];
-        const size_t indexCount = static_cast<size_t>(6 * sides * (halfRings / ringStep + 1));
+        const int32_t ringStep = p.LodRingStep(lod);
+        const size_t indexCount = static_cast<size_t>(6 * sides * (rings / ringStep + 1));
         Core::HeapArray<uint32_t> indices(scratch, Core::AllocTag::AssetModel, indexCount);
         size_t cursor = 0;
         const auto tri = [&](uint32_t a, uint32_t b, uint32_t c) {
@@ -2186,7 +2187,7 @@ bool ProceduralModelLoadSlot::GenerateTube(const Assets::TubeParams& p)
             indices[cursor++] = b;
             indices[cursor++] = c;
         };
-        for (int32_t h = 0; h < halfRings; h += ringStep) {
+        for (int32_t h = 0; h < rings; h += ringStep) {
             for (int32_t a0 = 0; a0 < ANGLES; a0 += step) {
                 const uint32_t i00 = lookup[sideKey(h, a0)];
                 const uint32_t i01 = lookup[sideKey(h, a0 + step)];
