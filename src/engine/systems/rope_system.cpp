@@ -21,7 +21,11 @@
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/rope_component.h"
 #include "engine/components/render/static_mesh_component.h"
+#include "engine/material_manager.h"
+#include "engine/resources/light/tri_light_store.h"
 #include "engine/resources/model/deform_store.h"
+#include "engine/resources/model/instance_store.h"
+#include "engine/resources/model/model_store.h"
 #include "engine/systems/command_queue.h"
 #include "engine/systems/scene_system.h"
 #include "physics/physics_world.h"
@@ -184,8 +188,9 @@ static Vec3 JointTangent(const RopePoints& points, uint32_t i, const Vec3& fallb
     return length > 1e-5f ? sum / length : fallback;
 }
 
-static void PushPose(SystemRegistry& registry, uint32_t slot, const RopePoints& points, Quat frame, float radius)
+static void PushPose(SystemRegistry& registry, const Component::RopeRuntime& run, uint32_t section, const RopePoints& points, Quat frame, float radius)
 {
+    const uint32_t slot = run.deformSlots[section];
     if (slot == DeformStore::INVALID_SLOT || points.Size() < 2) { return; }
     DeformJoint joints[Component::RopeComponent::MAX_LINKS + 1];
     Vec3 previous = frame * UP;
@@ -208,9 +213,14 @@ static void PushPose(SystemRegistry& registry, uint32_t slot, const RopePoints& 
     const Vec3 pad{radius + 0.25f * longest};
     boxMin -= pad;
     boxMax += pad;
+    const Vec4 sphere(0.5f * (boxMin + boxMax), 0.5f * glm::length(boxMax - boxMin));
     DeformStore& store = registry.ServiceMut<DeformStore>();
     store.SubmitPose(slot, Core::Span<const DeformJoint>(joints, points.Size()), radius);
-    store.SetBounds(slot, Vec4(0.5f * (boxMin + boxMax), 0.5f * glm::length(boxMax - boxMin)), boxMin, boxMax);
+    store.SetBounds(slot, sphere, boxMin, boxMax);
+    const InstanceStore::Range& instances = run.instances[section];
+    for (uint32_t i = 0; i < instances.count; ++i) {
+        registry.ServiceMut<InstanceWorldBounds>().Set(instances.offset + i, sphere, registry.ServiceMut<InstanceBoundsChanges>());
+    }
 }
 
 static void PlacePreview(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Vec3& a, const Vec3& b,
@@ -248,22 +258,52 @@ static bool IsSplit(const Component::RopeComponent& rope, const Component::RopeR
     return run.bCut && count > 1 && !run.joints[CutJoint(rope, count)].IsValid();
 }
 
-static bool AllocateDeformSlots(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run)
+static void ReleaseSection(SystemRegistry& registry, Component::RopeRuntime& run, uint32_t section)
+{
+    registry.ServiceMut<InstanceStore>().ReleaseAndFree(&registry.ServiceMut<MaterialManager>(), &registry.ServiceMut<TriLightStore>(), run.instances[section]);
+    registry.ServiceMut<DeformStore>().Free(run.deformSlots[section]);
+}
+
+static void CreateSectionInstance(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t section, Assets::StaticModel* model)
+{
+    MaterialManager& materials = registry.ServiceMut<MaterialManager>();
+    TriLightStore& triLights = registry.ServiceMut<TriLightStore>();
+    InstanceStore& instances = registry.ServiceMut<InstanceStore>();
+    ModelStore& models = registry.ServiceMut<ModelStore>();
+    if (!run.modelRange.IsValid()) {
+        run.modelRange = models.Allocate(1, false);
+        if (!run.modelRange.IsValid()) { return; }
+        models.SetModel(run.modelRange.offset, {Mat4(1.0f), Mat4(1.0f)});
+    }
+    const Assets::MaterialID material = materials.DoesMutableMaterialExist(rope.material) ? rope.material : materials.GetDefaultMaterialID();
+    const InstanceStore::Range range = instances.AllocateSingleMeshRange(&materials, &triLights, model, material, run.modelRange.offset, false);
+    if (!range.IsValid()) { return; }
+    instances.SetDeformIndex(range, &triLights, run.deformSlots[section]);
+    const auto* stable = registry.TryGet<Component::StableIdComponent>(entity);
+    instances.SetRenderState(range, &triLights, true, instances[range.offset].flags, stable ? stable->id.id : Component::StableIdComponent::NO_ID);
+    run.instances[section] = range;
+}
+
+static bool AllocateSections(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run)
 {
     DeformStore& store = registry.ServiceMut<DeformStore>();
     const bool bSplit = IsSplit(rope, run);
-    if (bSplit) { store.Free(run.deformSlots[0]); }
+    if (bSplit) { ReleaseSection(registry, run, 0); }
     bool bAllocated = false;
     for (uint32_t i = bSplit ? 1u : 0u; i < (bSplit ? 3u : 1u); ++i) {
-        if (run.deformSlots[i] != DeformStore::INVALID_SLOT || !run.templates[i].IsValid()) { continue; }
-        const Assets::StaticModel* model = registry.Assets().GetModel(run.templates[i]);
+        if (run.instances[i].IsValid() || !run.templates[i].IsValid()) { continue; }
+        Assets::StaticModel* model = registry.Assets().GetModel(run.templates[i]);
         if (!model || model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) { continue; }
         const auto* tube = std::get_if<Assets::TubeParams>(&model->proceduralParams);
         if (!tube || model->modelData.meshes.Size() == 0 || model->modelData.meshes[0].primitiveProperties.Size() == 0) { continue; }
-        const Assets::PrimitiveProperty& primitive = model->modelData.meshes[0].primitiveProperties[0];
-        run.deformSlots[i] = store.Allocate(Assets::TubeLodVertexCount(tube->Links(), 0), static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)),
-                                            primitive.boundingBoxMin, primitive.boundingBoxMax);
-        bAllocated |= run.deformSlots[i] != DeformStore::INVALID_SLOT;
+        if (run.deformSlots[i] == DeformStore::INVALID_SLOT) {
+            const Assets::PrimitiveProperty& primitive = model->modelData.meshes[0].primitiveProperties[0];
+            run.deformSlots[i] = store.Allocate(Assets::TubeLodVertexCount(tube->Links(), 0), static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)),
+                                                primitive.boundingBoxMin, primitive.boundingBoxMax);
+            if (run.deformSlots[i] == DeformStore::INVALID_SLOT) { continue; }
+            bAllocated = true;
+        }
+        CreateSectionInstance(registry, entity, rope, run, i, model);
     }
     return bAllocated;
 }
@@ -341,7 +381,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         }
     }
 
-    bMoved |= AllocateDeformSlots(registry, rope, run);
+    bMoved |= AllocateSections(registry, entity, rope, run);
     if (!bMoved) { return; }
 
     const bool bSplit = IsSplit(rope, run);
@@ -351,10 +391,11 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     Quat frame{1.0f, 0.0f, 0.0f, 0.0f};
     const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
     const auto flush = [&] {
-        used += PlaceCurve(registry, entity, rope, run, used, points, frame);
         const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
         const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
-        if (points.Size() == links + 1) { PushPose(registry, run.deformSlots[slot], points, frame, rope.radius); }
+        const bool bTube = points.Size() == links + 1;
+        if (bTube) { PushPose(registry, run, slot, points, frame, rope.radius); }
+        if (!bTube || !run.instances[slot].IsValid()) { used += PlaceCurve(registry, entity, rope, run, used, points, frame); }
         ++piece;
     };
     for (uint32_t i = 0; i < count; ++i) {

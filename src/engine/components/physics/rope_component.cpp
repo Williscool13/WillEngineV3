@@ -18,8 +18,11 @@ void RopeRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* sta
     for (const Physics::BodyHandle link : run.links) {
         registry.PushCommand({.type = CommandType::BodyDestroy, .payload = {.bodyId = link.value}});
     }
-    for (const Assets::StaticModelHandle handle : run.templates) {
-        if (handle.IsValid()) { registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {0, 0, 0, 0, handle, Assets::StaticModelHandle::INVALID}}}); }
+    for (uint32_t i = 0; i < 3; ++i) {
+        const Core::RangeAllocator::Range model = i == 0 ? run.modelRange : Core::RangeAllocator::Range{};
+        if (!run.templates[i].IsValid() && !run.instances[i].IsValid() && !model.IsValid()) { continue; }
+        registry.PushCommand({.type = CommandType::MeshRelease,
+                              .payload = {.meshRelease = {run.instances[i].offset, run.instances[i].count, model.offset, model.count, run.templates[i], Assets::StaticModelHandle::INVALID}}});
     }
     for (const uint32_t slot : run.deformSlots) {
         if (slot != ~0u) { registry.PushCommand({.type = CommandType::DeformSlotFree, .payload = {.deformSlot = slot}}); }

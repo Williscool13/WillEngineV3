@@ -9,8 +9,10 @@
 #include <entt/entt.hpp>
 
 #include "assets/asset_manager_types.h"
+#include "assets/ids/material_id.h"
 #include "assets/ids/model_id.h"
 #include "core/containers/inline_vector.h"
+#include "core/memory/range_allocator.h"
 #include "core/types/math.h"
 #include "core/reflection/reflection.h"
 #include "engine/component_registry.h"
@@ -27,6 +29,7 @@ struct RopeComponent
     static constexpr uint32_t MAX_PIECES = 256;
 
     Assets::ModelID segmentModel{};
+    Assets::MaterialID material{};
     float radius{0.05f};
     float segmentLength{0.5f};
     float mass{1.0f};
@@ -36,6 +39,7 @@ struct RopeComponent
 
     WILL_REFLECT(RopeComponent,
         WILL_FIELD(segmentModel),
+        WILL_FIELD(material),
         WILL_FIELD(radius, .min = 0.001f, .speed = 0.005f),
         WILL_FIELD(segmentLength, .min = 0.05f, .speed = 0.01f),
         WILL_FIELD(mass, .min = 0.01f, .speed = 0.05f),
@@ -56,6 +60,8 @@ struct RopeRuntime
     Physics::BodyHandle pinnedB;
     Assets::StaticModelHandle templates[3]{};
     uint32_t deformSlots[3]{~0u, ~0u, ~0u};
+    Core::RangeAllocator::Range instances[3]{};
+    Core::RangeAllocator::Range modelRange{};
     Vec3 lastA{0.0f};
     Vec3 lastB{0.0f};
     float lastLength{-1.0f};
