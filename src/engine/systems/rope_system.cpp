@@ -142,7 +142,8 @@ static void SetLodShape(SystemRegistry& registry, const Component::RopeComponent
     registry.ServiceMut<DeformStore>().SetLodShape(run.deformSlots[section], errors, Core::Span<const Vec3>(shape, count));
 }
 
-static void PushPose(SystemRegistry& registry, const Component::RopeComponent& rope, const Component::RopeRuntime& run, uint32_t section, const RopePoints& points, Quat frame)
+static void PushPose(SystemRegistry& registry, const Component::RopeComponent& rope, const Component::RopeRuntime& run, uint32_t section, const RopePoints& points, Quat frame,
+                     bool bStill)
 {
     const uint32_t slot = run.deformSlots[section];
     if (slot == DeformStore::INVALID_SLOT || points.Size() < 2) { return; }
@@ -169,9 +170,9 @@ static void PushPose(SystemRegistry& registry, const Component::RopeComponent& r
     boxMax += pad;
     const Vec4 sphere(0.5f * (boxMin + boxMax), 0.5f * glm::length(boxMax - boxMin));
     DeformStore& store = registry.ServiceMut<DeformStore>();
-    store.SubmitPose(slot, Core::Span<const DeformJoint>(joints, points.Size()), rope.radius);
     store.SetBounds(slot, sphere, boxMin, boxMax);
     SetLodShape(registry, rope, run, section, points);
+    store.SubmitPose(slot, Core::Span<const DeformJoint>(joints, points.Size()), rope.radius, bStill);
     const InstanceStore::Range& instances = run.instances[section];
     for (uint32_t i = 0; i < instances.count; ++i) {
         registry.ServiceMut<InstanceWorldBounds>().Set(instances.offset + i, sphere, registry.ServiceMut<InstanceBoundsChanges>());
@@ -337,7 +338,8 @@ static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const C
     if (!tube) { return; }
     const auto count = static_cast<uint32_t>(tube->linkCount);
     const bool bCreated = AllocateSections(registry, entity, rope, run);
-    if (!bCreated && !NeedsPose(registry, run) && a == run.lastA && b == run.lastB && length == run.lastLength && rope.radius == run.lastRadius) { return; }
+    const bool bStill = !bCreated && a == run.lastA && b == run.lastB && length == run.lastLength && rope.radius == run.lastRadius;
+    if (bStill && !NeedsPose(registry, run)) { return; }
     run.lastA = a;
     run.lastB = b;
     run.lastLength = length;
@@ -346,7 +348,7 @@ static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const C
     const RopePoints points = SagPoints(a, b, length, count);
     const Vec3 span = points[1] - points[0];
     const Quat frame = glm::length(span) > 1e-5f ? glm::rotation(UP, glm::normalize(span)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    PushPose(registry, rope, run, 0, points, frame);
+    PushPose(registry, rope, run, 0, points, frame, bStill);
 }
 
 static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Component::ConstraintRuntime& joint, const Vec3& a,
@@ -423,8 +425,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     }
 
     bMoved |= AllocateSections(registry, entity, rope, run);
-    bMoved |= NeedsPose(registry, run);
-    if (!bMoved) { return; }
+    if (!bMoved && !NeedsPose(registry, run)) { return; }
 
     const bool bSplit = IsSplit(rope, run);
     uint32_t piece = 0;
@@ -434,7 +435,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     const auto flush = [&] {
         const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
         const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
-        if (points.Size() == links + 1) { PushPose(registry, rope, run, slot, points, frame); }
+        if (points.Size() == links + 1) { PushPose(registry, rope, run, slot, points, frame, !bMoved); }
         ++piece;
     };
     for (uint32_t i = 0; i < count; ++i) {

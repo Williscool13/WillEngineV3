@@ -57,29 +57,15 @@ static uint32_t SelectLod(float screenSize, int32_t lodBias)
 
 uint32_t DeformStore::Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], uint32_t templateVertexBase, const Vec3& templateBoundsMin, const Vec3& templateBoundsMax)
 {
-    const uint32_t vertexCount = lodVertexCounts[0];
-    if (vertexCount == 0) { return INVALID_SLOT; }
-    const Core::RangeAllocator::Range vertices = vertices_.Allocate(vertexCount * DEFORM_VERTEX_VERSIONS);
-    if (!vertices.IsValid()) {
-        LOG_ERROR(Engine, "Deform vertex pool full; cannot allocate {} vertices x {} versions", vertexCount, DEFORM_VERTEX_VERSIONS);
-        return INVALID_SLOT;
-    }
+    if (lodVertexCounts[0] == 0) { return INVALID_SLOT; }
     const Core::RangeAllocator::Range slot = slots_.Allocate(1);
     if (!slot.IsValid()) {
-        vertices_.Free(vertices);
         LOG_ERROR(Engine, "Deform store full ({} slots)", slots_.GetCapacity());
         return INVALID_SLOT;
     }
-
-    infos_[slot.offset] = {.vertices = vertices,
-                           .vertexCount = vertexCount,
-                           .templateVertexBase = templateVertexBase,
-                           .version = 0,
-                           .templateBoundsMin = templateBoundsMin,
-                           .templateBoundsMax = templateBoundsMax};
+    infos_[slot.offset] = {.templateVertexBase = templateVertexBase, .templateBoundsMin = templateBoundsMin, .templateBoundsMax = templateBoundsMax};
     for (uint32_t l = 0; l < LOD_COUNT; ++l) { infos_[slot.offset].lodVertexCounts[l] = lodVertexCounts[l]; }
-    const int32_t delta = Delta(infos_[slot.offset], 0);
-    Write(slot.offset, DeformedGeometry{.vertexDelta = delta, .prevVertexDelta = delta});
+    Write(slot.offset, DeformedGeometry{});
     return slot.offset;
 }
 
@@ -97,25 +83,71 @@ void DeformStore::Tick(uint64_t frame)
 {
     frame_ = frame;
     while (!pendingFrees_.IsEmpty() && frame_ - pendingFrees_[0].frame >= REUSE_DELAY_FRAMES) {
-        slots_.Free({pendingFrees_[0].slot, 1});
+        if (pendingFrees_[0].slot != INVALID_SLOT) { slots_.Free({pendingFrees_[0].slot, 1}); }
         vertices_.Free(pendingFrees_[0].vertices);
         pendingFrees_.RemoveAt(0);
     }
     for (const uint32_t slot : movedLastFrame_) {
         if (infos_[slot].job == INVALID_JOB) { Settle(slot); }
     }
+    for (uint32_t slot = 0; slot < GetWatermark(); ++slot) {
+        const SlotInfo& info = infos_[slot];
+        if (!info.bPosed || info.job != INVALID_JOB || frame_ - info.lastWriteFrame < DORMANT_FRAMES) { continue; }
+        if (info.versions > 1 || info.stride > info.lodVertexCounts[rows_[slot].lod]) { Shrink(slot); }
+    }
+}
+
+void DeformStore::Shrink(uint32_t slot)
+{
+    SlotInfo& info = infos_[slot];
+    const uint32_t current = info.vertices.offset + info.version * info.stride;
+    const uint32_t keep = info.lodVertexCounts[rows_[slot].lod];
+    const uint32_t end = info.vertices.offset + info.vertices.count;
+    if (current > info.vertices.offset) { pendingFrees_.PushBack({.vertices = {info.vertices.offset, current - info.vertices.offset}, .frame = frame_}); }
+    if (current + keep < end) { pendingFrees_.PushBack({.vertices = {current + keep, end - current - keep}, .frame = frame_}); }
+    info.vertices = {current, keep};
+    info.stride = keep;
+    info.versions = 1;
+    info.version = 0;
+    info.writtenLod = rows_[slot].lod;
+}
+
+bool DeformStore::Reallocate(uint32_t slot, uint32_t versions, uint32_t lod)
+{
+    SlotInfo& info = infos_[slot];
+    const uint32_t stride = info.lodVertexCounts[lod];
+    const Core::RangeAllocator::Range vertices = vertices_.Allocate(stride * versions);
+    if (!vertices.IsValid()) {
+        LOG_ERROR(Engine, "Deform vertex pool full; cannot allocate {} vertices x {} versions", stride, versions);
+        return false;
+    }
+    if (info.vertices.IsValid()) { pendingFrees_.PushBack({.vertices = info.vertices, .frame = frame_}); }
+    info.vertices = vertices;
+    info.stride = stride;
+    info.versions = versions;
+    info.version = versions - 1;
+    return true;
+}
+
+void DeformStore::SetLod(uint32_t slot, uint32_t lod)
+{
+    DeformedGeometry row = rows_[slot];
+    row.lod = lod;
+    Write(slot, row);
+    infos_[slot].lastWriteFrame = frame_;
 }
 
 uint32_t DeformStore::Advance(uint32_t slot)
 {
     SlotInfo& info = infos_[slot];
-    info.version = (info.version + 1) % DEFORM_VERTEX_VERSIONS;
+    info.version = (info.version + 1) % info.versions;
     DeformedGeometry row = rows_[slot];
     row.vertexDelta = Delta(info, info.version);
     row.prevVertexDelta = info.bPosed ? rows_[slot].vertexDelta : row.vertexDelta;
     info.bPosed = true;
+    info.lastWriteFrame = frame_;
     Write(slot, row);
-    return info.vertices.offset + info.version * info.vertexCount;
+    return info.vertices.offset + info.version * info.stride;
 }
 
 void DeformStore::Settle(uint32_t slot)
@@ -143,31 +175,36 @@ void DeformStore::SetLodShape(uint32_t slot, const float (&errors)[LOD_COUNT], C
     for (uint32_t i = 0; i < info.lodPointCount; ++i) { info.lodPoints[i] = points[i]; }
 }
 
+uint32_t DeformStore::PickLod(uint32_t slot) const
+{
+    const SlotInfo& info = infos_[slot];
+    if (!bHasCamera_) { return LOD_COUNT - 1; }
+    if (info.lodPointCount > 0) {
+        const float pixelsPerUnit = lodScreenSizeScale_ / glm::max(PolylineDistance(info.lodPoints, info.lodPointCount, cameraPos_), LOD_MIN_DISTANCE);
+        const auto biased = [this](uint32_t lod) { return glm::min(lod + static_cast<uint32_t>(glm::max(lodBias_, 0)), LOD_COUNT - 1); };
+        return glm::clamp(info.pickedLod, biased(CoarsestUnder(info.lodErrors, pixelsPerUnit, LOD_ERROR_PIXELS / LOD_HYSTERESIS)),
+                          biased(CoarsestUnder(info.lodErrors, pixelsPerUnit, LOD_ERROR_PIXELS)));
+    }
+    const Vec4& sphere = rows_[slot].boundingSphere;
+    const float screenSize = sphere.w / glm::max(glm::length(Vec3(sphere) - cameraPos_), sphere.w) * lodScreenSizeScale_;
+    return glm::clamp(info.pickedLod, SelectLod(screenSize * LOD_HYSTERESIS, lodBias_), SelectLod(screenSize, lodBias_));
+}
+
 void DeformStore::PickLods(const Vec3& cameraPos, float lodScreenSizeScale, int32_t lodBias)
 {
+    bHasCamera_ = true;
+    cameraPos_ = cameraPos;
+    lodScreenSizeScale_ = lodScreenSizeScale;
+    lodBias_ = lodBias;
     for (uint32_t slot = 0; slot < GetWatermark(); ++slot) {
         SlotInfo& info = infos_[slot];
-        if (info.vertexCount == 0 || !info.bPosed) { continue; }
-        if (info.lodPointCount > 0) {
-            const float pixelsPerUnit = lodScreenSizeScale / glm::max(PolylineDistance(info.lodPoints, info.lodPointCount, cameraPos), LOD_MIN_DISTANCE);
-            const auto biased = [lodBias](uint32_t lod) { return glm::min(lod + static_cast<uint32_t>(glm::max(lodBias, 0)), LOD_COUNT - 1); };
-            info.pickedLod = glm::clamp(info.pickedLod, biased(CoarsestUnder(info.lodErrors, pixelsPerUnit, LOD_ERROR_PIXELS / LOD_HYSTERESIS)),
-                                        biased(CoarsestUnder(info.lodErrors, pixelsPerUnit, LOD_ERROR_PIXELS)));
-        }
-        else {
-            const Vec4& sphere = rows_[slot].boundingSphere;
-            const float screenSize = sphere.w / glm::max(glm::length(Vec3(sphere) - cameraPos), sphere.w) * lodScreenSizeScale;
-            info.pickedLod = glm::clamp(info.pickedLod, SelectLod(screenSize * LOD_HYSTERESIS, lodBias), SelectLod(screenSize, lodBias));
-        }
-        if (info.pickedLod > rows_[slot].lod) {
-            DeformedGeometry row = rows_[slot];
-            row.lod = info.pickedLod;
-            Write(slot, row);
-        }
+        if (!IsLive(slot) || !info.bPosed) { continue; }
+        info.pickedLod = PickLod(slot);
+        if (info.pickedLod > rows_[slot].lod) { SetLod(slot, info.pickedLod); }
     }
 }
 
-void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius)
+void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius, bool bStill)
 {
     SlotInfo& info = infos_[slot];
     if (info.job != INVALID_JOB) {
@@ -183,12 +220,22 @@ void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints
         bPoseOverflowLogged_ = true;
         return;
     }
+    const bool bFirst = !info.bPosed;
+    if (bFirst) {
+        info.pickedLod = PickLod(slot);
+        DeformedGeometry row = rows_[slot];
+        row.lod = info.pickedLod;
+        Write(slot, row);
+    }
+    const bool bRefresh = !bFirst && bStill && info.versions == 1;
+    const uint32_t jobLod = bRefresh ? info.pickedLod : glm::min(info.pickedLod, rows_[slot].lod);
+    const uint32_t versions = bFirst || bRefresh ? 1u : DEFORM_VERTEX_VERSIONS;
+    if ((bRefresh || info.versions != versions || info.stride < info.lodVertexCounts[jobLod]) && !Reallocate(slot, versions, jobLod)) { return; }
+
     const auto poseOffset = static_cast<uint32_t>(poses_.Size());
     for (const DeformJoint& joint : joints) { poses_.PushBack(joint); }
     const Vec3 extent = info.templateBoundsMax - info.templateBoundsMin;
-    const bool bFirst = !info.bPosed;
     const uint32_t previousLod = info.writtenLod;
-    const uint32_t jobLod = glm::min(info.pickedLod, rows_[slot].lod);
     info.job = static_cast<uint32_t>(jobs_.Size());
     jobs_.PushBack(DeformJob{
         .poseOffset = poseOffset,
@@ -202,11 +249,14 @@ void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints
     });
     jobSlots_.PushBack(slot);
     info.writtenLod = jobLod;
-    if (rows_[slot].lod != info.pickedLod && (bFirst || previousLod <= info.pickedLod)) {
+    if (bRefresh) {
         DeformedGeometry row = rows_[slot];
-        row.lod = info.pickedLod;
+        row.prevVertexDelta = row.vertexDelta;
+        row.lod = jobLod;
         Write(slot, row);
+        return;
     }
+    if (rows_[slot].lod != info.pickedLod && previousLod <= info.pickedLod) { SetLod(slot, info.pickedLod); }
 }
 
 void DeformStore::ClearJobs()

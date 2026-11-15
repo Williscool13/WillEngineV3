@@ -28,6 +28,7 @@ public:
 
     static constexpr uint32_t INVALID_SLOT = ~0u;
     static constexpr uint32_t REUSE_DELAY_FRAMES = DEFORM_VERTEX_VERSIONS;
+    static constexpr uint32_t DORMANT_FRAMES = 60;
     static constexpr uint32_t MAX_LOD_POINTS = 16;
 
     void Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::TlsfAllocator* alloc, Core::AllocTag tag = Core::AllocTag::RenderMesh);
@@ -40,8 +41,11 @@ public:
     /** Once per render frame before the payload is read: frees quarantined slots and settles slots that moved last frame but got no pose since. */
     void Tick(uint64_t frame);
 
-    /** The slot's pose for the next render frame; a later call before ClearJobs replaces it. jointCount must stay the same for a slot. */
-    void SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius);
+    /**
+     * The slot's pose for the next render frame; a later call before ClearJobs replaces it. jointCount must stay the same for a slot.
+     * @param bStill the pose equals the last one and only the picked LOD needs deforming; a dormant slot then stays at one version.
+     */
+    void SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius, bool bStill = false);
 
     void SetBounds(uint32_t slot, const Vec4& sphere, const Vec3& boxMin, const Vec3& boxMax);
 
@@ -80,7 +84,8 @@ private:
     struct SlotInfo
     {
         Core::RangeAllocator::Range vertices{};
-        uint32_t vertexCount{0};
+        uint32_t stride{0};
+        uint32_t versions{0};
         uint32_t lodVertexCounts[LOD_COUNT]{};
         uint32_t pickedLod{0};
         float lodErrors[LOD_COUNT]{};
@@ -90,6 +95,7 @@ private:
         uint32_t templateVertexBase{0};
         uint32_t version{0};
         uint32_t job{INVALID_JOB};
+        uint64_t lastWriteFrame{0};
         Vec3 templateBoundsMin{0.0f};
         Vec3 templateBoundsMax{0.0f};
         bool bPosed{false};
@@ -104,8 +110,18 @@ private:
 
     [[nodiscard]] int32_t Delta(const SlotInfo& info, uint32_t version) const
     {
-        return static_cast<int32_t>(info.vertices.offset + version * info.vertexCount - info.templateVertexBase);
+        return static_cast<int32_t>(info.vertices.offset + version * info.stride - info.templateVertexBase);
     }
+
+    [[nodiscard]] bool IsLive(uint32_t slot) const { return infos_[slot].lodVertexCounts[0] != 0; }
+
+    [[nodiscard]] uint32_t PickLod(uint32_t slot) const;
+
+    bool Reallocate(uint32_t slot, uint32_t versions, uint32_t lod);
+
+    void Shrink(uint32_t slot);
+
+    void SetLod(uint32_t slot, uint32_t lod);
 
     uint32_t Advance(uint32_t slot);
 
@@ -128,6 +144,10 @@ private:
     Core::Vector<uint32_t> jobSlots_{};
     Core::Vector<uint32_t> movedLastFrame_{};
     bool bPoseOverflowLogged_{false};
+    bool bHasCamera_{false};
+    Vec3 cameraPos_{0.0f};
+    float lodScreenSizeScale_{0.0f};
+    int32_t lodBias_{0};
     uint64_t frame_{0};
 };
 } // Engine
