@@ -818,108 +818,73 @@ void PipelineManager::RegisterPipelines()
     };
 #endif
 
-    // Visibility Buffer
+    // Visibility Buffer: opaque, cutout and their deformed-vertex variants
     {
-        builder.AddShaderStage(src / "geometry_visibility_buffer.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshGeometryVisibilityBuffer");
-        builder.AddShaderStage(src / "geometry_visibility_buffer.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentGeometryVisibilityBuffer");
-        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_CLOCKWISE);
-        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_POLYGON_MODE_EXT);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
-
-        builder.SetupRenderer(graphicsColorFormats.Data(), graphicsColorFormats.Size(), DEPTH_ATTACHMENT_FORMAT, DEPTH_ATTACHMENT_FORMAT);
-
-        RegisterGraphicsPipeline(
-            "visibility_buffer_accumulate"_sid,
-            builder,
-            sizeof(VisibilityBufferAccumulatePushConstant),
-            VK_SHADER_STAGE_MESH_BIT_EXT,
-            PipelineCategory::Critical
-        );
-        builder.Clear();
+        struct Variant
+        {
+            StringID name;
+            const char* meshFile;
+            const char* meshEntry;
+            const char* fragmentFile;
+            const char* fragmentEntry;
+        };
+        const Variant variants[] = {
+            {"visibility_buffer_accumulate"_sid, "geometry_visibility_buffer.spv", "MeshGeometryVisibilityBuffer", "geometry_visibility_buffer.spv", "FragmentGeometryVisibilityBuffer"},
+            {"visibility_buffer_accumulate_cutout"_sid, "geometry_visibility_buffer_cutout.spv", "MeshGeometryVisibilityBufferCutout", "geometry_visibility_buffer_cutout.spv", "FragmentGeometryVisibilityBufferCutout"},
+            {"visibility_buffer_accumulate_deformed"_sid, "geometry_visibility_buffer_deformed.spv", "MeshGeometryVisibilityBufferDeformed", "geometry_visibility_buffer.spv", "FragmentGeometryVisibilityBuffer"},
+            {"visibility_buffer_accumulate_cutout_deformed"_sid, "geometry_visibility_buffer_cutout_deformed.spv", "MeshGeometryVisibilityBufferCutoutDeformed", "geometry_visibility_buffer_cutout.spv", "FragmentGeometryVisibilityBufferCutout"},
+        };
+        for (const Variant& variant : variants) {
+            builder.AddShaderStage(src / variant.meshFile, VK_SHADER_STAGE_MESH_BIT_EXT, variant.meshEntry);
+            builder.AddShaderStage(src / variant.fragmentFile, VK_SHADER_STAGE_FRAGMENT_BIT, variant.fragmentEntry);
+            builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+            builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_CLOCKWISE);
+            builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
+            builder.AddDynamicState(VK_DYNAMIC_STATE_POLYGON_MODE_EXT);
+            builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
+            builder.SetupRenderer(graphicsColorFormats.Data(), graphicsColorFormats.Size(), DEPTH_ATTACHMENT_FORMAT, DEPTH_ATTACHMENT_FORMAT);
+            RegisterGraphicsPipeline(variant.name, builder, sizeof(VisibilityBufferAccumulatePushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
+            builder.Clear();
+        }
     }
 
-    // Visibility Buffer Cutout
+    // Shadow depth: CSM and local (no depth clamp, so the light's own surface behind the near plane is clipped), each opaque, cutout and deformed-vertex variants
     {
-        builder.AddShaderStage(src / "geometry_visibility_buffer_cutout.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshGeometryVisibilityBufferCutout");
-        builder.AddShaderStage(src / "geometry_visibility_buffer_cutout.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentGeometryVisibilityBufferCutout");
-        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_CLOCKWISE);
-        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_POLYGON_MODE_EXT);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
-
-        builder.SetupRenderer(graphicsColorFormats.Data(), graphicsColorFormats.Size(), DEPTH_ATTACHMENT_FORMAT, DEPTH_ATTACHMENT_FORMAT);
-
-        RegisterGraphicsPipeline(
-            "visibility_buffer_accumulate_cutout"_sid,
-            builder,
-            sizeof(VisibilityBufferAccumulatePushConstant),
-            VK_SHADER_STAGE_MESH_BIT_EXT,
-            PipelineCategory::Critical
-        );
-        builder.Clear();
-    }
-
-    // CSM depth
-    {
-        builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshShadowDepth");
-        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-        builder.EnableDepthBias();
-        builder.EnableDepthClamp();
-        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
-        builder.SetupRenderer(nullptr, 0, CSM_DEPTH_FORMAT, VK_FORMAT_UNDEFINED);
-        RegisterGraphicsPipeline("csm_depth"_sid, builder, sizeof(ShadowDepthPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
-        builder.Clear();
-    }
-
-    // CSM depth cutout
-    {
-        builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshShadowDepthCutout");
-        builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentShadowDepthCutout");
-        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-        builder.EnableDepthBias();
-        builder.EnableDepthClamp();
-        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
-        builder.SetupRenderer(nullptr, 0, CSM_DEPTH_FORMAT, VK_FORMAT_UNDEFINED);
-        RegisterGraphicsPipeline("csm_depth_cutout"_sid, builder, sizeof(ShadowDepthPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
-        builder.Clear();
-    }
-
-    // Local shadow depth: no depth clamp, so the light's own surface behind the near plane is clipped
-    {
-        builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshShadowDepth");
-        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-        builder.EnableDepthBias();
-        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
-        builder.SetupRenderer(nullptr, 0, CSM_DEPTH_FORMAT, VK_FORMAT_UNDEFINED);
-        RegisterGraphicsPipeline("local_shadow_depth"_sid, builder, sizeof(ShadowDepthPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
-        builder.Clear();
-    }
-
-    // Local shadow depth cutout
-    {
-        builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshShadowDepthCutout");
-        builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentShadowDepthCutout");
-        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-        builder.EnableDepthBias();
-        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
-        builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
-        builder.SetupRenderer(nullptr, 0, CSM_DEPTH_FORMAT, VK_FORMAT_UNDEFINED);
-        RegisterGraphicsPipeline("local_shadow_depth_cutout"_sid, builder, sizeof(ShadowDepthPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
-        builder.Clear();
+        struct Variant
+        {
+            StringID name;
+            const char* meshEntry;
+            const char* fragmentEntry;
+            bool bDepthClamp;
+        };
+        const Variant variants[] = {
+            {"csm_depth"_sid, "MeshShadowDepth", nullptr, true},
+            {"csm_depth_cutout"_sid, "MeshShadowDepthCutout", "FragmentShadowDepthCutout", true},
+            {"csm_depth_deformed"_sid, "MeshShadowDepthDeformed", nullptr, true},
+            {"csm_depth_cutout_deformed"_sid, "MeshShadowDepthCutoutDeformed", "FragmentShadowDepthCutout", true},
+            {"local_shadow_depth"_sid, "MeshShadowDepth", nullptr, false},
+            {"local_shadow_depth_cutout"_sid, "MeshShadowDepthCutout", "FragmentShadowDepthCutout", false},
+            {"local_shadow_depth_deformed"_sid, "MeshShadowDepthDeformed", nullptr, false},
+            {"local_shadow_depth_cutout_deformed"_sid, "MeshShadowDepthCutoutDeformed", "FragmentShadowDepthCutout", false},
+        };
+        for (const Variant& variant : variants) {
+            builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_MESH_BIT_EXT, variant.meshEntry);
+            if (variant.fragmentEntry) {
+                builder.AddShaderStage(src / "shadow_depth.spv", VK_SHADER_STAGE_FRAGMENT_BIT, variant.fragmentEntry);
+            }
+            builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+            builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+            builder.EnableDepthBias();
+            if (variant.bDepthClamp) {
+                builder.EnableDepthClamp();
+            }
+            builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
+            builder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);
+            builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
+            builder.SetupRenderer(nullptr, 0, CSM_DEPTH_FORMAT, VK_FORMAT_UNDEFINED);
+            RegisterGraphicsPipeline(variant.name, builder, sizeof(ShadowDepthPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
+            builder.Clear();
+        }
     }
 
     // Skybox Rendering

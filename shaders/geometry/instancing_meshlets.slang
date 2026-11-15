@@ -80,18 +80,19 @@ void ComputeExpandInstancesToMeshlets(uniform ExpandMeshletsPushConstant pc, uin
     float3 worldCenter = mul(model.modelMatrix, float4(mlet.meshletBoundingSphere.xyz, 1.0)).xyz;
     float4 worldBounds = float4(worldCenter, worldRadius);
 
+    bool bDeformed = IsDeformed(inst);
     // First cull in test order wins the tally
-    bool bFrustumCulled = (pc.cullFlags & CULL_FLAG_MESHLET_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
-    bool bConeCulled = !bFrustumCulled && !bTwoSided && (pc.cullFlags & CULL_FLAG_MESHLET_CONE) != 0u && !IsConeFrontFacing(mlet.coneAxis, mlet.coneCutoff, worldCenter, worldRadius, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, (float3x3)model.modelMatrix);
-    bool bContributionCulled = !bFrustumCulled && !bConeCulled && (pc.cullFlags & CULL_FLAG_MESHLET_CONTRIBUTION) != 0u && IsContributionCulled(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].proj[1][1], pc.sceneData[pc.sceneDataIndex].mainRenderTargetSize.y, CONTRIBUTION_CULL_MESHLET_MIN_PIXELS);
-    bool bOccluded = !bFrustumCulled && !bConeCulled && !bContributionCulled && pc.bHiZ != 0u && IsOccludedHiZ(worldCenter, worldRadius, pc.sceneData[pc.sceneDataIndex].viewProj, pc.hizIndex, pc.hizMipCount, pc.hizExtent);
+    bool bFrustumCulled = !bDeformed && (pc.cullFlags & CULL_FLAG_MESHLET_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
+    bool bConeCulled = !bDeformed && !bFrustumCulled && !bTwoSided && (pc.cullFlags & CULL_FLAG_MESHLET_CONE) != 0u && !IsConeFrontFacing(mlet.coneAxis, mlet.coneCutoff, worldCenter, worldRadius, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, (float3x3)model.modelMatrix);
+    bool bContributionCulled = !bDeformed && !bFrustumCulled && !bConeCulled && (pc.cullFlags & CULL_FLAG_MESHLET_CONTRIBUTION) != 0u && IsContributionCulled(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].proj[1][1], pc.sceneData[pc.sceneDataIndex].mainRenderTargetSize.y, CONTRIBUTION_CULL_MESHLET_MIN_PIXELS);
+    bool bOccluded = !bDeformed && !bFrustumCulled && !bConeCulled && !bContributionCulled && pc.bHiZ != 0u && IsOccludedHiZ(worldCenter, worldRadius, pc.sceneData[pc.sceneDataIndex].viewProj, pc.hizIndex, pc.hizMipCount, pc.hizExtent);
     bool bVisible = !bFrustumCulled && !bConeCulled && !bContributionCulled && !bOccluded;
     // Blend has no consumer yet (OIT pending)
     if (alphaMode == MATERIAL_ALPHA_BLEND) {
         bVisible = false;
     }
     bool bCutout = alphaMode == MATERIAL_ALPHA_CUTOUT && (inst.flags & INSTANCE_FLAG_ALPHA_CUTOUT) != 0u;
-    uint region = (bCutout ? MESHLET_REGION_CUTOUT : MESHLET_REGION_OPAQUE) | (bTwoSided ? 1u : 0u);
+    uint region = (bDeformed ? MESHLET_REGION_DEFORMED : 0u) | (bCutout ? MESHLET_REGION_CUTOUT : MESHLET_REGION_OPAQUE) | (bTwoSided ? 1u : 0u);
 
     if (pc.cullStats != nullptr) {
         uint waveFrustum = WaveActiveCountBits(bFrustumCulled);

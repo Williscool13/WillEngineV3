@@ -19,6 +19,12 @@ uint PackSnorm16x2(float2 v)
     return (uint(i.x) & 0xFFFFu) | (uint(i.y) << 16);
 }
 
+uint PackTangentOct(float2 v, uint signBit)
+{
+    int2 i = int2(round(clamp(v, -1.0, 1.0) * 16383.0));
+    return (uint(i.x) & 0x7FFFu) | ((uint(i.y) & 0x7FFFu) << 15) | (signBit & (1u << 30));
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void ComputeDeformVertices(uniform DeformVerticesPushConstant pc, uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
@@ -57,6 +63,6 @@ void ComputeDeformVertices(uniform DeformVerticesPushConstant pc, uint3 groupId 
     result.positionY = position.y;
     result.positionZ = position.z;
     result.normal = PackSnorm16x2(OctEncode(RotateByQuat(q, DecodeNormal(attribute))));
-    result.tangent = PackSnorm16x2(OctEncode(RotateByQuat(q, DecodeTangent(attribute))));
+    result.tangent = PackTangentOct(OctEncode(RotateByQuat(q, DecodeTangent(attribute))), attribute.tangentOct);
     pc.outVertices[job.outputOffset + vertex] = result;
 }

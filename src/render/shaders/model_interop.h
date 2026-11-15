@@ -198,8 +198,8 @@ SHADER_PUBLIC struct DeformedVertex
     SHADER_PUBLIC float positionX;
     SHADER_PUBLIC float positionY;
     SHADER_PUBLIC float positionZ;
-    SHADER_PUBLIC uint32_t normal; // octahedral, snorm16x2
-    SHADER_PUBLIC uint32_t tangent; // octahedral, snorm16x2
+    SHADER_PUBLIC uint32_t normal; // VertexAttribute::normalOct layout
+    SHADER_PUBLIC uint32_t tangent; // VertexAttribute::tangentOct layout, sign from the template
 };
 
 SHADER_PUBLIC struct DeformJoint

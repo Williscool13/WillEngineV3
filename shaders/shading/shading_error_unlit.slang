@@ -27,6 +27,7 @@ void ComputeShadingErrorUnlit(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThrea
         pc.instanceBuffer, pc.primitiveBuffer, pc.modelBuffer,
         pc.meshletBuffer, pc.meshletVerticesBuffer, pc.meshletTrianglesBuffer,
         pc.vertexPosBuffer, pc.vertexAttrBuffer,
+        pc.deformTable, pc.deformVertices,
         pc.sceneData
     );
     if (!data.valid) {

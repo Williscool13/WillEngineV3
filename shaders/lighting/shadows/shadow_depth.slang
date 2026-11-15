@@ -61,6 +61,12 @@ static float3 LoadWorldPosition(ShadowDepthPushConstant pc, ShadowMeshlet m, uin
     return mul(m.model.modelMatrix, float4(vertexPos, 1.0)).xyz;
 }
 
+static DeformedVertex LoadDeformed(ShadowDepthPushConstant pc, ShadowMeshlet m, int vertexDelta, uint localIndex, out uint vertexIndex)
+{
+    vertexIndex = m.meshlet.vertexOffset + pc.meshletVerticesBuffer[m.meshlet.meshletVertexOffset + localIndex];
+    return LoadDeformedVertex(pc.deformVertices, vertexDelta, vertexIndex);
+}
+
 static uint3 LoadTriangle(ShadowDepthPushConstant pc, ShadowMeshlet m, uint i)
 {
     uint packed = pc.meshletTrianglesBuffer[m.meshlet.meshletTriangleOffset + i];
@@ -93,6 +99,35 @@ void MeshShadowDepth(
     for (uint i = gtid.x; i < m.meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
         float clipDistance[4];
         vertices[i].position = ViewToAtlasClip(m.view, LoadWorldPosition(pc, m, i), clipDistance);
+        vertices[i].clipDistance = clipDistance;
+    }
+    for (uint i = gtid.x; i < m.meshlet.meshletTriangleCount; i += MESH_SHADER_DISPATCH_X) {
+        triangles[i] = LoadTriangle(pc, m, i);
+    }
+}
+
+[shader("mesh")]
+[outputtopology("triangle")]
+[numthreads(MESH_SHADER_DISPATCH_X, 1, 1)]
+void MeshShadowDepthDeformed(
+    OutputVertices<ShadowVertex, MESHLET_MAX_VERTICES> vertices,
+    OutputIndices<uint3, MESHLET_MAX_TRIANGLES> triangles,
+    uint3 gid : SV_GroupID,
+    uint3 gtid : SV_GroupThreadID,
+    uniform ShadowDepthPushConstant pc)
+{
+    ShadowMeshlet m;
+    if (!LoadShadowMeshlet(pc, gid, m)) {
+        SetMeshOutputCounts(0, 0);
+        return;
+    }
+    SetMeshOutputCounts(m.meshlet.meshletVertexCount, m.meshlet.meshletTriangleCount);
+
+    int vertexDelta = pc.deformTable[m.inst.deformIndex].vertexDelta;
+    for (uint i = gtid.x; i < m.meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
+        uint vertexIndex;
+        float clipDistance[4];
+        vertices[i].position = ViewToAtlasClip(m.view, DeformedPosition(LoadDeformed(pc, m, vertexDelta, i, vertexIndex)), clipDistance);
         vertices[i].clipDistance = clipDistance;
     }
     for (uint i = gtid.x; i < m.meshlet.meshletTriangleCount; i += MESH_SHADER_DISPATCH_X) {
@@ -139,6 +174,47 @@ void MeshShadowDepthCutout(
         vertices[i].position = ViewToAtlasClip(m.view, worldPos, clipDistance);
         vertices[i].clipDistance = clipDistance;
         vertices[i].uv = MaterialBaseUV(material, DecodeUV(attr), m.model.modelMatrix, worldPos, DecodeNormal(attr)) * material.colorUvTransform.xy + material.colorUvTransform.zw;
+        vertices[i].alphaScale = material.colorFactor.a * DecodeColor(attr).a;
+        vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
+        vertices[i].alphaCutoff = material.alphaProperties.x;
+    }
+    for (uint i = gtid.x; i < m.meshlet.meshletTriangleCount; i += MESH_SHADER_DISPATCH_X) {
+        triangles[i] = LoadTriangle(pc, m, i);
+    }
+}
+
+[shader("mesh")]
+[outputtopology("triangle")]
+[numthreads(MESH_SHADER_DISPATCH_X, 1, 1)]
+void MeshShadowDepthCutoutDeformed(
+    OutputVertices<ShadowVertexCutout, MESHLET_MAX_VERTICES> vertices,
+    OutputIndices<uint3, MESHLET_MAX_TRIANGLES> triangles,
+    uint3 gid : SV_GroupID,
+    uint3 gtid : SV_GroupThreadID,
+    uniform ShadowDepthPushConstant pc)
+{
+    ShadowMeshlet m;
+    if (!LoadShadowMeshlet(pc, gid, m)) {
+        SetMeshOutputCounts(0, 0);
+        return;
+    }
+    SetMeshOutputCounts(m.meshlet.meshletVertexCount, m.meshlet.meshletTriangleCount);
+
+    MaterialProperties material = pc.materialBuffer[m.inst.materialIndex];
+    uint alphaImageIndex = material.textureImageIndices.x >= 0 ? uint(material.textureImageIndices.x) : 0xFFFFFFFF;
+    uint alphaSamplerIndex = material.textureSamplerIndices.x >= 0 ? uint(material.textureSamplerIndices.x) : 0;
+    float4x4 identity = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+
+    int vertexDelta = pc.deformTable[m.inst.deformIndex].vertexDelta;
+    for (uint i = gtid.x; i < m.meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
+        uint vertexIndex;
+        DeformedVertex deformedVertex = LoadDeformed(pc, m, vertexDelta, i, vertexIndex);
+        VertexAttribute attr = DeformedAttribute(pc.vertexAttrBuffer[vertexIndex], deformedVertex);
+        float3 worldPos = DeformedPosition(deformedVertex);
+        float clipDistance[4];
+        vertices[i].position = ViewToAtlasClip(m.view, worldPos, clipDistance);
+        vertices[i].clipDistance = clipDistance;
+        vertices[i].uv = MaterialBaseUV(material, DecodeUV(attr), identity, worldPos, DecodeNormal(attr)) * material.colorUvTransform.xy + material.colorUvTransform.zw;
         vertices[i].alphaScale = material.colorFactor.a * DecodeColor(attr).a;
         vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
         vertices[i].alphaCutoff = material.alphaProperties.x;

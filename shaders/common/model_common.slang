@@ -14,3 +14,29 @@ public Model LoadModel(Model* models, Instance instance, uint modelCopy)
 {
     return models[ModelRow(instance.modelIndex, instance.flags, modelCopy)];
 }
+
+[ForceInline]
+public bool IsDeformed(Instance instance)
+{
+    return instance.deformIndex != DEFORM_INDEX_NONE;
+}
+
+[ForceInline]
+public DeformedVertex LoadDeformedVertex(DeformedVertex* pool, int vertexDelta, uint templateIndex)
+{
+    return pool[templateIndex + uint(vertexDelta)];
+}
+
+[ForceInline]
+public float3 DeformedPosition(DeformedVertex vertex)
+{
+    return float3(vertex.positionX, vertex.positionY, vertex.positionZ);
+}
+
+[ForceInline]
+public VertexAttribute DeformedAttribute(VertexAttribute templateAttribute, DeformedVertex vertex)
+{
+    templateAttribute.normalOct = vertex.normal;
+    templateAttribute.tangentOct = vertex.tangent;
+    return templateAttribute;
+}

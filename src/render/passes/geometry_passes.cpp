@@ -489,6 +489,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
             instanceLODPass.ReadBuffer(scene.primitives);
             instanceLODPass.ReadBuffer(scene.models);
             instanceLODPass.ReadBuffer(scene.instances);
+            instanceLODPass.ReadBuffer(scene.deformTable);
             instanceLODPass.ReadSampledImage(hizPyramid);
             instanceLODPass.ReadWriteBuffer(visBits);
             instanceLODPass.ReadWriteBuffer(instanceMeshletOffsets);
@@ -505,6 +506,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                     .visBits = graph.GetBufferAddress(visBits),
                     .instanceMeshletOffsets = graph.GetBufferAddress(instanceMeshletOffsets),
                     .occludedCounter = GPU_STATS_ENABLED ? graph.GetBufferAddress(readback) + offsetof(ReadbackStruct, culledInstanceOcclusion) : 0,
+                    .deformTable = graph.GetBufferAddress(scene.deformTable),
                     .hizExtent = {dims.width, dims.height},
                     .instanceCount = instanceCount,
                     .sceneDataIndex = sceneIndex,
@@ -528,6 +530,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
             instanceLODPass.ReadBuffer(scene.primitives);
             instanceLODPass.ReadBuffer(scene.models);
             instanceLODPass.ReadBuffer(scene.instances);
+            instanceLODPass.ReadBuffer(scene.deformTable);
             if (bOcclusion) {
                 instanceLODPass.ReadBuffer(visBits);
             }
@@ -554,6 +557,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                         .visBits = bOcclusion ? graph.GetBufferAddress(visBits) : 0,
                         .instanceMeshletOffsets = graph.GetBufferAddress(instanceMeshletOffsets),
                         .cullStats = GPU_STATS_ENABLED ? graph.GetBufferAddress(readback) + offsetof(ReadbackStruct, culledInstanceFrustum) : 0,
+                        .deformTable = graph.GetBufferAddress(scene.deformTable),
                         .instanceCount = instanceCount,
                         .sceneDataIndex = sceneIndex,
                         .lodBias = lodBias,
@@ -651,6 +655,8 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
         instancedMeshShading.ReadBuffer(scene.meshletTriangles);
         instancedMeshShading.ReadBuffer(scene.vertexPositions);
         instancedMeshShading.ReadBuffer(scene.vertexAttributes);
+        instancedMeshShading.ReadBuffer(scene.deformTable);
+        instancedMeshShading.ReadBuffer(scene.deformVertices);
         instancedMeshShading.ReadBuffer(visibleMeshlets);
         instancedMeshShading.ReadIndirectBuffer(compactedMeshletDispatchArgs);
         instancedMeshShading.Execute([&, pipelineManager, visibleMeshlets, compactedMeshletDispatchArgs, sceneIndex, renderExtent,
@@ -689,6 +695,8 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                     .materialBuffer = graph.GetBufferAddress(scene.materials),
                     .visibleMeshlets = graph.GetBufferAddress(visibleMeshlets),
                     .compactedDispatchBuffer = graph.GetBufferAddress(compactedMeshletDispatchArgs),
+                    .deformTable = graph.GetBufferAddress(scene.deformTable),
+                    .deformVertices = graph.GetBufferAddress(scene.deformVertices),
                 };
 
                 const PipelineEntry* regionPipelines[MESHLET_REGION_COUNT] = {
@@ -696,10 +704,10 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                     pipelineManager->GetPipelineEntry("visibility_buffer_accumulate"_sid),
                     pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
                     pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
-                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate"_sid),
-                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate"_sid),
-                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
-                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_deformed"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_deformed"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout_deformed"_sid),
+                    pipelineManager->GetPipelineEntry("visibility_buffer_accumulate_cutout_deformed"_sid),
                 };
                 for (uint32_t region = 0; region < MESHLET_REGION_COUNT; region++) {
                     const PipelineEntry* entry = regionPipelines[region];
@@ -871,6 +879,8 @@ void SetupVisibilityShadingPass(RenderGraph& graph,
     visShading.ReadBuffer(scene.instances);
     visShading.ReadBuffer(scene.models);
     visShading.ReadBuffer(scene.materials);
+    visShading.ReadBuffer(scene.deformTable);
+    visShading.ReadBuffer(scene.deformVertices);
     visShading.ReadIndirectBuffer(scene.shadingBucketingDispatches);
     if (tiles.shadingTileList.IsValid()) { visShading.ReadBuffer(tiles.shadingTileList); }
     visShading.WriteStorageImage(targets.gbufferOne);
@@ -909,6 +919,8 @@ void SetupVisibilityShadingPass(RenderGraph& graph,
                     .modelBuffer = graph.GetBufferAddress(scene.models),
                     .materialBuffer = graph.GetBufferAddress(scene.materials),
                     .tileListBuffer = tileListAddress,
+                    .deformTable = graph.GetBufferAddress(scene.deformTable),
+                    .deformVertices = graph.GetBufferAddress(scene.deformVertices),
                     .tileCapacity = BucketTileCapacity(renderExtent.width, renderExtent.height),
                     .extents = {renderExtent.width, renderExtent.height},
                     .materialIndex = entry.materialIndex,

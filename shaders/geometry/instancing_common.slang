@@ -13,6 +13,14 @@ public float4 ComputeInstanceWorldBounds(Primitive prim, Model model)
     return float4(worldCenter, worldRadius);
 }
 
+public float4 InstanceCullBounds(Instance inst, Primitive prim, Model model, DeformedGeometry* deformTable)
+{
+    if (inst.deformIndex != DEFORM_INDEX_NONE) {
+        return deformTable[inst.deformIndex].boundingSphere;
+    }
+    return ComputeInstanceWorldBounds(prim, model);
+}
+
 public float4 ComputeMeshletWorldBounds(Meshlet mlet, Model model)
 {
     float3x3 axes = transpose((float3x3)model.modelMatrix);

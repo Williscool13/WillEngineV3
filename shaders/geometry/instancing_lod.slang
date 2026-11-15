@@ -31,7 +31,7 @@ void ComputeInstanceLOD(uniform InstanceLODPushConstant pc, uint3 dtid : SV_Disp
         if (inst.primitiveIndex != DEAD_SLOT_PRIMITIVE_INDEX) {
             Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
             Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
-            float4 worldBounds = ComputeInstanceWorldBounds(prim, model);
+            float4 worldBounds = InstanceCullBounds(inst, prim, model, pc.deformTable);
 
             bFrustumCulled = (pc.cullFlags & CULL_FLAG_INSTANCE_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
             bContributionCulled = !bFrustumCulled && (pc.cullFlags & CULL_FLAG_INSTANCE_CONTRIBUTION) != 0u && IsContributionCulled(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].proj[1][1], pc.sceneData[pc.sceneDataIndex].mainRenderTargetSize.y, CONTRIBUTION_CULL_INSTANCE_MIN_PIXELS);
@@ -89,14 +89,20 @@ void ComputeInstanceLODOcclusion(uniform InstanceLODOcclusionPushConstant pc, ui
         if (inst.primitiveIndex != DEAD_SLOT_PRIMITIVE_INDEX) {
             Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
             Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
-            float4 worldBounds = ComputeInstanceWorldBounds(prim, model);
+            float4 worldBounds = InstanceCullBounds(inst, prim, model, pc.deformTable);
 
             bool bFrustumCulled = (pc.cullFlags & CULL_FLAG_INSTANCE_FRUSTUM) != 0u && !IsSphereInFrustum(pc.sceneData[pc.sceneDataIndex].frustum, worldBounds);
             bool bContributionCulled = !bFrustumCulled && (pc.cullFlags & CULL_FLAG_INSTANCE_CONTRIBUTION) != 0u && IsContributionCulled(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].proj[1][1], pc.sceneData[pc.sceneDataIndex].mainRenderTargetSize.y, CONTRIBUTION_CULL_INSTANCE_MIN_PIXELS);
             if (!bFrustumCulled && !bContributionCulled) {
                 lod = SelectInstanceLOD(worldBounds, pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz, pc.sceneData[pc.sceneDataIndex].lodScreenSizeScale, pc.lodBias);
-                float4x4 mvp = mul(pc.sceneData[pc.sceneDataIndex].viewProj, model.modelMatrix);
-                bOccluded = IsOccludedHiZBox(prim.boundingBoxMin, prim.boundingBoxMax, mvp, pc.hizIndex, pc.hizMipCount, pc.hizExtent);
+                if (IsDeformed(inst)) {
+                    DeformedGeometry deformed = pc.deformTable[inst.deformIndex];
+                    bOccluded = IsOccludedHiZBox(deformed.boundingBoxMin, deformed.boundingBoxMax, pc.sceneData[pc.sceneDataIndex].viewProj, pc.hizIndex, pc.hizMipCount, pc.hizExtent);
+                }
+                else {
+                    float4x4 mvp = mul(pc.sceneData[pc.sceneDataIndex].viewProj, model.modelMatrix);
+                    bOccluded = IsOccludedHiZBox(prim.boundingBoxMin, prim.boundingBoxMax, mvp, pc.hizIndex, pc.hizMipCount, pc.hizExtent);
+                }
                 if (!bOccluded) {
                     InterlockedOr(pc.visBits[instanceID >> 5], 1u << (instanceID & 31u));
                     // Phase-1 count read before the overwrite below: count > 0 means it was already drawn

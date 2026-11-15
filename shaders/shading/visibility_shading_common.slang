@@ -191,6 +191,8 @@ public ReconstructedShadingData ReconstructShadingInputs(
     uint32_t* meshletTrianglesBuffer,
     VertexPosition* vertexPositionBuffer,
     VertexAttribute* vertexAttributeBuffer,
+    DeformedGeometry* deformTable,
+    DeformedVertex* deformVertices,
     SceneData* sceneData
 )
 {
@@ -235,6 +237,28 @@ public ReconstructedShadingData ReconstructShadingInputs(
     float3 objPos0 = DecodePosition(vertexPosition0, result.primitive.boundingBoxMin, extent);
     float3 objPos1 = DecodePosition(vertexPosition1, result.primitive.boundingBoxMin, extent);
     float3 objPos2 = DecodePosition(vertexPosition2, result.primitive.boundingBoxMin, extent);
+    float3 prevObjPos0 = objPos0;
+    float3 prevObjPos1 = objPos1;
+    float3 prevObjPos2 = objPos2;
+
+    if (IsDeformed(result.instance)) {
+        DeformedGeometry deformed = deformTable[result.instance.deformIndex];
+        DeformedVertex deformed0 = LoadDeformedVertex(deformVertices, deformed.vertexDelta, meshlet.vertexOffset + v0i);
+        DeformedVertex deformed1 = LoadDeformedVertex(deformVertices, deformed.vertexDelta, meshlet.vertexOffset + v1i);
+        DeformedVertex deformed2 = LoadDeformedVertex(deformVertices, deformed.vertexDelta, meshlet.vertexOffset + v2i);
+        objPos0 = DeformedPosition(deformed0);
+        objPos1 = DeformedPosition(deformed1);
+        objPos2 = DeformedPosition(deformed2);
+        vertexAttribute0 = DeformedAttribute(vertexAttribute0, deformed0);
+        vertexAttribute1 = DeformedAttribute(vertexAttribute1, deformed1);
+        vertexAttribute2 = DeformedAttribute(vertexAttribute2, deformed2);
+        prevObjPos0 = DeformedPosition(LoadDeformedVertex(deformVertices, deformed.prevVertexDelta, meshlet.vertexOffset + v0i));
+        prevObjPos1 = DeformedPosition(LoadDeformedVertex(deformVertices, deformed.prevVertexDelta, meshlet.vertexOffset + v1i));
+        prevObjPos2 = DeformedPosition(LoadDeformedVertex(deformVertices, deformed.prevVertexDelta, meshlet.vertexOffset + v2i));
+        float4x4 identity = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+        result.model.modelMatrix = identity;
+        result.model.prevModelMatrix = identity;
+    }
 
     float4x4 mvp = mul(sceneData->viewProj, result.model.modelMatrix);
     float4 clip0 = mul(mvp, float4(objPos0, 1.0));
@@ -271,7 +295,8 @@ public ReconstructedShadingData ReconstructShadingInputs(
     result.shadingInputs.normalOS = normalize(bary.x * DecodeNormal(vertexAttribute0) + bary.y * DecodeNormal(vertexAttribute1) + bary.z * DecodeNormal(vertexAttribute2));
 
     float4 currClip = mul(sceneData->viewProj, mul(result.model.modelMatrix, float4(result.shadingInputs.objPos, 1.0)));
-    float4 prevClip = mul(sceneData->prevViewProj, mul(result.model.prevModelMatrix, float4(result.shadingInputs.objPos, 1.0)));
+    float3 prevObjPos = bary.x * prevObjPos0 + bary.y * prevObjPos1 + bary.z * prevObjPos2;
+    float4 prevClip = mul(sceneData->prevViewProj, mul(result.model.prevModelMatrix, float4(prevObjPos, 1.0)));
     float2 currNDC = currClip.xy / currClip.w;
     float2 prevNDC = prevClip.xy / prevClip.w;
     result.shadingInputs.velocity = (prevNDC - currNDC) - sceneData->jitter + sceneData->prevJitter;

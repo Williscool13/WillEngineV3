@@ -25,7 +25,7 @@ void ComputeTLASInstances(uniform TLASInstancePushConstant pc, uint3 dtid : SV_D
     entry.sbtOffsetAndFlags = 0;
     entry.accelerationStructureReference = 0;
 
-    if (inst.blasDeviceAddress != 0) {
+    if (inst.blasDeviceAddress != 0 && !IsDeformed(inst)) {
         float4x4 m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
         entry.transformRow0 = m[0];
         entry.transformRow1 = m[1];

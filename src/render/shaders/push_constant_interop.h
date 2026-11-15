@@ -162,6 +162,7 @@ SHADER_PUBLIC struct InstanceLODPushConstant
     SHADER_PUBLIC SHADER_PTR(InstanceMeshletOffsetPrefixSum) instanceMeshletOffsets;
     // [0] frustum, [1] contribution (readback culledInstanceFrustum base)
     SHADER_PUBLIC SHADER_PTR(uint) cullStats;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
 
     SHADER_PUBLIC uint32_t instanceCount;
     SHADER_PUBLIC uint32_t sceneDataIndex;
@@ -178,6 +179,7 @@ SHADER_PUBLIC struct InstanceLODOcclusionPushConstant
     SHADER_PUBLIC SHADER_PTR(uint) visBits;
     SHADER_PUBLIC SHADER_PTR(InstanceMeshletOffsetPrefixSum) instanceMeshletOffsets;
     SHADER_PUBLIC SHADER_PTR(uint) occludedCounter;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC uint2 hizExtent;
     SHADER_PUBLIC uint32_t instanceCount;
     SHADER_PUBLIC uint32_t sceneDataIndex;
@@ -357,6 +359,8 @@ SHADER_PUBLIC struct VisibilityBufferAccumulatePushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(CompactedMeshlet) visibleMeshlets;
     SHADER_PUBLIC SHADER_PTR(InstancingCompactedMeshletDispatchIndirect) compactedDispatchBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
+    SHADER_PUBLIC SHADER_PTR(DeformedVertex) deformVertices;
     SHADER_PUBLIC uint32_t drawRegion; // MESHLET_REGION_*
 };
 
@@ -410,6 +414,8 @@ SHADER_PUBLIC struct VisibilityShadingPushConstant
     SHADER_PUBLIC SHADER_PTR(Model) modelBuffer;
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(uint32_t) tileListBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
+    SHADER_PUBLIC SHADER_PTR(DeformedVertex) deformVertices;
     SHADER_PUBLIC uint32_t tileCapacity;
     uint32_t pad0;
     SHADER_PUBLIC uint2 extents;
@@ -2542,6 +2548,7 @@ SHADER_PUBLIC struct ShadowInstanceCullPushConstant
     SHADER_PUBLIC SHADER_PTR(Model) modelBuffer;
     SHADER_PUBLIC SHADER_PTR(Instance) instanceBuffer;
     SHADER_PUBLIC SHADER_PTR(InstanceMeshletOffsetPrefixSum) instanceMeshletOffsets;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC uint32_t instanceCount;
     SHADER_PUBLIC uint32_t viewCount;
     SHADER_PUBLIC uint32_t sceneDataIndex;
@@ -2581,6 +2588,8 @@ SHADER_PUBLIC struct ShadowDepthPushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(CompactedMeshlet) visibleMeshlets;
     SHADER_PUBLIC SHADER_PTR(InstancingCompactedMeshletDispatchIndirect) compactedDispatchBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
+    SHADER_PUBLIC SHADER_PTR(DeformedVertex) deformVertices;
     SHADER_PUBLIC uint32_t drawRegion;
 };
 

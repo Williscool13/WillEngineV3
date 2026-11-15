@@ -42,7 +42,7 @@ void ComputeShadowInstanceCull(uniform ShadowInstanceCullPushConstant pc, uint3 
     if (inst.primitiveIndex != DEAD_SLOT_PRIMITIVE_INDEX && (inst.flags & pc.requiredInstanceFlags) == pc.requiredInstanceFlags && (inst.flags & view.excludedInstanceFlags) == 0u) {
         Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
         Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
-        float4 worldBounds = ComputeInstanceWorldBounds(prim, model);
+        float4 worldBounds = InstanceCullBounds(inst, prim, model, pc.deformTable);
         bool bVisible = IsSphereInFrustum(view.frustum, worldBounds) && 2.0 * worldBounds.w >= ShadowTexelSize(view, worldBounds.xyz);
         if (bVisible) {
             // Perspective views pick LOD from the light so a cached map stays valid as the camera moves.
@@ -102,10 +102,12 @@ void ComputeShadowExpandMeshlets(uniform ShadowExpandMeshletsPushConstant pc, ui
     float4 worldBounds = ComputeMeshletWorldBounds(mlet, model);
     ShadowViewGPU view = pc.views[viewIndex];
 
-    bool bConeCulled = !bTwoSided && !IsShadowConeFrontFacing(view, mlet, worldBounds, model);
-    bool bVisible = !bConeCulled && IsSphereInFrustum(view.frustum, worldBounds) && 2.0 * worldBounds.w >= ShadowTexelSize(view, worldBounds.xyz) && alphaMode != MATERIAL_ALPHA_BLEND;
+    bool bDeformed = IsDeformed(inst);
+    bool bConeCulled = !bDeformed && !bTwoSided && !IsShadowConeFrontFacing(view, mlet, worldBounds, model);
+    bool bMeshletVisible = bDeformed || (IsSphereInFrustum(view.frustum, worldBounds) && 2.0 * worldBounds.w >= ShadowTexelSize(view, worldBounds.xyz));
+    bool bVisible = !bConeCulled && bMeshletVisible && alphaMode != MATERIAL_ALPHA_BLEND;
     bool bCutout = alphaMode == MATERIAL_ALPHA_CUTOUT && (inst.flags & INSTANCE_FLAG_ALPHA_CUTOUT) != 0u;
-    uint region = (bCutout ? MESHLET_REGION_CUTOUT : MESHLET_REGION_OPAQUE) | (bTwoSided ? 1u : 0u);
+    uint region = (bDeformed ? MESHLET_REGION_DEFORMED : 0u) | (bCutout ? MESHLET_REGION_CUTOUT : MESHLET_REGION_OPAQUE) | (bTwoSided ? 1u : 0u);
 
     uint packedInstanceIndex = (instanceIndex & MESHLET_INSTANCE_MASK) | (region << MESHLET_REGION_SHIFT) | (bVisible ? 0x80000000 : 0);
     uint packedLocalMeshlet = (meshletIndexWithinLOD & SHADOW_MESHLET_MASK) | (viewIndex << SHADOW_VIEW_SHIFT) | (lod << SHADOW_LOD_SHIFT);

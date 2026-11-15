@@ -31,6 +31,8 @@ struct ShadowDepthDesc
     StringID atlasName;
     StringID opaquePipeline;
     StringID cutoutPipeline;
+    StringID deformedPipeline;
+    StringID deformedCutoutPipeline;
     glm::uvec2 atlasExtent;
     float slopeBias;
     size_t readbackOffset;
@@ -85,6 +87,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
     instanceCull.ReadBuffer(scene.primitives);
     instanceCull.ReadBuffer(scene.models);
     instanceCull.ReadBuffer(scene.instances);
+    instanceCull.ReadBuffer(scene.deformTable);
     instanceCull.WriteBuffer(instanceMeshletOffsets);
     instanceCull.Execute([&scene, pipelineManager, views, instanceMeshletOffsets, instanceCount, viewCount, elementCount, sceneIndex, lodBias, requiredFlags = desc.requiredInstanceFlags](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("shadow_instance_cull"_sid);
@@ -95,6 +98,7 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
             .modelBuffer = graph.GetBufferAddress(scene.models),
             .instanceBuffer = graph.GetBufferAddress(scene.instances),
             .instanceMeshletOffsets = graph.GetBufferAddress(instanceMeshletOffsets),
+            .deformTable = graph.GetBufferAddress(scene.deformTable),
             .instanceCount = instanceCount,
             .viewCount = viewCount,
             .sceneDataIndex = sceneIndex,
@@ -156,10 +160,12 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
     draw.ReadBuffer(scene.meshletTriangles);
     draw.ReadBuffer(scene.vertexPositions);
     draw.ReadBuffer(scene.vertexAttributes);
+    draw.ReadBuffer(scene.deformTable);
+    draw.ReadBuffer(scene.deformVertices);
     draw.ReadBuffer(visibleMeshlets);
     draw.ReadIndirectBuffer(compactedMeshletDispatchArgs);
     draw.Execute([&scene, pipelineManager, views, atlas, atlasExtent, visibleMeshlets, compactedMeshletDispatchArgs, slopeBias = desc.slopeBias, opaquePipeline = desc.opaquePipeline,
-            cutoutPipeline = desc.cutoutPipeline, clearTiles = desc.clearTiles, tileViews = desc.tileViews](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+            cutoutPipeline = desc.cutoutPipeline, deformedPipeline = desc.deformedPipeline, deformedCutoutPipeline = desc.deformedCutoutPipeline, clearTiles = desc.clearTiles, tileViews = desc.tileViews](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         const VkViewport viewport = VkHelpers::GenerateViewport(atlasExtent.x, atlasExtent.y);
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         const VkRect2D scissor = VkHelpers::GenerateScissor(atlasExtent.x, atlasExtent.y);
@@ -198,6 +204,8 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .visibleMeshlets = graph.GetBufferAddress(visibleMeshlets),
             .compactedDispatchBuffer = graph.GetBufferAddress(compactedMeshletDispatchArgs),
+            .deformTable = graph.GetBufferAddress(scene.deformTable),
+            .deformVertices = graph.GetBufferAddress(scene.deformVertices),
         };
 
         const PipelineEntry* regionPipelines[MESHLET_REGION_COUNT] = {
@@ -205,10 +213,10 @@ static RDGTexture SetupShadowViewDepth(RenderGraph& graph,
             pipelineManager->GetPipelineEntry(opaquePipeline),
             pipelineManager->GetPipelineEntry(cutoutPipeline),
             pipelineManager->GetPipelineEntry(cutoutPipeline),
-            pipelineManager->GetPipelineEntry(opaquePipeline),
-            pipelineManager->GetPipelineEntry(opaquePipeline),
-            pipelineManager->GetPipelineEntry(cutoutPipeline),
-            pipelineManager->GetPipelineEntry(cutoutPipeline),
+            pipelineManager->GetPipelineEntry(deformedPipeline),
+            pipelineManager->GetPipelineEntry(deformedPipeline),
+            pipelineManager->GetPipelineEntry(deformedCutoutPipeline),
+            pipelineManager->GetPipelineEntry(deformedCutoutPipeline),
         };
         for (uint32_t region = 0; region < MESHLET_REGION_COUNT; region++) {
             const PipelineEntry* entry = regionPipelines[region];
@@ -246,6 +254,8 @@ RDGTexture SetupCSMDepth(RenderGraph& graph,
         .atlasName = "csm_atlas"_sid,
         .opaquePipeline = "csm_depth"_sid,
         .cutoutPipeline = "csm_depth_cutout"_sid,
+        .deformedPipeline = "csm_depth_deformed"_sid,
+        .deformedCutoutPipeline = "csm_depth_cutout_deformed"_sid,
         .atlasExtent = CSMAtlasExtent(cascadeCount, static_cast<uint32_t>(viewFamily.settings.csm.resolution)),
         .slopeBias = viewFamily.settings.csm.slopeBias,
         .readbackOffset = offsetof(ReadbackStruct, shadowMeshletCount),
@@ -287,6 +297,8 @@ RDGTexture SetupLocalShadowDepth(RenderGraph& graph,
         .atlasName = ATLAS_NAME,
         .opaquePipeline = "local_shadow_depth"_sid,
         .cutoutPipeline = "local_shadow_depth_cutout"_sid,
+        .deformedPipeline = "local_shadow_depth_deformed"_sid,
+        .deformedCutoutPipeline = "local_shadow_depth_cutout_deformed"_sid,
         .atlasExtent = atlasExtent,
         .slopeBias = viewFamily.settings.localShadows.slopeBias,
         .readbackOffset = offsetof(ReadbackStruct, localShadowMeshletCount),
@@ -330,6 +342,8 @@ void SetupShadowBake(RenderGraph& graph,
         .atlasName = "shadow_bake_depth"_sid,
         .opaquePipeline = "local_shadow_depth"_sid,
         .cutoutPipeline = "local_shadow_depth_cutout"_sid,
+        .deformedPipeline = "local_shadow_depth_deformed"_sid,
+        .deformedCutoutPipeline = "local_shadow_depth_cutout_deformed"_sid,
         .atlasExtent = {resolution, resolution},
         .slopeBias = slopeBias,
         .readbackOffset = offsetof(ReadbackStruct, localShadowMeshletCount),
