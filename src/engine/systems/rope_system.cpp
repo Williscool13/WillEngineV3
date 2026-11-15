@@ -82,9 +82,42 @@ static float PolylineLength(const RopePoints& points)
     return total;
 }
 
+static bool CatenaryPoints(const Vec3& a, const Vec3& b, float length, uint32_t count, RopePoints& points)
+{
+    const Vec3 level{b.x - a.x, 0.0f, b.z - a.z};
+    const double h = glm::length(level);
+    const double v = b.y - a.y;
+    const double l = length;
+    if (h < 1e-3 || l * l - v * v <= h * h * (1.0 + 1e-6)) { return false; }
+    const double ratio = std::sqrt(l * l - v * v) / h;
+    double low = 1e-6;
+    double high = 50.0;
+    for (int i = 0; i < 64; ++i) {
+        const double mid = 0.5 * (low + high);
+        (std::sinh(mid) / mid < ratio ? low : high) = mid;
+    }
+    const double c = h / (2.0 * high);
+    const double x0 = 0.5 * h - c * std::atanh(v / l);
+    const double s0 = std::sinh(-x0 / c);
+    const double y0 = std::cosh(-x0 / c);
+    const Vec3 across = level / static_cast<float>(h);
+    points.Clear();
+    points.PushBack(a);
+    for (uint32_t i = 1; i < count; ++i) {
+        const double s = l * static_cast<double>(i) / static_cast<double>(count);
+        const double x = x0 + c * std::asinh(s / c + s0);
+        const double y = c * (std::cosh((x - x0) / c) - y0);
+        points.PushBack(a + across * static_cast<float>(x) + Vec3(0.0f, static_cast<float>(y), 0.0f));
+    }
+    points.PushBack(b);
+    return true;
+}
+
 static RopePoints SagPoints(const Vec3& a, const Vec3& b, float length, uint32_t count)
 {
     if (length <= glm::length(b - a) || count < 2) { return SampleSag(a, b, 0.0f, count); }
+    RopePoints catenary;
+    if (CatenaryPoints(a, b, length, count, catenary)) { return catenary; }
     float low = 0.0f;
     float high = length;
     for (int i = 0; i < 24; ++i) {
@@ -367,6 +400,7 @@ static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComp
         .mass = rope.mass,
         .maxBend = rope.bendRadius > 0.0f ? 2.0f * std::atan(length / static_cast<float>(count) / (2.0f * rope.bendRadius)) : 0.0f,
         .layer = rope.layer,
+        .bAwake = false,
     };
     if (!physics.CreateRope(desc, Core::Span<Physics::BodyHandle>(links, count), Core::Span<Physics::ConstraintHandle>(joints, count + 1))) { return false; }
 
@@ -422,6 +456,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
             physics.DestroyConstraint(run.joints[cut]);
             run.joints[cut] = Physics::ConstraintHandle::INVALID;
         }
+        for (const Physics::BodyHandle link : run.links) { physics.Activate(link); }
     }
 
     bMoved |= AllocateSections(registry, entity, rope, run);

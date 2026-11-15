@@ -108,6 +108,7 @@ struct RopeDesc
     float mass{1.0f};
     float maxBend{0.0f};
     uint16_t layer{Layers::MOVING};
+    bool bAwake{true};
 };
 
 class PhysicsWorld
@@ -143,6 +144,7 @@ public:
     Vec3 GetAngularVelocity(BodyHandle body) const;
     BodyState GetBodyState(BodyHandle body) const;
     bool IsAwake(BodyHandle body) const;
+    void Activate(BodyHandle body) const;
     uint32_t GetAwakeBodyCount() const;
     BodyCounts GetBodyCounts() const;
     /** Const: Jolt's locking body interface makes body mutators safe to call concurrently. */

@@ -222,7 +222,7 @@ void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const 
 #endif
 }
 
-ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint, bool bDebugDraw)
+ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint, bool bDebugDraw, bool bActivate)
 {
     const ConstraintHandle handle = constraintHandles.Add();
     if (!handle.IsValid()) {
@@ -232,7 +232,7 @@ ConstraintHandle JoltWorld::AddConstraint(JPH::TwoBodyConstraint* constraint, bo
     }
     constraints[handle.index] = {constraint, handle, bDebugDraw};
     physicsSystem.AddConstraint(constraint);
-    physicsSystem.GetBodyInterface().ActivateConstraint(constraint);
+    if (bActivate) { physicsSystem.GetBodyInterface().ActivateConstraint(constraint); }
     return handle;
 }
 
@@ -363,6 +363,11 @@ BodyState PhysicsWorld::GetBodyState(BodyHandle body) const
 bool PhysicsWorld::IsAwake(BodyHandle body) const
 {
     return jolt->GetBodyInterface().IsActive(ToJolt(body));
+}
+
+void PhysicsWorld::Activate(BodyHandle body) const
+{
+    jolt->GetBodyInterface().ActivateBody(ToJolt(body));
 }
 
 uint32_t PhysicsWorld::GetAwakeBodyCount() const
@@ -526,6 +531,7 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
 {
     constexpr uint32_t VELOCITY_STEPS = 16;
     constexpr uint32_t POSITION_STEPS = 6;
+    constexpr float MAX_TWIST = 0.1f;
     if (desc.points.Size() < 2) { return false; }
     const size_t count = desc.points.Size() - 1;
     if (links.Size() < count || joints.Size() < count + 1) { return false; }
@@ -547,7 +553,7 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
         settings.mLinearDamping = 0.1f;
         settings.mAngularDamping = 0.5f;
         settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
-        const JPH::BodyID body = bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
+        const JPH::BodyID body = bodies.CreateAndAddBody(settings, desc.bAwake ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         if (body.IsInvalid()) {
             DestroyLinks(*jolt, links, i);
             return false;
@@ -557,7 +563,7 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
 
     for (size_t i = 0; i <= count; ++i) {
         JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
-        if (i > 0 && i < count && desc.maxBend > 0.0f) {
+        if (i > 0 && i < count) {
             const Vec3 in = axis(i - 1);
             const Vec3 out = axis(i);
             const Vec3 plane = glm::normalize(glm::cross(in, std::abs(in.y) < 0.9f ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f)));
@@ -567,9 +573,9 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
             swing->mPlaneAxis1 = ToJolt(glm::rotation(in, out) * plane);
             swing->mTwistAxis2 = ToJolt(in);
             swing->mPlaneAxis2 = ToJolt(plane);
-            swing->mNormalHalfConeAngle = swing->mPlaneHalfConeAngle = std::min(desc.maxBend, JPH::JPH_PI);
-            swing->mTwistMinAngle = -JPH::JPH_PI;
-            swing->mTwistMaxAngle = JPH::JPH_PI;
+            swing->mNormalHalfConeAngle = swing->mPlaneHalfConeAngle = desc.maxBend > 0.0f ? std::min(desc.maxBend, JPH::JPH_PI) : JPH::JPH_PI;
+            swing->mTwistMinAngle = -MAX_TWIST;
+            swing->mTwistMaxAngle = MAX_TWIST;
             settings = swing;
         }
         else {
@@ -582,7 +588,7 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
         const JPH::BodyID link = ToJolt(links[std::min(i, count - 1)]);
         const BodyHandle other = i == 0 ? desc.bodyA : i == count ? desc.bodyB : links[i - 1];
         JPH::TwoBodyConstraint* constraint = bodies.CreateConstraint(settings, link, other.IsValid() ? ToJolt(other) : JPH::BodyID{});
-        joints[i] = constraint ? jolt->AddConstraint(constraint, false) : ConstraintHandle::INVALID;
+        joints[i] = constraint ? jolt->AddConstraint(constraint, false, desc.bAwake) : ConstraintHandle::INVALID;
         if (!joints[i].IsValid()) {
             DestroyLinks(*jolt, links, count);
             return false;
