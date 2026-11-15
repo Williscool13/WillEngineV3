@@ -12,9 +12,6 @@ namespace Engine::Component
 void RopeRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
     const auto& run = registry.Get<RopeRuntime>(entity);
-    for (const entt::entity segment : run.segments) {
-        registry.PushCommand({.type = CommandType::DestroyEntity, .entity = segment});
-    }
     for (const Physics::BodyHandle link : run.links) {
         registry.PushCommand({.type = CommandType::BodyDestroy, .payload = {.bodyId = link.value}});
     }
@@ -23,6 +20,9 @@ void RopeRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* sta
         if (!run.templates[i].IsValid() && !run.instances[i].IsValid() && !model.IsValid()) { continue; }
         registry.PushCommand({.type = CommandType::MeshRelease,
                               .payload = {.meshRelease = {run.instances[i].offset, run.instances[i].count, model.offset, model.count, run.templates[i], Assets::StaticModelHandle::INVALID}}});
+    }
+    if (run.pendingTemplate.IsValid()) {
+        registry.PushCommand({.type = CommandType::MeshRelease, .payload = {.meshRelease = {0, 0, 0, 0, run.pendingTemplate, Assets::StaticModelHandle::INVALID}}});
     }
     for (const uint32_t slot : run.deformSlots) {
         if (slot != ~0u) { registry.PushCommand({.type = CommandType::DeformSlotFree, .payload = {.deformSlot = slot}}); }

@@ -26,9 +26,7 @@ struct RopeComponent
 {
     static constexpr const char* COMPONENT_NAME = "RopeComponent";
     static constexpr uint32_t MAX_LINKS = 64;
-    static constexpr uint32_t MAX_PIECES = 256;
 
-    Assets::ModelID segmentModel{};
     Assets::MaterialID material{};
     float radius{0.05f};
     int32_t sides{16};
@@ -40,7 +38,6 @@ struct RopeComponent
     uint16_t layer{Physics::Layers::MOVING};
 
     WILL_REFLECT(RopeComponent,
-        WILL_FIELD(segmentModel),
         WILL_FIELD(material),
         WILL_FIELD(radius, .min = 0.001f, .speed = 0.005f),
         WILL_FIELD(sides, .min = 4, .max = 16),
@@ -56,19 +53,20 @@ struct RopeRuntime
 {
     static constexpr const char* COMPONENT_NAME = "RopeRuntime";
 
-    Core::InlineVector<entt::entity, RopeComponent::MAX_PIECES> segments;
     Core::InlineVector<Physics::BodyHandle, RopeComponent::MAX_LINKS> links;
     Core::InlineVector<Physics::ConstraintHandle, RopeComponent::MAX_LINKS + 1> joints;
     Core::InlineVector<float, RopeComponent::MAX_LINKS> linkLengths;
     Physics::BodyHandle pinnedA;
     Physics::BodyHandle pinnedB;
     Assets::StaticModelHandle templates[3]{};
+    Assets::StaticModelHandle pendingTemplate{};
     uint32_t deformSlots[3]{~0u, ~0u, ~0u};
     Core::RangeAllocator::Range instances[3]{};
     Core::RangeAllocator::Range modelRange{};
     Vec3 lastA{0.0f};
     Vec3 lastB{0.0f};
     float lastLength{-1.0f};
+    float lastRadius{-1.0f};
     bool bCut{false};
     bool bChainFailed{false};
 

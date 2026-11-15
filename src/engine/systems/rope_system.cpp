@@ -20,7 +20,6 @@
 #include "engine/components/render_components.h"
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/rope_component.h"
-#include "engine/components/render/static_mesh_component.h"
 #include "engine/material_manager.h"
 #include "engine/resources/light/tri_light_store.h"
 #include "engine/resources/model/deform_store.h"
@@ -34,7 +33,6 @@
 namespace Engine
 {
 static constexpr Vec3 UP{0.0f, 1.0f, 0.0f};
-static constexpr uint32_t CURVE_STEPS = 8;
 
 using RopePoints = Core::InlineVector<Vec3, Component::RopeComponent::MAX_LINKS + 1>;
 
@@ -96,85 +94,6 @@ static RopePoints SagPoints(const Vec3& a, const Vec3& b, float length, uint32_t
     return SampleSag(a, b, high, count);
 }
 
-static void ResizeSegments(SystemRegistry& registry, entt::entity rope, const Component::RopeComponent& component, Component::RopeRuntime& run, uint32_t count)
-{
-    while (run.segments.Size() > count) {
-        registry.PushCommand({.type = CommandType::DestroyEntity, .entity = run.segments.Back()});
-        run.segments.PopBack();
-    }
-    const auto* stable = registry.TryGet<Component::StableIdComponent>(rope);
-    while (run.segments.Size() < count) {
-        const entt::entity segment = registry.Create();
-        registry.Add<Component::DoNotSerializeTag>(segment);
-        registry.Add<Component::TransformComponent>(segment);
-        registry.GetMut<Component::TransformComponent>(segment).mobility = Component::Mobility::Movable;
-        if (stable) { registry.Add<Component::StableIdProxyRuntime>(segment, Component::StableIdProxyRuntime{.id = stable->id}); }
-        registry.Add<Component::StaticMeshComponent>(segment, Component::StaticMeshComponent{.modelId = component.segmentModel});
-        run.segments.PushBack(segment);
-    }
-}
-
-static void PlaceSegment(SystemRegistry& registry, entt::entity segment, const Vec3& start, const Vec3& end, const Quat& rotation, float radius)
-{
-    if (!registry.Valid(segment)) { return; }
-    auto& transform = registry.GetMut<Component::TransformComponent>(segment);
-    transform.translation = start;
-    transform.rotation = rotation;
-    transform.scale = Vec3(radius, glm::length(end - start), radius);
-    registry.Set<Component::DirtyTransformRequest>(segment);
-}
-
-static uint32_t PlaceCurve(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t first, const RopePoints& points,
-                           Quat frame)
-{
-    const int spans = static_cast<int>(points.Size()) - 1;
-    if (spans < 1 || first >= Component::RopeComponent::MAX_PIECES) { return 0; }
-    const auto control = [&](int k) {
-        if (k < 0) { return 2.0f * points[0] - points[1]; }
-        if (k > spans) { return 2.0f * points[spans] - points[spans - 1]; }
-        return points[k];
-    };
-
-    Vec3 fine[Component::RopeComponent::MAX_LINKS * CURVE_STEPS + 1];
-    float arc[Component::RopeComponent::MAX_LINKS * CURVE_STEPS + 1];
-    uint32_t fineCount = 1;
-    fine[0] = points[0];
-    arc[0] = 0.0f;
-    for (int i = 0; i < spans; ++i) {
-        const Vec3 p0 = control(i - 1);
-        const Vec3 p1 = control(i);
-        const Vec3 p2 = control(i + 1);
-        const Vec3 p3 = control(i + 2);
-        for (uint32_t s = 1; s <= CURVE_STEPS; ++s) {
-            const float t = static_cast<float>(s) / CURVE_STEPS;
-            const Vec3 p = 0.5f * (2.0f * p1 + (p2 - p0) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * (t * t) + (3.0f * p1 - p0 - 3.0f * p2 + p3) * (t * t * t));
-            arc[fineCount] = arc[fineCount - 1] + glm::length(p - fine[fineCount - 1]);
-            fine[fineCount++] = p;
-        }
-    }
-
-    const float total = arc[fineCount - 1];
-    const uint32_t count = glm::clamp(static_cast<uint32_t>(std::lround(total / glm::max(2.0f * rope.radius, 0.01f))), 1u, Component::RopeComponent::MAX_PIECES - first);
-    if (run.segments.Size() < first + count) { ResizeSegments(registry, entity, rope, run, first + count); }
-
-    Vec3 start = fine[0];
-    Vec3 previous = frame * UP;
-    uint32_t j = 0;
-    for (uint32_t k = 1; k <= count; ++k) {
-        const float target = total * static_cast<float>(k) / static_cast<float>(count);
-        while (j < fineCount - 2 && arc[j + 1] < target) { ++j; }
-        const float span = arc[j + 1] - arc[j];
-        const Vec3 end = glm::mix(fine[j], fine[j + 1], span > 1e-6f ? glm::clamp((target - arc[j]) / span, 0.0f, 1.0f) : 0.0f);
-        const float pieceLength = glm::length(end - start);
-        const Vec3 direction = pieceLength > 1e-5f ? (end - start) / pieceLength : previous;
-        frame = glm::normalize(glm::rotation(previous, direction) * frame);
-        previous = direction;
-        PlaceSegment(registry, run.segments[first + k - 1], start, end, frame, rope.radius);
-        start = end;
-    }
-    return count;
-}
-
 static Vec3 JointTangent(const RopePoints& points, uint32_t i, const Vec3& fallback)
 {
     const auto direction = [](const Vec3& d) {
@@ -223,33 +142,9 @@ static void PushPose(SystemRegistry& registry, const Component::RopeComponent& r
     }
 }
 
-static void PlacePreview(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Vec3& a, const Vec3& b,
-                         float length)
-{
-    if (!run.segments.IsEmpty() && a == run.lastA && b == run.lastB && length == run.lastLength) { return; }
-    run.lastA = a;
-    run.lastB = b;
-    run.lastLength = length;
-
-    const RopePoints points = SagPoints(a, b, length, LinkCount(rope, length));
-    const Vec3 span = points[1] - points[0];
-    const Quat frame = glm::length(span) > 1e-5f ? glm::rotation(UP, glm::normalize(span)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    ResizeSegments(registry, entity, rope, run, PlaceCurve(registry, entity, rope, run, 0, points, frame));
-}
-
 static uint32_t CutJoint(const Component::RopeComponent& rope, uint32_t count)
 {
     return glm::clamp(static_cast<uint32_t>(std::lround(rope.cutAt * static_cast<float>(count))), 1u, count - 1);
-}
-
-static void RequestTemplates(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t count)
-{
-    const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
-    const uint32_t linkCounts[3]{count, cut, count - cut};
-    for (uint32_t i = 0; i < (count > 1 ? 3u : 1u); ++i) {
-        if (run.templates[i].IsValid()) { continue; }
-        run.templates[i] = registry.Assets().LoadProceduralModel(Assets::TubeParams{.linkCount = static_cast<int32_t>(linkCounts[i]), .sides = rope.sides, .ringsPerLink = rope.ringsPerLink}.Normalized());
-    }
 }
 
 static bool IsSplit(const Component::RopeComponent& rope, const Component::RopeRuntime& run)
@@ -258,13 +153,98 @@ static bool IsSplit(const Component::RopeComponent& rope, const Component::RopeR
     return run.bCut && count > 1 && !run.joints[CutJoint(rope, count)].IsValid();
 }
 
-static void ReleaseSection(SystemRegistry& registry, Component::RopeRuntime& run, uint32_t section)
+static Assets::MaterialID RopeMaterial(const MaterialManager& materials, const Component::RopeComponent& rope)
+{
+    return materials.DoesMutableMaterialExist(rope.material) ? rope.material : materials.GetDefaultMaterialID();
+}
+
+static void ReleaseInstance(SystemRegistry& registry, Component::RopeRuntime& run, uint32_t section)
 {
     registry.ServiceMut<InstanceStore>().ReleaseAndFree(&registry.ServiceMut<MaterialManager>(), &registry.ServiceMut<TriLightStore>(), run.instances[section]);
+}
+
+static void ReleaseSection(SystemRegistry& registry, Component::RopeRuntime& run, uint32_t section)
+{
+    ReleaseInstance(registry, run, section);
     registry.ServiceMut<DeformStore>().Free(run.deformSlots[section]);
 }
 
-static void CreateSectionInstance(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t section, Assets::StaticModel* model)
+static void ReleaseTemplate(SystemRegistry& registry, Component::RopeRuntime& run, uint32_t section)
+{
+    ReleaseSection(registry, run, section);
+    if (run.templates[section].IsValid()) { registry.Assets().UnloadModel(run.templates[section]); }
+    run.templates[section] = Assets::StaticModelHandle::INVALID;
+}
+
+static void ReleasePending(SystemRegistry& registry, Component::RopeRuntime& run)
+{
+    if (run.pendingTemplate.IsValid()) { registry.Assets().UnloadModel(run.pendingTemplate); }
+    run.pendingTemplate = Assets::StaticModelHandle::INVALID;
+}
+
+static void ReleaseAll(SystemRegistry& registry, Component::RopeRuntime& run)
+{
+    for (uint32_t i = 0; i < 3; ++i) { ReleaseTemplate(registry, run, i); }
+    ReleasePending(registry, run);
+    registry.ServiceMut<ModelStore>().Free(run.modelRange);
+}
+
+static Assets::TubeParams TubeFor(const Component::RopeComponent& rope, uint32_t links)
+{
+    return Assets::TubeParams{.linkCount = static_cast<int32_t>(links), .sides = rope.sides, .ringsPerLink = rope.ringsPerLink}.Normalized();
+}
+
+static const Assets::TubeParams* TemplateTube(SystemRegistry& registry, Assets::StaticModelHandle handle)
+{
+    const Assets::StaticModel* model = handle.IsValid() ? registry.Assets().GetModel(handle) : nullptr;
+    return model ? std::get_if<Assets::TubeParams>(&model->proceduralParams) : nullptr;
+}
+
+static bool IsTube(SystemRegistry& registry, Assets::StaticModelHandle handle, const Assets::TubeParams& params)
+{
+    const Assets::TubeParams* tube = TemplateTube(registry, handle);
+    return tube && tube->linkCount == params.linkCount && tube->sides == params.sides && tube->ringsPerLink == params.ringsPerLink;
+}
+
+static void SetTemplate(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t section, uint32_t links)
+{
+    const Assets::TubeParams params = TubeFor(rope, links);
+    if (IsTube(registry, run.templates[section], params)) { return; }
+    ReleaseTemplate(registry, run, section);
+    run.templates[section] = registry.Assets().LoadProceduralModel(params);
+}
+
+/** The preview keeps drawing its current tube until a template for the new shape has loaded, then swaps. */
+static void StagePreviewTemplate(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t links)
+{
+    const Assets::TubeParams params = TubeFor(rope, links);
+    if (!run.templates[0].IsValid() || IsTube(registry, run.templates[0], params)) {
+        ReleasePending(registry, run);
+        SetTemplate(registry, rope, run, 0, links);
+        return;
+    }
+    if (!IsTube(registry, run.pendingTemplate, params)) {
+        ReleasePending(registry, run);
+        run.pendingTemplate = registry.Assets().LoadProceduralModel(params);
+    }
+    const Assets::StaticModel* pending = registry.Assets().GetModel(run.pendingTemplate);
+    if (pending && pending->modelLoadState == Assets::StaticModel::ModelLoadState::NotLoaded) { return; }
+    ReleaseTemplate(registry, run, 0);
+    run.templates[0] = run.pendingTemplate;
+    run.pendingTemplate = Assets::StaticModelHandle::INVALID;
+}
+
+static void RequestTemplates(SystemRegistry& registry, const Component::RopeComponent& rope, Component::RopeRuntime& run, uint32_t count)
+{
+    ReleasePending(registry, run);
+    SetTemplate(registry, rope, run, 0, count);
+    if (count < 2) { return; }
+    const uint32_t cut = CutJoint(rope, count);
+    SetTemplate(registry, rope, run, 1, cut);
+    SetTemplate(registry, rope, run, 2, count - cut);
+}
+
+static void CreateSectionInstance(SystemRegistry& registry, entt::entity entity, Component::RopeRuntime& run, uint32_t section, Assets::StaticModel* model, Assets::MaterialID material)
 {
     MaterialManager& materials = registry.ServiceMut<MaterialManager>();
     TriLightStore& triLights = registry.ServiceMut<TriLightStore>();
@@ -275,7 +255,6 @@ static void CreateSectionInstance(SystemRegistry& registry, entt::entity entity,
         if (!run.modelRange.IsValid()) { return; }
         models.SetModel(run.modelRange.offset, {Mat4(1.0f), Mat4(1.0f)});
     }
-    const Assets::MaterialID material = materials.DoesMutableMaterialExist(rope.material) ? rope.material : materials.GetDefaultMaterialID();
     const InstanceStore::Range range = instances.AllocateSingleMeshRange(&materials, &triLights, model, material, run.modelRange.offset, false);
     if (!range.IsValid()) { return; }
     instances.SetDeformIndex(range, &triLights, run.deformSlots[section]);
@@ -284,13 +263,16 @@ static void CreateSectionInstance(SystemRegistry& registry, entt::entity entity,
     run.instances[section] = range;
 }
 
+/** True when a section got a new instance, which needs a pose before it draws. */
 static bool AllocateSections(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run)
 {
     DeformStore& store = registry.ServiceMut<DeformStore>();
     const bool bSplit = IsSplit(rope, run);
     if (bSplit) { ReleaseSection(registry, run, 0); }
-    bool bAllocated = false;
+    const Assets::MaterialID material = RopeMaterial(registry.Service<MaterialManager>(), rope);
+    bool bCreated = false;
     for (uint32_t i = bSplit ? 1u : 0u; i < (bSplit ? 3u : 1u); ++i) {
+        if (run.instances[i].IsValid() && registry.Service<InstanceStore>()[run.instances[i].offset].materialID != material) { ReleaseInstance(registry, run, i); }
         if (run.instances[i].IsValid() || !run.templates[i].IsValid()) { continue; }
         Assets::StaticModel* model = registry.Assets().GetModel(run.templates[i]);
         if (!model || model->modelLoadState != Assets::StaticModel::ModelLoadState::Loaded) { continue; }
@@ -301,11 +283,31 @@ static bool AllocateSections(SystemRegistry& registry, entt::entity entity, cons
             run.deformSlots[i] = store.Allocate(Assets::TubeLodVertexCount(*tube, 0), static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)),
                                                 primitive.boundingBoxMin, primitive.boundingBoxMax);
             if (run.deformSlots[i] == DeformStore::INVALID_SLOT) { continue; }
-            bAllocated = true;
         }
-        CreateSectionInstance(registry, entity, rope, run, i, model);
+        CreateSectionInstance(registry, entity, run, i, model, material);
+        bCreated |= run.instances[i].IsValid();
     }
-    return bAllocated;
+    return bCreated;
+}
+
+static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Vec3& a, const Vec3& b,
+                          float length)
+{
+    StagePreviewTemplate(registry, rope, run, LinkCount(rope, length));
+    const Assets::TubeParams* tube = TemplateTube(registry, run.templates[0]);
+    if (!tube) { return; }
+    const auto count = static_cast<uint32_t>(tube->linkCount);
+    const bool bCreated = AllocateSections(registry, entity, rope, run);
+    if (!bCreated && a == run.lastA && b == run.lastB && length == run.lastLength && rope.radius == run.lastRadius) { return; }
+    run.lastA = a;
+    run.lastB = b;
+    run.lastLength = length;
+    run.lastRadius = rope.radius;
+
+    const RopePoints points = SagPoints(a, b, length, count);
+    const Vec3 span = points[1] - points[0];
+    const Quat frame = glm::length(span) > 1e-5f ? glm::rotation(UP, glm::normalize(span)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    PushPose(registry, rope, run, 0, points, frame);
 }
 
 static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Component::ConstraintRuntime& joint, const Vec3& a,
@@ -364,7 +366,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
                         const Component::ConstraintRuntime& joint)
 {
     const uint32_t count = run.links.Size();
-    bool bMoved = run.segments.IsEmpty();
+    bool bMoved = false;
     for (const Physics::BodyHandle link : run.links) { bMoved |= physics.IsAwake(link); }
     if (!joint.bReleased) {
         if (joint.bodyA.IsValid() && joint.bodyA != run.pinnedA) { Repin(physics, run, false, joint.bodyA); }
@@ -385,7 +387,6 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     if (!bMoved) { return; }
 
     const bool bSplit = IsSplit(rope, run);
-    uint32_t used = 0;
     uint32_t piece = 0;
     RopePoints points;
     Quat frame{1.0f, 0.0f, 0.0f, 0.0f};
@@ -393,9 +394,7 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     const auto flush = [&] {
         const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
         const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
-        const bool bTube = points.Size() == links + 1;
-        if (bTube) { PushPose(registry, rope, run, slot, points, frame); }
-        if (!bTube || !run.instances[slot].IsValid()) { used += PlaceCurve(registry, entity, rope, run, used, points, frame); }
+        if (points.Size() == links + 1) { PushPose(registry, rope, run, slot, points, frame); }
         ++piece;
     };
     for (uint32_t i = 0; i < count; ++i) {
@@ -412,7 +411,6 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         points.PushBack(end);
     }
     flush();
-    ResizeSegments(registry, entity, rope, run, used);
 }
 
 void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
@@ -432,7 +430,7 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
         const auto* constraint = registry.TryGet<Component::ConstraintComponent>(entity);
         const auto* joint = registry.TryGet<Component::ConstraintRuntime>(entity);
         if (!constraint || constraint->type != Physics::ConstraintType::Distance) {
-            ResizeSegments(registry, entity, rope, run, 0);
+            ReleaseAll(registry, run);
             continue;
         }
         if (!run.links.IsEmpty()) {
@@ -442,7 +440,7 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
 
         const bool bResolved = joint && joint->bHasFrame && registry.Valid(joint->entityA) && (joint->entityB == entt::null || registry.Valid(joint->entityB));
         if (bResolved && joint->bReleased) {
-            ResizeSegments(registry, entity, rope, run, 0);
+            ReleaseAll(registry, run);
             continue;
         }
         Vec3 a;
@@ -468,7 +466,7 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
             b = frame.translation + frame.rotation * constraint->distanceEnd;
             length = constraint->distanceMax >= 0.0f ? constraint->distanceMax : glm::length(b - a);
         }
-        PlacePreview(registry, entity, rope, run, a, b, glm::max(length, glm::length(b - a)));
+        UpdatePreview(registry, entity, rope, run, a, b, glm::max(length, glm::length(b - a)));
     }
 }
 } // Engine
