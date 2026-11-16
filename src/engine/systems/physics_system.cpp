@@ -232,6 +232,16 @@ void PhysicsUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engin
             for (const entt::entity entity : applied) { registry.Remove<Component::SetVelocityRequest>(entity); }
         }
 
+        auto sleepView = registry.View<Component::PhysicsBodyRuntime, Component::PhysicsSleepRequest>(entt::exclude<Component::DirtyTransformRequest>);
+        if (sleepView.size_hint() > 0) {
+            auto slept = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), sleepView.size_hint());
+            for (const auto& [entity, physicsBody] : sleepView.each()) {
+                bodyInterface.DeactivateBody(ToJolt(physicsBody.bodyID));
+                slept.PushBack(entity);
+            }
+            for (const entt::entity entity : slept) { registry.Remove<Component::PhysicsSleepRequest>(entity); }
+        }
+
         auto saveView = registry.View<Engine::Mut<Component::DynamicPhysicsBodyRuntime>>();
         for (auto [entity, dynamic] : saveView.each()) {
             dynamic.previousPosition = dynamic.currentPosition;

@@ -171,7 +171,10 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
     componentRegistry.registryMapping[typeId] = index;
 }
 
-/** Saves the reflected fields (leave cache fields unreflected), or presence for a fieldless type. */
+/**
+ * Saves the reflected fields (leave cache fields unreflected), or presence for a fieldless type.
+ * SerializeRuntime/DeserializeRuntime replace both, for state that lives outside the ECS, such as in the physics world.
+ */
 template<NamedComponent T>
 void RegisterRuntimeState(Engine::ComponentRegistry& componentRegistry, Origin origin)
 {
@@ -183,7 +186,12 @@ void RegisterRuntimeState(Engine::ComponentRegistry& componentRegistry, Origin o
         .has = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e) -> bool { return reg.Has<T>(e); },
         .origin = origin,
     };
-    if constexpr (TagComponent<T>) {
+    if constexpr (requires { &T::SerializeRuntime; } || requires { &T::DeserializeRuntime; }) {
+        static_assert(HasSerializeRuntime<T> && HasDeserializeRuntime<T>, "SerializeRuntime and DeserializeRuntime come as a pair, with the RuntimeStateEntry signatures");
+        entry.serialize = &T::SerializeRuntime;
+        entry.deserialize = &T::DeserializeRuntime;
+    }
+    else if constexpr (TagComponent<T>) {
         entry.serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry&, entt::entity, Core::TextWriter&) {};
         entry.deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader&) { (void) reg.GetOrAdd<T>(e); };
     }

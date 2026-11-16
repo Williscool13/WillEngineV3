@@ -82,6 +82,9 @@ struct ConstraintRuntime
     static constexpr const char* COMPONENT_NAME = "ConstraintRuntime";
 
     Physics::ConstraintHandle handle{Physics::ConstraintHandle::INVALID};
+    /** The current ends: the authored refs, or the shards a break moved them to. An end that is gone stays here and resolves to nothing. */
+    EntityRef endA;
+    EntityRef endB;
     entt::entity entityA{entt::null};
     entt::entity entityB{entt::null};
     Physics::BodyHandle bodyA;
@@ -98,10 +101,23 @@ struct ConstraintRuntime
     bool bReleased{false};
 
     WILL_REFLECT(ConstraintRuntime,
+        WILL_FIELD(endA),
+        WILL_FIELD(endB),
+        WILL_FIELD(pointA),
+        WILL_FIELD(rotationA),
+        WILL_FIELD(pointB),
+        WILL_FIELD(rotationB),
+        WILL_FIELD(pulleyFixedA),
+        WILL_FIELD(pulleyFixedB),
+        WILL_FIELD(distanceMax),
+        WILL_FIELD(bHasFrame),
         WILL_FIELD(bReleased))
 
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
+
+/** A constraint end that existed and no longer does: destroyed while running, or not found when a runtime scene is restored. */
+bool IsEndGone(const Engine::SystemRegistry& registry, const EntityRef& end, entt::entity entity);
 }
 
 #endif //WILL_ENGINE_CONSTRAINT_COMPONENT_H

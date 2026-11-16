@@ -21,6 +21,7 @@
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
 #include "engine/systems/command_queue.h"
+#include "engine/systems/physics_system.h"
 #include "engine/systems/scene_system.h"
 #include "platform/file_utils.h"
 
@@ -282,6 +283,7 @@ void ApplyRuntimeScenes(EngineContext* ctx, EngineState* state, Engine::SystemRe
     if (bApplied) {
         ResolvePrefabLoads(ctx, state, registry);
         ResolveHierarchyLinks(state, registry);
+        UpdatePhysicsEditor(ctx, state, registry);
         state->requests.bTeleportPhysics = true;
         state->requests.RequestRenderReset(Render::RenderReset::Cut);
     }

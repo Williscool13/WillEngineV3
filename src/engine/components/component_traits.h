@@ -50,6 +50,18 @@ concept HasOnEditPreview = requires(EngineContext* ctx, EngineState* state, Syst
 template<typename C>
 concept HasOnEditCommit = requires(EngineContext* ctx, EngineState* state, SystemRegistry& r, entt::entity e) { C::OnEditCommit(ctx, state, r, e); };
 
+// Runtime state hooks
+
+template<typename C>
+concept HasSerializeRuntime = requires(const EngineContext* ctx, const EngineState* state, const SystemRegistry& r, entt::entity e, Core::TextWriter& w) {
+    C::SerializeRuntime(ctx, state, r, e, w);
+};
+
+template<typename C>
+concept HasDeserializeRuntime = requires(EngineContext* ctx, EngineState* state, SystemRegistry& r, entt::entity e, const Core::TextReader& reader) {
+    C::DeserializeRuntime(ctx, state, r, e, reader);
+};
+
 /** The Has concepts are false on a wrong signature, which would silently skip the hook. */
 template<typename C>
 void CheckComponentHooks()

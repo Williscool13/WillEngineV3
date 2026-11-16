@@ -6,8 +6,14 @@
 
 #include <imgui.h>
 
+#include "core/serialization/text_reader.h"
+#include "core/serialization/text_writer.h"
 #include "engine/components/component_editor.h"
+#include "engine/components/physics/physics_body_component.h"
+#include "engine/core/registry.h"
 #include "engine/editor/edit_widgets.h"
+#include "engine/include/engine_context.h"
+#include "physics/physics_world.h"
 
 namespace Engine
 {
@@ -37,5 +43,23 @@ Engine::ComponentEditorResult Component::ConveyorComponent::DrawEditor(Engine::E
     }
 
     return {.bRequestRemoval = remove};
+}
+
+void Component::DynamicPhysicsBodyRuntime::SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w)
+{
+    const auto* body = registry.TryGet<PhysicsBodyRuntime>(entity);
+    if (!body || !body->bodyID.IsValid()) { return; }
+    const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+    w.Key("linearVelocity", physics.GetLinearVelocity(body->bodyID));
+    w.Key("angularVelocity", physics.GetAngularVelocity(body->bodyID));
+    w.Key("awake", physics.IsAwake(body->bodyID));
+}
+
+void Component::DynamicPhysicsBodyRuntime::DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r)
+{
+    if (r.Has("linearVelocity")) {
+        registry.Set<SetVelocityRequest>(entity, SetVelocityRequest{.linearVelocity = r.Vec3("linearVelocity"), .angularVelocity = r.Vec3("angularVelocity")});
+    }
+    if (!r.Bool("awake", true)) { registry.Set<PhysicsSleepRequest>(entity); }
 }
 }

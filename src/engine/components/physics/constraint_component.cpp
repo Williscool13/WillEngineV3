@@ -24,6 +24,11 @@ void ConstraintRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineStat
     }
 }
 
+bool IsEndGone(const Engine::SystemRegistry& registry, const EntityRef& end, entt::entity entity)
+{
+    return end.stableId.IsValid() && !registry.Valid(entity);
+}
+
 Engine::ComponentEditorResult ConstraintComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
     const ComponentEditorResult result = DrawReflectedComponentEditor<ConstraintComponent>(ctx, state, registry, edit, name);

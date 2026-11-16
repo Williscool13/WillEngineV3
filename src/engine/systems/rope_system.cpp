@@ -384,18 +384,30 @@ static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const C
     PushPose(registry, rope, run, 0, points, frame, bStill);
 }
 
-static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run, const Component::ConstraintRuntime& joint, const Vec3& a,
-                       const Vec3& b)
+static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run,
+                       const Component::ConstraintRuntime& joint, const Vec3& a, const Vec3& b, const Vec3& authoredA, const Vec3& authoredB,
+                       const Component::RopePoseRequest* saved)
 {
     const float length = joint.distanceMax;
     const uint32_t count = LinkCount(rope, length);
-    const RopePoints points = SagPoints(a, b, length, count);
+    const bool bSaved = saved && saved->links.Size() == count;
+    const bool bGoneA = Component::IsEndGone(registry, joint.endA, joint.entityA);
+    const bool bGoneB = Component::IsEndGone(registry, joint.endB, joint.entityB);
+    const RopePoints points = bSaved || bGoneA || bGoneB ? SagPoints(authoredA, authoredB, length, count) : SagPoints(a, b, length, count);
+    const bool bRestoredCut = bSaved && joint.bReleased;
+    uint32_t skippedJoint = ~0u;
+    if (bGoneB) { skippedJoint = count; }
+    else if (bRestoredCut && !bGoneA && count > 1) { skippedJoint = CutJoint(rope, count); }
     Physics::BodyHandle links[Component::RopeComponent::MAX_LINKS];
     Physics::ConstraintHandle joints[Component::RopeComponent::MAX_LINKS + 1];
     const Physics::RopeDesc desc{
         .points = Core::Span<const Vec3>(points.Data(), points.Size()),
-        .bodyA = joint.bodyA,
-        .bodyB = joint.bodyB,
+        .poses = bSaved ? Core::Span<const Physics::BodyPose>(saved->links.Data(), count) : Core::Span<const Physics::BodyPose>(),
+        .skippedJoint = skippedJoint,
+        .anchorA = a,
+        .anchorB = b,
+        .bodyA = bGoneA ? Physics::BodyHandle{} : joint.bodyA,
+        .bodyB = bGoneB ? Physics::BodyHandle{} : joint.bodyB,
         .radius = rope.radius,
         .mass = rope.mass,
         .maxBend = rope.bendRadius > 0.0f ? 2.0f * std::atan(length / static_cast<float>(count) / (2.0f * rope.bendRadius)) : 0.0f,
@@ -409,9 +421,11 @@ static bool BuildChain(Physics::PhysicsWorld& physics, const Component::RopeComp
         run.linkLengths.PushBack(glm::length(points[i + 1] - points[i]));
     }
     for (uint32_t i = 0; i <= count; ++i) { run.joints.PushBack(joints[i]); }
-    run.pinnedA = joint.bodyA;
-    run.pinnedB = joint.bodyB;
+    run.pinnedA = desc.bodyA;
+    run.pinnedB = desc.bodyB;
     run.lastLength = -1.0f;
+    run.bMoved = bSaved;
+    run.bCut = bRestoredCut;
     return true;
 }
 
@@ -437,6 +451,36 @@ static void Repin(Physics::PhysicsWorld& physics, Component::RopeRuntime& run, b
     (bEndB ? run.pinnedB : run.pinnedA) = body;
 }
 
+static void PushChainPose(SystemRegistry& registry, const Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, const Component::RopeRuntime& run, bool bStill)
+{
+    const uint32_t count = run.links.Size();
+    const bool bSplit = IsSplit(rope, run);
+    uint32_t piece = 0;
+    RopePoints points;
+    Quat frame{1.0f, 0.0f, 0.0f, 0.0f};
+    const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
+    const auto flush = [&] {
+        const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
+        const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
+        if (points.Size() == links + 1) { PushPose(registry, rope, run, slot, points, frame, bStill); }
+        ++piece;
+    };
+    for (uint32_t i = 0; i < count; ++i) {
+        Vec3 start;
+        Vec3 end;
+        Quat rotation;
+        LinkEnds(physics, run, i, start, end, rotation);
+        if (i == 0 || !physics.IsConstraintAlive(run.joints[i])) {
+            if (i > 0) { flush(); }
+            points.Clear();
+            points.PushBack(start);
+            frame = rotation;
+        }
+        points.PushBack(end);
+    }
+    flush();
+}
+
 static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run,
                         const Component::ConstraintRuntime& joint)
 {
@@ -458,35 +502,11 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
         }
         for (const Physics::BodyHandle link : run.links) { physics.Activate(link); }
     }
+    run.bMoved |= bMoved;
 
     bMoved |= AllocateSections(registry, entity, rope, run);
     if (!bMoved && !NeedsPose(registry, run)) { return; }
-
-    const bool bSplit = IsSplit(rope, run);
-    uint32_t piece = 0;
-    RopePoints points;
-    Quat frame{1.0f, 0.0f, 0.0f, 0.0f};
-    const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
-    const auto flush = [&] {
-        const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
-        const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
-        if (points.Size() == links + 1) { PushPose(registry, rope, run, slot, points, frame, !bMoved); }
-        ++piece;
-    };
-    for (uint32_t i = 0; i < count; ++i) {
-        Vec3 start;
-        Vec3 end;
-        Quat rotation;
-        LinkEnds(physics, run, i, start, end, rotation);
-        if (i == 0 || !physics.IsConstraintAlive(run.joints[i])) {
-            if (i > 0) { flush(); }
-            points.Clear();
-            points.PushBack(start);
-            frame = rotation;
-        }
-        points.PushBack(end);
-    }
-    flush();
+    PushChainPose(registry, physics, rope, run, !bMoved);
 }
 
 void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
@@ -514,18 +534,28 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
             continue;
         }
 
-        const bool bResolved = joint && joint->bHasFrame && registry.Valid(joint->entityA) && (joint->entityB == entt::null || registry.Valid(joint->entityB));
+        const bool bGoneA = joint && Component::IsEndGone(registry, joint->endA, joint->entityA);
+        const bool bGoneB = joint && Component::IsEndGone(registry, joint->endB, joint->entityB);
+        const bool bResolved = joint && joint->bResolved && joint->bHasFrame && (bGoneA || registry.Valid(joint->entityA)) &&
+                               (bGoneB || joint->entityB == entt::null || registry.Valid(joint->entityB));
         Vec3 a;
         Vec3 b;
         float length;
         if (bResolved) {
-            a = WorldPoint(registry, joint->entityA, joint->pointA);
-            b = WorldPoint(registry, joint->entityB, joint->pointB);
+            const Transform frame = Component::ComputeWorldTransform(registry, entity);
+            const Vec3 authoredB = frame.translation + frame.rotation * constraint->distanceEnd;
+            a = bGoneA ? frame.translation : WorldPoint(registry, joint->entityA, joint->pointA);
+            b = bGoneB ? authoredB : WorldPoint(registry, joint->entityB, joint->pointB);
             length = joint->distanceMax;
-            if (bRunning && !run.bChainFailed && joint->bodyA.IsValid()) {
-                if (BuildChain(physics, rope, run, *joint, a, b)) {
+            const bool bBound = (bGoneA || joint->bodyA.IsValid()) && (bGoneB || joint->entityB == entt::null || joint->bodyB.IsValid());
+            if (bRunning && !run.bChainFailed && bBound) {
+                const bool bBuilt = BuildChain(registry, physics, rope, run, *joint, a, b, frame.translation, authoredB, registry.TryGet<Component::RopePoseRequest>(entity));
+                registry.Remove<Component::RopePoseRequest>(entity);
+                if (bBuilt) {
+                    const bool bSavedPoses = run.bMoved;
                     RequestTemplates(registry, rope, run, run.links.Size());
                     UpdateChain(registry, entity, physics, rope, run, *joint);
+                    if (bSavedPoses) { PushChainPose(registry, physics, rope, run, true); }
                     continue;
                 }
                 run.bChainFailed = true;

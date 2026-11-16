@@ -25,6 +25,9 @@ struct DynamicPhysicsBodyRuntime
     glm::quat previousRotation{};
     glm::vec3 currentPosition{};
     glm::quat currentRotation{};
+
+    static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);
+    static void DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r);
 };
 
 struct TeleportPhysicsTransformRequest
@@ -73,6 +76,11 @@ struct SetVelocityRequest
 
     glm::vec3 linearVelocity{0.0f};
     glm::vec3 angularVelocity{0.0f};
+};
+
+struct PhysicsSleepRequest
+{
+    static constexpr const char* COMPONENT_NAME = "PhysicsSleepRequest";
 };
 
 struct DrawPhysicsDebugTag

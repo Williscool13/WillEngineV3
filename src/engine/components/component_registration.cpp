@@ -57,28 +57,6 @@ void ClearGameComponents(ComponentRegistry& componentRegistry)
     RemoveGameEntries(componentRegistry.runtimeState, componentRegistry.runtimeStateMapping);
 }
 
-/** Velocity lives in the physics world; a load requests it back once the body exists. */
-static void RegisterBodyVelocityState(ComponentRegistry& componentRegistry)
-{
-    const StringID typeId = "PhysicsBodyVelocity"_sid;
-    componentRegistry.runtimeStateMapping[typeId] = componentRegistry.runtimeState.Size();
-    componentRegistry.runtimeState.PushBack(RuntimeStateEntry{
-        .typeId = typeId,
-        .name = "PhysicsBodyVelocity",
-        .has = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e) -> bool { return reg.Has<Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime>(e); },
-        .serialize = [](const Engine::EngineContext*, const Engine::EngineState*, const Engine::SystemRegistry& reg, entt::entity e, Core::TextWriter& w) {
-            const Physics::PhysicsWorld* physicsWorld = &reg.Service<Physics::PhysicsWorld>();
-            const Physics::BodyHandle body = reg.Get<Component::PhysicsBodyRuntime>(e).bodyID;
-            w.Key("linearVelocity", physicsWorld->GetLinearVelocity(body));
-            w.Key("angularVelocity", physicsWorld->GetAngularVelocity(body));
-        },
-        .deserialize = [](Engine::EngineContext*, Engine::EngineState*, Engine::SystemRegistry& reg, entt::entity e, const Core::TextReader& r) {
-            reg.Set<Component::SetVelocityRequest>(e, Component::SetVelocityRequest{.linearVelocity = r.Vec3("linearVelocity"), .angularVelocity = r.Vec3("angularVelocity")});
-        },
-        .origin = Origin::Engine,
-    });
-}
-
 void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
 {
     ENGINE_ASSERT(Engine, componentRegistry.registry.Size() == 0, "engine components are registered once");
@@ -129,6 +107,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterRuntimeState<Component::ConveyorHaltedFlag>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::TimeScaleRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::ConstraintRuntime>(componentRegistry, Origin::Engine);
-    RegisterBodyVelocityState(componentRegistry);
+    RegisterRuntimeState<Component::RopeRuntime>(componentRegistry, Origin::Engine);
+    RegisterRuntimeState<Component::DynamicPhysicsBodyRuntime>(componentRegistry, Origin::Engine);
 }
 } // Engine

@@ -99,9 +99,22 @@ struct ConstraintDesc
     bool bDebugDraw{true};
 };
 
+struct BodyPose
+{
+    Vec3 position{0.0f};
+    Quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    Vec3 linearVelocity{0.0f};
+    Vec3 angularVelocity{0.0f};
+    bool bAwake{true};
+};
+
 struct RopeDesc
 {
     Core::Span<const Vec3> points;
+    Core::Span<const BodyPose> poses;
+    uint32_t skippedJoint{~0u};
+    Vec3 anchorA{0.0f};
+    Vec3 anchorB{0.0f};
     BodyHandle bodyA;
     BodyHandle bodyB;
     float radius{0.05f};

@@ -12,6 +12,7 @@
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
 #include "engine/components/core_components.h"
+#include "engine/components/common/stable_id_component.h"
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/rope_component.h"
@@ -107,37 +108,44 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         }
     }
     for (auto [entity, constraint, runtime] : registry.View<Component::ConstraintComponent, Engine::Mut<Component::ConstraintRuntime>>().each()) {
-        if (runtime.bReleased && runtime.bodyA.IsValid()) { continue; }
+        if (runtime.bReleased && (runtime.bodyA.IsValid() || runtime.bodyB.IsValid())) { continue; }
         if (!runtime.bResolved) {
-            const entt::entity a = constraint.bodyA.Get(state, registry);
-            const entt::entity b = constraint.bodyB.Get(state, registry);
-            if (a == entt::null || (constraint.bodyB.stableId.IsValid() && b == entt::null)) { continue; }
+            const bool bSavedEnds = runtime.endA.stableId.IsValid();
+            const EntityRef refA = bSavedEnds ? runtime.endA : constraint.bodyA;
+            const EntityRef refB = bSavedEnds ? runtime.endB : constraint.bodyB;
+            const entt::entity a = refA.Get(state, registry);
+            const entt::entity b = refB.Get(state, registry);
+            if (!runtime.bReleased && (a == entt::null || (refB.stableId.IsValid() && b == entt::null))) { continue; }
+            runtime.endA = refA;
+            runtime.endB = refB;
             runtime.entityA = a;
             runtime.entityB = b;
             runtime.bResolved = true;
         }
 
-        if (!registry.Valid(runtime.entityA) || (runtime.entityB != entt::null && !registry.Valid(runtime.entityB))) {
+        const bool bGoneA = Component::IsEndGone(registry, runtime.endA, runtime.entityA);
+        const bool bGoneB = Component::IsEndGone(registry, runtime.endB, runtime.entityB);
+        if (bGoneA || bGoneB) {
             physics.DestroyConstraint(runtime.handle);
             runtime.handle = Physics::ConstraintHandle::INVALID;
             runtime.bReleased = true;
-            continue;
+            if (!runtime.bHasFrame) { continue; }
         }
 
-        const auto* bodyA = Component::FindBody(registry, runtime.entityA);
-        const auto* bodyB = runtime.entityB != entt::null ? Component::FindBody(registry, runtime.entityB) : nullptr;
-        if (!bodyA || (runtime.entityB != entt::null && !bodyB)) {
+        const auto* bodyA = bGoneA ? nullptr : Component::FindBody(registry, runtime.entityA);
+        const auto* bodyB = bGoneB || runtime.entityB == entt::null ? nullptr : Component::FindBody(registry, runtime.entityB);
+        if ((!bGoneA && !bodyA) || (!bGoneB && runtime.entityB != entt::null && !bodyB)) {
             physics.DestroyConstraint(runtime.handle);
             continue;
         }
-        const Physics::BodyHandle handleA = bodyA->bodyID;
+        const Physics::BodyHandle handleA = bodyA ? bodyA->bodyID : Physics::BodyHandle{};
         const Physics::BodyHandle handleB = bodyB ? bodyB->bodyID : Physics::BodyHandle{};
         const bool bChain = constraint.type == Physics::ConstraintType::Distance && registry.Has<Component::RopeComponent>(entity);
         if ((bChain || physics.IsConstraintAlive(runtime.handle)) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }
         physics.DestroyConstraint(runtime.handle);
 
-        const Pose poseA = PoseOf(registry, runtime.entityA);
-        const Pose poseB = PoseOf(registry, runtime.entityB);
+        const Pose poseA = bGoneA ? Pose{} : PoseOf(registry, runtime.entityA);
+        const Pose poseB = bGoneB ? Pose{} : PoseOf(registry, runtime.entityB);
         if (!runtime.bHasFrame) {
             BuildFrame(constraint, runtime, PoseOf(registry, entity), poseA, poseB);
         }
@@ -184,6 +192,7 @@ void MoveConstraintsToPieces(SystemRegistry& registry, entt::entity broken, Core
             rotation = inverse * worldRotation;
         }
         (bSideA ? runtime.entityA : runtime.entityB) = nearest;
+        if (const auto* stable = registry.TryGet<Component::StableIdComponent>(nearest)) { (bSideA ? runtime.endA : runtime.endB) = EntityRef{.stableId = stable->id}; }
     }
 }
 } // Engine

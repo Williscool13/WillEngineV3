@@ -598,6 +598,10 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
     }
 
     for (size_t i = 0; i <= count; ++i) {
+        if (i == desc.skippedJoint || (i == 0 && !desc.bodyA.IsValid())) {
+            joints[i] = ConstraintHandle::INVALID;
+            continue;
+        }
         JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
         if (i > 0 && i < count) {
             const Vec3 in = axis(i - 1);
@@ -616,7 +620,8 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
         }
         else {
             auto* point = new JPH::PointConstraintSettings();
-            point->mPoint1 = point->mPoint2 = ToJoltR(desc.points[i]);
+            point->mPoint1 = ToJoltR(desc.points[i]);
+            point->mPoint2 = ToJoltR(i == 0 ? desc.anchorA : desc.anchorB);
             settings = point;
         }
         settings->mNumVelocityStepsOverride = VELOCITY_STEPS;
@@ -628,6 +633,18 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
         if (!joints[i].IsValid()) {
             DestroyLinks(*jolt, links, count);
             return false;
+        }
+    }
+
+    if (desc.poses.Size() == count) {
+        for (size_t i = 0; i < count; ++i) {
+            const BodyPose& pose = desc.poses[i];
+            const JPH::BodyID body = ToJolt(links[i]);
+            bodies.SetPositionAndRotation(body, ToJoltR(pose.position), ToJolt(pose.rotation), JPH::EActivation::DontActivate);
+            if (pose.bAwake) {
+                bodies.ActivateBody(body);
+                bodies.SetLinearAndAngularVelocity(body, ToJolt(pose.linearVelocity), ToJolt(pose.angularVelocity));
+            }
         }
     }
     return true;

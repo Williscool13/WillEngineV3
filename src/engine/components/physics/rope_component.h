@@ -19,6 +19,7 @@
 #include "physics/body_handle.h"
 #include "physics/constraint_handle.h"
 #include "physics/physics_layers.h"
+#include "physics/physics_world.h"
 
 namespace Engine::Component
 {
@@ -69,8 +70,19 @@ struct RopeRuntime
     float lastRadius{-1.0f};
     bool bCut{false};
     bool bChainFailed{false};
+    bool bMoved{false};
 
+    static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);
+    static void DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r);
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+};
+
+/** Saved link poses, set by a runtime scene load and consumed when the chain is built. */
+struct RopePoseRequest
+{
+    static constexpr const char* COMPONENT_NAME = "RopePoseRequest";
+
+    Core::InlineVector<Physics::BodyPose, RopeComponent::MAX_LINKS> links;
 };
 }
 
