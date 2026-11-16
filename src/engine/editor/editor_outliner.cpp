@@ -393,7 +393,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                                 }
                             }
                             else {
-                                ImGui::GetWindowDrawList()->AddRect(mn, mx, IM_COL32(0, 200, 255, 255), 0.0f, 0, 2.0f);
+                                ImGui::GetWindowDrawList()->AddRect(mn, mx, IM_COL32(0, 200, 255, 255), 0.0f, 2.0f);
                                 if (p->IsDelivery()) {
                                     parentDragged = dragged;
                                     parentTarget = e.entity;
@@ -592,7 +592,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                         const auto* dfc = registry.TryGet<Component::SceneFolderComponent>(draggedAnchor);
                         const bool valid = dfc && draggedAnchor != a.entity && !folderHasChildren(dfc->folderId);
                         if (valid) {
-                            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 220, 0, 255), 0.0f, 0, 2.0f);
+                            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 220, 0, 255), 0.0f, 2.0f);
                             if (fp->IsDelivery()) {
                                 reparentFolderEntity = draggedAnchor;
                                 reparentFolderTo = a.id;
