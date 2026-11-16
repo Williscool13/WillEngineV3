@@ -97,6 +97,9 @@ struct ConstraintRuntime
     bool bHasFrame{false};
     bool bReleased{false};
 
+    WILL_REFLECT(ConstraintRuntime,
+        WILL_FIELD(bReleased))
+
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
 };
 }

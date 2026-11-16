@@ -515,10 +515,6 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
         }
 
         const bool bResolved = joint && joint->bHasFrame && registry.Valid(joint->entityA) && (joint->entityB == entt::null || registry.Valid(joint->entityB));
-        if (bResolved && joint->bReleased) {
-            ReleaseAll(registry, run);
-            continue;
-        }
         Vec3 a;
         Vec3 b;
         float length;

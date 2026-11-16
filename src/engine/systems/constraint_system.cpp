@@ -107,7 +107,7 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         }
     }
     for (auto [entity, constraint, runtime] : registry.View<Component::ConstraintComponent, Engine::Mut<Component::ConstraintRuntime>>().each()) {
-        if (runtime.bReleased) { continue; }
+        if (runtime.bReleased && runtime.bodyA.IsValid()) { continue; }
         if (!runtime.bResolved) {
             const entt::entity a = constraint.bodyA.Get(state, registry);
             const entt::entity b = constraint.bodyB.Get(state, registry);
@@ -143,7 +143,7 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         }
         runtime.bodyA = handleA;
         runtime.bodyB = handleB;
-        if (bChain) { continue; }
+        if (bChain || runtime.bReleased) { continue; }
         runtime.handle = physics.CreateConstraint(MakeDesc(constraint, runtime, poseA, poseB));
         if (!runtime.handle.IsValid()) { runtime.bReleased = true; }
     }

@@ -128,6 +128,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterRuntimeState<Component::PhysicsSuspendedFlag>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::ConveyorHaltedFlag>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::TimeScaleRuntime>(componentRegistry, Origin::Engine);
+    RegisterRuntimeState<Component::ConstraintRuntime>(componentRegistry, Origin::Engine);
     RegisterBodyVelocityState(componentRegistry);
 }
 } // Engine
