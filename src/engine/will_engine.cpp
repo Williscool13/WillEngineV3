@@ -1231,7 +1231,16 @@ void WillEngine::EditorImgui()
                     if (engineState->modelStore.IsInitialized()) { storeRow("Model", engineState->modelStore.GetStats(), -1); }
                     if (engineState->analyticLightStore.IsInitialized()) { storeRow("Analytic Light", engineState->analyticLightStore.GetStats(), engineState->analyticLightStore.GetPendingFreeCount()); }
                     if (engineState->triLightStore.IsInitialized()) { storeRow("Tri Light", engineState->triLightStore.GetStats(), engineState->triLightStore.GetPendingFreeCount()); }
+                    if (engineState->deformStore.IsInitialized()) {
+                        storeRow("Deform Slot", engineState->deformStore.GetStats(), -1);
+                        storeRow("Deform Vertex", engineState->deformStore.GetVertexStats(), engineState->deformStore.GetPendingFreeCount());
+                    }
                     ImGui::EndTable();
+                }
+                if (engineState->deformStore.IsInitialized()) {
+                    const Engine::DeformStore::FrameStats& deform = engineState->deformStore.GetFrameStats();
+                    ImGui::Text("Deform  jobs %u   pose joints %u / %u   slots at %u versions %u", deform.jobs, deform.poseJoints, MAX_DEFORM_POSE_JOINTS, DEFORM_VERTEX_VERSIONS,
+                                deform.multiVersionSlots);
                 }
                 ImGui::Text("Materials  resident %u / %u   definitions %u / %u",
                             materialManager->GetActiveMaterialCount(), Render::BINDLESS_MATERIAL_BUFFER_COUNT,

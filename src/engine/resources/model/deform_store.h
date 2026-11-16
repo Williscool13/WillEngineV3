@@ -76,7 +76,18 @@ public:
     [[nodiscard]] uint32_t GetWatermark() const { return slots_.GetWatermark(); }
     [[nodiscard]] Core::RangeAllocator::Stats GetStats() const { return slots_.GetStats(); }
     [[nodiscard]] Core::RangeAllocator::Stats GetVertexStats() const { return vertices_.GetStats(); }
+    [[nodiscard]] uint32_t GetPendingFreeCount() const { return static_cast<uint32_t>(pendingFrees_.Size()); }
     [[nodiscard]] bool IsInitialized() const { return slots_.IsInitialized(); }
+
+    /** The last render frame's: jobs and pose joints sent, and posed slots holding more than one vertex version. */
+    struct FrameStats
+    {
+        uint32_t jobs{0};
+        uint32_t poseJoints{0};
+        uint32_t multiVersionSlots{0};
+    };
+
+    [[nodiscard]] const FrameStats& GetFrameStats() const { return frameStats_; }
 
 private:
     static constexpr uint32_t INVALID_JOB = ~0u;
@@ -143,6 +154,7 @@ private:
     Core::Vector<DeformJob> jobs_{};
     Core::Vector<uint32_t> jobSlots_{};
     Core::Vector<uint32_t> movedLastFrame_{};
+    FrameStats frameStats_{};
     bool bPoseOverflowLogged_{false};
     bool bHasCamera_{false};
     Vec3 cameraPos_{0.0f};

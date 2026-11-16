@@ -90,8 +90,10 @@ void DeformStore::Tick(uint64_t frame)
     for (const uint32_t slot : movedLastFrame_) {
         if (infos_[slot].job == INVALID_JOB) { Settle(slot); }
     }
+    frameStats_.multiVersionSlots = 0;
     for (uint32_t slot = 0; slot < GetWatermark(); ++slot) {
         const SlotInfo& info = infos_[slot];
+        if (info.bPosed && info.versions > 1) { ++frameStats_.multiVersionSlots; }
         if (!info.bPosed || info.job != INVALID_JOB || frame_ - info.lastWriteFrame < DORMANT_FRAMES) { continue; }
         if (info.versions > 1 || info.stride > info.lodVertexCounts[rows_[slot].lod]) { Shrink(slot); }
     }
@@ -261,6 +263,8 @@ void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints
 
 void DeformStore::ClearJobs()
 {
+    frameStats_.jobs = static_cast<uint32_t>(jobs_.Size());
+    frameStats_.poseJoints = static_cast<uint32_t>(poses_.Size());
     movedLastFrame_.Clear();
     for (const uint32_t slot : jobSlots_) {
         if (infos_[slot].job == INVALID_JOB) { continue; }
