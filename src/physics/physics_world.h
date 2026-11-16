@@ -112,7 +112,9 @@ struct RopeDesc
 {
     Core::Span<const Vec3> points;
     Core::Span<const BodyPose> poses;
-    uint32_t skippedJoint{~0u};
+    uint64_t cutJoints{0};
+    bool bPinA{true};
+    bool bPinB{true};
     Vec3 anchorA{0.0f};
     Vec3 anchorB{0.0f};
     BodyHandle bodyA;

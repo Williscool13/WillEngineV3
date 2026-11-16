@@ -68,7 +68,7 @@ struct RopeRuntime
     Vec3 lastB{0.0f};
     float lastLength{-1.0f};
     float lastRadius{-1.0f};
-    bool bCut{false};
+    uint64_t cutJoints{0};
     bool bChainFailed{false};
     bool bMoved{false};
 
@@ -83,6 +83,7 @@ struct RopePoseRequest
     static constexpr const char* COMPONENT_NAME = "RopePoseRequest";
 
     Core::InlineVector<Physics::BodyPose, RopeComponent::MAX_LINKS> links;
+    uint64_t cutJoints{0};
 };
 }
 

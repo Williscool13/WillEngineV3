@@ -598,12 +598,13 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
     }
 
     for (size_t i = 0; i <= count; ++i) {
-        if (i == desc.skippedJoint || (i == 0 && !desc.bodyA.IsValid())) {
+        const bool bInner = i > 0 && i < count;
+        if ((bInner && (desc.cutJoints >> (i - 1) & 1)) || (i == 0 && !desc.bPinA) || (i == count && !desc.bPinB)) {
             joints[i] = ConstraintHandle::INVALID;
             continue;
         }
         JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
-        if (i > 0 && i < count) {
+        if (bInner) {
             const Vec3 in = axis(i - 1);
             const Vec3 out = axis(i);
             const Vec3 plane = glm::normalize(glm::cross(in, std::abs(in.y) < 0.9f ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f)));

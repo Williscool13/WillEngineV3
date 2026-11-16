@@ -17,6 +17,7 @@ void RopeRuntime::SerializeRuntime(const Engine::EngineContext* ctx, const Engin
     const auto& run = registry.Get<RopeRuntime>(entity);
     if (!run.bMoved || run.links.IsEmpty()) { return; }
     const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+    if (run.cutJoints != 0) { w.Key("cutJoints", run.cutJoints); }
     w.Count("links", static_cast<uint32_t>(run.links.Size()));
     for (const Physics::BodyHandle link : run.links) {
         const Mat4 transform = physics.GetCenterOfMassTransform(link);
@@ -33,7 +34,7 @@ void RopeRuntime::SerializeRuntime(const Engine::EngineContext* ctx, const Engin
 void RopeRuntime::DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r)
 {
     if (!r.Has("links")) { return; }
-    RopePoseRequest request;
+    RopePoseRequest request{.cutJoints = r.U64("cutJoints")};
     r.ForEachRecord("links", [&request](const Core::TextReader& link) {
         if (request.links.IsFull()) { return; }
         request.links.PushBack(Physics::BodyPose{
