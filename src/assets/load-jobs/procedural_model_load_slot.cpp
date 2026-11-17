@@ -103,6 +103,7 @@ void ProceduralModelLoadSlot::GenerateModelTask::ExecuteRange(enki::TaskSetParti
         loadSlot->Clear();
         return;
     }
+    Assets::ExpandLodIndices(loadSlot->memoryManager, loadSlot->rawData, loadSlot->outputModel->modelData.lodIndices);
 
     if (!loadSlot->AllocateGPUResources()) {
         loadSlot->_notifyCallback(false, loadSlot->slotHandle);
@@ -115,7 +116,7 @@ void ProceduralModelLoadSlot::GenerateModelTask::ExecuteRange(enki::TaskSetParti
 #ifdef WDEBUG
     Render::TrackGeometryLoadBegin(loadSlot->transferSubmit.cmd, loadSlot->graphicsSubmit.cmd,
                                    loadSlot->outputModel->modelData.vertexPositionAllocation.offset, loadSlot->rawData.vertices.Size() * sizeof(VertexPosition),
-                                   loadSlot->outputModel->modelData.indexAllocation.offset, loadSlot->rawData.indices.Size() * sizeof(uint32_t),
+                                   loadSlot->outputModel->modelData.indexAllocation.offset, (loadSlot->rawData.indices.Size() + loadSlot->rawData.lodIndices.Size()) * sizeof(uint32_t),
                                    loadSlot->outputModel->name.c_str());
 #endif
 
@@ -4038,7 +4039,7 @@ bool ProceduralModelLoadSlot::AllocateGPUResources() const
     }
 
     if (!tryAlloc(resourceManager->indexBufferAllocatorMutex, resourceManager->indexBufferAllocator,
-                  outputModel->modelData.indexAllocation, rawData.indices.Size() * sizeof(uint32_t),
+                  outputModel->modelData.indexAllocation, (rawData.indices.Size() + rawData.lodIndices.Size()) * sizeof(uint32_t),
                   "mega index buffer")) {
         rollback();
         return false;
@@ -4083,6 +4084,14 @@ void ProceduralModelLoadSlot::PrepareUploadData()
     }
     for (uint32_t& index : rawData.indices) {
         index += vertexOffset;
+    }
+    for (uint32_t& index : rawData.lodIndices) {
+        index += vertexOffset;
+    }
+    for (Assets::PrimitiveLodIndices& lods : outputModel->modelData.lodIndices) {
+        for (uint32_t& offset : lods.indexOffset) {
+            offset += indexOffset;
+        }
     }
 
     uint32_t primitiveOffsetCount = outputModel->modelData.primitiveAllocation.offset / sizeof(Primitive);
@@ -4223,6 +4232,12 @@ void ProceduralModelLoadSlot::UploadGeometry(VkCommandBuffer cmd, const Core::In
     uploadBuffer(rawData.indices.Data(), rawData.indices.Size(),
                  sizeof(uint32_t), 0, sizeof(uint32_t),
                  resourceManager->megaIndexBuffer.handle, outputModel->modelData.indexAllocation.offset);
+
+    if (rawData.lodIndices.Size() > 0) {
+        uploadBuffer(rawData.lodIndices.Data(), rawData.lodIndices.Size(),
+                     sizeof(uint32_t), 0, sizeof(uint32_t),
+                     resourceManager->megaIndexBuffer.handle, outputModel->modelData.indexAllocation.offset + rawData.indices.Size() * sizeof(uint32_t));
+    }
 }
 
 bool ProceduralModelLoadSlot::BuildBLAS(VkCommandBuffer cmd, const Core::InlineFunction<void(bool)>& submitAndWait)

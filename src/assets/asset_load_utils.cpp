@@ -15,6 +15,56 @@
 
 namespace Assets
 {
+static bool SharesPreviousLod(const Primitive& primitive, uint32_t lod)
+{
+    return primitive.meshletOffset[lod] == primitive.meshletOffset[lod - 1] && primitive.meshletCount[lod] == primitive.meshletCount[lod - 1];
+}
+
+void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& raw, Core::HeapArray<PrimitiveLodIndices>& out)
+{
+    const size_t primitiveCount = raw.primitives.Size();
+    if (primitiveCount == 0) { return; }
+    out = Core::HeapArray<PrimitiveLodIndices>(&memoryManager->Assets(), Core::AllocTag::AssetModel, primitiveCount);
+
+    size_t extraCount = 0;
+    for (const Primitive& primitive : raw.primitives) {
+        for (uint32_t lod = 1; lod < LOD_COUNT; ++lod) {
+            if (SharesPreviousLod(primitive, lod)) { continue; }
+            for (int32_t m = 0; m < primitive.meshletCount[lod]; ++m) {
+                extraCount += raw.meshlets[primitive.meshletOffset[lod] + m].meshletTriangleCount * 3;
+            }
+        }
+    }
+    if (extraCount > 0) { raw.lodIndices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, extraCount); }
+
+    size_t cursor = 0;
+    for (size_t p = 0; p < primitiveCount; ++p) {
+        const Primitive& primitive = raw.primitives[p];
+        PrimitiveLodIndices& lods = out[p];
+        const size_t end = p + 1 < primitiveCount ? raw.primitives[p + 1].indexOffset : raw.indices.Size();
+        lods.indexOffset[0] = primitive.indexOffset;
+        lods.triangleCount[0] = static_cast<uint32_t>((end - primitive.indexOffset) / 3);
+        for (uint32_t lod = 1; lod < LOD_COUNT; ++lod) {
+            if (SharesPreviousLod(primitive, lod)) {
+                lods.indexOffset[lod] = lods.indexOffset[lod - 1];
+                lods.triangleCount[lod] = lods.triangleCount[lod - 1];
+                continue;
+            }
+            const size_t start = cursor;
+            for (int32_t m = 0; m < primitive.meshletCount[lod]; ++m) {
+                const Meshlet& meshlet = raw.meshlets[primitive.meshletOffset[lod] + m];
+                const uint8_t* triangles = &raw.meshletTriangles[meshlet.meshletTriangleOffset];
+                for (uint32_t i = 0; i < meshlet.meshletTriangleCount * 3; ++i) {
+                    raw.lodIndices[cursor++] = meshlet.vertexOffset + raw.meshletVertices[meshlet.meshletVertexOffset + triangles[i]];
+                }
+            }
+            lods.indexOffset[lod] = static_cast<uint32_t>(raw.indices.Size() + start);
+            lods.triangleCount[lod] = static_cast<uint32_t>((cursor - start) / 3);
+        }
+    }
+    assert(cursor == extraCount);
+}
+
 Assets::Vertex CompressVertex(const Assets::FullVertex& fullVertex, const Assets::MeshBounds& bounds)
 {
     Assets::Vertex outVertex{};

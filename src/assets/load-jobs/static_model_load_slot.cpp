@@ -106,7 +106,7 @@ void StaticModelLoadSlot::LoadModelTask::ExecuteRange(enki::TaskSetPartition ran
 #ifdef WDEBUG
     Render::TrackGeometryLoadBegin(loadSlot->transferSubmit.cmd, loadSlot->graphicsSubmit.cmd,
                                    loadSlot->outputModel->modelData.vertexPositionAllocation.offset, loadSlot->rawData.vertices.Size() * sizeof(VertexPosition),
-                                   loadSlot->outputModel->modelData.indexAllocation.offset, loadSlot->rawData.indices.Size() * sizeof(uint32_t),
+                                   loadSlot->outputModel->modelData.indexAllocation.offset, (loadSlot->rawData.indices.Size() + loadSlot->rawData.lodIndices.Size()) * sizeof(uint32_t),
                                    loadSlot->outputModel->name.c_str());
 #endif
 
@@ -242,6 +242,7 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
         readArray(rawData.meshletTriangles, header.meshletTriangleOffset, header.meshletTriangleCount);
         readArray(rawData.meshlets, header.meshletOffset, header.meshletCount);
         readArray(rawData.primitives, header.primitiveOffset, header.primitiveCount);
+        Assets::ExpandLodIndices(memoryManager, rawData, outputModel->modelData.lodIndices);
     }
 
     //
@@ -360,7 +361,7 @@ bool StaticModelLoadSlot::AllocateGPUResources()
     }
 
     if (!tryAlloc(resourceManager->indexBufferAllocatorMutex, resourceManager->indexBufferAllocator,
-                  outputModel->modelData.indexAllocation, rawData.indices.Size() * sizeof(uint32_t),
+                  outputModel->modelData.indexAllocation, (rawData.indices.Size() + rawData.lodIndices.Size()) * sizeof(uint32_t),
                   "mega index buffer")) {
         rollback();
         return false;
@@ -437,6 +438,14 @@ void StaticModelLoadSlot::PrepareUploadData()
     }
     for (uint32_t& index : rawData.indices) {
         index += vertexOffset;
+    }
+    for (uint32_t& index : rawData.lodIndices) {
+        index += vertexOffset;
+    }
+    for (Assets::PrimitiveLodIndices& lods : outputModel->modelData.lodIndices) {
+        for (uint32_t& offset : lods.indexOffset) {
+            offset += indexOffset;
+        }
     }
 
     //
@@ -577,6 +586,12 @@ void StaticModelLoadSlot::UploadGeometry(VkCommandBuffer cmd, const Core::Inline
     uploadBuffer(rawData.indices.Data(), rawData.indices.Size(),
                  sizeof(uint32_t), 0, sizeof(uint32_t),
                  resourceManager->megaIndexBuffer.handle, outputModel->modelData.indexAllocation.offset);
+
+    if (rawData.lodIndices.Size() > 0) {
+        uploadBuffer(rawData.lodIndices.Data(), rawData.lodIndices.Size(),
+                     sizeof(uint32_t), 0, sizeof(uint32_t),
+                     resourceManager->megaIndexBuffer.handle, outputModel->modelData.indexAllocation.offset + rawData.indices.Size() * sizeof(uint32_t));
+    }
 }
 
 bool StaticModelLoadSlot::BuildBLAS(VkCommandBuffer cmd, const Core::InlineFunction<void(bool)>& submitAndWait)

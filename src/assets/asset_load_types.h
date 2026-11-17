@@ -139,6 +139,8 @@ struct UnpackedStaticModel
 {
     Core::HeapArray<Assets::Vertex> vertices{};
     Core::HeapArray<uint32_t> indices{};
+    // LOD 1-3
+    Core::HeapArray<uint32_t> lodIndices{};
     Core::HeapArray<uint32_t> meshletVertices{};
     Core::HeapArray<uint8_t> meshletTriangles{};
     Core::HeapArray<Meshlet> meshlets{};

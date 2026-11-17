@@ -28,6 +28,11 @@ Assets::ModelBounds ComputeBounds(Core::Span<Vec3> positions);
  */
 void ReorderIndicesByMeshlets(Core::Span<uint32_t> indices, const meshopt_Meshlet* meshlets, size_t meshletCount, const uint32_t* meshletVertices, const uint8_t* meshletTriangles);
 
+/**
+ * Before meshlet offsets are rebased.
+ */
+void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& raw, Core::HeapArray<PrimitiveLodIndices>& out);
+
 /** Decodes a compressed vertex's unorm16 quantized position back to model space (bit-exact match of the historical inline expansions). */
 inline Vec3 DequantizeVertexPosition(const Assets::Vertex& v, const Vec3& boundsMin, const Vec3& boundsExtents)
 {

@@ -54,6 +54,12 @@ struct PrimitiveProperty
     OffsetAllocator::Allocation blasAllocation{};
 };
 
+struct PrimitiveLodIndices
+{
+    uint32_t indexOffset[LOD_COUNT]{};
+    uint32_t triangleCount[LOD_COUNT]{};
+};
+
 inline constexpr uint32_t MAX_PRIMITIVES_PER_MESH = 128;
 
 struct MeshInformation
@@ -82,6 +88,7 @@ struct StaticModelData
     Core::HeapArray<MeshInformation> meshes{};
     Core::HeapArray<Node> nodes{};
     Core::HeapArray<Material> materials{};
+    Core::HeapArray<PrimitiveLodIndices> lodIndices{};
 
     OffsetAllocator::Allocation vertexPositionAllocation{};
     OffsetAllocator::Allocation indexAllocation{};
