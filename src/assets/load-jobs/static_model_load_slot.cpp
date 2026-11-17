@@ -242,7 +242,7 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
         readArray(rawData.meshletTriangles, header.meshletTriangleOffset, header.meshletTriangleCount);
         readArray(rawData.meshlets, header.meshletOffset, header.meshletCount);
         readArray(rawData.primitives, header.primitiveOffset, header.primitiveCount);
-        Assets::ExpandLodIndices(memoryManager, rawData, outputModel->modelData.lodIndices);
+        Assets::ExpandLodIndices(memoryManager, rawData, outputModel->modelData.lodIndices, false);
     }
 
     //

@@ -15,6 +15,11 @@
 #include "core/types/math.h"
 #include "render/shaders/model_interop.h"
 
+namespace Assets
+{
+struct PrimitiveLodIndices;
+}
+
 namespace Engine
 {
 /**
@@ -33,8 +38,11 @@ public:
 
     void Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::TlsfAllocator* alloc, Core::AllocTag tag = Core::AllocTag::RenderMesh);
 
-    /** lodVertexCounts[l]: vertices LOD l and every coarser LOD use, a prefix of the template. */
-    uint32_t Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], uint32_t templateVertexBase, const Vec3& templateBoundsMin, const Vec3& templateBoundsMax);
+    /**
+     * lodVertexCounts[l]: vertices LOD l and every coarser LOD use, a prefix of the template.
+     */
+    uint32_t Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], const Assets::PrimitiveLodIndices* localLodIndices, uint32_t templateVertexBase, const Vec3& templateBoundsMin,
+                      const Vec3& templateBoundsMax);
 
     void Free(uint32_t& slot);
 
@@ -63,6 +71,13 @@ public:
 
     [[nodiscard]] Core::Span<const DeformJoint> Poses() const { return {poses_.Data(), poses_.Size()}; }
     [[nodiscard]] Core::Span<const DeformJob> Jobs() const { return {jobs_.Data(), jobs_.Size()}; }
+
+    /**
+     * After PickLods and Tick.
+     */
+    void CollectBlasBuilds();
+
+    [[nodiscard]] Core::Span<const DeformBlasBuild> BlasBuilds() const { return {blasBuilds_.Data(), blasBuilds_.Size()}; }
 
     /** After the jobs and poses are copied for the render frame. */
     void ClearJobs();
@@ -98,6 +113,11 @@ private:
         uint32_t stride{0};
         uint32_t versions{0};
         uint32_t lodVertexCounts[LOD_COUNT]{};
+        uint32_t lodIndexOffsets[LOD_COUNT]{};
+        uint32_t lodTriangleCounts[LOD_COUNT]{};
+        int32_t blasDelta{0};
+        uint32_t blasLod{0};
+        bool bBlas{false};
         uint32_t pickedLod{0};
         float lodErrors[LOD_COUNT]{};
         Vec3 lodPoints[MAX_LOD_POINTS]{};
@@ -141,6 +161,8 @@ private:
     void Write(uint32_t slot, const DeformedGeometry& row)
     {
         rows_[slot] = row;
+        rows_[slot].indexOffset = infos_[slot].lodIndexOffsets[row.lod];
+        rows_[slot].templateVertexBase = infos_[slot].templateVertexBase;
         dirty_.Mark(slot);
     }
 
@@ -152,6 +174,7 @@ private:
     Core::Vector<PendingFree> pendingFrees_{};
     Core::Vector<DeformJoint> poses_{};
     Core::Vector<DeformJob> jobs_{};
+    Core::Vector<DeformBlasBuild> blasBuilds_{};
     Core::Vector<uint32_t> jobSlots_{};
     Core::Vector<uint32_t> movedLastFrame_{};
     FrameStats frameStats_{};

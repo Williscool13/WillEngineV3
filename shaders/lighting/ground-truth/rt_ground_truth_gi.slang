@@ -62,10 +62,10 @@ static GTSurface FetchHitSurface(RTGroundTruthGIPushConstant pc, Instance instan
 {
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
 
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
 
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));

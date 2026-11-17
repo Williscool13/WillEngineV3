@@ -181,6 +181,8 @@ ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadBuffer(scene.vertexPositions);
     pass.ReadBuffer(hitDescriptors);
     pass.ReadBuffer(scene.reflectionProbes);
@@ -224,6 +226,7 @@ ReflectionFrame SetupReflectionShadePass(RenderGraph& graph,
                 .materialBuffer = graph.GetBufferAddress(scene.materials),
                 .indexBuffer = graph.GetBufferAddress(scene.indices),
                 .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+                .deformTable = graph.GetBufferAddress(scene.deformTable),
                 .vertexPosBuffer = graph.GetBufferAddress(scene.vertexPositions),
                 .ddgiCascades = bDDGI ? graph.GetBufferAddress(ddgiCascades) : 0,
                 .worldGridBuffer = bWorldGrid ? graph.GetBufferAddress(worldLightGrid) : 0,

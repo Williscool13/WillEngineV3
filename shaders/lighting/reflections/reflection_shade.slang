@@ -167,15 +167,26 @@ void ComputeReflectionShade(uniform ReflectionShadePushConstant pc, uint3 thread
 
             if (pc.hitDeltaIndex != ~0u) {
                 Primitive primitive = pc.primitiveBuffer[inst.primitiveIndex];
-                uint firstIndex = primitive.indexOffset + hit.primIndex * 3;
-                VertexPosition p0 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 0]];
-                VertexPosition p1 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 1]];
-                VertexPosition p2 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 2]];
+                uint firstIndex = HitFirstIndex(primitive, pc.deformTable, inst, hit.primIndex);
                 float3 hitBary = float3(1.0 - hit.bary.x - hit.bary.y, hit.bary.x, hit.bary.y);
-                Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
-                float3 boundsExtent = primitive.boundingBoxMax - primitive.boundingBoxMin;
-                float3 hitDelta = InterpolatePosition(hitBary, p0, p1, p2, model.prevModelMatrix, primitive.boundingBoxMin, boundsExtent)
-                    - InterpolatePosition(hitBary, p0, p1, p2, model.modelMatrix, primitive.boundingBoxMin, boundsExtent);
+                float3 hitDelta = float3(0.0);
+                if (IsDeformed(inst)) {
+                    DeformedGeometry row = pc.deformTable[inst.deformIndex];
+                    for (uint k = 0; k < 3; ++k) {
+                        uint vertex = row.templateVertexBase + pc.indexBuffer[firstIndex + k];
+                        hitDelta += hitBary[k] * (DeformedPosition(LoadDeformedVertex(row.vertices, row.prevVertexDelta, vertex)) -
+                                                  DeformedPosition(LoadDeformedVertex(row.vertices, row.vertexDelta, vertex)));
+                    }
+                }
+                else {
+                    VertexPosition p0 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 0]];
+                    VertexPosition p1 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 1]];
+                    VertexPosition p2 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 2]];
+                    Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
+                    float3 boundsExtent = primitive.boundingBoxMax - primitive.boundingBoxMin;
+                    hitDelta = InterpolatePosition(hitBary, p0, p1, p2, model.prevModelMatrix, primitive.boundingBoxMin, boundsExtent)
+                        - InterpolatePosition(hitBary, p0, p1, p2, model.modelMatrix, primitive.boundingBoxMin, boundsExtent);
+                }
                 rdgStorageFloat4[pc.hitDeltaIndex][pixel] = float4(hitDelta, 0.0);
                 if (field != 0u) {
                     int2 o = OppositeFieldPixel(pixel, field);

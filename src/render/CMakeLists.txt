@@ -72,6 +72,8 @@ add_library(render STATIC
         interface/render_interface.h
         interface/render_material.h
         interface/text_material_id.h
+        systems/deform_blas_store.cpp
+        systems/deform_blas_store.h
         systems/render_screen_capture.cpp
         systems/render_screen_capture.h
         systems/shadow_bake_readback.cpp

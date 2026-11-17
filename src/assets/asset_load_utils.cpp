@@ -20,14 +20,17 @@ static bool SharesPreviousLod(const Primitive& primitive, uint32_t lod)
     return primitive.meshletOffset[lod] == primitive.meshletOffset[lod - 1] && primitive.meshletCount[lod] == primitive.meshletCount[lod - 1];
 }
 
-void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& raw, Core::HeapArray<PrimitiveLodIndices>& out)
+void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& raw, Core::HeapArray<PrimitiveLodIndices>& out, bool bLocal)
 {
     const size_t primitiveCount = raw.primitives.Size();
     if (primitiveCount == 0) { return; }
     out = Core::HeapArray<PrimitiveLodIndices>(&memoryManager->Assets(), Core::AllocTag::AssetModel, primitiveCount);
+    const auto lod0End = [&raw, primitiveCount](size_t p) { return p + 1 < primitiveCount ? raw.primitives[p + 1].indexOffset : raw.indices.Size(); };
 
     size_t extraCount = 0;
-    for (const Primitive& primitive : raw.primitives) {
+    for (size_t p = 0; p < primitiveCount; ++p) {
+        const Primitive& primitive = raw.primitives[p];
+        if (bLocal) { extraCount += lod0End(p) - primitive.indexOffset; }
         for (uint32_t lod = 1; lod < LOD_COUNT; ++lod) {
             if (SharesPreviousLod(primitive, lod)) { continue; }
             for (int32_t m = 0; m < primitive.meshletCount[lod]; ++m) {
@@ -41,9 +44,13 @@ void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& r
     for (size_t p = 0; p < primitiveCount; ++p) {
         const Primitive& primitive = raw.primitives[p];
         PrimitiveLodIndices& lods = out[p];
-        const size_t end = p + 1 < primitiveCount ? raw.primitives[p + 1].indexOffset : raw.indices.Size();
+        const size_t end = lod0End(p);
         lods.indexOffset[0] = primitive.indexOffset;
         lods.triangleCount[0] = static_cast<uint32_t>((end - primitive.indexOffset) / 3);
+        if (bLocal) {
+            lods.indexOffset[0] = static_cast<uint32_t>(raw.indices.Size() + cursor);
+            for (size_t i = primitive.indexOffset; i < end; ++i) { raw.lodIndices[cursor++] = raw.indices[i]; }
+        }
         for (uint32_t lod = 1; lod < LOD_COUNT; ++lod) {
             if (SharesPreviousLod(primitive, lod)) {
                 lods.indexOffset[lod] = lods.indexOffset[lod - 1];

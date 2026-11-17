@@ -349,8 +349,10 @@ static bool AllocateSections(SystemRegistry& registry, entt::entity entity, cons
             const Assets::PrimitiveProperty& primitive = model->modelData.meshes[0].primitiveProperties[0];
             uint32_t lodVertexCounts[LOD_COUNT];
             for (uint32_t l = 0; l < LOD_COUNT; ++l) { lodVertexCounts[l] = Assets::TubeLodVertexCount(*tube, l); }
-            run.deformSlots[i] = store.Allocate(lodVertexCounts, static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)), primitive.boundingBoxMin,
-                                                primitive.boundingBoxMax);
+            const bool bLocal = model->modelData.bLocalLodIndices && model->modelData.lodIndices.Size() > 0;
+            run.deformSlots[i] = store.Allocate(lodVertexCounts, bLocal ? &model->modelData.lodIndices[0] : nullptr,
+                                                static_cast<uint32_t>(model->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition)),
+                                                primitive.boundingBoxMin, primitive.boundingBoxMax);
             if (run.deformSlots[i] == DeformStore::INVALID_SLOT) { continue; }
         }
         CreateSectionInstance(registry, entity, run, i, model, material);

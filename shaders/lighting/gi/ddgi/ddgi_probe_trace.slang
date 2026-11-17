@@ -53,7 +53,7 @@ void ComputeDDGIProbeTrace(uint3 dtid: SV_DispatchThreadID, uniform DDGIProbeTra
     ray.TMax = 10000.0;
 
     RayQuery<RAY_FLAG_FORCE_OPAQUE> q;
-    q.TraceRayInline(rdgAccelerationStructures[pc.tlasIndex], 0, INSTANCE_MASK_DDGI_PROBE_TRACE, ray);
+    q.TraceRayInline(rdgAccelerationStructures[DDGITlasIndex(pc)], 0, INSTANCE_MASK_DDGI_PROBE_TRACE, ray);
     q.Proceed();
 
     float4 result;
@@ -136,11 +136,11 @@ void ComputeDDGIProbeTrace(uint3 dtid: SV_DispatchThreadID, uniform DDGIProbeTra
         }
     } else {
         float3 radiance = float3(0.0);
-        if (pc.skyboxIndex >= 0 && (pc.previousBaseCellZFlags & (1u << 17u)) == 0u) {
+        if (DDGISkyboxIndex(pc) >= 0 && (pc.previousBaseCellZFlags & (1u << 17u)) == 0u) {
             // Matches the Y flip the skybox pass applies.
             float3 skyDirection = float3(direction.x, -direction.y, direction.z);
             // Mip 1, not the cosine-convolved level, or the probe integration convolves the sky twice.
-            radiance = assetCubemaps[pc.skyboxIndex].SampleLevel(assetSamplers[ASSET_SAMPLER_LINEAR_BINDLESS_INDEX], skyDirection, 1).rgb * pc.iblIntensity;
+            radiance = assetCubemaps[DDGISkyboxIndex(pc)].SampleLevel(assetSamplers[ASSET_SAMPLER_LINEAR_BINDLESS_INDEX], skyDirection, 1).rgb * pc.iblIntensity;
         }
         result = float4(radiance, 10000.0);
     }

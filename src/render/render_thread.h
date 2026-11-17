@@ -18,6 +18,7 @@
 #include "render/vulkan/vk_pipeline_stats.h"
 #include "render/vulkan/vk_resources.h"
 #include "render/vulkan/vk_synchronization.h"
+#include "render/systems/deform_blas_store.h"
 #include "render/systems/render_screen_capture.h"
 #include "render/systems/shadow_bake_readback.h"
 #include "render/types/render_types.h"
@@ -287,6 +288,7 @@ private:
 private:
     RenderScreenCapture* screenCapture{};
     ShadowBakeReadback shadowBakeReadback{};
+    DeformBlasStore deformBlas{};
 };
 } // Render
 

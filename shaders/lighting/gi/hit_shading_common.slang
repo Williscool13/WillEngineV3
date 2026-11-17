@@ -1,5 +1,6 @@
 module hit_shading_common;
 
+import common_interop;
 import model_interop;
 import push_constant_interop;
 import lights_interop;
@@ -25,13 +26,29 @@ import model_common;
 
 public static const float HIT_SHADING_TEXTURE_LOD = 3.0;
 
-static float3 DecodeHitNormalImpl(Primitive* primitiveBuffer, uint32_t* indexBuffer, VertexAttribute* vertexAttrBuffer, Model* modelBuffer, uint modelCopy, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
+public uint DDGITlasIndex(DDGIProbeTracePushConstant pc)
+{
+    return pc.tlasSkyProbes & 0xFFu;
+}
+
+public int DDGISkyboxIndex(DDGIProbeTracePushConstant pc)
+{
+    return int((pc.tlasSkyProbes >> 8u) & 0xFFu) - 1;
+}
+
+public uint DDGIReflectionProbeCount(DDGIProbeTracePushConstant pc)
+{
+    return pc.tlasSkyProbes >> 16u;
+}
+
+static float3 DecodeHitNormalImpl(Primitive* primitiveBuffer, uint32_t* indexBuffer, VertexAttribute* vertexAttrBuffer, Model* modelBuffer, DeformedGeometry* deformTable, uint modelCopy, Instance instance, uint triangleIndex,
+                                  float2 barycentrics, bool bMirror)
 {
     Primitive primitive = primitiveBuffer[instance.primitiveIndex];
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = vertexAttrBuffer[indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = vertexAttrBuffer[indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = vertexAttrBuffer[indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(vertexAttrBuffer, deformTable, instance, indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(vertexAttrBuffer, deformTable, instance, indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(vertexAttrBuffer, deformTable, instance, indexBuffer[firstIndex + 2]);
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
     Model model = LoadModel(modelBuffer, instance, modelCopy);
@@ -40,21 +57,21 @@ static float3 DecodeHitNormalImpl(Primitive* primitiveBuffer, uint32_t* indexBuf
 
 public float3 DecodeHitNormal(DDGIProbeTracePushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
 {
-    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, bMirror);
+    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.deformTable, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, bMirror);
 }
 
 public float3 DecodeHitNormal(ReflectionShadePushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, bool bMirror)
 {
-    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, bMirror);
+    return DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.deformTable, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, bMirror);
 }
 
 public float3 DecodeHitDiffuseEmissive(DDGIProbeTracePushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, float3 worldPosition, out float3 emissive)
 {
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float4 vertexColor = bary.x * DecodeColor(a0) + bary.y * DecodeColor(a1) + bary.z * DecodeColor(a2);
 
@@ -91,14 +108,13 @@ public bool IsTwoSidedBackHit(ReflectionShadePushConstant pc, Instance instance,
         return false;
     }
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    float3 extent = primitive.boundingBoxMax - primitive.boundingBoxMin;
-    float3 p0 = DecodePosition(pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 0]], primitive.boundingBoxMin, extent);
-    float3 p1 = DecodePosition(pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 1]], primitive.boundingBoxMin, extent);
-    float3 p2 = DecodePosition(pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 2]], primitive.boundingBoxMin, extent);
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    float3 p0 = HitPosition(pc.vertexPosBuffer, primitive, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    float3 p1 = HitPosition(pc.vertexPosBuffer, primitive, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    float3 p2 = HitPosition(pc.vertexPosBuffer, primitive, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
     Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
     float3 faceN = mul(Adjugate((float3x3)model.modelMatrix), cross(p1 - p0, p2 - p0));
-    float3 vertexN = DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, false);
+    float3 vertexN = DecodeHitNormalImpl(pc.primitiveBuffer, pc.indexBuffer, pc.vertexAttrBuffer, pc.modelBuffer, pc.deformTable, pc.sceneData->modelCopy, instance, triangleIndex, barycentrics, false);
     return dot(faceN, vertexN) * dot(faceN, rayDirection) > 0.0;
 }
 
@@ -210,10 +226,10 @@ public float3 ShadeProbeRayHitNEE(DDGIProbeTracePushConstant pc, Instance instan
 {
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
 
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
 
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
@@ -260,7 +276,7 @@ public float3 ShadeProbeRayHitNEE(DDGIProbeTracePushConstant pc, Instance instan
             shadowRay.TMax = 10000.0;
 
             RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER> shadow;
-            shadow.TraceRayInline(rdgAccelerationStructures[pc.tlasIndex], 0, INSTANCE_MASK_SUN_OCCLUDER, shadowRay);
+            shadow.TraceRayInline(rdgAccelerationStructures[DDGITlasIndex(pc)], 0, INSTANCE_MASK_SUN_OCCLUDER, shadowRay);
             shadow.Proceed();
             if (shadow.CommittedStatus() == COMMITTED_NOTHING) {
                 radiance += diffuseColor * Diffuse_OrenNayar(NoL, NoV, L, V, roughness) * NoL * sun.directionIntensity.w * UnpackUnorm4x8(sun.packedColor).rgb;
@@ -274,12 +290,12 @@ public float3 ShadeProbeRayHitNEE(DDGIProbeTracePushConstant pc, Instance instan
         worldGridLights.camPos = pc.sceneData[0].cameraWorldPos.xyz;
         worldGridLights.grid = pc.worldGridBuffer;
         worldGridLights.indexList = pc.worldGridIndexList;
-        radiance += ShadeLocalLightsRIS(worldGridLights, pc.lightData, pc.tlasIndex, worldPosition, N, V, NoV, albedo.rgb, diffuseColor, metallic, roughness, rngSeed, 1u);
+        radiance += ShadeLocalLightsRIS(worldGridLights, pc.lightData, DDGITlasIndex(pc), worldPosition, N, V, NoV, albedo.rgb, diffuseColor, metallic, roughness, rngSeed, 1u);
     }
 
     float3 indirectDiffuse = float3(0.0);
-    if (pc.skyboxIndex >= 0) {
-        indirectDiffuse = DiffuseIrradiance(assetCubemaps[pc.skyboxIndex], assetSamplers[ASSET_SAMPLER_LINEAR_BINDLESS_INDEX], N) * pc.iblIntensity;
+    if (DDGISkyboxIndex(pc) >= 0) {
+        indirectDiffuse = DiffuseIrradiance(assetCubemaps[DDGISkyboxIndex(pc)], assetSamplers[ASSET_SAMPLER_LINEAR_BINDLESS_INDEX], N) * pc.iblIntensity;
     }
     float giW = 0.0;
     if ((pc.previousBaseCellZFlags & (1u << 16u)) != 0u) {
@@ -288,8 +304,8 @@ public float3 ShadeProbeRayHitNEE(DDGIProbeTracePushConstant pc, Instance instan
         indirectDiffuse = gi.rgb * pc.bounceIntensity * gi.w + indirectDiffuse * (1.0 - max(gi.w, edgeFade));
         giW = gi.w;
     }
-    if (pc.reflectionProbeCount > 0u) {
-        ReflectionProbeBlend probeBlend = PickReflectionProbeBinned(worldPosition, pc.reflectionProbes, pc.reflectionProbeCount, pc.worldGridProbeGrid, pc.sceneData[0].cameraWorldPos.xyz);
+    if (DDGIReflectionProbeCount(pc) > 0u) {
+        ReflectionProbeBlend probeBlend = PickReflectionProbeBinned(worldPosition, pc.reflectionProbes, DDGIReflectionProbeCount(pc), pc.worldGridProbeGrid, pc.sceneData[0].cameraWorldPos.xyz);
         if (probeBlend.indexA >= 0) {
             float3 probeIrr = SampleReflectionProbeIrradianceBlended(probeBlend, pc.reflectionProbes, N);
             indirectDiffuse = lerp(indirectDiffuse, probeIrr, probeBlend.coverage * (1.0 - giW));
@@ -337,10 +353,10 @@ public float3 ShadeReflectionRayHit(ReflectionShadePushConstant pc, Instance ins
 {
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
 
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
 
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
@@ -487,10 +503,10 @@ public float3 ShadeRadianceCacheCell(RadianceCacheShadePushConstant pc, Instance
 {
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
 
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
 
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
@@ -500,10 +516,10 @@ public float3 ShadeRadianceCacheCell(RadianceCacheShadePushConstant pc, Instance
     Model model = LoadModel(pc.modelBuffer, instance, pc.sceneData->modelCopy);
     float3 N = normalize(mul(Adjugate((float3x3)model.modelMatrix), normalOS)) * (bMirror ? -1.0 : 1.0);
 
-    VertexPosition p0 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexPosition p1 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexPosition p2 = pc.vertexPosBuffer[pc.indexBuffer[firstIndex + 2]];
-    float3 worldPosition = InterpolatePosition(bary, p0, p1, p2, model.modelMatrix, primitive.boundingBoxMin, primitive.boundingBoxMax - primitive.boundingBoxMin);
+    float3 objectPosition = bary.x * HitPosition(pc.vertexPosBuffer, primitive, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]) +
+                            bary.y * HitPosition(pc.vertexPosBuffer, primitive, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]) +
+                            bary.z * HitPosition(pc.vertexPosBuffer, primitive, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
+    float3 worldPosition = mul(model.modelMatrix, float4(objectPosition, 1.0)).xyz;
 
     MaterialProperties material = pc.materialBuffer[instance.materialIndex];
     uv = MaterialBaseUV(material, uv, model.modelMatrix, worldPosition, normalOS);

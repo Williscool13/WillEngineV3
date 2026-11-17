@@ -233,12 +233,29 @@ SHADER_PUBLIC struct DeformedGeometry
 {
     SHADER_PUBLIC int32_t vertexDelta;
     SHADER_PUBLIC int32_t prevVertexDelta;
-    SHADER_PUBLIC uint64_t blasDeviceAddress;
+    SHADER_PUBLIC SHADER_PTR(DeformedVertex) vertices;
     SHADER_PUBLIC float4 boundingSphere;
     SHADER_PUBLIC float3 boundingBoxMin;
     SHADER_PUBLIC uint32_t lod;
     SHADER_PUBLIC float3 boundingBoxMax;
+    // The drawn LOD's triangle list, indices local to the template
+    SHADER_PUBLIC uint32_t indexOffset;
+    SHADER_PUBLIC uint32_t templateVertexBase;
+    SHADER_PUBLIC uint32_t _pad0;
     SHADER_PUBLIC uint32_t _pad1;
+    SHADER_PUBLIC uint32_t _pad2;
+};
+
+/**
+ * triangleCount 0 releases the slot's BLAS.
+ */
+SHADER_PUBLIC struct DeformBlasBuild
+{
+    SHADER_PUBLIC uint32_t slot;
+    SHADER_PUBLIC uint32_t vertexOffset;
+    SHADER_PUBLIC uint32_t vertexCount;
+    SHADER_PUBLIC uint32_t indexOffset;
+    SHADER_PUBLIC uint32_t triangleCount;
 };
 
 SHADER_PUBLIC struct Instance

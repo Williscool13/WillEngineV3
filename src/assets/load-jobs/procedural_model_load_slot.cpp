@@ -103,7 +103,10 @@ void ProceduralModelLoadSlot::GenerateModelTask::ExecuteRange(enki::TaskSetParti
         loadSlot->Clear();
         return;
     }
-    Assets::ExpandLodIndices(loadSlot->memoryManager, loadSlot->rawData, loadSlot->outputModel->modelData.lodIndices);
+    const bool bDeformTemplate = loadSlot->outputModel->moduleParams == nullptr && !loadSlot->outputModel->proceduralRepeat.IsActive() &&
+                                 std::holds_alternative<Assets::TubeParams>(loadSlot->outputModel->proceduralParams);
+    Assets::ExpandLodIndices(loadSlot->memoryManager, loadSlot->rawData, loadSlot->outputModel->modelData.lodIndices, bDeformTemplate);
+    loadSlot->outputModel->modelData.bLocalLodIndices = bDeformTemplate;
 
     if (!loadSlot->AllocateGPUResources()) {
         loadSlot->_notifyCallback(false, loadSlot->slotHandle);
@@ -4085,8 +4088,10 @@ void ProceduralModelLoadSlot::PrepareUploadData()
     for (uint32_t& index : rawData.indices) {
         index += vertexOffset;
     }
-    for (uint32_t& index : rawData.lodIndices) {
-        index += vertexOffset;
+    if (!outputModel->modelData.bLocalLodIndices) {
+        for (uint32_t& index : rawData.lodIndices) {
+            index += vertexOffset;
+        }
     }
     for (Assets::PrimitiveLodIndices& lods : outputModel->modelData.lodIndices) {
         for (uint32_t& offset : lods.indexOffset) {

@@ -96,6 +96,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
     renderGraph = new(memoryManager.RenderAllocRaw(sizeof(RenderGraph))) RenderGraph(context, resourceManager, renderAlloc, renderArena.Get());
     screenCapture = new(memoryManager.RenderAllocRaw(sizeof(RenderScreenCapture))) RenderScreenCapture(context, scheduler);
     shadowBakeReadback.context = context;
+    deformBlas.Init(context, resourceManager, &renderAlloc);
     // Vulkan-side NRD init is deferred to the first Record when DenoiserMode::NRD is selected
     nrdDenoiser = new(memoryManager.RenderAllocRaw(sizeof(NrdDenoiser))) NrdDenoiser(context, renderAlloc);
     pipelineStatsQuery.Init(context);
@@ -116,6 +117,7 @@ RenderThread::~RenderThread()
     vkDestroySemaphore(context->device, asyncComputeTimelineSemaphore, context->HostAllocCallbacks());
 
     shadowBakeReadback.buffer = {};
+    deformBlas.Destroy();
     nrdDenoiser->~NrdDenoiser();
     pipelineManager->~PipelineManager();
     renderGraph->~RenderGraph();
@@ -984,7 +986,8 @@ void RenderThread::UploadModelUniforms(Render::ViewFamily& viewFamily, const Sce
         ZoneScopedN("DeformedGeometry");
         const HostBufferWrite dst = renderGraph->OpenHostBufferMirrored(GEOMETRY_DEFORM_TABLE_BUFFER, DEFORM_TABLE_BUFFER_SIZE);
         scene.deformTable = dst.buffer;
-        const DeformedGeometry* payload = viewFamily.renderables.deformPayload.Data();
+        DeformedGeometry* payload = viewFamily.renderables.deformPayload.Data();
+        for (DeformedGeometry& row : viewFamily.renderables.deformPayload) { row.vertices = resourceManager->deformVertexPool.address; }
         size_t cursor = 0;
         for (const Core::DirtyRun& run : viewFamily.renderables.deformRuns) {
             dst.Write(run.offset * sizeof(DeformedGeometry), payload + cursor, run.count * sizeof(DeformedGeometry));

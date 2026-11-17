@@ -89,6 +89,8 @@ struct StaticModelData
     Core::HeapArray<Node> nodes{};
     Core::HeapArray<Material> materials{};
     Core::HeapArray<PrimitiveLodIndices> lodIndices{};
+    // lodIndices name vertices from the model's first vertex, for deformed copies
+    bool bLocalLodIndices{false};
 
     OffsetAllocator::Allocation vertexPositionAllocation{};
     OffsetAllocator::Allocation indexAllocation{};

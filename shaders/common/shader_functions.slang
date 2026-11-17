@@ -1,5 +1,6 @@
 import common_interop;
 import model_interop;
+import model_common;
 
 // Returns false if the world-space AABB is fully outside any frustum plane
 bool IsAABBInFrustum(Frustum frustum, float3 aabbMin, float3 aabbMax)
@@ -165,6 +166,15 @@ struct InterpolatedVertex
 float3 DecodePosition(VertexPosition v, float3 minBounds, float3 extent)
 {
     return float3(float(v.pos0 & 0xFFFF), float(v.pos0 >> 16), float(v.pos1 & 0xFFFF)) / 65535.0 * extent + minBounds;
+}
+
+float3 HitPosition(VertexPosition* positions, Primitive primitive, DeformedGeometry* deformTable, Instance instance, uint index)
+{
+    if (IsDeformed(instance)) {
+        DeformedGeometry row = deformTable[instance.deformIndex];
+        return DeformedPosition(LoadDeformedVertex(row.vertices, row.vertexDelta, row.templateVertexBase + index));
+    }
+    return DecodePosition(positions[index], primitive.boundingBoxMin, primitive.boundingBoxMax - primitive.boundingBoxMin);
 }
 
 float3 DecodeNormal(VertexAttribute v)

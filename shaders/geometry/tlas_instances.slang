@@ -25,8 +25,16 @@ void ComputeTLASInstances(uniform TLASInstancePushConstant pc, uint3 dtid : SV_D
     entry.sbtOffsetAndFlags = 0;
     entry.accelerationStructureReference = 0;
 
-    if (inst.blasDeviceAddress != 0 && !IsDeformed(inst)) {
-        float4x4 m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
+    uint64_t blas = inst.blasDeviceAddress;
+    float4x4 m = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    if (IsDeformed(inst)) {
+        blas = inst.deformIndex < pc.deformBlasCount ? pc.deformBlasAddresses[inst.deformIndex] : 0;
+    }
+    else if (blas != 0) {
+        m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
+    }
+
+    if (blas != 0) {
         entry.transformRow0 = m[0];
         entry.transformRow1 = m[1];
         entry.transformRow2 = m[2];
@@ -44,7 +52,7 @@ void ComputeTLASInstances(uniform TLASInstancePushConstant pc, uint3 dtid : SV_D
 
         entry.instanceCustomIndexAndMask = (slot & 0x00FFFFFFu) | ((mask & 0xFFu) << 24);
         entry.sbtOffsetAndFlags = (flags & 0xFFu) << 24;
-        entry.accelerationStructureReference = inst.blasDeviceAddress;
+        entry.accelerationStructureReference = blas;
     }
 
     pc.outInstances[slot] = entry;

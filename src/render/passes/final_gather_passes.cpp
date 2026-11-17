@@ -136,6 +136,8 @@ FinalGatherFrame SetupFinalGather(RenderGraph& graph, PipelineManager* pipelineM
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadBuffer(scene.reflectionProbes);
     const RDGBuffer probeGrid = worldGrid.probeGrid;
     if (probeGrid.IsValid()) { pass.ReadBuffer(probeGrid); }
@@ -184,6 +186,7 @@ FinalGatherFrame SetupFinalGather(RenderGraph& graph, PipelineManager* pipelineM
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .indexBuffer = graph.GetBufferAddress(scene.indices),
             .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+            .deformTable = graph.GetBufferAddress(scene.deformTable),
             .gatherExtent = {gatherExtent.width, gatherExtent.height},
             .renderExtent = {renderExtent.width, renderExtent.height},
             .sceneDataIndex = sceneIndex,

@@ -442,11 +442,29 @@ void RenderThread::RecordSceneServices(FrameContext& ctx)
         ctx.gpuDebug = SetupGPUDebugBegin(*renderGraph, frameBuffer.debug.bLockGPUDebug, ctx.gpuDebugLines);
     }
 
-    if (viewFamily.renderables.instanceCount == 0) {
-        return;
+    //
+    {
+        ZoneScopedN("DeformBlas");
+        deformBlas.Update(Core::Span<const DeformBlasBuild>(viewFamily.renderables.deformBlasBuilds.Data(), viewFamily.renderables.deformBlasBuilds.Size()),
+                          viewFamily.renderables.deformCount, frameNumber);
+        if (!deformBlas.Builds().IsEmpty()) {
+            const AllocatedBuffer& blasBuffer = deformBlas.GetBuffer();
+            ctx.scene.deformBlas = renderGraph->ImportBuffer(GEOMETRY_DEFORM_BLAS_BUFFER, blasBuffer.handle, blasBuffer.address, {blasBuffer.allocationInfo.size, VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT}, {});
+        }
+        const Core::Span<const uint64_t> blasAddresses = deformBlas.Addresses();
+        if (!blasAddresses.IsEmpty()) {
+            const HostBufferMapping dst = renderGraph->OpenHostBuffer(GEOMETRY_DEFORM_BLAS_ADDRESS_BUFFER, blasAddresses.Size() * sizeof(uint64_t));
+            ctx.scene.deformBlasAddresses = dst.buffer;
+            memcpy(dst.data, blasAddresses.Data(), blasAddresses.Size() * sizeof(uint64_t));
+        }
     }
 
     SetupDeformVertices(*renderGraph, pipelineManager, viewFamily, scene);
+    SetupDeformBlasBuild(*renderGraph, deformBlas, scene);
+
+    if (viewFamily.renderables.instanceCount == 0) {
+        return;
+    }
 
     const RDGTexture hizPyramid = SetupGeometryPass(*renderGraph, pipelineManager, viewFamily, ctx.bufferSizes, frameBuffer.debug, renderExtent, targets, scene, 0);
 

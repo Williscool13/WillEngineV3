@@ -43,10 +43,10 @@ struct GatherHitSurface {
 static GatherHitSurface DecodeGatherHit(GIGatherPushConstant pc, Instance instance, uint triangleIndex, float2 barycentrics, float3 worldPosition)
 {
     Primitive primitive = pc.primitiveBuffer[instance.primitiveIndex];
-    uint firstIndex = primitive.indexOffset + triangleIndex * 3;
-    VertexAttribute a0 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 0]];
-    VertexAttribute a1 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 1]];
-    VertexAttribute a2 = pc.vertexAttrBuffer[pc.indexBuffer[firstIndex + 2]];
+    uint firstIndex = HitFirstIndex(primitive, pc.deformTable, instance, triangleIndex);
+    VertexAttribute a0 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 0]);
+    VertexAttribute a1 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 1]);
+    VertexAttribute a2 = HitAttribute(pc.vertexAttrBuffer, pc.deformTable, instance, pc.indexBuffer[firstIndex + 2]);
     float3 bary = float3(1.0 - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y);
     float3 normalOS = normalize(bary.x * DecodeNormal(a0) + bary.y * DecodeNormal(a1) + bary.z * DecodeNormal(a2));
     float2 uv = bary.x * DecodeUV(a0) + bary.y * DecodeUV(a1) + bary.z * DecodeUV(a2);

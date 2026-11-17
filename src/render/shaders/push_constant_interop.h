@@ -798,6 +798,7 @@ SHADER_PUBLIC struct RadianceCacheShadePushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(uint32_t) indexBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC SHADER_PTR(VertexPosition) vertexPosBuffer;
     SHADER_PUBLIC uint32_t sceneDataIndex;
     SHADER_PUBLIC uint32_t bFeedbackValid;
@@ -841,6 +842,7 @@ SHADER_PUBLIC struct GIGatherPushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(uint32_t) indexBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC uint2 gatherExtent;
     SHADER_PUBLIC uint2 renderExtent;
     SHADER_PUBLIC uint32_t sceneDataIndex;
@@ -1031,6 +1033,7 @@ SHADER_PUBLIC struct ReflectionShadePushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(uint32_t) indexBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC SHADER_PTR(VertexPosition) vertexPosBuffer;
     SHADER_PUBLIC SHADER_PTR(DDGICascadeSetGPU) ddgiCascades;
     SHADER_PUBLIC SHADER_PTR(uint2) worldGridBuffer;
@@ -1746,19 +1749,18 @@ SHADER_PUBLIC struct DDGIProbeTracePushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(uint32_t) indexBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC SHADER_PTR(float4) probeOffsets;
     SHADER_PUBLIC SHADER_PTR(DDGICascadeSetGPU) previousCascades;
     SHADER_PUBLIC SHADER_PTR(RadianceCacheBuffers) radianceCache;
     SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
     SHADER_PUBLIC SHADER_PTR(uint32_t) probeActive;
-    SHADER_PUBLIC uint32_t tlasIndex;
-    SHADER_PUBLIC int32_t skyboxIndex;
+    SHADER_PUBLIC uint32_t tlasSkyProbes; // low 8 = tlas index, bits 8-15 = skybox index + 1 (0 = none), high 16 = reflection probe count
     SHADER_PUBLIC uint32_t raysAndShadeInterval; // low 16 = raysPerProbe, high 16 = radiance cache shade interval
     SHADER_PUBLIC uint32_t frameIndex;
     SHADER_PUBLIC float maxRayRadiance;
     SHADER_PUBLIC float bounceIntensity;
     SHADER_PUBLIC float iblIntensity;
-    SHADER_PUBLIC uint32_t reflectionProbeCount;
     SHADER_PUBLIC SHADER_PTR(ReflectionProbeGPU) reflectionProbes;
     SHADER_PUBLIC SHADER_PTR(uint) worldGridProbeGrid;
     SHADER_PUBLIC SHADER_PTR(uint2) worldGridBuffer;
@@ -2322,8 +2324,10 @@ SHADER_PUBLIC struct TLASInstancePushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
 
     SHADER_PUBLIC SHADER_PTR(AccelerationStructureInstance) outInstances;
+    SHADER_PUBLIC SHADER_PTR(uint64_t) deformBlasAddresses;
 
     SHADER_PUBLIC uint32_t instanceCount;
+    SHADER_PUBLIC uint32_t deformBlasCount;
 };
 
 SHADER_PUBLIC struct RTShadowTestPushConstant
@@ -2370,6 +2374,7 @@ SHADER_PUBLIC struct RTGroundTruthGIPushConstant
     SHADER_PUBLIC SHADER_PTR(MaterialProperties) materialBuffer;
     SHADER_PUBLIC SHADER_PTR(uint32_t) indexBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
+    SHADER_PUBLIC SHADER_PTR(DeformedGeometry) deformTable;
     SHADER_PUBLIC uint32_t tlasIndex;
     SHADER_PUBLIC int32_t skyboxIndex;
     SHADER_PUBLIC uint32_t depthIndex;

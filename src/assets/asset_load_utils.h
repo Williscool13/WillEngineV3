@@ -30,8 +30,9 @@ void ReorderIndicesByMeshlets(Core::Span<uint32_t> indices, const meshopt_Meshle
 
 /**
  * Before meshlet offsets are rebased.
+ * @param bLocal every LOD's list, LOD0 included, goes into raw.lodIndices and stays model-local.
  */
-void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& raw, Core::HeapArray<PrimitiveLodIndices>& out);
+void ExpandLodIndices(Core::MemoryManager* memoryManager, UnpackedStaticModel& raw, Core::HeapArray<PrimitiveLodIndices>& out, bool bLocal);
 
 /** Decodes a compressed vertex's unorm16 quantized position back to model space (bit-exact match of the historical inline expansions). */
 inline Vec3 DequantizeVertexPosition(const Assets::Vertex& v, const Vec3& boundsMin, const Vec3& boundsExtents)

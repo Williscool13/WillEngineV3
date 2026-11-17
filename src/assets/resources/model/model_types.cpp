@@ -29,6 +29,7 @@ void StaticModelData::Reset(Render::ResourceManager* resourceManager)
     nodes.Reset();
     materials.Reset();
     lodIndices.Reset();
+    bLocalLodIndices = false;
 
     {
         std::lock_guard lock(resourceManager->vertexBufferAllocatorMutex);

@@ -6,6 +6,7 @@
 
 #include <tracy/Tracy.hpp>
 
+#include <algorithm>
 #include <cstring>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -20,10 +21,41 @@
 #include "render/shaders/push_constant_interop.h"
 #include "render/shaders/instance_mask_interop.h"
 #include "render/shaders/model_interop.h"
+#include "render/systems/deform_blas_store.h"
 #include "render/vulkan/vk_utils.h"
 
 namespace Render
 {
+void SetupDeformBlasBuild(RenderGraph& graph, DeformBlasStore& store, const SceneResources& scene)
+{
+    if (store.Builds().IsEmpty() || !scene.deformBlas.IsValid()) { return; }
+    const VkDeviceSize scratchAlignment = VulkanContext::deviceInfo.accelerationStructureProps.minAccelerationStructureScratchOffsetAlignment;
+    const RDGBuffer scratch = graph.CreateBufferAligned(RT_DEFORM_BLAS_SCRATCH_BUFFER, store.GetScratchSize(), scratchAlignment, false);
+
+    RenderPass& pass = graph.AddPass("RT Build Deformed BLAS"_sid, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, RenderCategory::RayTracing);
+    pass.AsyncCompute();
+    pass.ReadASInputBuffer(scene.deformVertices);
+    pass.ReadASInputBuffer(scene.indices);
+    pass.WriteTLASBuffer(scene.deformBlas);
+    pass.WriteScratchBuffer(scratch);
+    pass.Execute([&store, scratch](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        const Core::Span<DeformBlasStore::Build> builds = store.Builds();
+        const VkDeviceAddress scratchBase = graph.GetBufferAddress(scratch);
+        constexpr size_t BATCH = 64;
+        VkAccelerationStructureBuildGeometryInfoKHR infos[BATCH];
+        const VkAccelerationStructureBuildRangeInfoKHR* ranges[BATCH];
+        for (size_t start = 0; start < builds.Size(); start += BATCH) {
+            const size_t count = std::min(BATCH, builds.Size() - start);
+            for (size_t i = 0; i < count; ++i) {
+                infos[i] = builds[start + i].info;
+                infos[i].scratchData.deviceAddress += scratchBase;
+                ranges[i] = &builds[start + i].range;
+            }
+            vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(count), infos, ranges);
+        }
+    });
+}
+
 RDGBufferRing SetupTLASBuild(RenderGraph& graph,
                              VulkanContext* context,
                              PipelineManager* pipelineManager,
@@ -71,8 +103,10 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
     fillPass.ReadBuffer(scene.instances);
     fillPass.ReadBuffer(scene.models);
     fillPass.ReadBuffer(scene.materials);
+    if (scene.deformBlasAddresses.IsValid()) { fillPass.ReadBuffer(scene.deformBlasAddresses); }
     fillPass.WriteBuffer(tlasInstances);
-    fillPass.Execute([pipelineManager, slotCount, &scene, tlasInstances](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+    const uint32_t deformBlasCount = scene.deformBlasAddresses.IsValid() ? viewFamily.renderables.deformCount : 0;
+    fillPass.Execute([pipelineManager, slotCount, deformBlasCount, &scene, tlasInstances](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         const PipelineEntry* pipeline = pipelineManager->GetPipelineEntry("tlas_instances"_sid);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline->pipeline);
 
@@ -82,7 +116,9 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
             .modelBuffer = graph.GetBufferAddress(scene.models),
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .outInstances = graph.GetBufferAddress(tlasInstances),
+            .deformBlasAddresses = deformBlasCount > 0 ? graph.GetBufferAddress(scene.deformBlasAddresses) : 0,
             .instanceCount = slotCount,
+            .deformBlasCount = deformBlasCount,
         };
         vkCmdPushConstants(cmd, pipeline->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
         vkCmdDispatch(cmd, (slotCount + 63) / 64, 1, 1);
@@ -94,6 +130,7 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
     RenderPass& buildPass = graph.AddPass("RT Build TLAS"_sid, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, RenderCategory::RayTracing);
     buildPass.AsyncCompute();
     buildPass.ReadASInputBuffer(tlasInstances);
+    if (scene.deformBlas.IsValid()) { buildPass.ReadTLASBuffer(scene.deformBlas); }
     buildPass.WriteTLASBuffer(tlas);
     buildPass.WriteScratchBuffer(tlasScratch);
     buildPass.Execute([primitiveCount, tlas, tlasInstances, tlasScratch](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
@@ -192,6 +229,8 @@ SunShadowFrame SetupRTSunShadow(RenderGraph& graph,
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadSampledImage(targets.depthCopy);
     pass.ReadSampledImage(targets.gbufferOne);
     pass.WriteStorageImage(sunShadow.shadow);
@@ -277,6 +316,8 @@ bool SetupRTGroundTruthDI(RenderGraph& graph,
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadWriteBuffer(accum);
     pass.ReadSampledImage(targets.depthCopy);
     pass.ReadSampledImage(targets.gbufferOne);
@@ -361,6 +402,8 @@ bool SetupRTGroundTruthGI(RenderGraph& graph,
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadWriteBuffer(accum);
     pass.ReadSampledImage(targets.depthCopy);
     pass.ReadSampledImage(targets.gbufferOne);
@@ -383,6 +426,7 @@ bool SetupRTGroundTruthGI(RenderGraph& graph,
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .indexBuffer = graph.GetBufferAddress(scene.indices),
             .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+            .deformTable = graph.GetBufferAddress(scene.deformTable),
             .tlasIndex = graph.GetAccelerationStructureDescriptorIndex(scene.tlas),
             .skyboxIndex = skyboxIndex,
             .depthIndex = graph.GetSampledImageViewDescriptorIndex(depth),
@@ -447,6 +491,8 @@ bool SetupRTGroundTruthFull(RenderGraph& graph,
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadWriteBuffer(accum);
     pass.ReadSampledImage(targets.depthCopy);
     pass.ReadSampledImage(targets.gbufferOne);
@@ -471,6 +517,7 @@ bool SetupRTGroundTruthFull(RenderGraph& graph,
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .indexBuffer = graph.GetBufferAddress(scene.indices),
             .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+            .deformTable = graph.GetBufferAddress(scene.deformTable),
             .tlasIndex = graph.GetAccelerationStructureDescriptorIndex(scene.tlas),
             .skyboxIndex = skyboxIndex,
             .depthIndex = graph.GetSampledImageViewDescriptorIndex(depth),

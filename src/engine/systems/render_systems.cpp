@@ -388,6 +388,7 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const Render::ViewData& view = registry.Frame<Render::RenderView>().currentViewData;
         deformStore.PickLods(view.cameraPos, renderHeight * 0.5f / glm::tan(view.fovRadians * 0.5f), state->debug.render.lodBias);
         deformStore.Tick(ctx->currentRenderFrame);
+        deformStore.CollectBlasBuilds();
         const DeformedGeometry* storeRows = deformStore.Geometries();
         renderables.deformCount = deformStore.GetWatermark();
         renderables.deformPayload.Clear();
@@ -404,6 +405,9 @@ void GatherRenderables(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const Core::Span<const DeformJob> jobs = deformStore.Jobs();
         renderables.deformJobs.ResizeUninitialized(jobs.Size());
         memcpy(renderables.deformJobs.Data(), jobs.Data(), jobs.Size() * sizeof(DeformJob));
+        const Core::Span<const DeformBlasBuild> blasBuilds = deformStore.BlasBuilds();
+        renderables.deformBlasBuilds.ResizeUninitialized(blasBuilds.Size());
+        memcpy(renderables.deformBlasBuilds.Data(), blasBuilds.Data(), blasBuilds.Size() * sizeof(DeformBlasBuild));
         deformStore.ClearJobs();
     }
 

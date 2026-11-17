@@ -59,6 +59,8 @@ inline const StringID GEOMETRY_DEFORM_TABLE_BUFFER = "deform_table_buffer"_sid;
 inline const StringID GEOMETRY_DEFORM_POSE_BUFFER = "deform_pose_buffer"_sid;
 inline const StringID GEOMETRY_DEFORM_JOB_BUFFER = "deform_job_buffer"_sid;
 inline const StringID GEOMETRY_DEFORM_VERTEX_POOL = "deform_vertex_pool"_sid;
+inline const StringID GEOMETRY_DEFORM_BLAS_BUFFER = "deform_blas_buffer"_sid;
+inline const StringID GEOMETRY_DEFORM_BLAS_ADDRESS_BUFFER = "deform_blas_address_buffer"_sid;
 
 inline const StringID SPRITE_BUFFER = "sprite_buffer"_sid;
 
@@ -83,6 +85,7 @@ inline constexpr uint32_t BucketTileCapacity(uint32_t width, uint32_t height)
 inline const StringID RT_TLAS_INSTANCE_BUFFER = "rt_tlas_instance_buffer"_sid;
 inline const StringID RT_TLAS_BUFFER = "rt_tlas_buffer"_sid;
 inline const StringID RT_TLAS_SCRATCH_BUFFER = "rt_tlas_scratch_buffer"_sid;
+inline const StringID RT_DEFORM_BLAS_SCRATCH_BUFFER = "rt_deform_blas_scratch_buffer"_sid;
 
 inline const StringID GPU_DEBUG_ARGS_BUFFER = "gpu_debug_args"_sid;
 inline const StringID GPU_DEBUG_SEGMENT_BUFFER = "gpu_debug_segments"_sid;
@@ -113,6 +116,7 @@ inline constexpr int32_t MEGA_VERTEX_POSITION_BUFFER_SIZE = sizeof(VertexPositio
 inline constexpr int32_t MEGA_VERTEX_ATTRIBUTE_BUFFER_SIZE = sizeof(VertexAttribute) * 4194302; // 4M verts
 inline constexpr int32_t MEGA_INDEX_BUFFER_SIZE = sizeof(uint32_t) * 33554432; // 32M indices (128MB)
 inline constexpr int32_t MEGA_BLAS_BUFFER_SIZE = 1 << 29; // 512MB for BLAS storage
+inline constexpr int32_t DEFORM_BLAS_BUFFER_SIZE = 1 << 27; // 128MB
 inline constexpr int32_t MEGA_PRIMITIVE_BUFFER_COUNT = 65536; // Important for instancing - it's 256x256
 inline constexpr int32_t MEGA_PRIMITIVE_BUFFER_SIZE = sizeof(Primitive) * MEGA_PRIMITIVE_BUFFER_COUNT;
 

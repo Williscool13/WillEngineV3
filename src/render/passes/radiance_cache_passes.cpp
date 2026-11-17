@@ -207,6 +207,8 @@ void SetupRadianceCacheShade(RenderGraph& graph, PipelineManager* pipelineManage
     pass.ReadBuffer(scene.materials);
     pass.ReadBuffer(scene.indices);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.deformTable);
+    pass.ReadBuffer(scene.deformVertices);
     pass.ReadBuffer(scene.vertexPositions);
     pass.ReadBuffer(scene.reflectionProbes);
     if (probeGrid.IsValid()) { pass.ReadBuffer(probeGrid); }
@@ -239,6 +241,7 @@ void SetupRadianceCacheShade(RenderGraph& graph, PipelineManager* pipelineManage
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .indexBuffer = graph.GetBufferAddress(scene.indices),
             .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+            .deformTable = graph.GetBufferAddress(scene.deformTable),
             .vertexPosBuffer = graph.GetBufferAddress(scene.vertexPositions),
             .sceneDataIndex = sceneIndex,
             .bFeedbackValid = bFeedback ? 1u : 0u,

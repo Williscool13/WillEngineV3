@@ -481,6 +481,8 @@ DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineMana
         tracePass.ReadBuffer(scene.materials);
         tracePass.ReadBuffer(scene.indices);
         tracePass.ReadBuffer(scene.vertexAttributes);
+        tracePass.ReadBuffer(scene.deformTable);
+        tracePass.ReadBuffer(scene.deformVertices);
         tracePass.WriteBuffer(rayData);
         tracePass.ReadBuffer(scene.sceneData);
         tracePass.ReadBuffer(scene.reflectionProbes);
@@ -512,6 +514,7 @@ DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineMana
             }
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineEntry->pipeline);
 
+            static_assert(sizeof(DDGIProbeTracePushConstant) <= 256);
             DDGIProbeTracePushConstant pc{
                 .volume = volume,
                 .rayRotation = rayRotation,
@@ -525,19 +528,18 @@ DDGIFrame SetupDDGIProbeUpdate(RenderGraph& graph, PipelineManager* pipelineMana
                 .materialBuffer = graph.GetBufferAddress(scene.materials),
                 .indexBuffer = graph.GetBufferAddress(scene.indices),
                 .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
+                .deformTable = graph.GetBufferAddress(scene.deformTable),
                 .probeOffsets = bOffsetsHistory ? graph.GetBufferAddress(probeOffsets) + offsetsByteOffset : 0,
                 .previousCascades = bFeedback ? graph.GetBufferAddress(cascadesPrev) : 0,
                 .radianceCache = radianceCacheBuffers.IsValid() ? graph.GetBufferAddress(radianceCacheBuffers) : 0,
                 .sceneData = graph.GetBufferAddress(scene.sceneData),
                 .probeActive = bActiveHistory ? graph.GetBufferAddress(probeActive) + flagByteOffset : 0,
-                .tlasIndex = graph.GetAccelerationStructureDescriptorIndex(scene.tlas),
-                .skyboxIndex = skyboxIndex,
+                .tlasSkyProbes = (graph.GetAccelerationStructureDescriptorIndex(scene.tlas) & 0xFFu) | (static_cast<uint32_t>(skyboxIndex + 1) & 0xFFu) << 8u | reflectionProbeCount << 16u,
                 .raysAndShadeInterval = raysPerProbe | (radianceCacheShadeInterval << 16u),
                 .frameIndex = static_cast<uint32_t>(frameNumber),
                 .maxRayRadiance = maxRayRadiance,
                 .bounceIntensity = bounceIntensity,
                 .iblIntensity = iblIntensity,
-                .reflectionProbeCount = reflectionProbeCount,
                 .reflectionProbes = reflectionProbeCount > 0u ? graph.GetBufferAddress(scene.reflectionProbes) : 0,
                 .worldGridProbeGrid = (!bReflectionProbeBruteForce && probeGrid.IsValid()) ? graph.GetBufferAddress(probeGrid) : 0,
                 .worldGridBuffer = bWorldGrid ? graph.GetBufferAddress(lightGrid) : 0,

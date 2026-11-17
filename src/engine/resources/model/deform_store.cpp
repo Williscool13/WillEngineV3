@@ -4,6 +4,7 @@
 
 #include "engine/resources/model/deform_store.h"
 
+#include "assets/resources/model/model_types.h"
 #include "utils/logging/log.h"
 #include "render/interface/render_interface.h"
 
@@ -19,6 +20,7 @@ void DeformStore::Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::Tls
     pendingFrees_ = Core::Vector<PendingFree>(alloc, tag);
     poses_ = Core::Vector<DeformJoint>(alloc, tag);
     jobs_ = Core::Vector<DeformJob>(alloc, tag);
+    blasBuilds_ = Core::Vector<DeformBlasBuild>(alloc, tag);
     jobSlots_ = Core::Vector<uint32_t>(alloc, tag);
     movedLastFrame_ = Core::Vector<uint32_t>(alloc, tag);
 }
@@ -55,7 +57,8 @@ static uint32_t SelectLod(float screenSize, int32_t lodBias)
     return glm::min(lod + static_cast<uint32_t>(glm::max(lodBias, 0)), LOD_COUNT - 1);
 }
 
-uint32_t DeformStore::Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], uint32_t templateVertexBase, const Vec3& templateBoundsMin, const Vec3& templateBoundsMax)
+uint32_t DeformStore::Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], const Assets::PrimitiveLodIndices* localLodIndices, uint32_t templateVertexBase, const Vec3& templateBoundsMin,
+                               const Vec3& templateBoundsMax)
 {
     if (lodVertexCounts[0] == 0) { return INVALID_SLOT; }
     const Core::RangeAllocator::Range slot = slots_.Allocate(1);
@@ -63,8 +66,13 @@ uint32_t DeformStore::Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], uin
         LOG_ERROR(Engine, "Deform store full ({} slots)", slots_.GetCapacity());
         return INVALID_SLOT;
     }
-    infos_[slot.offset] = {.templateVertexBase = templateVertexBase, .templateBoundsMin = templateBoundsMin, .templateBoundsMax = templateBoundsMax};
-    for (uint32_t l = 0; l < LOD_COUNT; ++l) { infos_[slot.offset].lodVertexCounts[l] = lodVertexCounts[l]; }
+    SlotInfo& info = infos_[slot.offset];
+    info = {.templateVertexBase = templateVertexBase, .templateBoundsMin = templateBoundsMin, .templateBoundsMax = templateBoundsMax};
+    for (uint32_t l = 0; l < LOD_COUNT; ++l) {
+        info.lodVertexCounts[l] = lodVertexCounts[l];
+        info.lodIndexOffsets[l] = localLodIndices ? localLodIndices->indexOffset[l] : 0;
+        info.lodTriangleCounts[l] = localLodIndices ? localLodIndices->triangleCount[l] : 0;
+    }
     Write(slot.offset, DeformedGeometry{});
     return slot.offset;
 }
@@ -73,6 +81,7 @@ void DeformStore::Free(uint32_t& slot)
 {
     if (slot == INVALID_SLOT) { return; }
     if (infos_[slot].job != INVALID_JOB) { jobs_[infos_[slot].job].vertexCount = 0; }
+    if (infos_[slot].bBlas) { blasBuilds_.PushBack(DeformBlasBuild{.slot = slot}); }
     Write(slot, DeformedGeometry{});
     pendingFrees_.PushBack({.slot = slot, .vertices = infos_[slot].vertices, .frame = frame_});
     infos_[slot] = {};
@@ -261,8 +270,31 @@ void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints
     if (rows_[slot].lod != info.pickedLod && previousLod <= info.pickedLod) { SetLod(slot, info.pickedLod); }
 }
 
+void DeformStore::CollectBlasBuilds()
+{
+    for (uint32_t slot = 0; slot < GetWatermark(); ++slot) {
+        SlotInfo& info = infos_[slot];
+        if (!IsLive(slot) || !info.bPosed) { continue; }
+        const DeformedGeometry& row = rows_[slot];
+        const uint32_t lod = row.lod;
+        if (info.lodTriangleCounts[lod] == 0) { continue; }
+        if (info.bBlas && info.blasDelta == row.vertexDelta && info.blasLod == lod) { continue; }
+        blasBuilds_.PushBack(DeformBlasBuild{
+            .slot = slot,
+            .vertexOffset = info.templateVertexBase + static_cast<uint32_t>(row.vertexDelta),
+            .vertexCount = info.lodVertexCounts[lod],
+            .indexOffset = info.lodIndexOffsets[lod],
+            .triangleCount = info.lodTriangleCounts[lod],
+        });
+        info.bBlas = true;
+        info.blasDelta = row.vertexDelta;
+        info.blasLod = lod;
+    }
+}
+
 void DeformStore::ClearJobs()
 {
+    blasBuilds_.Clear();
     frameStats_.jobs = static_cast<uint32_t>(jobs_.Size());
     frameStats_.poseJoints = static_cast<uint32_t>(poses_.Size());
     movedLastFrame_.Clear();

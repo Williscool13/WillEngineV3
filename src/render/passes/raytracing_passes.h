@@ -18,7 +18,10 @@ struct ViewFamily;
 namespace Render
 {
 class PipelineManager;
+class DeformBlasStore;
 struct FrameResourceLimits;
+
+void SetupDeformBlasBuild(RenderGraph& graph, DeformBlasStore& store, const SceneResources& scene);
 
 RDGBufferRing SetupTLASBuild(RenderGraph& graph,
                              VulkanContext* context,
