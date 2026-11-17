@@ -415,7 +415,7 @@ static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& ph
         .mass = rope.mass,
         .maxBend = rope.bendRadius > 0.0f ? 2.0f * std::atan(length / static_cast<float>(count) / (2.0f * rope.bendRadius)) : 0.0f,
         .layer = rope.layer,
-        .bAwake = false,
+        .bAwake = !bSaved,
     };
     if (!physics.CreateRope(desc, Core::Span<Physics::BodyHandle>(links, count), Core::Span<Physics::ConstraintHandle>(joints, count + 1))) { return false; }
 
