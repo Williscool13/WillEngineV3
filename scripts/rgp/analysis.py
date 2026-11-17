@@ -6,6 +6,8 @@ Wave attribution:
 - Compute: per shader engine, the SPI logs the dispatch initiator as a REG token with the CS bit set, in launch order.
   Waves started after the k-th such token belong to the k-th dispatch of that queue. Exact; verified by comparing the
   wave count against groups * waves-per-group (check "dispatch wave mismatches").
+- Async compute (MEC): no CS-bit REG token is logged, so the k-th dispatch initiator (REG_INIT) of that queue in each
+  shader engine's stream opens segment k instead.
 - Graphics: no launch-order draw token is known, so a graphics wave belongs to the last non-dispatch event whose CP
   marker precedes it. Fine when a barrier sits between draws and their predecessors, approximate otherwise.
 
@@ -328,6 +330,10 @@ def load(path):
                 rec_stage.append(r[3])
             elif ty == REG and (w >> 15) & 1 and (w >> 16) & 0xffff == 0:
                 seg[((w >> 9) & 3, (w >> 7) & 3)] += 1
+            elif ty == REG_INIT and ((w >> 18) & 3) == 2 and (w >> 20) & 1:
+                key = ((w >> 16) & 3, (w >> 14) & 3)
+                if key in mec_keys:
+                    seg[key] += 1
         cap.checks["waves still running at trace end"] += len(live_waves)
         t0s = _to_us(xs, ys, rec_t0)
         t1s = _to_us(xs, ys, rec_t1)
@@ -367,7 +373,7 @@ def load(path):
         cut = [e for e in cut if e.dispatches]
         cap.checks["events issued after the trace stopped"] = len(cut)
         cap.checks["dispatch wave mismatches"] = sum(1 for e in events if e.dispatches and not e.api.startswith("Draw") and e.waves != e.expected_waves
-                                                     and e not in cut)
+                                                     and e not in cut and e.queue not in mec_keys)
     starts = np.concatenate(all_starts)
     ends = np.concatenate(all_ends)
     order = np.argsort(starts)

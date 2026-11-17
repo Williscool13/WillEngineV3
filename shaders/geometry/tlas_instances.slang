@@ -27,8 +27,9 @@ void ComputeTLASInstances(uniform TLASInstancePushConstant pc, uint3 dtid : SV_D
 
     uint64_t blas = inst.blasDeviceAddress;
     float4x4 m = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    uint64_t deformedBlas = pc.deformBlasAddresses[min(DeformRow(inst), max(pc.deformBlasCount, 1u) - 1u)];
     if (IsDeformed(inst)) {
-        blas = inst.deformIndex < pc.deformBlasCount ? pc.deformBlasAddresses[inst.deformIndex] : 0;
+        blas = inst.deformIndex < pc.deformBlasCount ? deformedBlas : 0;
     }
     else if (blas != 0) {
         m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;

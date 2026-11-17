@@ -41,11 +41,20 @@ public VertexAttribute DeformedAttribute(VertexAttribute templateAttribute, Defo
     return templateAttribute;
 }
 
+/**
+ * Row 0 for a static instance, so a deform table read stays in bounds even when the compiler evaluates it unconditionally.
+ */
+[ForceInline]
+public uint DeformRow(Instance instance)
+{
+    return IsDeformed(instance) ? instance.deformIndex : 0u;
+}
+
 [ForceInline]
 public uint HitFirstIndex(Primitive primitive, DeformedGeometry* deformTable, Instance instance, uint triangleIndex)
 {
-    uint base = IsDeformed(instance) ? deformTable[instance.deformIndex].indexOffset : primitive.indexOffset;
-    return base + triangleIndex * 3;
+    uint deformedBase = deformTable[DeformRow(instance)].indexOffset;
+    return (IsDeformed(instance) ? deformedBase : primitive.indexOffset) + triangleIndex * 3;
 }
 
 /**
@@ -54,7 +63,8 @@ public uint HitFirstIndex(Primitive primitive, DeformedGeometry* deformTable, In
 [ForceInline]
 public uint HitVertexIndex(DeformedGeometry* deformTable, Instance instance, uint index)
 {
-    return IsDeformed(instance) ? deformTable[instance.deformIndex].templateVertexBase + index : index;
+    uint templateBase = deformTable[DeformRow(instance)].templateVertexBase;
+    return IsDeformed(instance) ? templateBase + index : index;
 }
 
 [ForceInline]
@@ -63,7 +73,7 @@ public VertexAttribute HitAttribute(VertexAttribute* attributes, DeformedGeometr
     uint vertex = HitVertexIndex(deformTable, instance, index);
     VertexAttribute attribute = attributes[vertex];
     if (IsDeformed(instance)) {
-        DeformedGeometry row = deformTable[instance.deformIndex];
+        DeformedGeometry row = deformTable[DeformRow(instance)];
         attribute = DeformedAttribute(attribute, LoadDeformedVertex(row.vertices, row.vertexDelta, vertex));
     }
     return attribute;

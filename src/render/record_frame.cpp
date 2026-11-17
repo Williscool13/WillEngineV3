@@ -452,11 +452,10 @@ void RenderThread::RecordSceneServices(FrameContext& ctx)
             ctx.scene.deformBlas = renderGraph->ImportBuffer(GEOMETRY_DEFORM_BLAS_BUFFER, blasBuffer.handle, blasBuffer.address, {blasBuffer.allocationInfo.size, VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT}, {});
         }
         const Core::Span<const uint64_t> blasAddresses = deformBlas.Addresses();
-        if (!blasAddresses.IsEmpty()) {
-            const HostBufferMapping dst = renderGraph->OpenHostBuffer(GEOMETRY_DEFORM_BLAS_ADDRESS_BUFFER, blasAddresses.Size() * sizeof(uint64_t));
-            ctx.scene.deformBlasAddresses = dst.buffer;
-            memcpy(dst.data, blasAddresses.Data(), blasAddresses.Size() * sizeof(uint64_t));
-        }
+        const HostBufferMapping dst = renderGraph->OpenHostBuffer(GEOMETRY_DEFORM_BLAS_ADDRESS_BUFFER, std::max<size_t>(blasAddresses.Size(), 1) * sizeof(uint64_t));
+        ctx.scene.deformBlasAddresses = dst.buffer;
+        static_cast<uint64_t*>(dst.data)[0] = 0;
+        if (!blasAddresses.IsEmpty()) { memcpy(dst.data, blasAddresses.Data(), blasAddresses.Size() * sizeof(uint64_t)); }
     }
 
     SetupDeformVertices(*renderGraph, pipelineManager, viewFamily, scene);

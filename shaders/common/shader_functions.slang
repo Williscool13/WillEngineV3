@@ -171,7 +171,7 @@ float3 DecodePosition(VertexPosition v, float3 minBounds, float3 extent)
 float3 HitPosition(VertexPosition* positions, Primitive primitive, DeformedGeometry* deformTable, Instance instance, uint index)
 {
     if (IsDeformed(instance)) {
-        DeformedGeometry row = deformTable[instance.deformIndex];
+        DeformedGeometry row = deformTable[DeformRow(instance)];
         return DeformedPosition(LoadDeformedVertex(row.vertices, row.vertexDelta, row.templateVertexBase + index));
     }
     return DecodePosition(positions[index], primitive.boundingBoxMin, primitive.boundingBoxMax - primitive.boundingBoxMin);

@@ -116,7 +116,7 @@ RDGBufferRing SetupTLASBuild(RenderGraph& graph,
             .modelBuffer = graph.GetBufferAddress(scene.models),
             .materialBuffer = graph.GetBufferAddress(scene.materials),
             .outInstances = graph.GetBufferAddress(tlasInstances),
-            .deformBlasAddresses = deformBlasCount > 0 ? graph.GetBufferAddress(scene.deformBlasAddresses) : 0,
+            .deformBlasAddresses = scene.deformBlasAddresses.IsValid() ? graph.GetBufferAddress(scene.deformBlasAddresses) : 0,
             .instanceCount = slotCount,
             .deformBlasCount = deformBlasCount,
         };

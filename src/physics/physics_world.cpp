@@ -583,7 +583,7 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
     for (size_t i = 0; i < count; ++i) {
         const Vec3 span = desc.points[i + 1] - desc.points[i];
         const auto* shape = new JPH::CapsuleShape(std::max(0.5f * glm::length(span) - desc.radius, 0.001f), desc.radius);
-        JPH::BodyCreationSettings settings(shape, ToJoltR(desc.points[i] + 0.5f * span), ToJolt(glm::rotation(Vec3(0.0f, 1.0f, 0.0f), axis(i))), JPH::EMotionType::Dynamic, desc.layer);
+        JPH::BodyCreationSettings settings(shape, ToJoltR(desc.points[i] + 0.5f * span), ToJolt(glm::normalize(glm::rotation(Vec3(0.0f, 1.0f, 0.0f), axis(i)))), JPH::EMotionType::Dynamic, desc.layer);
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         settings.mMassPropertiesOverride.mMass = linkMass;
         settings.mLinearDamping = 0.1f;

@@ -171,7 +171,7 @@ void ComputeReflectionShade(uniform ReflectionShadePushConstant pc, uint3 thread
                 float3 hitBary = float3(1.0 - hit.bary.x - hit.bary.y, hit.bary.x, hit.bary.y);
                 float3 hitDelta = float3(0.0);
                 if (IsDeformed(inst)) {
-                    DeformedGeometry row = pc.deformTable[inst.deformIndex];
+                    DeformedGeometry row = pc.deformTable[DeformRow(inst)];
                     for (uint k = 0; k < 3; ++k) {
                         uint vertex = row.templateVertexBase + pc.indexBuffer[firstIndex + k];
                         hitDelta += hitBary[k] * (DeformedPosition(LoadDeformedVertex(row.vertices, row.prevVertexDelta, vertex)) -
