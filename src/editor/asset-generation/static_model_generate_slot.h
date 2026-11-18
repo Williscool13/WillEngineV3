@@ -40,7 +40,11 @@ public:
         Core::InlineFunction<void(bool success, ModelGenerateSlotHandle slotHandle)> notifyCallback
     );
 
-    void Launch(ModelGenerateSlotHandle slotHandle, const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath, uint64_t modelId, uint64_t contentVersion, bool bSkipExistingTextures);
+    /**
+     * @param bSkinned writes a .wskmesh: LOD0 only, no emissive or BLAS splits, plus the skin, skeleton and clips
+     */
+    void Launch(ModelGenerateSlotHandle slotHandle, const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath, uint64_t modelId, uint64_t contentVersion, bool bSkipExistingTextures,
+                bool bSkinned);
 
     void Clear();
 
@@ -50,6 +54,7 @@ public:
     uint64_t modelId{0};
     uint64_t contentVersion{1};
     bool bSkipExistingTextures{false};
+    bool bSkinned{false};
 
 private:
     struct GenerateTask : enki::ITaskSet
@@ -67,6 +72,18 @@ private:
     bool LoadGltf();
 
     bool WriteStaticModel();
+
+    /**
+     * Every mesh must be skinned by the first skin, every primitive carry JOINTS_0 and WEIGHTS_0.
+     */
+    bool ValidateSkin(const cgltf_data& gltf) const;
+
+    /**
+     * After the nodes are sorted. @param oldToNew glTF node index to sorted index
+     */
+    void LoadSkin(const cgltf_data& gltf, Core::Span<const uint32_t> oldToNew);
+
+    void LoadAnimations(const cgltf_data& gltf, Core::Span<const uint32_t> oldToNew);
 
     /**
      *
@@ -101,6 +118,7 @@ private:
     GenerateTask task{};
 
     RawStaticModel rawModel;
+    RawSkin rawSkin;
 };
 } // Render
 

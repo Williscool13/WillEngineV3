@@ -4,6 +4,7 @@
 
 #include "static_model_generate_slot.h"
 
+#include <cmath>
 #include <cstring>
 
 #include <cgltf/cgltf.h>
@@ -217,6 +218,60 @@ struct GltfParseArena
     Core::TlsfAllocator* fallback{nullptr};
 };
 
+/**
+ * An unindexed primitive draws its vertices in order.
+ */
+static cgltf_size PrimitiveIndexCount(const cgltf_primitive& p)
+{
+    if (p.indices != nullptr) { return p.indices->count; }
+    const cgltf_accessor* positions = cgltf_find_accessor(&p, cgltf_attribute_type_position, 0);
+    return positions != nullptr ? positions->count : 0;
+}
+
+static Core::HeapArray<uint32_t> UnpackPrimitiveIndices(Core::TlsfAllocator* scratch, const cgltf_primitive& p)
+{
+    const cgltf_size count = PrimitiveIndexCount(p);
+    Core::HeapArray<uint32_t> indices(scratch, Core::AllocTag::AssetGenerator, count);
+    if (p.indices != nullptr) {
+        cgltf_accessor_unpack_indices(p.indices, indices.Data(), sizeof(uint32_t), count);
+    }
+    else {
+        for (cgltf_size i = 0; i < count; ++i) {
+            indices[i] = static_cast<uint32_t>(i);
+        }
+    }
+    return indices;
+}
+
+/**
+ * Weights renormalized and rounded to unorm8, the rounding remainder on the heaviest so they sum to 255. Joints past the skin and joints with no weight read joint 0.
+ */
+static Assets::SkinVertex QuantizeSkinVertex(const cgltf_uint (&joints)[4], const float (&weights)[4], cgltf_size jointCount)
+{
+    Assets::SkinVertex out{};
+    float sum = 0.0f;
+    for (int32_t i = 0; i < 4; ++i) {
+        const bool bValid = joints[i] < jointCount && weights[i] > 0.0f;
+        out.joints[i] = bValid ? static_cast<uint8_t>(joints[i]) : 0;
+        sum += bValid ? weights[i] : 0.0f;
+    }
+    if (sum <= 0.0f) {
+        out.weights[0] = 255;
+        return out;
+    }
+
+    int32_t total = 0;
+    int32_t heaviest = 0;
+    for (int32_t i = 0; i < 4; ++i) {
+        const float weight = joints[i] < jointCount ? std::max(weights[i], 0.0f) / sum : 0.0f;
+        out.weights[i] = static_cast<uint8_t>(std::lround(weight * 255.0f));
+        total += out.weights[i];
+        if (out.weights[i] > out.weights[heaviest]) { heaviest = i; }
+    }
+    out.weights[heaviest] = static_cast<uint8_t>(out.weights[heaviest] + (255 - total));
+    return out;
+}
+
 static void* GltfArenaAlloc(void* user, cgltf_size size)
 {
     auto* arena = static_cast<GltfParseArena*>(user);
@@ -253,11 +308,14 @@ void StaticModelGenerateSlot::Initialize(
     progress = _progress;
     memoryManager = _memoryManager;
     rawModel.Init(&memoryManager->AssetsScratch());
+    rawSkin.Init(&memoryManager->AssetsScratch());
     _notifyCallback = std::move(notifyCallback);
 }
 
-void StaticModelGenerateSlot::Launch(ModelGenerateSlotHandle _slotHandle, const Core::Path& _gltfPath, const Core::Path& _outputPath, const Core::Path& _textureOutputPath, uint64_t _modelId, uint64_t _contentVersion, bool _bSkipExistingTextures)
+void StaticModelGenerateSlot::Launch(ModelGenerateSlotHandle _slotHandle, const Core::Path& _gltfPath, const Core::Path& _outputPath, const Core::Path& _textureOutputPath, uint64_t _modelId, uint64_t _contentVersion, bool _bSkipExistingTextures,
+                                     bool _bSkinned)
 {
+    bSkinned = _bSkinned;
     gltfPath = Core::Path{};
     slotHandle = _slotHandle;
     gltfPath = _gltfPath;
@@ -281,6 +339,8 @@ void StaticModelGenerateSlot::Clear()
     textureOutputPath = Core::Path{};
     rawModel.Reset();
     rawModel.Init(&memoryManager->AssetsScratch());
+    rawSkin.Reset();
+    rawSkin.Init(&memoryManager->AssetsScratch());
 }
 
 void StaticModelGenerateSlot::GenerateTask::ExecuteRange(enki::TaskSetPartition range, uint32_t threadNum)
@@ -358,6 +418,9 @@ bool StaticModelGenerateSlot::LoadGltf()
     }
 
     const cgltf_data& gltf = *gltfData;
+    if (bSkinned && !ValidateSkin(gltf)) {
+        return false;
+    }
     _progress += stepDiff;
     progress->value.store(_progress, std::memory_order_release);
 
@@ -671,7 +734,7 @@ bool StaticModelGenerateSlot::LoadGltf()
             for (size_t primIndex = 0; primIndex < mesh.primitives_count; ++primIndex) {
                 const cgltf_primitive& p = mesh.primitives[primIndex];
                 EmissiveSplit& emissiveSplit = emissiveSplits[gltfPrimitiveOrdinal++];
-                const uint32_t triangleCount = static_cast<uint32_t>(p.indices->count / 3);
+                const uint32_t triangleCount = static_cast<uint32_t>(PrimitiveIndexCount(p) / 3);
 
                 const cgltf_accessor* uvAccessor = nullptr;
                 for (size_t a = 0; a < p.attributes_count; ++a) {
@@ -688,7 +751,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     bEmissiveTextured = emissiveIntensity > 0.0f && props.textureImageIndices.w >= 0;
                 }
 
-                if (bEmissiveTextured) {
+                if (bEmissiveTextured && !bSkinned) {
                     const MaterialProperties& props = rawModel.materials[materialIndex].props;
                     EmissiveMask& mask = emissiveMasks[props.textureImageIndices.w];
                     if (!mask.texels.IsAllocated() && !BuildEmissiveMask(&memoryManager->AssetsScratch(), emissiveParentPath, rawModel.images[props.textureImageIndices.w], mask)) {
@@ -697,8 +760,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     const int32_t samplerIndex = props.textureSamplerIndices.w;
                     const Assets::SamplerDesc sampler = samplerIndex >= 0 && samplerIndex < static_cast<int32_t>(rawModel.samplerInfos.Size()) ? rawModel.samplerInfos[samplerIndex] : Assets::SamplerDesc{};
 
-                    Core::HeapArray<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, p.indices->count);
-                    cgltf_accessor_unpack_indices(p.indices, indices.Data(), sizeof(uint32_t), p.indices->count);
+                    Core::HeapArray<uint32_t> indices = UnpackPrimitiveIndices(&memoryManager->AssetsScratch(), p);
                     Core::HeapArray<float> uvs(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, uvAccessor->count * 2);
                     cgltf_accessor_unpack_floats(uvAccessor, uvs.Data(), uvAccessor->count * 2);
                     Core::HeapArray<uint8_t> triangleLit(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, triangleCount);
@@ -729,7 +791,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                 const uint32_t partTriangles[2] = {bSplit ? emissiveSplit.litTriangleCount : triangleCount, bSplit ? triangleCount - emissiveSplit.litTriangleCount : 0u};
                 for (uint32_t part = 0; part < (bSplit ? 2u : 1u); ++part) {
                     const uint32_t remaining = meshPrimitives < Assets::MAX_PRIMITIVES_PER_MESH ? Assets::MAX_PRIMITIVES_PER_MESH - meshPrimitives : 0;
-                    const uint32_t splitCount = ComputeBlasSplitCount(partTriangles[part], remaining);
+                    const uint32_t splitCount = bSkinned ? 1u : ComputeBlasSplitCount(partTriangles[part], remaining);
                     meshPrimitives += splitCount;
                     totalPrimitives += splitCount;
                 }
@@ -772,6 +834,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                 bool bHasTransparent = false;
                 Core::HeapArray<uint32_t> sourceIndices;
                 Core::HeapArray<Assets::FullVertex> sourceVertices;
+                Core::HeapArray<Assets::SkinVertex> sourceSkin;
 
                 // Extract accessor data
                 {
@@ -780,19 +843,22 @@ bool StaticModelGenerateSlot::LoadGltf()
                         bHasTransparent = (static_cast<Assets::MaterialType>(rawModel.materials[materialIndex].props.alphaProperties.y) == Assets::MaterialType::BLEND);
                     }
 
-                    // INDICES
-                    const cgltf_accessor& indexAccessor = *p.indices;
-                    sourceIndices = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, indexAccessor.count);
-                    cgltf_accessor_unpack_indices(&indexAccessor, sourceIndices.Data(), sizeof(uint32_t), indexAccessor.count);
+                    sourceIndices = UnpackPrimitiveIndices(&memoryManager->AssetsScratch(), p);
 
                     const cgltf_accessor* posAccessor = nullptr;
                     const cgltf_accessor* normalAccessor = nullptr;
                     const cgltf_accessor* tangentAccessor = nullptr;
                     const cgltf_accessor* uvAccessor = nullptr;
                     const cgltf_accessor* colorAccessor = nullptr;
+                    const cgltf_accessor* jointsAccessor = nullptr;
+                    const cgltf_accessor* weightsAccessor = nullptr;
                     for (size_t a = 0; a < p.attributes_count; ++a) {
                         const cgltf_attribute& attr = p.attributes[a];
                         switch (attr.type) {
+                            case cgltf_attribute_type_joints: if (attr.index == 0) { jointsAccessor = attr.data; }
+                                break;
+                            case cgltf_attribute_type_weights: if (attr.index == 0) { weightsAccessor = attr.data; }
+                                break;
                             case cgltf_attribute_type_position: posAccessor = attr.data;
                                 break;
                             case cgltf_attribute_type_normal: normalAccessor = attr.data;
@@ -836,7 +902,16 @@ bool StaticModelGenerateSlot::LoadGltf()
                         }
                     }
 
-                    // todo: Skinned Rendering will be done in another model format (JOINTS_0/WEIGHTS_0 in the skinned generate slot)
+                    if (bSkinned) {
+                        sourceSkin = Core::HeapArray<Assets::SkinVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, posAccessor->count);
+                        for (size_t v = 0; v < posAccessor->count; ++v) {
+                            cgltf_uint joints[4]{};
+                            float weights[4]{};
+                            cgltf_accessor_read_uint(jointsAccessor, v, joints, 4);
+                            cgltf_accessor_read_float(weightsAccessor, v, weights, 4);
+                            sourceSkin[v] = QuantizeSkinVertex(joints, weights, gltf.skins[0].joints_count);
+                        }
+                    }
 
                     // UV (raw float tiling UVs may go far below -1; only normalized accessors get the snorm floor)
                     if (uvAccessor != nullptr) {
@@ -892,7 +967,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                 const uint32_t sourceTriangleCount = static_cast<uint32_t>(sourceIndices.Size() / 3);
                 const size_t usedPrimitiveSlots = meshOutput.primitiveProperties.Size();
                 const uint32_t remainingPrimitiveSlots = usedPrimitiveSlots < Assets::MAX_PRIMITIVES_PER_MESH ? Assets::MAX_PRIMITIVES_PER_MESH - static_cast<uint32_t>(usedPrimitiveSlots) : 0;
-                const uint32_t splitCount = ComputeBlasSplitCount(sourceTriangleCount, remainingPrimitiveSlots);
+                const uint32_t splitCount = bSkinned ? 1u : ComputeBlasSplitCount(sourceTriangleCount, remainingPrimitiveSlots);
 
                 if (splitCount > 1) {
                     ZoneScopedN("Spatial Sort Triangles");
@@ -919,6 +994,7 @@ bool StaticModelGenerateSlot::LoadGltf()
                     Core::HeapArray<uint32_t> primitiveIndices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, (splitTriangleEnd - splitTriangleStart) * 3);
                     memcpy(primitiveIndices.Data(), sourceIndices.Data() + splitTriangleStart * 3, primitiveIndices.Size() * sizeof(uint32_t));
                     Core::HeapArray<Assets::FullVertex> primitiveVertices;
+                    Core::HeapArray<Assets::SkinVertex> primitiveSkin;
 
                     // Optimize Vertex and Index Buffer.
                     {
@@ -933,13 +1009,22 @@ bool StaticModelGenerateSlot::LoadGltf()
                         //
                         {
                             ZoneScopedN("Generate Vertex Remap");
-                            uniqueVertices = meshopt_generateVertexRemap(
-                                remap.Data(),
-                                primitiveIndices.Data(),
-                                indexCount,
-                                sourceVertices.Data(),
-                                vertexCount,
-                                sizeof(Assets::FullVertex));
+                            if (bSkinned) {
+                                const meshopt_Stream streams[2] = {
+                                    {sourceVertices.Data(), sizeof(Assets::FullVertex), sizeof(Assets::FullVertex)},
+                                    {sourceSkin.Data(), sizeof(Assets::SkinVertex), sizeof(Assets::SkinVertex)},
+                                };
+                                uniqueVertices = meshopt_generateVertexRemapMulti(remap.Data(), primitiveIndices.Data(), indexCount, vertexCount, streams, 2);
+                            }
+                            else {
+                                uniqueVertices = meshopt_generateVertexRemap(
+                                    remap.Data(),
+                                    primitiveIndices.Data(),
+                                    indexCount,
+                                    sourceVertices.Data(),
+                                    vertexCount,
+                                    sizeof(Assets::FullVertex));
+                            }
                         }
                         //
                         {
@@ -962,6 +1047,11 @@ bool StaticModelGenerateSlot::LoadGltf()
 
                             primitiveIndices = std::move(remappedIndices);
                             primitiveVertices = std::move(remappedVertices);
+
+                            if (bSkinned) {
+                                primitiveSkin = Core::HeapArray<Assets::SkinVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, uniqueVertices);
+                                meshopt_remapVertexBuffer(primitiveSkin.Data(), sourceSkin.Data(), sourceSkin.Size(), sizeof(Assets::SkinVertex), remap.Data());
+                            }
                         }
                         //
                         {
@@ -989,14 +1079,27 @@ bool StaticModelGenerateSlot::LoadGltf()
                         //
                         {
                             ZoneScopedN("Optimize Vertex Fetch");
-                            meshopt_optimizeVertexFetch(
-                                primitiveVertices.Data(),
-                                primitiveIndices.Data(),
-                                primitiveIndices.Size(),
-                                primitiveVertices.Data(),
-                                primitiveVertices.Size(),
-                                sizeof(Assets::FullVertex)
-                            );
+                            if (bSkinned) {
+                                auto fetchRemap = Core::HeapArray<uint32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, primitiveVertices.Size());
+                                const size_t fetchedVertices = meshopt_optimizeVertexFetchRemap(fetchRemap.Data(), primitiveIndices.Data(), primitiveIndices.Size(), primitiveVertices.Size());
+                                meshopt_remapIndexBuffer(primitiveIndices.Data(), primitiveIndices.Data(), primitiveIndices.Size(), fetchRemap.Data());
+                                auto fetchedVertexData = Core::HeapArray<Assets::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, fetchedVertices);
+                                meshopt_remapVertexBuffer(fetchedVertexData.Data(), primitiveVertices.Data(), primitiveVertices.Size(), sizeof(Assets::FullVertex), fetchRemap.Data());
+                                auto fetchedSkin = Core::HeapArray<Assets::SkinVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, fetchedVertices);
+                                meshopt_remapVertexBuffer(fetchedSkin.Data(), primitiveSkin.Data(), primitiveSkin.Size(), sizeof(Assets::SkinVertex), fetchRemap.Data());
+                                primitiveVertices = std::move(fetchedVertexData);
+                                primitiveSkin = std::move(fetchedSkin);
+                            }
+                            else {
+                                meshopt_optimizeVertexFetch(
+                                    primitiveVertices.Data(),
+                                    primitiveIndices.Data(),
+                                    primitiveIndices.Size(),
+                                    primitiveVertices.Data(),
+                                    primitiveVertices.Size(),
+                                    sizeof(Assets::FullVertex)
+                                );
+                            }
                         }
                     }
 
@@ -1015,10 +1118,15 @@ bool StaticModelGenerateSlot::LoadGltf()
                     for (const auto& v : primitiveVertices) {
                         allPositions.PushBack(v.position);
                     }
+                    if (bSkinned) {
+                        rawSkin.skinVertices.Append(primitiveSkin.Data(), primitiveSkin.Data() + primitiveSkin.Size());
+                        rawSkin.primitiveRanges.PushBack({vertexOffset, static_cast<uint32_t>(primitiveVertices.Size())});
+                    }
 
+                    const uint32_t lodLevels = bSkinned ? 1u : LOD_COUNT;
                     Assets::MeshletLods lods;
                     Assets::BuildMeshletLods(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, Core::Span<const Assets::FullVertex>(primitiveVertices.Data(), primitiveVertices.Size()),
-                                             std::move(primitiveIndices), LOD_COUNT, lods);
+                                             std::move(primitiveIndices), lodLevels, lods);
 
                     primitiveData.indexOffset = static_cast<uint32_t>(rawModel.indices.Size());
                     rawModel.indices.Reserve(rawModel.indices.Size() + lods[0].indexCount);
@@ -1027,6 +1135,11 @@ bool StaticModelGenerateSlot::LoadGltf()
                     }
 
                     for (size_t lod = 0; lod < LOD_COUNT; ++lod) {
+                        if (lod >= lodLevels) {
+                            primitiveData.meshletOffset[lod] = primitiveData.meshletOffset[0];
+                            primitiveData.meshletCount[lod] = primitiveData.meshletCount[0];
+                            continue;
+                        }
                         const Assets::MeshletLod& level = lods[lod];
                         primitiveData.meshletOffset[lod] = static_cast<int32_t>(rawModel.meshlets.Size());
                         primitiveData.meshletCount[lod] = static_cast<int32_t>(level.meshletCount);
@@ -1134,33 +1247,6 @@ bool StaticModelGenerateSlot::LoadGltf()
     _progress += stepDiff;
     progress->value.store(_progress, std::memory_order::release);
 
-    // Skins - Will move to skinned mesh generate
-    // Only import first skin
-    /*if (!gltf.skins.empty()) {
-        fastgltf::Skin& skins = gltf.skins[0];
-
-        if (gltf.skins.size() > 1) {
-            SPDLOG_WARN("Model has {} skins but only loading first skin", gltf.skins.size());
-        }
-
-        if (skins.inverseBindMatrices.has_value()) {
-            const fastgltf::Accessor& inverseBindAccessor = gltf.accessors[skins.inverseBindMatrices.value()];
-            rawModel.inverseBindMatrices.resize(inverseBindAccessor.count);
-            fastgltf::iterateAccessorWithIndex<fastgltf::math::fmat4x4>(gltf, inverseBindAccessor, [&](const fastgltf::math::fmat4x4& m, const size_t index) {
-                glm::mat4 glmMatrix;
-                for (int col = 0; col < 4; ++col) {
-                    for (int row = 0; row < 4; ++row) {
-                        glmMatrix[col][row] = m[col][row];
-                    }
-                }
-                rawModel.inverseBindMatrices[index] = glmMatrix;
-            });
-
-            for (int32_t i = 0; i < skins.joints.size(); ++i) {
-                rawModel.nodes[skins.joints[i]].inverseBindIndex = i;
-            }
-        }
-    }*/
     _progress += stepDiff;
     progress->value.store(_progress, std::memory_order::release);
 
@@ -1181,100 +1267,172 @@ bool StaticModelGenerateSlot::LoadGltf()
     _progress += stepDiff;
     progress->value.store(_progress, std::memory_order::release);
 
-    // Animations - Will move to skinned mesh generate
-    /*rawModel.animations.reserve(gltf.animations.size());
-    for (fastgltf::Animation& gltfAnim : gltf.animations) {
-        Engine::Animation anim{};
-        anim.name = gltfAnim.name;
-
-        for (fastgltf::AnimationSampler& animSampler : gltfAnim.samplers) {
-            Engine::AnimationSampler sampler;
-
-            const fastgltf::Accessor& inputAccessor = gltf.accessors[animSampler.inputAccessor];
-            sampler.timestamps.resize(inputAccessor.count);
-            fastgltf::iterateAccessorWithIndex<float>(gltf, inputAccessor, [&](float value, size_t idx) {
-                sampler.timestamps[idx] = value;
-            });
-
-            const fastgltf::Accessor& outputAccessor = gltf.accessors[animSampler.outputAccessor];
-            sampler.values.resize(outputAccessor.count * fastgltf::getNumComponents(outputAccessor.type));
-            if (outputAccessor.type == fastgltf::AccessorType::Vec3) {
-                fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, outputAccessor,
-                                                                          [&](const fastgltf::math::fvec3& value, size_t idx) {
-                                                                              size_t baseIdx = idx * 3; // Calculate flat base index
-                                                                              sampler.values[baseIdx + 0] = value.x();
-                                                                              sampler.values[baseIdx + 1] = value.y();
-                                                                              sampler.values[baseIdx + 2] = value.z();
-                                                                          });
-            }
-            else if (outputAccessor.type == fastgltf::AccessorType::Vec4) {
-                fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec4>(gltf, outputAccessor,
-                                                                          [&](const fastgltf::math::fvec4& value, size_t idx) {
-                                                                              size_t baseIdx = idx * 4; // Calculate flat base index
-                                                                              sampler.values[baseIdx + 0] = value.x();
-                                                                              sampler.values[baseIdx + 1] = value.y();
-                                                                              sampler.values[baseIdx + 2] = value.z();
-                                                                              sampler.values[baseIdx + 3] = value.w();
-                                                                          });
-            }
-            else if (outputAccessor.type == fastgltf::AccessorType::Scalar) {
-                fastgltf::iterateAccessorWithIndex<float>(gltf, outputAccessor,
-                                                          [&](float value, size_t idx) {
-                                                              sampler.values[idx] = value; // This one is fine since it's 1 component
-                                                          });
-            }
-
-            switch (animSampler.interpolation) {
-                case fastgltf::AnimationInterpolation::Linear:
-                    sampler.interpolation = Engine::AnimationSampler::Interpolation::Linear;
-                    break;
-                case fastgltf::AnimationInterpolation::Step:
-                    sampler.interpolation = Engine::AnimationSampler::Interpolation::Step;
-                    break;
-                case fastgltf::AnimationInterpolation::CubicSpline:
-                    sampler.interpolation = Engine::AnimationSampler::Interpolation::CubicSpline;
-                    break;
-            }
-
-            anim.samplers.push_back(std::move(sampler));
-        }
-
-        anim.channels.reserve(gltfAnim.channels.size());
-        for (auto& gltfChannel : gltfAnim.channels) {
-            Engine::AnimationChannel channel{};
-            channel.samplerIndex = gltfChannel.samplerIndex;
-            channel.targetNodeIndex = nodeRemap[gltfChannel.nodeIndex.value()];
-
-            switch (gltfChannel.path) {
-                case fastgltf::AnimationPath::Translation:
-                    channel.targetPath = Engine::AnimationChannel::TargetPath::Translation;
-                    break;
-                case fastgltf::AnimationPath::Rotation:
-                    channel.targetPath = Engine::AnimationChannel::TargetPath::Rotation;
-                    break;
-                case fastgltf::AnimationPath::Scale:
-                    channel.targetPath = Engine::AnimationChannel::TargetPath::Scale;
-                    break;
-                case fastgltf::AnimationPath::Weights:
-                    channel.targetPath = Engine::AnimationChannel::TargetPath::Weights;
-                    break;
-            }
-
-            anim.channels.push_back(channel);
-        }
-
-        anim.duration = 0.0f;
-        for (const auto& sampler : anim.samplers) {
-            if (!sampler.timestamps.empty()) {
-                anim.duration = std::max(anim.duration, sampler.timestamps.back());
-            }
-        }
-
-        rawModel.animations.push_back(std::move(anim));
-    }*/
+    if (bSkinned) {
+        LoadSkin(gltf, nodeRemap);
+        LoadAnimations(gltf, nodeRemap);
+    }
     _progress += stepDiff;
     progress->value.store(_progress, std::memory_order::release);
     return true;
+}
+
+bool StaticModelGenerateSlot::ValidateSkin(const cgltf_data& gltf) const
+{
+    if (gltf.skins_count == 0) {
+        LOG_ERROR(Asset, "{}: skinned source has no skin", gltfPath.Filename());
+        return false;
+    }
+    if (gltf.skins_count > 1) {
+        LOG_WARN(Asset, "{}: {} skins, only the first is imported", gltfPath.Filename(), gltf.skins_count);
+    }
+    const cgltf_skin& skin = gltf.skins[0];
+    if (skin.joints_count == 0 || skin.joints_count > Assets::MAX_SKIN_JOINTS) {
+        LOG_ERROR(Asset, "{}: skin has {} joints, supported 1 to {}", gltfPath.Filename(), skin.joints_count, Assets::MAX_SKIN_JOINTS);
+        return false;
+    }
+    for (size_t n = 0; n < gltf.nodes_count; ++n) {
+        const cgltf_node& node = gltf.nodes[n];
+        if (node.mesh == nullptr) { continue; }
+        if (node.skin != &gltf.skins[0]) {
+            LOG_ERROR(Asset, "{}: mesh node '{}' is not skinned by the first skin; a skinned source holds only skinned meshes", gltfPath.Filename(), node.name != nullptr ? node.name : "");
+            return false;
+        }
+    }
+    for (size_t m = 0; m < gltf.meshes_count; ++m) {
+        const cgltf_mesh& mesh = gltf.meshes[m];
+        for (size_t p = 0; p < mesh.primitives_count; ++p) {
+            bool bJoints = false;
+            bool bWeights = false;
+            for (size_t a = 0; a < mesh.primitives[p].attributes_count; ++a) {
+                const cgltf_attribute& attr = mesh.primitives[p].attributes[a];
+                bJoints |= attr.type == cgltf_attribute_type_joints && attr.index == 0;
+                bWeights |= attr.type == cgltf_attribute_type_weights && attr.index == 0;
+            }
+            if (!bJoints || !bWeights) {
+                LOG_ERROR(Asset, "{}: mesh '{}' primitive {} has no JOINTS_0 or WEIGHTS_0", gltfPath.Filename(), mesh.name != nullptr ? mesh.name : "", p);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void StaticModelGenerateSlot::LoadSkin(const cgltf_data& gltf, Core::Span<const uint32_t> oldToNew)
+{
+    const cgltf_skin& skin = gltf.skins[0];
+    rawSkin.joints = Core::HeapArray<Assets::SkinJoint>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, skin.joints_count);
+
+    bool bWarnedScale = false;
+    for (size_t j = 0; j < skin.joints_count; ++j) {
+        Assets::SkinJoint& joint = rawSkin.joints[j];
+        joint = {};
+        joint.node = oldToNew[skin.joints[j] - gltf.nodes];
+        rawModel.nodes[joint.node].inverseBindIndex = static_cast<uint32_t>(j);
+
+        if (skin.inverse_bind_matrices == nullptr) { continue; }
+        float m[16];
+        cgltf_accessor_read_float(skin.inverse_bind_matrices, j, m, 16);
+        const glm::vec3 axes[3] = {{m[0], m[1], m[2]}, {m[4], m[5], m[6]}, {m[8], m[9], m[10]}};
+        const glm::vec3 scale{glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
+        const float uniformScale = (scale.x + scale.y + scale.z) / 3.0f;
+        const float spread = std::max(std::max(scale.x, scale.y), scale.z) - std::min(std::min(scale.x, scale.y), scale.z);
+        const bool bMirrored = glm::dot(glm::cross(axes[0], axes[1]), axes[2]) < 0.0f;
+        if ((spread > uniformScale * 1e-3f || bMirrored) && !bWarnedScale) {
+            LOG_WARN(Asset, "{}: joint {} inverse bind has non-uniform or mirrored scale ({}, {}, {}); imported as uniform {}", gltfPath.Filename(), j, scale.x, scale.y, scale.z, uniformScale);
+            bWarnedScale = true;
+        }
+        const glm::mat3 rotation{axes[0] / scale.x, axes[1] / scale.y, axes[2] / scale.z};
+        joint.inverseBind.rotation = glm::normalize(glm::quat_cast(rotation));
+        joint.inverseBind.translation = {m[12], m[13], m[14]};
+        joint.inverseBind.scale = uniformScale;
+    }
+
+    for (const Assets::Node& node : rawModel.nodes) {
+        const Vec3 s = node.localScale;
+        const float spread = std::max(std::max(s.x, s.y), s.z) - std::min(std::min(s.x, s.y), s.z);
+        if (spread > std::abs(s.x) * 1e-3f) {
+            LOG_WARN(Asset, "{}: node '{}' has non-uniform scale ({}, {}, {}); skinning applies its average", gltfPath.Filename(), node.name.c_str(), s.x, s.y, s.z);
+            break;
+        }
+    }
+}
+
+void StaticModelGenerateSlot::LoadAnimations(const cgltf_data& gltf, Core::Span<const uint32_t> oldToNew)
+{
+    bool bWarnedCubic = false;
+    bool bWarnedWeights = false;
+    for (size_t a = 0; a < gltf.animations_count; ++a) {
+        const cgltf_animation& animation = gltf.animations[a];
+        Assets::AnimationClip clip{};
+        if (animation.name != nullptr && animation.name[0] != '\0') {
+            const size_t copyLen = std::min(strlen(animation.name), Assets::ANIMATION_CLIP_NAME_LENGTH - 1);
+            memcpy(clip.name, animation.name, copyLen);
+        }
+        else {
+            Core::InlineString<Assets::ANIMATION_CLIP_NAME_LENGTH> name{"clip_"};
+            char indexBuf[16];
+            *std::to_chars(indexBuf, indexBuf + sizeof(indexBuf), a).ptr = '\0';
+            name.Append(indexBuf);
+            memcpy(clip.name, name.c_str(), name.Size());
+        }
+        clip.channelOffset = rawSkin.channels.Size();
+
+        for (size_t c = 0; c < animation.channels_count; ++c) {
+            const cgltf_animation_channel& source = animation.channels[c];
+            if (source.target_node == nullptr || source.sampler == nullptr) { continue; }
+
+            Assets::AnimationChannel channel{};
+            switch (source.target_path) {
+                case cgltf_animation_path_type_translation: channel.path = Assets::AnimationPath::Translation;
+                    break;
+                case cgltf_animation_path_type_rotation: channel.path = Assets::AnimationPath::Rotation;
+                    break;
+                case cgltf_animation_path_type_scale: channel.path = Assets::AnimationPath::Scale;
+                    break;
+                default: {
+                    if (!bWarnedWeights) {
+                        LOG_WARN(Asset, "{}: clip '{}' animates morph weights, skipped", gltfPath.Filename(), clip.name);
+                        bWarnedWeights = true;
+                    }
+                    continue;
+                }
+            }
+
+            const cgltf_animation_sampler& sampler = *source.sampler;
+            const bool bCubic = sampler.interpolation == cgltf_interpolation_type_cubic_spline;
+            if (bCubic && !bWarnedCubic) {
+                LOG_WARN(Asset, "{}: clip '{}' uses cubic spline keys; imported as linear through the key values", gltfPath.Filename(), clip.name);
+                bWarnedCubic = true;
+            }
+            channel.interpolation = sampler.interpolation == cgltf_interpolation_type_step ? Assets::AnimationInterpolation::Step : Assets::AnimationInterpolation::Linear;
+            channel.node = oldToNew[source.target_node - gltf.nodes];
+
+            const uint32_t keyCount = static_cast<uint32_t>(sampler.input->count);
+            const uint32_t components = channel.path == Assets::AnimationPath::Rotation ? 4u : 3u;
+            channel.keyCount = keyCount;
+            channel.keyOffset = rawSkin.keyTimes.Size();
+            rawSkin.keyTimes.Resize(channel.keyOffset + keyCount);
+            cgltf_accessor_unpack_floats(sampler.input, rawSkin.keyTimes.Data() + channel.keyOffset, keyCount);
+
+            channel.valueOffset = rawSkin.keyValues.Size();
+            rawSkin.keyValues.Resize(channel.valueOffset + keyCount * components);
+            for (uint32_t k = 0; k < keyCount; ++k) {
+                // Cubic spline keys are in-tangent, value, out-tangent
+                const cgltf_size element = bCubic ? k * 3 + 1 : k;
+                cgltf_accessor_read_float(sampler.output, element, rawSkin.keyValues.Data() + channel.valueOffset + k * components, components);
+            }
+
+            if (keyCount > 0) {
+                clip.duration = std::max(clip.duration, rawSkin.keyTimes[channel.keyOffset + keyCount - 1]);
+            }
+            rawSkin.channels.PushBack(channel);
+        }
+
+        clip.channelCount = rawSkin.channels.Size() - clip.channelOffset;
+        if (clip.channelCount > 0) {
+            rawSkin.clips.PushBack(clip);
+        }
+    }
 }
 
 bool StaticModelGenerateSlot::WriteStaticModel()
@@ -1487,6 +1645,29 @@ bool StaticModelGenerateSlot::WriteStaticModel()
             Assets::WriteMeshInformation(body, mesh);
         }
 
+        Assets::WSkinnedModelHeader skinnedHeader{};
+        if (bSkinned) {
+            skinnedHeader.skinVertexOffset = static_cast<uint32_t>(body.Size());
+            Assets::WriteVector(body, rawSkin.skinVertices);
+            skinnedHeader.primitiveRangeOffset = static_cast<uint32_t>(body.Size());
+            Assets::WriteVector(body, rawSkin.primitiveRanges);
+            skinnedHeader.jointOffset = static_cast<uint32_t>(body.Size());
+            skinnedHeader.jointCount = static_cast<uint32_t>(rawSkin.joints.Size());
+            Assets::WriteArray(body, rawSkin.joints);
+            skinnedHeader.clipOffset = static_cast<uint32_t>(body.Size());
+            skinnedHeader.clipCount = static_cast<uint32_t>(rawSkin.clips.Size());
+            Assets::WriteVector(body, rawSkin.clips);
+            skinnedHeader.channelOffset = static_cast<uint32_t>(body.Size());
+            skinnedHeader.channelCount = static_cast<uint32_t>(rawSkin.channels.Size());
+            Assets::WriteVector(body, rawSkin.channels);
+            skinnedHeader.keyTimeOffset = static_cast<uint32_t>(body.Size());
+            skinnedHeader.keyTimeCount = static_cast<uint32_t>(rawSkin.keyTimes.Size());
+            Assets::WriteVector(body, rawSkin.keyTimes);
+            skinnedHeader.keyValueOffset = static_cast<uint32_t>(body.Size());
+            skinnedHeader.keyValueCount = static_cast<uint32_t>(rawSkin.keyValues.Size());
+            Assets::WriteVector(body, rawSkin.keyValues);
+        }
+
         auto maxCompressedSize = Utils::CompressMaxSize(Assets::DEFAULT_STATIC_MODEL_COMPRESSION, body.Size());
         auto compressedBody = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, maxCompressedSize);
         size_t realCompressedSize = Utils::Compress(Assets::DEFAULT_STATIC_MODEL_COMPRESSION, body.Data(), body.Size(), compressedBody.Data(), compressedBody.Size());
@@ -1500,7 +1681,13 @@ bool StaticModelGenerateSlot::WriteStaticModel()
         }
 
         auto headerOut = Core::Vector<std::byte>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, 0);
-        Assets::WriteWStaticModelHeader(headerOut, header);
+        if (bSkinned) {
+            skinnedHeader.geometry = header;
+            Assets::WriteWSkinnedModelHeader(headerOut, skinnedHeader);
+        }
+        else {
+            Assets::WriteWStaticModelHeader(headerOut, header);
+        }
         Assets::AppendRaw(nodeSection, &rawModel.modelBounds, sizeof(Assets::ModelBounds));
         if (!Platform::WriteFile(outputPath, headerOut.Data(), headerOut.Size()) ||
             !Platform::AppendFile(outputPath, compressedBody.Data(), realCompressedSize) ||

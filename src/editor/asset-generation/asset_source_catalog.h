@@ -38,6 +38,8 @@ struct AssetSourceEntry
     AssetSourceKind kind{};
     AssetOutputState state{};
     uint8_t externalIndex{};
+    // A model source with a skin generates a .wskmesh
+    bool bSkinned{};
     Core::Path sourcePath{};
     // Different from the [texturename].wtexture the generator automatically creates it as
     Core::Path outputOverride{};

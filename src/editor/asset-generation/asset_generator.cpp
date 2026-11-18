@@ -15,6 +15,7 @@
 #include "render/gpu_dispatcher.h"
 #include "assets/resources/environment_map/environment_map_format.h"
 #include "assets/resources/model/model_format.h"
+#include "assets/resources/model/skinned_model_format.h"
 #include "assets/resources/texture/texture_format.h"
 #include "assets/resources/font/font_format.h"
 #include "platform/file_utils.h"
@@ -126,7 +127,7 @@ void AssetGenerator::ThreadMain()
                 Core::Handle<StaticModelGenerateSlot> slotHandle = modelGenerateAllocator.Add();
                 if (slotHandle.IsValid()) {
                     StaticModelGenerateSlot& task = modelGenerateTasks[slotHandle.index];
-                    task.Launch(slotHandle, req.gltfPath, req.outputPath, req.textureOutputPath, req.modelId, req.contentVersion, req.bSkipExistingTextures);
+                    task.Launch(slotHandle, req.gltfPath, req.outputPath, req.textureOutputPath, req.modelId, req.contentVersion, req.bSkipExistingTextures, req.bSkinned);
                 }
                 else {
                     modelGenerateRequestQueue.enqueue(req);
@@ -234,7 +235,7 @@ void AssetGenerator::ComputeQueueGPUDispatch(VkCommandBuffer cmd, VkFence fence,
     gpuDispatcher->Enqueue(Render::DispatchChannel::Compute, cmd, fence, submittedSignal);
 }
 
-void AssetGenerator::RequestModelGenerate(const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath, bool bSkipExistingTextures)
+void AssetGenerator::RequestModelGenerate(const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath, bool bSkipExistingTextures, bool bSkinned)
 {
     ZoneScoped;
 
@@ -244,12 +245,18 @@ void AssetGenerator::RequestModelGenerate(const Core::Path& gltfPath, const Core
     uint64_t modelId = Random::NextU64();
     uint64_t contentVersion = 1;
     if (Platform::FileExists(outputPath)) {
-        if (auto header = Assets::ReadWStaticModelHeaderAnyVersion(outputPath)) {
+        if (bSkinned) {
+            if (auto header = Assets::ReadWSkinnedModelHeaderAnyVersion(outputPath)) {
+                modelId = header->geometry.modelId;
+                contentVersion = header->geometry.contentVersion + 1;
+            }
+        }
+        else if (auto header = Assets::ReadWStaticModelHeaderAnyVersion(outputPath)) {
             modelId = header->modelId;
             contentVersion = header->contentVersion + 1;
         }
     }
-    modelGenerateRequestQueue.enqueue({gltfPath, outputPath, textureOutputPath, modelId, contentVersion, bSkipExistingTextures});
+    modelGenerateRequestQueue.enqueue({gltfPath, outputPath, textureOutputPath, modelId, contentVersion, bSkipExistingTextures, bSkinned});
     Wake();
 }
 
@@ -262,7 +269,7 @@ Core::Path AssetGenerator::RequestSourceGenerate(const AssetSourceEntry& entry, 
     switch (entry.kind) {
         case AssetSourceKind::Model:
         {
-            RequestModelGenerate(entry.sourcePath, output, AssetSourceCatalog::TextureOutputDirFor(entry), bSkipExistingModelTextures);
+            RequestModelGenerate(entry.sourcePath, output, AssetSourceCatalog::TextureOutputDirFor(entry), bSkipExistingModelTextures, entry.bSkinned);
             break;
         }
         case AssetSourceKind::Texture:

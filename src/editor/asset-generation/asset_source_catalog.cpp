@@ -4,12 +4,16 @@
 
 #include "asset_source_catalog.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "core/containers/vector.h"
 #include "core/memory/memory_manager.h"
 #include "utils/logging/log.h"
 #include "assets/resources/environment_map/environment_map_format.h"
 #include "assets/resources/font/font_format.h"
 #include "assets/resources/model/model_format.h"
+#include "assets/resources/model/skinned_model_format.h"
 #include "assets/resources/texture/texture_format.h"
 #include "platform/file_utils.h"
 #include "platform/paths.h"
@@ -52,7 +56,23 @@ static Core::Path SiblingOutput(const Core::Path& source, const char* wExt)
     return source.Parent() / name.c_str();
 }
 
-static AssetOutputState ComputeOutputState(AssetSourceKind kind, const Core::Path& source, const Core::Path& output)
+static bool GltfHasSkins(const Core::Path& source)
+{
+    Platform::ScopedFileMapping map(source);
+    if (map.data == nullptr) { return false; }
+    uint64_t jsonOffset = 0;
+    uint64_t jsonSize = map.size;
+    if (map.size >= 20 && memcmp(map.data, "glTF", 4) == 0) {
+        uint32_t chunkLength = 0;
+        memcpy(&chunkLength, map.data + 12, sizeof(chunkLength));
+        jsonOffset = 20;
+        jsonSize = std::min<uint64_t>(chunkLength, map.size - jsonOffset);
+    }
+    const std::string_view json(reinterpret_cast<const char*>(map.data) + jsonOffset, jsonSize);
+    return json.find("\"skins\"") != std::string_view::npos;
+}
+
+static AssetOutputState ComputeOutputState(AssetSourceKind kind, bool bSkinned, const Core::Path& source, const Core::Path& output)
 {
     if (output.IsEmpty()) {
         return AssetOutputState::Missing;
@@ -82,6 +102,11 @@ static AssetOutputState ComputeOutputState(AssetSourceKind kind, const Core::Pat
             break;
         }
         case AssetSourceKind::Model: {
+            if (bSkinned) {
+                auto header = Assets::ReadWSkinnedModelHeaderAnyVersion(output);
+                if (!header || header->version != Assets::SKINNEDMODEL_VERSION || header->geometryVersion != Assets::STATICMODEL_VERSION) { return AssetOutputState::Outdated; }
+                break;
+            }
             auto header = Assets::ReadWStaticModelHeaderAnyVersion(output);
             if (!header || header->version != Assets::STATICMODEL_VERSION) { return AssetOutputState::Outdated; }
             break;
@@ -127,7 +152,7 @@ Core::Path AssetSourceCatalog::OutputPathFor(const AssetSourceEntry& entry)
     }
     switch (entry.kind) {
         case AssetSourceKind::Model: {
-            return SiblingOutput(entry.sourcePath, ".wsmesh");
+            return SiblingOutput(entry.sourcePath, entry.bSkinned ? ".wskmesh" : ".wsmesh");
         }
         case AssetSourceKind::Texture: {
             return SiblingOutput(entry.sourcePath, ".wtexture");
@@ -229,13 +254,21 @@ void AssetSourceCatalog::Scan(Core::MemoryManager& memoryManager)
             LOG_WARN(Asset, "Asset source catalog is full ({} entries); {} skipped", entries.Size(), source.c_str());
             return;
         }
-        AssetSourceEntry entry{kind, AssetOutputState::Missing, externalIndex, source, outputOverride};
+        const bool bSkinned = kind == AssetSourceKind::Model && externalIndex == UINT8_MAX && GltfHasSkins(source);
+        AssetSourceEntry entry{kind, AssetOutputState::Missing, externalIndex, bSkinned, source, outputOverride};
         const Core::Path output = OutputPathFor(entry);
-        entry.state = ComputeOutputState(kind, source, output);
+        entry.state = ComputeOutputState(kind, bSkinned, source, output);
         if (kind == AssetSourceKind::Model && entry.state != AssetOutputState::Missing && !staleTextureOwners.IsEmpty()) {
-            if (auto modelHeader = Assets::ReadWStaticModelHeaderAnyVersion(output)) {
+            uint64_t outputModelId = 0;
+            if (bSkinned) {
+                if (auto skinnedHeader = Assets::ReadWSkinnedModelHeaderAnyVersion(output)) { outputModelId = skinnedHeader->geometry.modelId; }
+            }
+            else if (auto modelHeader = Assets::ReadWStaticModelHeaderAnyVersion(output)) {
+                outputModelId = modelHeader->modelId;
+            }
+            if (outputModelId != 0) {
                 for (const uint64_t owner : staleTextureOwners) {
-                    if (owner == modelHeader->modelId) {
+                    if (owner == outputModelId) {
                         entry.state = entry.state == AssetOutputState::Outdated ? AssetOutputState::OutdatedAndDerivativeContent : AssetOutputState::DerivativeContentOutdated;
                         break;
                     }

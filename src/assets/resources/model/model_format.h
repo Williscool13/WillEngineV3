@@ -66,7 +66,20 @@ struct WStaticModelData
     ModelBounds bounds{};
 };
 
+constexpr size_t WMODEL_HEADER_LINE_LENGTH = 256;
+
 bool WriteWStaticModelHeader(Core::Vector<std::byte>& out, const WStaticModelHeader& header);
+
+/**
+ * Every header line but the magic, version and end_header, shared by the static and skinned formats.
+ */
+void WriteWModelHeaderFields(Core::Vector<std::byte>& out, const WStaticModelHeader& header);
+
+/**
+ * One header line written by WriteWModelHeaderFields; line holds WMODEL_HEADER_LINE_LENGTH chars.
+ * @return false if the line is none of them
+ */
+bool ReadWModelHeaderField(const char* line, WStaticModelHeader& header, bool& bCompressionSeen);
 
 std::optional<WStaticModelHeader> ReadWStaticModelHeader(const void* data, uint64_t size);
 std::optional<WStaticModelHeader> ReadWStaticModelHeader(const Core::Path& path);

@@ -58,6 +58,7 @@ struct ModelGenerateRequest
     uint64_t modelId{0};
     uint64_t contentVersion{1};
     bool bSkipExistingTextures{false};
+    bool bSkinned{false};
 };
 
 struct ModelGenerateComplete
@@ -155,7 +156,10 @@ public:
 
     ~AssetGenerator();
 
-    void RequestModelGenerate(const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath = {}, bool bSkipExistingTextures = false);
+    /**
+     * @param bSkinned writes a .wskmesh; the glTF must then have a skin on every mesh
+     */
+    void RequestModelGenerate(const Core::Path& gltfPath, const Core::Path& outputPath, const Core::Path& textureOutputPath = {}, bool bSkipExistingTextures = false, bool bSkinned = false);
 
     /** Picks the request for a catalogued source the way the editor's Generate button does. @return the output path, empty when the source has none and nothing was queued. */
     Core::Path RequestSourceGenerate(const AssetSourceEntry& entry, bool bSkipExistingModelTextures);

@@ -9,6 +9,7 @@
 #include "core/containers/vector.h"
 #include "assets/resources/material/material.h"
 #include "assets/resources/model/model_types.h"
+#include "assets/resources/model/skinned_model_format.h"
 #include "assets/resources/model/static_model.h"
 #include "assets/resources/sampler/sampler.h"
 
@@ -40,6 +41,43 @@ struct RawImage
     int32_t bpp;
     Core::HeapArray<uint8_t> data;
     Core::InlinePath<256> sourcePath;
+};
+
+/**
+ * What a skinned model adds to its geometry; empty for a static model.
+ */
+struct RawSkin
+{
+    // One per vertex in RawStaticModel::vertices
+    Core::Vector<Assets::SkinVertex> skinVertices{};
+    // One per primitive
+    Core::Vector<Assets::SkinnedPrimitiveRange> primitiveRanges{};
+    Core::HeapArray<Assets::SkinJoint> joints{};
+    Core::Vector<Assets::AnimationClip> clips{};
+    Core::Vector<Assets::AnimationChannel> channels{};
+    Core::Vector<float> keyTimes{};
+    Core::Vector<float> keyValues{};
+
+    void Init(Core::TlsfAllocator* alloc)
+    {
+        skinVertices = Core::Vector<Assets::SkinVertex>(alloc, Core::AllocTag::AssetModel);
+        primitiveRanges = Core::Vector<Assets::SkinnedPrimitiveRange>(alloc, Core::AllocTag::AssetModel);
+        clips = Core::Vector<Assets::AnimationClip>(alloc, Core::AllocTag::AssetModel);
+        channels = Core::Vector<Assets::AnimationChannel>(alloc, Core::AllocTag::AssetModel);
+        keyTimes = Core::Vector<float>(alloc, Core::AllocTag::AssetModel);
+        keyValues = Core::Vector<float>(alloc, Core::AllocTag::AssetModel);
+    }
+
+    void Reset()
+    {
+        skinVertices = {};
+        primitiveRanges = {};
+        joints = {};
+        clips = {};
+        channels = {};
+        keyTimes = {};
+        keyValues = {};
+    }
 };
 
 struct RawStaticModel

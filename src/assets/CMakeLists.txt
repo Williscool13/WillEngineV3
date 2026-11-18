@@ -66,6 +66,8 @@ add_library(assets STATIC
         resources/material/material.h
         resources/model/model_format.cpp
         resources/model/model_format.h
+        resources/model/skinned_model_format.cpp
+        resources/model/skinned_model_format.h
         resources/model/model_types.cpp
         resources/model/model_types.h
         resources/model/static_model.h

@@ -17,6 +17,13 @@ bool WriteWStaticModelHeader(Core::Vector<std::byte>& out, const WStaticModelHea
 {
     Core::AppendText(out, "wstaticmodel\n");
     Core::AppendTextF(out, "version %u\n", header.version);
+    WriteWModelHeaderFields(out, header);
+    Core::AppendText(out, "end_header\n");
+    return true;
+}
+
+void WriteWModelHeaderFields(Core::Vector<std::byte>& out, const WStaticModelHeader& header)
+{
     Core::AppendTextF(out, "id %llu\n", header.modelId);
     Core::AppendTextF(out, "content_version %llu\n", header.contentVersion);
     Core::AppendTextF(out, "name %s\n", header.name);
@@ -41,64 +48,71 @@ bool WriteWStaticModelHeader(Core::Vector<std::byte>& out, const WStaticModelHea
     Core::AppendTextF(out, "compressed_body_size %llu\n", header.compressedBodySize);
     Core::AppendTextF(out, "uncompressed_body_size %llu\n", header.uncompressedBodySize);
     Core::AppendTextF(out, "compression %u\n", static_cast<uint32_t>(header.compressionType));
-    Core::AppendText(out, "end_header\n");
+}
+
+bool ReadWModelHeaderField(const char* line, WStaticModelHeader& header, bool& bCompressionSeen)
+{
+    constexpr size_t LINE_BUF = WMODEL_HEADER_LINE_LENGTH;
+    if (strncmp(line, "id ", 3) == 0) { std::from_chars(line + 3, line + LINE_BUF, header.modelId); }
+    else if (strncmp(line, "content_version ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.contentVersion); }
+    else if (strncmp(line, "name ", 5) == 0) {
+        const char* name = line + 5;
+        const size_t copyLen = std::min(strlen(name), WSTATICMODEL_NAME_LENGTH - 1);
+        memcpy(header.name, name, copyLen);
+        header.name[copyLen] = '\0';
+    }
+    else if (strncmp(line, "node_count ", 11) == 0) { std::from_chars(line + 11, line + LINE_BUF, header.nodeCount); }
+    else if (strncmp(line, "mesh_node_count ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.meshNodeCount); }
+    else if (strncmp(line, "vertex_offset ", 14) == 0) { std::from_chars(line + 14, line + LINE_BUF, header.vertexOffset); }
+    else if (strncmp(line, "vertex_count ", 13) == 0) { std::from_chars(line + 13, line + LINE_BUF, header.vertexCount); }
+    else if (strncmp(line, "index_offset ", 13) == 0) { std::from_chars(line + 13, line + LINE_BUF, header.indexOffset); }
+    else if (strncmp(line, "index_count ", 12) == 0) { std::from_chars(line + 12, line + LINE_BUF, header.indexCount); }
+    else if (strncmp(line, "meshlet_vertex_offset ", 22) == 0) { std::from_chars(line + 22, line + LINE_BUF, header.meshletVertexOffset); }
+    else if (strncmp(line, "meshlet_vertex_count ", 21) == 0) { std::from_chars(line + 21, line + LINE_BUF, header.meshletVertexCount); }
+    else if (strncmp(line, "meshlet_triangle_offset ", 24) == 0) { std::from_chars(line + 24, line + LINE_BUF, header.meshletTriangleOffset); }
+    else if (strncmp(line, "meshlet_triangle_count ", 23) == 0) { std::from_chars(line + 23, line + LINE_BUF, header.meshletTriangleCount); }
+    else if (strncmp(line, "meshlet_offset ", 15) == 0) { std::from_chars(line + 15, line + LINE_BUF, header.meshletOffset); }
+    else if (strncmp(line, "meshlet_count ", 14) == 0) { std::from_chars(line + 14, line + LINE_BUF, header.meshletCount); }
+    else if (strncmp(line, "primitive_offset ", 17) == 0) { std::from_chars(line + 17, line + LINE_BUF, header.primitiveOffset); }
+    else if (strncmp(line, "primitive_count ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.primitiveCount); }
+    else if (strncmp(line, "material_offset ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.materialOffset); }
+    else if (strncmp(line, "material_count ", 15) == 0) { std::from_chars(line + 15, line + LINE_BUF, header.materialCount); }
+    else if (strncmp(line, "mesh_offset ", 12) == 0) { std::from_chars(line + 12, line + LINE_BUF, header.meshOffset); }
+    else if (strncmp(line, "mesh_count ", 11) == 0) { std::from_chars(line + 11, line + LINE_BUF, header.meshCount); }
+    else if (strncmp(line, "compressed_body_size ", 21) == 0) { std::from_chars(line + 21, line + LINE_BUF, header.compressedBodySize); }
+    else if (strncmp(line, "uncompressed_body_size ", 23) == 0) { std::from_chars(line + 23, line + LINE_BUF, header.uncompressedBodySize); }
+    else if (strncmp(line, "compression ", 12) == 0) {
+        uint32_t v = 0;
+        std::from_chars(line + 12, line + LINE_BUF, v);
+        header.compressionType = static_cast<Utils::CompressionType>(v);
+        bCompressionSeen = true;
+    }
+    else { return false; }
     return true;
 }
 
 static std::optional<WStaticModelHeader> ReadWStaticModelHeaderInternal(const void* data, uint64_t size, bool bAnyVersion)
 {
-    constexpr size_t LINE_BUF = 256;
-    char line[LINE_BUF];
+    char line[WMODEL_HEADER_LINE_LENGTH];
     Core::MemLineReader in(data, size);
 
-    if (!in.GetLine(line, LINE_BUF)) { return std::nullopt; }
+    if (!in.GetLine(line, WMODEL_HEADER_LINE_LENGTH)) { return std::nullopt; }
     if (strcmp(line, "wstaticmodel") != 0) { return std::nullopt; }
 
     WStaticModelHeader header{};
     bool bCompressionSeen = false;
-    while (in.GetLine(line, LINE_BUF)) {
+    while (in.GetLine(line, WMODEL_HEADER_LINE_LENGTH)) {
         if (strcmp(line, "end_header") == 0) {
             if (!bCompressionSeen) { return std::nullopt; }
             header.dataOffset = in.offset;
             return header;
         }
         if (strncmp(line, "version ", 8) == 0) {
-            std::from_chars(line + 8, line + LINE_BUF, header.version);
+            std::from_chars(line + 8, line + WMODEL_HEADER_LINE_LENGTH, header.version);
             if (!bAnyVersion && header.version != STATICMODEL_VERSION) { return std::nullopt; }
         }
-        else if (strncmp(line, "id ", 3) == 0) { std::from_chars(line + 3, line + LINE_BUF, header.modelId); }
-        else if (strncmp(line, "content_version ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.contentVersion); }
-        else if (strncmp(line, "name ", 5) == 0) {
-            const char* name = line + 5;
-            const size_t copyLen = std::min(strlen(name), WSTATICMODEL_NAME_LENGTH - 1);
-            memcpy(header.name, name, copyLen);
-            header.name[copyLen] = '\0';
-        }
-        else if (strncmp(line, "node_count ", 11) == 0) { std::from_chars(line + 11, line + LINE_BUF, header.nodeCount); }
-        else if (strncmp(line, "mesh_node_count ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.meshNodeCount); }
-        else if (strncmp(line, "vertex_offset ", 14) == 0) { std::from_chars(line + 14, line + LINE_BUF, header.vertexOffset); }
-        else if (strncmp(line, "vertex_count ", 13) == 0) { std::from_chars(line + 13, line + LINE_BUF, header.vertexCount); }
-        else if (strncmp(line, "index_offset ", 13) == 0) { std::from_chars(line + 13, line + LINE_BUF, header.indexOffset); }
-        else if (strncmp(line, "index_count ", 12) == 0) { std::from_chars(line + 12, line + LINE_BUF, header.indexCount); }
-        else if (strncmp(line, "meshlet_vertex_offset ", 22) == 0) { std::from_chars(line + 22, line + LINE_BUF, header.meshletVertexOffset); }
-        else if (strncmp(line, "meshlet_vertex_count ", 21) == 0) { std::from_chars(line + 21, line + LINE_BUF, header.meshletVertexCount); }
-        else if (strncmp(line, "meshlet_triangle_offset ", 24) == 0) { std::from_chars(line + 24, line + LINE_BUF, header.meshletTriangleOffset); }
-        else if (strncmp(line, "meshlet_triangle_count ", 23) == 0) { std::from_chars(line + 23, line + LINE_BUF, header.meshletTriangleCount); }
-        else if (strncmp(line, "meshlet_offset ", 15) == 0) { std::from_chars(line + 15, line + LINE_BUF, header.meshletOffset); }
-        else if (strncmp(line, "meshlet_count ", 14) == 0) { std::from_chars(line + 14, line + LINE_BUF, header.meshletCount); }
-        else if (strncmp(line, "primitive_offset ", 17) == 0) { std::from_chars(line + 17, line + LINE_BUF, header.primitiveOffset); }
-        else if (strncmp(line, "primitive_count ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.primitiveCount); }
-        else if (strncmp(line, "material_offset ", 16) == 0) { std::from_chars(line + 16, line + LINE_BUF, header.materialOffset); }
-        else if (strncmp(line, "material_count ", 15) == 0) { std::from_chars(line + 15, line + LINE_BUF, header.materialCount); }
-        else if (strncmp(line, "mesh_offset ", 12) == 0) { std::from_chars(line + 12, line + LINE_BUF, header.meshOffset); }
-        else if (strncmp(line, "mesh_count ", 11) == 0) { std::from_chars(line + 11, line + LINE_BUF, header.meshCount); }
-        else if (strncmp(line, "compressed_body_size ", 21) == 0) { std::from_chars(line + 21, line + LINE_BUF, header.compressedBodySize); }
-        else if (strncmp(line, "uncompressed_body_size ", 23) == 0) { std::from_chars(line + 23, line + LINE_BUF, header.uncompressedBodySize); }
-        else if (strncmp(line, "compression ", 12) == 0) {
-            uint32_t v = 0;
-            std::from_chars(line + 12, line + LINE_BUF, v);
-            header.compressionType = static_cast<Utils::CompressionType>(v);
-            bCompressionSeen = true;
+        else {
+            ReadWModelHeaderField(line, header, bCompressionSeen);
         }
     }
     return std::nullopt;
