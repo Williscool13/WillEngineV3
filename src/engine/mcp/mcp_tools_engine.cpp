@@ -18,6 +18,7 @@
 #include "engine/components/common_components.h"
 #include "engine/components/core_components.h"
 #include "engine/components/render_components.h"
+#include "engine/editor/editor_systems.h"
 #include "render/shaders/restir_interop.h"
 #include "render/shaders/world_grid_interop.h"
 #include "engine/include/engine_context.h"
@@ -642,6 +643,25 @@ static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
     return ToolResult::Complete;
 }
 
+static ToolResult SaveSceneTool(EngineContext* ctx, EngineState* state, Call& call)
+{
+    if (IsRunning(state)) {
+        call.SetError("Cannot save while playing or simulating; set_run_mode edit first");
+        return ToolResult::Error;
+    }
+    if (!ctx->bGameLoaded) {
+        call.SetError("game.dll is not loaded; saving now would drop game components");
+        return ToolResult::Error;
+    }
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/save_scene"};
+    if (call.GetBool("all", false)) { SaveModifiedScenes(ctx, state, registry); }
+    else { SaveEditorScene(ctx, state, registry, state->scene.currentSceneId); }
+    call.SetString("sceneId", HexId(state->scene.currentSceneId.id).c_str());
+    call.SetString("sceneName", state->scene.currentSceneName.c_str());
+    call.SetInt("unsavedScenes", static_cast<int64_t>(state->editor.modifiedScenes.Size()));
+    return ToolResult::Complete;
+}
+
 static ToolResult PickPixel(EngineContext* ctx, EngineState* state, Call& call)
 {
     PickPixelState& pick = state->debug.pick;
@@ -947,7 +967,7 @@ static ToolResult SetRunMode(EngineContext* ctx, EngineState* state, Call& call)
     return ToolResult::Complete;
 }
 
-static bool ResolveComponent(EngineContext* ctx, EngineState* state, SystemRegistry& registry, Call& call, entt::entity& outEntity, const ComponentEntry*& outEntry)
+static bool ResolveComponent(EngineContext* ctx, EngineState* state, SystemRegistry& registry, Call& call, entt::entity& outEntity, const ComponentEntry*& outEntry, bool bAdd = false)
 {
     uint64_t id = 0;
     if (!ParseHexId(call.GetString("stableId"), id)) {
@@ -967,8 +987,11 @@ static bool ResolveComponent(EngineContext* ctx, EngineState* state, SystemRegis
         return false;
     }
     if (!outEntry->has(ctx, state, registry, outEntity)) {
-        call.SetError("The entity does not carry that component");
-        return false;
+        if (!bAdd || !outEntry->emplaceDefault || (outEntry->canAdd && !outEntry->canAdd(ctx, state, registry, outEntity))) {
+            call.SetError(bAdd ? "The component cannot be added to that entity" : "The entity does not carry that component");
+            return false;
+        }
+        outEntry->emplaceDefault(ctx, state, registry, outEntity);
     }
     return true;
 }
@@ -1009,7 +1032,7 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/set_component"};
     entt::entity entity = entt::null;
     const ComponentEntry* entry = nullptr;
-    if (!ResolveComponent(ctx, state, registry, call, entity, entry)) { return ToolResult::Error; }
+    if (!ResolveComponent(ctx, state, registry, call, entity, entry, true)) { return ToolResult::Error; }
 
     const uint32_t fieldCount = call.GetArraySize("fields");
     if (fieldCount == 0) {
@@ -1184,6 +1207,17 @@ void RegisterEngineTools(EngineState* state)
     });
 
     RegisterTool(state, {
+        .id = "save_scene"_sid,
+        .name = "save_scene",
+        .description = "Saves the current scene to its file as Ctrl+S does, with the editor's saved toast; all=true saves every modified scene and unsaved material as Ctrl+Shift+S does. Refused in play or simulate.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "all":{"type":"boolean","default":false,"description":"Save every modified scene and material, not just the current scene"}}})",
+        .invoke = &SaveSceneTool,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
         .id = "get_frame_timings"_sid,
         .name = "get_frame_timings",
         .description = "CPU and GPU frame timing for the running engine: frame counters, per-category GPU pass times in ms, culling counters, pipeline statistics, screenshotInFlight. Safe to poll.",
@@ -1246,7 +1280,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "set_component"_sid,
         .name = "set_component",
-        .description = "Edits a live entity's component as the inspector would: replaces the given top-level \"key|value\" lines or whole list fields (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
+        .description = "Edits a live entity's component as the inspector would: adds the component first if the entity lacks it (not undoable, like Add Component), replaces the given top-level \"key|value\" lines or whole list fields (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "stableId":{"type":"string","description":"16 hex digits"},
             "component":{"type":"string","description":"Registered COMPONENT_NAME, e.g. TransformComponent"},

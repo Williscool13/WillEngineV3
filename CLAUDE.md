@@ -19,6 +19,7 @@ Editor builds run an MCP server on `http://127.0.0.1:8787/mcp` (`--mcp-port=<n>`
 - `get_component`, `set_component` - one component's fields as the scene file's `key|value` lines (floats as 0x hex bits); `set_component` replaces top-level lines like an inspector edit, with the edit-commit hook, scene modified flag and one undo step.
 - `generate_assets` - source files (`.glb`, standalone images, `.hdr`, `.ttf`) to engine assets, as the Asset Generation panel does; `"missing"` means everything not generated yet. Poll `get_engine_status.assetGeneration` until each entry is `done` or `failed`.
 - `load_scene` - unloads everything and loads a scene by name or id; loading the current scene reloads its file. Run the console command `w.rescan` first for a file written since the last scan. Refuses when a loaded scene has unsaved edits unless `discardChanges` is true.
+- `save_scene` - Ctrl+S on the current scene, with the editor's toast; `all` is Ctrl+Shift+S. Refused in play or simulate.
 - `set_run_mode` - `edit`, `simulate` or `play`, as the toolbar buttons do; stopping restores the pre-run scene.
 - `get_camera`, `set_camera` - the editor camera pose; `set_camera` takes a position plus either a look-at target or a quaternion, and optionally the field of view.
 - `exec_console_command`, `list_console_commands` - the in-game developer console, with printed output returned.

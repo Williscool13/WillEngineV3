@@ -76,6 +76,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterComponent<Component::StaticMeshOverridesComponent>(componentRegistry, Origin::Engine, true, true);
     RegisterComponent<Component::StaticMeshPrimitiveComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::SkinnedMeshComponent>(componentRegistry, Origin::Engine, false, false);
+    RegisterComponent<Component::AnimatorComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::TextComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::AreaLightComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::SphereLightComponent>(componentRegistry, Origin::Engine, false, false);
@@ -110,6 +111,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterRuntimeState<Component::TimeScaleRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::ConstraintRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::RopeRuntime>(componentRegistry, Origin::Engine);
+    RegisterRuntimeState<Component::AnimatorRuntime>(componentRegistry, Origin::Engine);
     RegisterRuntimeState<Component::DynamicPhysicsBodyRuntime>(componentRegistry, Origin::Engine);
 }
 } // Engine

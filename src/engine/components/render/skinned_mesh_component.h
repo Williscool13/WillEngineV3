@@ -13,6 +13,8 @@
 #include "core/containers/inline_vector.h"
 #include "core/memory/range_allocator.h"
 #include "core/reflection/reflection.h"
+#include "core/containers/inline_string.h"
+#include "core/types/aabb.h"
 #include "core/types/math.h"
 #include "engine/component_registry.h"
 
@@ -47,6 +49,37 @@ struct SkinnedMeshComponent
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 };
 
+struct AnimatorComponent
+{
+    static constexpr const char* COMPONENT_NAME = "AnimatorComponent";
+
+    Core::InlineString<64> clip{};
+    float speed{1.0f};
+    bool bLoop{true};
+    bool bPlayOnStart{true};
+
+    WILL_REFLECT(AnimatorComponent,
+        WILL_FIELD(clip),
+        WILL_FIELD(speed, .speed = 0.01f),
+        WILL_FIELD(bLoop),
+        WILL_FIELD(bPlayOnStart))
+
+    static bool CanAdd(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity);
+    static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
+};
+
+struct AnimatorRuntime
+{
+    static constexpr const char* COMPONENT_NAME = "AnimatorRuntime";
+
+    float time{0.0f};
+    bool bFinished{false};
+
+    WILL_REFLECT(AnimatorRuntime,
+        WILL_FIELD(time),
+        WILL_FIELD(bFinished))
+};
+
 struct SkinnedMeshRuntime
 {
     static constexpr const char* COMPONENT_NAME = "SkinnedMeshRuntime";
@@ -59,6 +92,10 @@ struct SkinnedMeshRuntime
     Core::RangeAllocator::Range instances{};
     Core::RangeAllocator::Range modelRange{};
     Mat4 modelMatrix{1.0f};
+    AABB poseBox{};
+    uint32_t posedClip{~0u};
+    float posedTime{0.0f};
+    bool bClipWarned{false};
     bool bPosed{false};
     bool bSettling{false};
     bool bFailed{false};

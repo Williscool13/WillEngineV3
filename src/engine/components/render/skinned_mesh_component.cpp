@@ -91,6 +91,49 @@ Engine::ComponentEditorResult SkinnedMeshComponent::DrawEditor(Engine::EngineCon
     return {.bRequestRemoval = bRemove};
 }
 
+bool AnimatorComponent::CanAdd(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity)
+{
+    return registry.Has<SkinnedMeshComponent>(entity);
+}
+
+Engine::ComponentEditorResult AnimatorComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
+{
+    const bool bOpen = ImGui::CollapsingHeader("Animator", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x - 10.f);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    const bool bRemove = ImGui::SmallButton("X##deleteanimator");
+    ImGui::PopStyleColor();
+    if (!bOpen) { return {.bRequestRemoval = bRemove}; }
+
+    const AnimatorComponent& component = edit.Get<AnimatorComponent>();
+    const auto* run = registry.TryGet<SkinnedMeshRuntime>(edit.Primary());
+    const Assets::SkinnedModel* model = run && run->model.IsValid() ? registry.Assets().GetSkinnedModel(run->model) : nullptr;
+    const bool bLoaded = model && model->modelLoadState == Assets::SkinnedModel::ModelLoadState::Loaded;
+    Core::InlineString<80> preview{component.clip.c_str()};
+    if (edit.IsMixed(&AnimatorComponent::clip)) { preview = Core::InlineString<80>{"--"}; }
+    else if (component.clip.IsEmpty() && bLoaded && model->skin.clips.Size() > 0) { preview = Core::InlineString<80>::Format("(first) %s", model->skin.clips[0].name); }
+    if (ImGui::BeginCombo("Clip", preview.c_str())) {
+        if (bLoaded) {
+            for (const Assets::AnimationClip& clip : model->skin.clips) {
+                const Core::InlineString<64> clipName{clip.name};
+                if (ImGui::Selectable(clipName.c_str(), clipName == component.clip) && clipName != component.clip) {
+                    edit.Modify<AnimatorComponent>([clipName](AnimatorComponent& c) { c.clip = clipName; });
+                }
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    float speed = component.speed;
+    if (ImGui::DragFloat("Speed", &speed, 0.01f)) { edit.PreviewSet(&AnimatorComponent::speed, speed); }
+    if (ImGui::IsItemDeactivatedAfterEdit()) { edit.Commit<AnimatorComponent>(); }
+    bool bLoop = component.bLoop;
+    if (ImGui::Checkbox("Loop", &bLoop)) { edit.Set(&AnimatorComponent::bLoop, bLoop); }
+    bool bPlayOnStart = component.bPlayOnStart;
+    if (ImGui::Checkbox("Play On Start", &bPlayOnStart)) { edit.Set(&AnimatorComponent::bPlayOnStart, bPlayOnStart); }
+    return {.bRequestRemoval = bRemove};
+}
+
 void SkinnedMeshRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
 {
     const auto& run = registry.Get<SkinnedMeshRuntime>(entity);
