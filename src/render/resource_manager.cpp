@@ -52,6 +52,9 @@ ResourceManager::ResourceManager(VulkanContext* context)
     bufferInfo.size = MEGA_FONT_CURVE_BUFFER_SIZE;
     megaFontCurveBuffer = AllocatedBuffer::CreateAllocatedBuffer(context, bufferInfo, vmaAllocInfo);
     megaFontCurveBuffer.SetDebugName("Mega Font Curve Buffer");
+    bufferInfo.size = MEGA_SKIN_BUFFER_SIZE;
+    megaSkinBuffer = AllocatedBuffer::CreateAllocatedBuffer(context, bufferInfo, vmaAllocInfo);
+    megaSkinBuffer.SetDebugName("Mega Skin Buffer");
     bufferInfo.size = DEFORM_VERTEX_POOL_SIZE;
     bufferInfo.usage = VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
     deformVertexPool = AllocatedBuffer::CreateAllocatedBuffer(context, bufferInfo, vmaAllocInfo);

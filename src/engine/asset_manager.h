@@ -85,6 +85,16 @@ public: // IAssetLoader
     [[nodiscard]] const CatalogTable<Assets::ModelID, CachedModelMetadata>& GetModelCache() const override { return modelCache; }
     [[nodiscard]] const CachedModelMetadata* GetModelMetadata(Assets::ModelID modelID) const override { return modelCache.Find(modelID); }
 
+    [[nodiscard]] Assets::SkinnedModelID FindSkinnedModelByName(std::string_view name) const override { return FindByName(skinnedModelCache, name); }
+    [[nodiscard]] uint32_t GetActiveSkinnedModelCount() const override { return skinnedModels.Count(); }
+    Assets::SkinnedModelHandle LoadSkinnedModel(Assets::SkinnedModelID modelId) override;
+    Assets::SkinnedModel* GetSkinnedModel(Assets::SkinnedModelHandle handle) override { return skinnedModels.Get(handle); }
+    const Assets::SkinnedModel* GetSkinnedModel(Assets::SkinnedModelHandle handle) const override { return skinnedModels.Get(handle); }
+    void UnloadSkinnedModel(Assets::SkinnedModelHandle handle) override;
+    [[nodiscard]] bool IsSkinnedModelResident(Assets::SkinnedModelID modelId) const override { return skinnedModels.Contains(modelId); }
+    [[nodiscard]] const CatalogTable<Assets::SkinnedModelID, CachedSkinnedModelMetadata>& GetSkinnedModelCache() const override { return skinnedModelCache; }
+    [[nodiscard]] const CachedSkinnedModelMetadata* GetSkinnedModelMetadata(Assets::SkinnedModelID modelId) const override { return skinnedModelCache.Find(modelId); }
+
     Assets::PhysicsColliderHandle LoadSplineCollider(const Assets::SplineParams& params, bool bHollow) override;
     Assets::PhysicsColliderHandle LoadProceduralCollider(const Assets::ProceduralParams& params, const Assets::ProceduralRepeat& repeat = {}) override;
     Assets::PhysicsColliderHandle LoadModelCollider(Assets::ModelID sourceModelId, Assets::PhysicsColliderKind kind, uint32_t nodeIndex = ~0u) override;
@@ -223,6 +233,7 @@ private:
     Render::ResourceManager* resourceManager;
 
     AssetPool<Assets::StaticModel, Assets::ModelID, MAX_LOADED_MODELS> models;
+    AssetPool<Assets::SkinnedModel, Assets::SkinnedModelID, MAX_LOADED_SKINNED_MODELS> skinnedModels;
 
     Core::ConcurrentSlotPool<Assets::ModuleParams, MAX_LOADED_MODULE_MODELS> moduleParamsPool;
     Core::ConcurrentSlotPool<Assets::SplineParams, MAX_POOLED_SPLINE_PARAMS> splineParamsPool;
@@ -275,6 +286,7 @@ private: // Asset Registry
     Assets::Texture* LoadDiskTexture(Assets::TextureID textureId);
 
     CatalogTable<Assets::ModelID, CachedModelMetadata> modelCache;
+    CatalogTable<Assets::SkinnedModelID, CachedSkinnedModelMetadata> skinnedModelCache;
     CatalogTable<Assets::FontID, CachedFontMetadata> fontCache;
     CatalogTable<Assets::TextureID, CachedTextureMetadata> textureRegistry;
     CatalogTable<Assets::EnvironmentMapID, CachedCubemapMetadata> cubemapCache;

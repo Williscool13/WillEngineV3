@@ -14,6 +14,7 @@ struct WillAudio;
 namespace Assets
 {
 struct StaticModel;
+struct SkinnedModel;
 struct Sampler;
 struct Texture;
 struct Cubemap;
@@ -22,6 +23,7 @@ struct Font;
 struct PhysicsColliderAsset;
 
 using StaticModelHandle = Core::Handle<StaticModel>;
+using SkinnedModelHandle = Core::Handle<SkinnedModel>;
 using TextureHandle = Core::Handle<Texture>;
 using SamplerHandle = Core::Handle<Sampler>;
 using CubemapHandle = Core::Handle<Cubemap>;

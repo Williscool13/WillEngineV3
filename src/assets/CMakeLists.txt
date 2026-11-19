@@ -43,6 +43,7 @@ add_library(assets STATIC
         ids/font_id.h
         ids/material_id.h
         ids/model_id.h
+        ids/skinned_model_id.h
         ids/physics_collider_id.h
         ids/probe_id.h
         ids/sampler_id.h
@@ -71,6 +72,8 @@ add_library(assets STATIC
         resources/model/model_types.cpp
         resources/model/model_types.h
         resources/model/static_model.h
+        resources/model/skinned_model.cpp
+        resources/model/skinned_model.h
         resources/physics/collider_generation.cpp
         resources/physics/collider_generation.h
         resources/physics/physics_collider_asset.h

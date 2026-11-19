@@ -24,6 +24,7 @@
 namespace Assets
 {
 struct PhysicsColliderAsset;
+struct SkinnedModel;
 struct Font;
 struct Cubemap;
 struct TextureArray;
@@ -174,12 +175,20 @@ struct AudioLoadComplete
 
 struct StaticModelLoadRequest
 {
-    Assets::StaticModel* model;
+    // Only one non-null at a time
+    Assets::StaticModel* model{nullptr};
+    Assets::SkinnedModel* skinnedModel{nullptr};
 };
 
 struct StaticModelLoadComplete
 {
     Assets::StaticModel* model;
+    bool bSuccess;
+};
+
+struct SkinnedModelLoadComplete
+{
+    Assets::SkinnedModel* model;
     bool bSuccess;
 };
 

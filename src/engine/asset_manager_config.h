@@ -9,6 +9,7 @@
 namespace Engine
 {
 inline constexpr uint32_t MAX_LOADED_MODELS = 2048;
+inline constexpr uint32_t MAX_LOADED_SKINNED_MODELS = 256;
 inline constexpr uint32_t MAX_LOADED_TEXTURES = 2048;
 inline constexpr uint32_t MAX_LOADED_SAMPLERS = 128;
 inline constexpr uint32_t MAX_LOADED_CUBEMAPS = 256;
@@ -22,6 +23,7 @@ inline constexpr uint32_t MAX_POOLED_SPLINE_PARAMS = 256;
 inline constexpr uint32_t MAX_POOLED_TEXT3D_PARAMS = 256;
 
 inline constexpr uint32_t MAX_CACHED_MODELS = 4096;
+inline constexpr uint32_t MAX_CACHED_SKINNED_MODELS = 512;
 inline constexpr uint32_t MAX_CACHED_TEXTURES = 4096;
 inline constexpr uint32_t MAX_CACHED_SAMPLERS = 256;
 inline constexpr uint32_t MAX_CACHED_CUBEMAPS = 512;

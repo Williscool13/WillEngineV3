@@ -4,6 +4,7 @@
 
 #include "static_model_generate_slot.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -244,32 +245,42 @@ static Core::HeapArray<uint32_t> UnpackPrimitiveIndices(Core::TlsfAllocator* scr
 }
 
 /**
- * Weights renormalized and rounded to unorm8, the rounding remainder on the heaviest so they sum to 255. Joints past the skin and joints with no weight read joint 0.
+ * Sorted heaviest first, weights sum to 255.
  */
-static Assets::SkinVertex QuantizeSkinVertex(const cgltf_uint (&joints)[4], const float (&weights)[4], cgltf_size jointCount)
+static Assets::SkinVertex QuantizeSkinVertex(const cgltf_uint (&joints)[Assets::MAX_SKIN_INFLUENCES], const float (&weights)[Assets::MAX_SKIN_INFLUENCES], cgltf_size jointCount)
 {
-    Assets::SkinVertex out{};
+    uint32_t order[Assets::MAX_SKIN_INFLUENCES]{};
+    float valid[Assets::MAX_SKIN_INFLUENCES]{};
     float sum = 0.0f;
-    for (int32_t i = 0; i < 4; ++i) {
-        const bool bValid = joints[i] < jointCount && weights[i] > 0.0f;
-        out.joints[i] = bValid ? static_cast<uint8_t>(joints[i]) : 0;
-        sum += bValid ? weights[i] : 0.0f;
+    for (uint32_t i = 0; i < Assets::MAX_SKIN_INFLUENCES; ++i) {
+        order[i] = i;
+        valid[i] = joints[i] < jointCount && weights[i] > 0.0f ? weights[i] : 0.0f;
+        sum += valid[i];
     }
+    std::stable_sort(order, order + Assets::MAX_SKIN_INFLUENCES, [&valid](uint32_t a, uint32_t b) { return valid[a] > valid[b]; });
+
+    Assets::SkinVertex out{};
     if (sum <= 0.0f) {
         out.weights[0] = 255;
         return out;
     }
 
     int32_t total = 0;
-    int32_t heaviest = 0;
-    for (int32_t i = 0; i < 4; ++i) {
-        const float weight = joints[i] < jointCount ? std::max(weights[i], 0.0f) / sum : 0.0f;
-        out.weights[i] = static_cast<uint8_t>(std::lround(weight * 255.0f));
+    for (uint32_t i = 0; i < Assets::MAX_SKIN_INFLUENCES; ++i) {
+        const uint32_t source = order[i];
+        out.weights[i] = static_cast<uint8_t>(std::lround(valid[source] / sum * 255.0f));
+        out.joints[i] = out.weights[i] > 0 ? static_cast<uint8_t>(joints[source]) : 0;
         total += out.weights[i];
-        if (out.weights[i] > out.weights[heaviest]) { heaviest = i; }
     }
-    out.weights[heaviest] = static_cast<uint8_t>(out.weights[heaviest] + (255 - total));
+    out.weights[0] = static_cast<uint8_t>(out.weights[0] + (255 - total));
     return out;
+}
+
+static uint32_t SkinVertexInfluences(const Assets::SkinVertex& vertex)
+{
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < Assets::MAX_SKIN_INFLUENCES; ++i) { count += vertex.weights[i] > 0 ? 1 : 0; }
+    return count;
 }
 
 static void* GltfArenaAlloc(void* user, cgltf_size size)
@@ -850,14 +861,14 @@ bool StaticModelGenerateSlot::LoadGltf()
                     const cgltf_accessor* tangentAccessor = nullptr;
                     const cgltf_accessor* uvAccessor = nullptr;
                     const cgltf_accessor* colorAccessor = nullptr;
-                    const cgltf_accessor* jointsAccessor = nullptr;
-                    const cgltf_accessor* weightsAccessor = nullptr;
+                    const cgltf_accessor* jointsAccessors[2]{};
+                    const cgltf_accessor* weightsAccessors[2]{};
                     for (size_t a = 0; a < p.attributes_count; ++a) {
                         const cgltf_attribute& attr = p.attributes[a];
                         switch (attr.type) {
-                            case cgltf_attribute_type_joints: if (attr.index == 0) { jointsAccessor = attr.data; }
+                            case cgltf_attribute_type_joints: if (attr.index < 2) { jointsAccessors[attr.index] = attr.data; }
                                 break;
-                            case cgltf_attribute_type_weights: if (attr.index == 0) { weightsAccessor = attr.data; }
+                            case cgltf_attribute_type_weights: if (attr.index < 2) { weightsAccessors[attr.index] = attr.data; }
                                 break;
                             case cgltf_attribute_type_position: posAccessor = attr.data;
                                 break;
@@ -904,11 +915,16 @@ bool StaticModelGenerateSlot::LoadGltf()
 
                     if (bSkinned) {
                         sourceSkin = Core::HeapArray<Assets::SkinVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, posAccessor->count);
+                        const bool bSecondSet = jointsAccessors[1] != nullptr && weightsAccessors[1] != nullptr;
                         for (size_t v = 0; v < posAccessor->count; ++v) {
-                            cgltf_uint joints[4]{};
-                            float weights[4]{};
-                            cgltf_accessor_read_uint(jointsAccessor, v, joints, 4);
-                            cgltf_accessor_read_float(weightsAccessor, v, weights, 4);
+                            cgltf_uint joints[Assets::MAX_SKIN_INFLUENCES]{};
+                            float weights[Assets::MAX_SKIN_INFLUENCES]{};
+                            cgltf_accessor_read_uint(jointsAccessors[0], v, joints, 4);
+                            cgltf_accessor_read_float(weightsAccessors[0], v, weights, 4);
+                            if (bSecondSet) {
+                                cgltf_accessor_read_uint(jointsAccessors[1], v, joints + 4, 4);
+                                cgltf_accessor_read_float(weightsAccessors[1], v, weights + 4, 4);
+                            }
                             sourceSkin[v] = QuantizeSkinVertex(joints, weights, gltf.skins[0].joints_count);
                         }
                     }
@@ -1307,6 +1323,10 @@ bool StaticModelGenerateSlot::ValidateSkin(const cgltf_data& gltf) const
                 const cgltf_attribute& attr = mesh.primitives[p].attributes[a];
                 bJoints |= attr.type == cgltf_attribute_type_joints && attr.index == 0;
                 bWeights |= attr.type == cgltf_attribute_type_weights && attr.index == 0;
+                if (attr.type == cgltf_attribute_type_joints && attr.index == 2) {
+                    LOG_WARN(Asset, "{}: mesh '{}' primitive {} has more than {} influences per vertex; the rest are dropped", gltfPath.Filename(), mesh.name != nullptr ? mesh.name : "", p,
+                             Assets::MAX_SKIN_INFLUENCES);
+                }
             }
             if (!bJoints || !bWeights) {
                 LOG_ERROR(Asset, "{}: mesh '{}' primitive {} has no JOINTS_0 or WEIGHTS_0", gltfPath.Filename(), mesh.name != nullptr ? mesh.name : "", p);
@@ -1647,8 +1667,14 @@ bool StaticModelGenerateSlot::WriteStaticModel()
 
         Assets::WSkinnedModelHeader skinnedHeader{};
         if (bSkinned) {
+            uint32_t widest = 0;
+            for (const Assets::SkinVertex& vertex : rawSkin.skinVertices) { widest = std::max(widest, SkinVertexInfluences(vertex)); }
+            skinnedHeader.skinInfluences = widest > 4 ? Assets::MAX_SKIN_INFLUENCES : 4;
             skinnedHeader.skinVertexOffset = static_cast<uint32_t>(body.Size());
-            Assets::WriteVector(body, rawSkin.skinVertices);
+            for (const Assets::SkinVertex& vertex : rawSkin.skinVertices) {
+                Assets::AppendRaw(body, vertex.joints, skinnedHeader.skinInfluences);
+                Assets::AppendRaw(body, vertex.weights, skinnedHeader.skinInfluences);
+            }
             skinnedHeader.primitiveRangeOffset = static_cast<uint32_t>(body.Size());
             Assets::WriteVector(body, rawSkin.primitiveRanges);
             skinnedHeader.jointOffset = static_cast<uint32_t>(body.Size());

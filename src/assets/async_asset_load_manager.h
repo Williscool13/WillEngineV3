@@ -71,6 +71,10 @@ public:
 
     bool TryDequeueModelComplete(StaticModelLoadComplete& outResult);
 
+    void RequestSkinnedModelLoad(Assets::SkinnedModel* model);
+
+    bool TryDequeueSkinnedModelComplete(SkinnedModelLoadComplete& outResult);
+
     // Procedural model loading
     void RequestProceduralModelLoad(Assets::StaticModel* model);
 
@@ -196,6 +200,7 @@ private:
     Core::Array<StaticModelLoadSlot, MODEL_JOB_COUNT> modelLoadSlots;
     Core::ConcurrentQueue<StaticModelLoadRequest> modelRequestQueue;
     Core::ConcurrentQueue<StaticModelLoadComplete> modelLoadCompleteQueue;
+    Core::ConcurrentQueue<SkinnedModelLoadComplete> skinnedModelLoadCompleteQueue;
 
     // Procedural Model Loading
     Core::LockFreeHandleAllocator<ProceduralModelLoadSlot, PROCEDURAL_MODEL_JOB_COUNT> proceduralModelLoadAllocator;

@@ -27,10 +27,14 @@
 #include "engine/systems/system_graph.h"
 #include "engine/ui/ui_zindex.h"
 #include "physics/physics_world.h"
+#include "core/containers/inline_vector.h"
+#include "engine/asset_loader.h"
 
 namespace Engine::Console
 {
 constexpr size_t HELP_LIST_LIMIT = 40;
+
+static Core::InlineVector<Assets::SkinnedModelHandle, 16> gSkinnedModelRefs;
 
 static StringID CommandId(const char* name)
 {
@@ -342,6 +346,67 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         ctx->rescan.bResources = true;
         ctx->rescan.bMaterials.store(true, std::memory_order_release);
         Print(state, "  rescan queued");
+    });
+
+    Register(state, Origin::Engine, "w.skinned_model", "`w.skinned_model <load|unload|info> <name>` takes or drops a ref on a skinned model, or prints its load state", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() < 3) {
+            Print(state, "  usage: w.skinned_model <load|unload|info> <name>");
+            return;
+        }
+        Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Console/w.skinned_model"};
+        IAssetLoader& assets = registry.Assets();
+        const Assets::SkinnedModelID id = assets.FindSkinnedModelByName(args[2]);
+        if (!id.IsValid()) {
+            Print(state, "  no skinned model with that name");
+            return;
+        }
+        if (strcmp(args[1], "load") == 0) {
+            if (gSkinnedModelRefs.IsFull()) {
+                Print(state, "  too many refs held");
+                return;
+            }
+            const Assets::SkinnedModelHandle handle = assets.LoadSkinnedModel(id);
+            if (!handle.IsValid()) {
+                Print(state, "  load failed");
+                return;
+            }
+            gSkinnedModelRefs.PushBack(handle);
+            Print(state, Core::InlineString<64>::Format("  refs held: %zu", gSkinnedModelRefs.Size()).c_str());
+            return;
+        }
+
+        size_t refIndex = gSkinnedModelRefs.Size();
+        for (size_t i = 0; i < gSkinnedModelRefs.Size(); ++i) {
+            const Assets::SkinnedModel* model = assets.GetSkinnedModel(gSkinnedModelRefs[i]);
+            if (model && model->modelId == id) { refIndex = i; }
+        }
+        if (refIndex == gSkinnedModelRefs.Size()) {
+            Print(state, "  no ref held on that model; `w.skinned_model load` it first");
+            return;
+        }
+        const Assets::SkinnedModelHandle handle = gSkinnedModelRefs[refIndex];
+        if (strcmp(args[1], "unload") == 0) {
+            assets.UnloadSkinnedModel(handle);
+            gSkinnedModelRefs.RemoveAt(refIndex);
+            Print(state, Core::InlineString<64>::Format("  refs held: %zu", gSkinnedModelRefs.Size()).c_str());
+            return;
+        }
+
+        const Assets::SkinnedModel* model = assets.GetSkinnedModel(handle);
+        const char* loadState = model->modelLoadState == Assets::SkinnedModel::ModelLoadState::Loaded ? "loaded"
+                              : model->modelLoadState == Assets::SkinnedModel::ModelLoadState::FailedToLoad ? "failed" : "loading";
+        const Assets::StaticModelData& data = model->modelData;
+        const Assets::SkinData& skin = model->skin;
+        Print(state, Core::InlineString<256>::Format("  %s: %s, vertex offset %u, index offset %u, skin offset %u, %u influences, primitives %zu, joints %zu, clips %zu, channels %zu, keys %zu",
+                                                     model->name.c_str(), loadState, data.vertexPositionAllocation.offset, data.indexAllocation.offset, skin.skinAllocation.offset, skin.influences,
+                                                     skin.primitiveRanges.Size(), skin.joints.Size(), skin.clips.Size(), skin.channels.Size(), skin.keyTimes.Size()).c_str());
+        for (size_t c = 0; c < skin.clips.Size(); ++c) {
+            Print(state, Core::InlineString<128>::Format("    clip %zu '%s' %.3f s, %u channels", c, skin.clips[c].name, skin.clips[c].duration, skin.clips[c].channelCount).c_str());
+        }
+        for (size_t p = 0; p < data.lodIndices.Size() && p < skin.primitiveRanges.Size(); ++p) {
+            Print(state, Core::InlineString<128>::Format("    primitive %zu: vertices %u + %u, lod0 indices at %u, %u triangles", p, skin.primitiveRanges[p].vertexOffset,
+                                                         skin.primitiveRanges[p].vertexCount, data.lodIndices[p].indexOffset[0], data.lodIndices[p].triangleCount[0]).c_str());
+        }
     });
 
     Register(state, Origin::Engine, "w.toast", "`w.toast <info|warn|error> <text>` shows a toast", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {

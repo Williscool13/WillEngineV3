@@ -50,6 +50,8 @@ struct ResourceManager
     OffsetAllocator::Allocator blasBufferAllocator{MEGA_BLAS_BUFFER_SIZE};
     std::mutex fontCurveAllocatorMutex;
     OffsetAllocator::Allocator fontCurveAllocator{MEGA_FONT_CURVE_BUFFER_SIZE};
+    std::mutex skinBufferAllocatorMutex;
+    OffsetAllocator::Allocator skinBufferAllocator{MEGA_SKIN_BUFFER_SIZE};
 
     // Managed by Asset Load, bound in the Render Threads. Synchronized by engine.
     AllocatedBuffer megaVertexPositionBuffer;
@@ -61,6 +63,7 @@ struct ResourceManager
     AllocatedBuffer megaIndexBuffer;
     AllocatedBuffer megaBLASBuffer;
     AllocatedBuffer megaFontCurveBuffer;
+    AllocatedBuffer megaSkinBuffer;
     AllocatedBuffer deformVertexPool;
     BindlessResourcesSamplerImages bindlessSamplerTextureDescriptorBuffer{};
 

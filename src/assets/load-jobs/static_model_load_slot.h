@@ -8,7 +8,9 @@
 #include <TaskScheduler.h>
 
 #include "assets/asset_load_types.h"
+#include "assets/resources/model/skinned_model.h"
 #include "core/containers/inline_function.h"
+#include "core/containers/span.h"
 #include "core/containers/vector.h"
 #include "core/memory/tlsf_allocator.h"
 #include "render/vulkan/vk_resources.h"
@@ -31,6 +33,9 @@ struct VulkanContext;
 
 namespace Assets
 {
+/**
+ * Loads a .wsmesh into a StaticModel, or a .wskmesh into a SkinnedModel
+ */
 class StaticModelLoadSlot
 {
 public:
@@ -46,6 +51,8 @@ public:
 
     void Launch(ModelSlotHandle _modelSlotHandle, UploadStaging* _uploadStaging, Assets::StaticModel* _outputModel);
 
+    void Launch(ModelSlotHandle _modelSlotHandle, UploadStaging* _uploadStaging, Assets::SkinnedModel* _outputSkinnedModel);
+
     void Clear();
 
     bool LoadModelFromDisk();
@@ -60,10 +67,23 @@ public:
 
     ModelSlotHandle modelSlotHandle{};
 
+    // Only one is set while loading
     Assets::StaticModel* outputModel{nullptr};
+    Assets::SkinnedModel* outputSkinnedModel{nullptr};
     UploadStaging* uploadStaging{nullptr};
 
 private:
+    void Start(ModelSlotHandle _modelSlotHandle, UploadStaging* _uploadStaging);
+
+    bool ReadSkin(const WSkinnedModelHeader& header, Core::Span<const uint8_t> body);
+
+    void LocalizeSkinnedIndices();
+
+    [[nodiscard]] const char* TargetName() const;
+    [[nodiscard]] const Core::Path& TargetSource() const;
+    [[nodiscard]] StaticModelData& TargetData() const;
+    [[nodiscard]] ModelBounds& TargetBounds() const;
+
     struct LoadModelTask : enki::ITaskSet
     {
         StaticModelLoadSlot* loadSlot{nullptr};
@@ -87,6 +107,8 @@ private:
     Render::AllocatedBuffer blasScratch{};
 
     UnpackedStaticModel rawData{};
+    Core::HeapArray<uint8_t> skinStream{};
+    SkinData rawSkin{};
     BLASTransients blasTransients{};
 
     Core::InlineFunction<void(VkCommandBuffer cmd, VkFence fence, std::binary_semaphore* doneSemaphore, VkSemaphore signalSemaphore)> _requestTransferDispatchCallback;

@@ -273,10 +273,16 @@ void AsyncAssetLoadManager::ThreadMain()
             if (modelRequestQueue.try_dequeue(modelReq)) {
                 Core::Handle<StaticModelLoadSlot> slotHandle = modelLoadAllocator.Add();
                 if (slotHandle.IsValid()) {
-                    UploadStaging* uploadStaging = stagingDepot.CheckOut(modelReq.model->uncompressedBodySize);
+                    const uint64_t bodySize = modelReq.skinnedModel ? modelReq.skinnedModel->uncompressedBodySize : modelReq.model->uncompressedBodySize;
+                    UploadStaging* uploadStaging = stagingDepot.CheckOut(bodySize);
                     if (uploadStaging) {
                         StaticModelLoadSlot& slot = modelLoadSlots[slotHandle.index];
-                        slot.Launch(slotHandle, uploadStaging, modelReq.model);
+                        if (modelReq.skinnedModel) {
+                            slot.Launch(slotHandle, uploadStaging, modelReq.skinnedModel);
+                        }
+                        else {
+                            slot.Launch(slotHandle, uploadStaging, modelReq.model);
+                        }
                     }
                     else {
                         modelRequestQueue.enqueue(modelReq);
@@ -519,6 +525,27 @@ void AsyncAssetLoadManager::RequestModelLoad(Assets::StaticModel* model)
 bool AsyncAssetLoadManager::TryDequeueModelComplete(StaticModelLoadComplete& outResult)
 {
     return modelLoadCompleteQueue.try_dequeue(outResult);
+}
+
+void AsyncAssetLoadManager::RequestSkinnedModelLoad(Assets::SkinnedModel* model)
+{
+    ZoneScoped;
+
+    if (bShouldExit.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (!model) {
+        LOG_ERROR(Asset, "RequestSkinnedModelLoad called with null model");
+        return;
+    }
+
+    modelRequestQueue.enqueue({nullptr, model});
+    Wake();
+}
+
+bool AsyncAssetLoadManager::TryDequeueSkinnedModelComplete(SkinnedModelLoadComplete& outResult)
+{
+    return skinnedModelLoadCompleteQueue.try_dequeue(outResult);
 }
 
 void AsyncAssetLoadManager::RequestProceduralModelLoad(Assets::StaticModel* model)
@@ -766,10 +793,17 @@ void AsyncAssetLoadManager::OnModelLoadComplete(bool success, ModelSlotHandle mo
     }
 
     StaticModelLoadSlot& slot = modelLoadSlots[modelSlotHandle.index];
-    modelLoadCompleteQueue.enqueue({slot.outputModel, success});
-
-    if (!success) {
-        LOG_ERROR(Asset, "Failed to load model: {}", slot.outputModel->name.c_str());
+    if (slot.outputSkinnedModel) {
+        skinnedModelLoadCompleteQueue.enqueue({slot.outputSkinnedModel, success});
+        if (!success) {
+            LOG_ERROR(Asset, "Failed to load skinned model: {}", slot.outputSkinnedModel->name.c_str());
+        }
+    }
+    else {
+        modelLoadCompleteQueue.enqueue({slot.outputModel, success});
+        if (!success) {
+            LOG_ERROR(Asset, "Failed to load model: {}", slot.outputModel->name.c_str());
+        }
     }
 
     if (slot.uploadStaging) {

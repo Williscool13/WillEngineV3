@@ -64,9 +64,20 @@ void StaticModelLoadSlot::Launch(
     UploadStaging* _uploadStaging,
     Assets::StaticModel* _outputModel)
 {
+    outputModel = _outputModel;
+    Start(_modelSlotHandle, _uploadStaging);
+}
+
+void StaticModelLoadSlot::Launch(ModelSlotHandle _modelSlotHandle, UploadStaging* _uploadStaging, Assets::SkinnedModel* _outputSkinnedModel)
+{
+    outputSkinnedModel = _outputSkinnedModel;
+    Start(_modelSlotHandle, _uploadStaging);
+}
+
+void StaticModelLoadSlot::Start(ModelSlotHandle _modelSlotHandle, UploadStaging* _uploadStaging)
+{
     modelSlotHandle = _modelSlotHandle;
     uploadStaging = _uploadStaging;
-    outputModel = _outputModel;
 
     if (!task.GetIsComplete()) {
         scheduler->WaitforTask(&task);
@@ -79,11 +90,34 @@ void StaticModelLoadSlot::Clear()
 {
     modelSlotHandle = {};
     outputModel = nullptr;
+    outputSkinnedModel = nullptr;
     uploadStaging = nullptr;
 
     // RAII dealloc
     rawData = {};
+    skinStream = {};
+    rawSkin = {};
     blasTransients = {};
+}
+
+const char* StaticModelLoadSlot::TargetName() const
+{
+    return outputSkinnedModel ? outputSkinnedModel->name.c_str() : outputModel->name.c_str();
+}
+
+const Core::Path& StaticModelLoadSlot::TargetSource() const
+{
+    return outputSkinnedModel ? outputSkinnedModel->source : outputModel->source;
+}
+
+StaticModelData& StaticModelLoadSlot::TargetData() const
+{
+    return outputSkinnedModel ? outputSkinnedModel->modelData : outputModel->modelData;
+}
+
+ModelBounds& StaticModelLoadSlot::TargetBounds() const
+{
+    return outputSkinnedModel ? outputSkinnedModel->bounds : outputModel->bounds;
 }
 
 void StaticModelLoadSlot::LoadModelTask::ExecuteRange(enki::TaskSetPartition range, uint32_t threadNum)
@@ -105,9 +139,9 @@ void StaticModelLoadSlot::LoadModelTask::ExecuteRange(enki::TaskSetPartition ran
 
 #ifdef WDEBUG
     Render::TrackGeometryLoadBegin(loadSlot->transferSubmit.cmd, loadSlot->graphicsSubmit.cmd,
-                                   loadSlot->outputModel->modelData.vertexPositionAllocation.offset, loadSlot->rawData.vertices.Size() * sizeof(VertexPosition),
-                                   loadSlot->outputModel->modelData.indexAllocation.offset, (loadSlot->rawData.indices.Size() + loadSlot->rawData.lodIndices.Size()) * sizeof(uint32_t),
-                                   loadSlot->outputModel->name.c_str());
+                                   loadSlot->TargetData().vertexPositionAllocation.offset, loadSlot->rawData.vertices.Size() * sizeof(VertexPosition),
+                                   loadSlot->TargetData().indexAllocation.offset, (loadSlot->rawData.indices.Size() + loadSlot->rawData.lodIndices.Size()) * sizeof(uint32_t),
+                                   loadSlot->TargetName());
 #endif
 
     VkCommandBuffer cmd = loadSlot->transferSubmit.cmd;
@@ -139,13 +173,22 @@ void StaticModelLoadSlot::LoadModelTask::ExecuteRange(enki::TaskSetPartition ran
 
     loadSlot->UploadGeometry(cmd, submitAndWait);
 
+    const bool bSkinned = loadSlot->outputSkinnedModel != nullptr;
     VK_CHECK(vkEndCommandBuffer(cmd));
     std::binary_semaphore done(0);
-    loadSlot->_requestTransferDispatchCallback(cmd, fence, &done, uploadCompleteSemaphore);
+    loadSlot->_requestTransferDispatchCallback(cmd, fence, &done, bSkinned ? VK_NULL_HANDLE : uploadCompleteSemaphore);
     done.acquire();
     VK_CHECK(vkWaitForFences(loadSlot->context->device, 1, &fence, VK_TRUE, UINT64_MAX));
 
     loadSlot->transferSubmit.Reset(loadSlot->context);
+
+    if (bSkinned) {
+#ifdef WDEBUG
+        Render::TrackGeometryLoadEnd(cmd);
+#endif
+        loadSlot->_notifyCallback(true, loadSlot->modelSlotHandle);
+        return;
+    }
 
     // Build BLAS on graphics queue
     {
@@ -187,11 +230,13 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
 {
     ZoneScopedN("LoadModelFromDisk");
 
-    if (!Platform::FileExists(outputModel->source)) {
-        SPDLOG_ERROR("Failed to find path to static model - {}", outputModel->name.c_str());
+    const char* modelName = TargetName();
+    if (!Platform::FileExists(TargetSource())) {
+        SPDLOG_ERROR("Failed to find path to static model - {}", modelName);
         return false;
     }
 
+    Assets::WSkinnedModelHeader skinnedHeader{};
     Assets::WStaticModelHeader header{};
     Core::HeapArray<uint8_t> body;
     Core::HeapArray<uint8_t> nodeData;
@@ -199,20 +244,31 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
     //
     {
         ZoneScopedN("ReadFile");
-        Platform::ScopedFileMapping map(outputModel->source, true);
+        Platform::ScopedFileMapping map(TargetSource(), true);
         if (!map.data) {
-            SPDLOG_ERROR("Failed to open static model - {}", outputModel->name.c_str());
+            SPDLOG_ERROR("Failed to open static model - {}", modelName);
             return false;
         }
-        auto optHeader = Assets::ReadWStaticModelHeader(map.data, map.size);
-        if (!optHeader) {
-            SPDLOG_ERROR("Failed to read static model header - {}", outputModel->name.c_str());
-            return false;
+        if (outputSkinnedModel) {
+            auto optHeader = Assets::ReadWSkinnedModelHeader(map.data, map.size);
+            if (!optHeader) {
+                SPDLOG_ERROR("Failed to read skinned model header - {}", modelName);
+                return false;
+            }
+            skinnedHeader = *optHeader;
+            header = skinnedHeader.geometry;
         }
-        header = *optHeader;
+        else {
+            auto optHeader = Assets::ReadWStaticModelHeader(map.data, map.size);
+            if (!optHeader) {
+                SPDLOG_ERROR("Failed to read static model header - {}", modelName);
+                return false;
+            }
+            header = *optHeader;
+        }
 
         if (header.dataOffset + header.compressedBodySize > map.size) {
-            SPDLOG_ERROR("Static model body out of range - {}", outputModel->name.c_str());
+            SPDLOG_ERROR("Static model body out of range - {}", modelName);
             return false;
         }
 
@@ -242,7 +298,17 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
         readArray(rawData.meshletTriangles, header.meshletTriangleOffset, header.meshletTriangleCount);
         readArray(rawData.meshlets, header.meshletOffset, header.meshletCount);
         readArray(rawData.primitives, header.primitiveOffset, header.primitiveCount);
-        Assets::ExpandLodIndices(memoryManager, rawData, outputModel->modelData.lodIndices, false);
+        Assets::ExpandLodIndices(memoryManager, rawData, TargetData().lodIndices, outputSkinnedModel != nullptr);
+        TargetData().bLocalLodIndices = outputSkinnedModel != nullptr;
+    }
+
+    if (outputSkinnedModel) {
+        ZoneScopedN("ParseSkin");
+        if (!ReadSkin(skinnedHeader, {body.Data(), body.Size()})) {
+            SPDLOG_ERROR("Skinned model skin sections out of range - {}", modelName);
+            return false;
+        }
+        LocalizeSkinnedIndices();
     }
 
     //
@@ -288,12 +354,57 @@ bool StaticModelLoadSlot::LoadModelFromDisk()
             const size_t remaining = nodeData.Size() - bytesConsumed;
 
             if (remaining >= sizeof(Assets::ModelBounds)) {
-                memcpy(&outputModel->bounds, ptr, sizeof(Assets::ModelBounds));
+                memcpy(&TargetBounds(), ptr, sizeof(Assets::ModelBounds));
             }
         }
     }
 
     return true;
+}
+
+bool StaticModelLoadSlot::ReadSkin(const WSkinnedModelHeader& header, Core::Span<const uint8_t> body)
+{
+    const WStaticModelHeader& geometry = header.geometry;
+    bool bInRange = true;
+    auto readArray = [&]<typename T>(Core::HeapArray<T>& out, uint32_t offset, uint32_t count) {
+        if (count == 0) { return; }
+        if (static_cast<uint64_t>(offset) + static_cast<uint64_t>(count) * sizeof(T) > body.Size()) {
+            bInRange = false;
+            return;
+        }
+        out = Core::HeapArray<T>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, count);
+        memcpy(out.Data(), body.Data() + offset, count * sizeof(T));
+    };
+
+    if (header.skinInfluences != 4 && header.skinInfluences != MAX_SKIN_INFLUENCES) { return false; }
+    rawSkin.influences = header.skinInfluences;
+    readArray(skinStream, header.skinVertexOffset, geometry.vertexCount * SkinVertexStride(header.skinInfluences));
+    readArray(rawSkin.primitiveRanges, header.primitiveRangeOffset, geometry.primitiveCount);
+    readArray(rawSkin.joints, header.jointOffset, header.jointCount);
+    readArray(rawSkin.clips, header.clipOffset, header.clipCount);
+    readArray(rawSkin.channels, header.channelOffset, header.channelCount);
+    readArray(rawSkin.keyTimes, header.keyTimeOffset, header.keyTimeCount);
+    readArray(rawSkin.keyValues, header.keyValueOffset, header.keyValueCount);
+    return bInRange && skinStream.Size() == rawData.vertices.Size() * SkinVertexStride(header.skinInfluences) && rawSkin.primitiveRanges.Size() == rawData.primitives.Size();
+}
+
+void StaticModelLoadSlot::LocalizeSkinnedIndices()
+{
+    const Core::HeapArray<PrimitiveLodIndices>& lodIndices = TargetData().lodIndices;
+    const size_t lodBase = rawData.indices.Size();
+    for (size_t p = 0; p < lodIndices.Size(); ++p) {
+        const PrimitiveLodIndices& lods = lodIndices[p];
+        const uint32_t vertexOffset = rawSkin.primitiveRanges[p].vertexOffset;
+        [[maybe_unused]] const uint32_t vertexCount = rawSkin.primitiveRanges[p].vertexCount;
+        for (uint32_t lod = 0; lod < LOD_COUNT; ++lod) {
+            if (lod > 0 && lods.indexOffset[lod] == lods.indexOffset[lod - 1]) { continue; }
+            const size_t start = lods.indexOffset[lod] - lodBase;
+            for (size_t i = start; i < start + lods.triangleCount[lod] * 3; ++i) {
+                assert(rawData.lodIndices[i] >= vertexOffset && rawData.lodIndices[i] < vertexOffset + vertexCount);
+                rawData.lodIndices[i] -= vertexOffset;
+            }
+        }
+    }
 }
 
 bool StaticModelLoadSlot::AllocateGPUResources()
@@ -325,44 +436,52 @@ bool StaticModelLoadSlot::AllocateGPUResources()
         return true;
     };
 
+    StaticModelData& modelData = TargetData();
     if (!tryAlloc(resourceManager->vertexBufferAllocatorMutex, resourceManager->vertexBufferAllocator,
-                  outputModel->modelData.vertexPositionAllocation, rawData.vertices.Size() * sizeof(VertexPosition),
+                  modelData.vertexPositionAllocation, rawData.vertices.Size() * sizeof(VertexPosition),
                   "mega vertex position buffer")) {
         rollback();
         return false;
     }
 
     if (!tryAlloc(resourceManager->meshletVertexBufferAllocatorMutex, resourceManager->meshletVertexBufferAllocator,
-                  outputModel->modelData.meshletVertexAllocation, rawData.meshletVertices.Size() * sizeof(uint32_t),
+                  modelData.meshletVertexAllocation, rawData.meshletVertices.Size() * sizeof(uint32_t),
                   "mega meshlet vertex buffer")) {
         rollback();
         return false;
     }
 
     if (!tryAlloc(resourceManager->meshletTriangleBufferAllocatorMutex, resourceManager->meshletTriangleBufferAllocator,
-                  outputModel->modelData.meshletTriangleAllocation, rawData.meshletTriangles.Size() / 3 * sizeof(uint32_t),
+                  modelData.meshletTriangleAllocation, rawData.meshletTriangles.Size() / 3 * sizeof(uint32_t),
                   "mega meshlet triangle buffer")) {
         rollback();
         return false;
     }
 
     if (!tryAlloc(resourceManager->meshletBufferAllocatorMutex, resourceManager->meshletBufferAllocator,
-                  outputModel->modelData.meshletAllocation, rawData.meshlets.Size() * sizeof(Meshlet),
+                  modelData.meshletAllocation, rawData.meshlets.Size() * sizeof(Meshlet),
                   "mega meshlet buffer")) {
         rollback();
         return false;
     }
 
     if (!tryAlloc(resourceManager->primitiveBufferAllocatorMutex, resourceManager->primitiveBufferAllocator,
-                  outputModel->modelData.primitiveAllocation, rawData.primitives.Size() * sizeof(Primitive),
+                  modelData.primitiveAllocation, rawData.primitives.Size() * sizeof(Primitive),
                   "mega primitive buffer")) {
         rollback();
         return false;
     }
 
     if (!tryAlloc(resourceManager->indexBufferAllocatorMutex, resourceManager->indexBufferAllocator,
-                  outputModel->modelData.indexAllocation, (rawData.indices.Size() + rawData.lodIndices.Size()) * sizeof(uint32_t),
+                  modelData.indexAllocation, (rawData.indices.Size() + rawData.lodIndices.Size()) * sizeof(uint32_t),
                   "mega index buffer")) {
+        rollback();
+        return false;
+    }
+
+    if (outputSkinnedModel && !tryAlloc(resourceManager->skinBufferAllocatorMutex, resourceManager->skinBufferAllocator,
+                                        outputSkinnedModel->skin.skinAllocation, skinStream.Size(),
+                                        "mega skin buffer")) {
         rollback();
         return false;
     }
@@ -375,10 +494,13 @@ bool StaticModelLoadSlot::AllocateGPUResources()
 
 void StaticModelLoadSlot::PrepareUploadData()
 {
+    StaticModelData& modelData = TargetData();
+    ModelBounds& bounds = TargetBounds();
+
     // Adjust offsets
-    uint32_t vertexOffset = outputModel->modelData.vertexPositionAllocation.offset / sizeof(VertexPosition);
-    uint32_t meshletVerticesOffset = outputModel->modelData.meshletVertexAllocation.offset / sizeof(uint32_t);
-    uint32_t meshletTriangleOffset = outputModel->modelData.meshletTriangleAllocation.offset / sizeof(uint32_t);
+    uint32_t vertexOffset = modelData.vertexPositionAllocation.offset / sizeof(VertexPosition);
+    uint32_t meshletVerticesOffset = modelData.meshletVertexAllocation.offset / sizeof(uint32_t);
+    uint32_t meshletTriangleOffset = modelData.meshletTriangleAllocation.offset / sizeof(uint32_t);
 
     for (Meshlet& meshlet : rawData.meshlets) {
         meshlet.vertexOffset += vertexOffset;
@@ -386,12 +508,12 @@ void StaticModelLoadSlot::PrepareUploadData()
         meshlet.meshletTriangleOffset = meshlet.meshletTriangleOffset / 3 + meshletTriangleOffset;
     }
 
-    uint32_t meshletOffset = outputModel->modelData.meshletAllocation.offset / sizeof(Meshlet);
+    uint32_t meshletOffset = modelData.meshletAllocation.offset / sizeof(Meshlet);
     for (auto& primitive : rawData.primitives) {
         primitive.meshletOffset += meshletOffset;
     }
 
-    uint32_t primitiveOffsetCount = outputModel->modelData.primitiveAllocation.offset / sizeof(Primitive);
+    uint32_t primitiveOffsetCount = modelData.primitiveAllocation.offset / sizeof(Primitive);
 
     for (auto& mesh : rawData.allMeshes) {
         for (auto& primitiveIndex : mesh.primitiveProperties) {
@@ -408,7 +530,7 @@ void StaticModelLoadSlot::PrepareUploadData()
     }
 
     // Fallback bounds
-    if (outputModel->bounds.sphere.radius == 0.f) {
+    if (bounds.sphere.radius == 0.f) {
         Core::HeapArray<Vec3> allPositions(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, rawData.vertices.Size());
         for (size_t pi = 0; pi < rawData.primitives.Size(); ++pi) {
             const Primitive& prim = rawData.primitives[pi];
@@ -428,21 +550,23 @@ void StaticModelLoadSlot::PrepareUploadData()
                 allPositions[vi] = Assets::DequantizeVertexPosition(rawData.vertices[vi], boundsMin, boundsExtents);
             }
         }
-        outputModel->bounds = ComputeBounds(allPositions);
+        bounds = ComputeBounds(allPositions);
     }
 
     // Rebase indices and indexOffset to global for ray-query triangle fetch
-    uint32_t indexOffset = outputModel->modelData.indexAllocation.offset / sizeof(uint32_t);
+    uint32_t indexOffset = modelData.indexAllocation.offset / sizeof(uint32_t);
     for (auto& primitive : rawData.primitives) {
         primitive.indexOffset += indexOffset;
     }
     for (uint32_t& index : rawData.indices) {
         index += vertexOffset;
     }
-    for (uint32_t& index : rawData.lodIndices) {
-        index += vertexOffset;
+    if (!modelData.bLocalLodIndices) {
+        for (uint32_t& index : rawData.lodIndices) {
+            index += vertexOffset;
+        }
     }
-    for (Assets::PrimitiveLodIndices& lods : outputModel->modelData.lodIndices) {
+    for (Assets::PrimitiveLodIndices& lods : modelData.lodIndices) {
         for (uint32_t& offset : lods.indexOffset) {
             offset += indexOffset;
         }
@@ -450,7 +574,7 @@ void StaticModelLoadSlot::PrepareUploadData()
 
     //
     {
-        Core::HeapArray<Assets::MeshInformation>& dst = outputModel->modelData.meshes;
+        Core::HeapArray<Assets::MeshInformation>& dst = modelData.meshes;
         assert(!dst.IsAllocated() && "modelData.meshes was found to be allocated (memory leak)");
         dst = Core::HeapArray<Assets::MeshInformation>(&memoryManager->Assets(), Core::AllocTag::AssetModel, rawData.allMeshes.Size());
         for (size_t i = 0; i < rawData.allMeshes.Size(); ++i) {
@@ -461,7 +585,7 @@ void StaticModelLoadSlot::PrepareUploadData()
     //
     {
         if (rawData.nodes.IsAllocated() && !rawData.nodes.IsEmpty()) {
-            Core::HeapArray<Assets::Node>& dst = outputModel->modelData.nodes;
+            Core::HeapArray<Assets::Node>& dst = modelData.nodes;
             assert(!dst.IsAllocated() && "modelData.nodes was found to be allocated (memory leak)");
             dst = Core::HeapArray<Assets::Node>(&memoryManager->Assets(), Core::AllocTag::AssetModel, rawData.nodes.Size());
             for (size_t i = 0; i < rawData.nodes.Size(); ++i) {
@@ -472,12 +596,29 @@ void StaticModelLoadSlot::PrepareUploadData()
 
 
     if (rawData.materials.IsAllocated() && !rawData.materials.IsEmpty()) {
-        Core::HeapArray<Assets::Material>& dst = outputModel->modelData.materials;
+        Core::HeapArray<Assets::Material>& dst = modelData.materials;
         assert(!dst.IsAllocated() && "modelData.materials was found to be allocated (memory leak)");
         dst = Core::HeapArray<Assets::Material>(&memoryManager->Assets(), Core::AllocTag::AssetModel, rawData.materials.Size());
         for (size_t i = 0; i < rawData.materials.Size(); ++i) {
             dst[i] = rawData.materials[i];
         }
+    }
+
+    if (outputSkinnedModel) {
+        SkinData& skin = outputSkinnedModel->skin;
+        skin.influences = rawSkin.influences;
+        auto keep = [&]<typename T>(Core::HeapArray<T>& dst, const Core::HeapArray<T>& src) {
+            assert(!dst.IsAllocated() && "skin array was found to be allocated (memory leak)");
+            if (src.Size() == 0) { return; }
+            dst = Core::HeapArray<T>(&memoryManager->Assets(), Core::AllocTag::AssetModel, src.Size());
+            memcpy(dst.Data(), src.Data(), src.Size() * sizeof(T));
+        };
+        keep(skin.primitiveRanges, rawSkin.primitiveRanges);
+        keep(skin.joints, rawSkin.joints);
+        keep(skin.clips, rawSkin.clips);
+        keep(skin.channels, rawSkin.channels);
+        keep(skin.keyTimes, rawSkin.keyTimes);
+        keep(skin.keyValues, rawSkin.keyValues);
     }
 }
 
@@ -547,7 +688,8 @@ void StaticModelLoadSlot::UploadGeometry(VkCommandBuffer cmd, const Core::Inline
         }
     };
 
-    const VkDeviceSize positionBufOffset = outputModel->modelData.vertexPositionAllocation.offset;
+    const StaticModelData& modelData = TargetData();
+    const VkDeviceSize positionBufOffset = modelData.vertexPositionAllocation.offset;
     const VkDeviceSize attributeBufOffset = (positionBufOffset / sizeof(VertexPosition)) * sizeof(VertexAttribute);
 
     uploadBuffer(rawData.vertices.Data(), rawData.vertices.Size(),
@@ -560,7 +702,7 @@ void StaticModelLoadSlot::UploadGeometry(VkCommandBuffer cmd, const Core::Inline
 
     uploadBuffer(rawData.meshletVertices.Data(), rawData.meshletVertices.Size(),
                  sizeof(uint32_t), 0, sizeof(uint32_t),
-                 resourceManager->megaMeshletVerticesBuffer.handle, outputModel->modelData.meshletVertexAllocation.offset);
+                 resourceManager->megaMeshletVerticesBuffer.handle, modelData.meshletVertexAllocation.offset);
 
     // Pack triangles
     Core::HeapArray<uint32_t> packedTriangles(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, rawData.meshletTriangles.Size() / 3);
@@ -573,24 +715,31 @@ void StaticModelLoadSlot::UploadGeometry(VkCommandBuffer cmd, const Core::Inline
 
     uploadBuffer(packedTriangles.Data(), packedTriangles.Size(),
                  sizeof(uint32_t), 0, sizeof(uint32_t),
-                 resourceManager->megaMeshletTrianglesBuffer.handle, outputModel->modelData.meshletTriangleAllocation.offset);
+                 resourceManager->megaMeshletTrianglesBuffer.handle, modelData.meshletTriangleAllocation.offset);
 
     uploadBuffer(rawData.meshlets.Data(), rawData.meshlets.Size(),
                  sizeof(Meshlet), 0, sizeof(Meshlet),
-                 resourceManager->megaMeshletBuffer.handle, outputModel->modelData.meshletAllocation.offset);
+                 resourceManager->megaMeshletBuffer.handle, modelData.meshletAllocation.offset);
 
     uploadBuffer(rawData.primitives.Data(), rawData.primitives.Size(),
                  sizeof(Primitive), 0, sizeof(Primitive),
-                 resourceManager->primitiveBuffer.handle, outputModel->modelData.primitiveAllocation.offset);
+                 resourceManager->primitiveBuffer.handle, modelData.primitiveAllocation.offset);
 
     uploadBuffer(rawData.indices.Data(), rawData.indices.Size(),
                  sizeof(uint32_t), 0, sizeof(uint32_t),
-                 resourceManager->megaIndexBuffer.handle, outputModel->modelData.indexAllocation.offset);
+                 resourceManager->megaIndexBuffer.handle, modelData.indexAllocation.offset);
 
     if (rawData.lodIndices.Size() > 0) {
         uploadBuffer(rawData.lodIndices.Data(), rawData.lodIndices.Size(),
                      sizeof(uint32_t), 0, sizeof(uint32_t),
-                     resourceManager->megaIndexBuffer.handle, outputModel->modelData.indexAllocation.offset + rawData.indices.Size() * sizeof(uint32_t));
+                     resourceManager->megaIndexBuffer.handle, modelData.indexAllocation.offset + rawData.indices.Size() * sizeof(uint32_t));
+    }
+
+    if (outputSkinnedModel) {
+        const uint32_t stride = SkinVertexStride(outputSkinnedModel->skin.influences);
+        uploadBuffer(skinStream.Data(), skinStream.Size() / stride,
+                     stride, 0, stride,
+                     resourceManager->megaSkinBuffer.handle, outputSkinnedModel->skin.skinAllocation.offset);
     }
 }
 

@@ -24,6 +24,7 @@
 #include "assets/resources/environment_map/probe_format.h"
 #include "assets/resources/font/font.h"
 #include "assets/resources/model/static_model.h"
+#include "assets/resources/model/skinned_model.h"
 #include "assets/resources/physics/physics_collider_asset.h"
 #include "assets/resources/sampler/sampler.h"
 #include "engine/resources/shadow_map/shadow_map_format.h"
@@ -83,6 +84,36 @@ public: // Models
 
     [[nodiscard]] virtual const CatalogTable<Assets::ModelID, CachedModelMetadata>& GetModelCache() const = 0;
     [[nodiscard]] virtual const CachedModelMetadata* GetModelMetadata(Assets::ModelID modelID) const = 0;
+
+public: // Skinned models
+    struct CachedSkinnedModelMetadata
+    {
+        Core::Path source;
+        Core::InlineString<128> name{};
+        uint32_t nodeCount{};
+        Core::HeapArray<Assets::Node> nodes;
+        Assets::ModelBounds bounds{};
+        uint32_t jointCount{};
+        uint32_t clipCount{};
+        uint32_t influences{};
+        uint64_t contentVersion{0};
+        uint64_t uncompressedBodySize{0};
+    };
+
+    [[nodiscard]] virtual Assets::SkinnedModelID FindSkinnedModelByName(std::string_view name) const = 0;
+    [[nodiscard]] virtual uint32_t GetActiveSkinnedModelCount() const = 0;
+
+    virtual Assets::SkinnedModelHandle LoadSkinnedModel(Assets::SkinnedModelID modelId) = 0;
+
+    virtual Assets::SkinnedModel* GetSkinnedModel(Assets::SkinnedModelHandle handle) = 0;
+    virtual const Assets::SkinnedModel* GetSkinnedModel(Assets::SkinnedModelHandle handle) const = 0;
+
+    virtual void UnloadSkinnedModel(Assets::SkinnedModelHandle handle) = 0;
+
+    [[nodiscard]] virtual bool IsSkinnedModelResident(Assets::SkinnedModelID modelId) const = 0;
+
+    [[nodiscard]] virtual const CatalogTable<Assets::SkinnedModelID, CachedSkinnedModelMetadata>& GetSkinnedModelCache() const = 0;
+    [[nodiscard]] virtual const CachedSkinnedModelMetadata* GetSkinnedModelMetadata(Assets::SkinnedModelID modelId) const = 0;
 
 public: // Physics colliders (CPU-only, analytic)
     /**

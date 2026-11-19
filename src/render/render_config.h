@@ -129,6 +129,7 @@ inline constexpr int32_t MEGA_MESHLET_VERTEX_BUFFER_SIZE = 1 << 27; // 64MB indi
 inline constexpr int32_t MEGA_MESHLET_TRIANGLE_BUFFER_SIZE = 1 << 27; // 64MB triangles
 inline constexpr int32_t MEGA_MESHLET_BUFFER_SIZE = 1 << 24; // 2MB meshlets
 inline constexpr int32_t MEGA_FONT_CURVE_BUFFER_SIZE = 1 << 25; // 32MB Slug curve texels (ASCII fonts ~1-2MB each)
+inline constexpr int32_t MEGA_SKIN_BUFFER_SIZE = 8 * (1 << 20); // 8MB
 inline constexpr int32_t DEFORM_TABLE_BUFFER_SIZE = sizeof(DeformedGeometry) * MAX_DEFORM_SLOTS;
 inline constexpr int32_t DEFORM_VERTEX_POOL_SIZE = sizeof(DeformedVertex) * MAX_DEFORM_VERTICES; // 20MB
 

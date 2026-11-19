@@ -18,6 +18,7 @@ bool WriteWSkinnedModelHeader(Core::Vector<std::byte>& out, const WSkinnedModelH
     Core::AppendTextF(out, "version %u\n", header.version);
     Core::AppendTextF(out, "geometry_version %u\n", header.geometryVersion);
     WriteWModelHeaderFields(out, header.geometry);
+    Core::AppendTextF(out, "skin_influences %u\n", header.skinInfluences);
     Core::AppendTextF(out, "skin_vertex_offset %u\n", header.skinVertexOffset);
     Core::AppendTextF(out, "primitive_range_offset %u\n", header.primitiveRangeOffset);
     Core::AppendTextF(out, "joint_offset %u\n", header.jointOffset);
@@ -65,6 +66,7 @@ static std::optional<WSkinnedModelHeader> ReadWSkinnedModelHeaderInternal(const 
             if (!bAnyVersion && header.geometryVersion != STATICMODEL_VERSION) { return std::nullopt; }
         }
         else if (ReadWModelHeaderField(line, header.geometry, bCompressionSeen)) {}
+        else if (ReadSkinField(line, "skin_influences", header.skinInfluences)) {}
         else if (ReadSkinField(line, "skin_vertex_offset", header.skinVertexOffset)) {}
         else if (ReadSkinField(line, "primitive_range_offset", header.primitiveRangeOffset)) {}
         else if (ReadSkinField(line, "joint_offset", header.jointOffset)) {}

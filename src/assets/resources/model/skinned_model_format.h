@@ -13,29 +13,24 @@
 
 namespace Assets
 {
-constexpr uint32_t SKINNEDMODEL_VERSION = 1;
+constexpr uint32_t SKINNEDMODEL_VERSION = 2;
 constexpr uint32_t MAX_SKIN_JOINTS = 256;
+constexpr uint32_t MAX_SKIN_INFLUENCES = 8;
 constexpr size_t ANIMATION_CLIP_NAME_LENGTH = 64;
 
-/**
- * Four joints into the skin's joint list and their weights, summing to 255.
- */
 struct SkinVertex
 {
-    uint8_t joints[4]{};
-    uint8_t weights[4]{};
+    uint8_t joints[MAX_SKIN_INFLUENCES]{};
+    uint8_t weights[MAX_SKIN_INFLUENCES]{};
 };
-static_assert(sizeof(SkinVertex) == 8);
 
-/**
- * A primitive's vertices in the model's vertex buffer, the template one deform slot reads.
- */
+constexpr uint32_t SkinVertexStride(uint32_t influences) { return influences * 2; }
+
 struct SkinnedPrimitiveRange
 {
     uint32_t vertexOffset{0};
     uint32_t vertexCount{0};
 };
-static_assert(sizeof(SkinnedPrimitiveRange) == 8);
 
 /**
  * Rotation, translation and uniform scale.
@@ -94,7 +89,7 @@ struct AnimationClip
 static_assert(sizeof(AnimationClip) == ANIMATION_CLIP_NAME_LENGTH + 12);
 
 /**
- * The static model's geometry sections, then skinVertices (one per vertex), primitiveRanges (one per primitive), joints, clips, channels, keyTimes and keyValues.
+ * The static model's geometry sections, then skinVertices (joints then weights, skinInfluences of each), primitiveRanges, joints, clips, channels, keyTimes and keyValues.
  */
 struct WSkinnedModelHeader
 {
@@ -103,6 +98,7 @@ struct WSkinnedModelHeader
     // The geometry sections' layout
     uint32_t geometryVersion{STATICMODEL_VERSION};
 
+    uint32_t skinInfluences{4};
     uint32_t skinVertexOffset{0};
     uint32_t primitiveRangeOffset{0};
     uint32_t jointOffset{0};

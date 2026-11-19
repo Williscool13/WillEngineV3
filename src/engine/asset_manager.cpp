@@ -20,6 +20,7 @@
 #include "platform/paths.h"
 #include "render/resource_manager.h"
 #include "assets/resources/model/model_format.h"
+#include "assets/resources/model/skinned_model_format.h"
 #include "assets/resources/physics/collider_generation.h"
 
 namespace Engine
@@ -37,6 +38,7 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
 {
     Core::VirtualMemoryManager& vm = memoryManager.Virtual();
     models.Init(&vm, Core::AllocTag::AssetManager, "AssetModels");
+    skinnedModels.Init(&vm, Core::AllocTag::AssetManager, "AssetSkinnedModels");
     moduleParamsPool.Init(&vm, Core::AllocTag::AssetManager, "AssetModuleParams");
     splineParamsPool.Init(&vm, Core::AllocTag::AssetManager, "AssetSplineParams");
     text3DParamsPool.Init(&vm, Core::AllocTag::AssetManager, "AssetText3DParams");
@@ -49,6 +51,7 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
 
     Core::TlsfAllocator* assets = &memoryManager.Assets();
     modelCache.Init(&vm, assets, Core::AllocTag::AssetManager, MAX_CACHED_MODELS, "Model");
+    skinnedModelCache.Init(&vm, assets, Core::AllocTag::AssetManager, MAX_CACHED_SKINNED_MODELS, "Skinned model");
     textureRegistry.Init(&vm, assets, Core::AllocTag::AssetManager, MAX_CACHED_TEXTURES, "Texture");
     cubemapCache.Init(&vm, assets, Core::AllocTag::AssetManager, MAX_CACHED_CUBEMAPS, "Cubemap");
     probeRegistry.Init(&vm, assets, Core::AllocTag::AssetManager, MAX_CACHED_PROBES, "Probe");
@@ -217,6 +220,12 @@ AssetManager::~AssetManager()
     models.ForEach([this](Assets::StaticModelHandle, Assets::StaticModel& model) {
         if (model.modelLoadState == Assets::StaticModel::ModelLoadState::Loaded) {
             model.modelData.Reset(resourceManager);
+        }
+    });
+    skinnedModels.ForEach([this](Assets::SkinnedModelHandle, Assets::SkinnedModel& model) {
+        if (model.modelLoadState == Assets::SkinnedModel::ModelLoadState::Loaded) {
+            model.modelData.Reset(resourceManager);
+            model.skin.Reset(resourceManager);
         }
     });
 }
@@ -646,6 +655,45 @@ void AssetManager::UnloadModel(Assets::StaticModelHandle handle)
     }
 }
 
+Assets::SkinnedModelHandle AssetManager::LoadSkinnedModel(Assets::SkinnedModelID modelId)
+{
+    const CachedSkinnedModelMetadata* meta = skinnedModelCache.Find(modelId);
+    if (meta == nullptr) {
+        LOG_ERROR(Asset, "Skinned model '{}' not found in registry", modelId.id);
+        return Assets::SkinnedModelHandle::INVALID;
+    }
+
+    const auto [handle, model, bCreated] = skinnedModels.Acquire(modelId, [&](Assets::SkinnedModel& m, Assets::SkinnedModelHandle h) {
+        m.selfHandle = h;
+        m.name = meta->name;
+        m.source = meta->source;
+        m.uncompressedBodySize = meta->uncompressedBodySize;
+        m.modelId = modelId;
+        m.modelLoadState = Assets::SkinnedModel::ModelLoadState::NotLoaded;
+    });
+    if (!handle.IsValid()) {
+        LOG_ERROR(Asset, "Failed to allocate skinned model slot for: {}", meta->name.c_str());
+        return Assets::SkinnedModelHandle::INVALID;
+    }
+    if (!bCreated) {
+        return handle;
+    }
+
+    if (bVerboseLogging.load(std::memory_order_relaxed)) {
+        LOG_TRACE(Asset, "Requesting skinned model load: {}", model->name.c_str());
+    }
+    assetLoadManager->RequestSkinnedModelLoad(model);
+
+    return handle;
+}
+
+void AssetManager::UnloadSkinnedModel(Assets::SkinnedModelHandle handle)
+{
+    if (!skinnedModels.Release(handle)) {
+        LOG_WARN(Asset, "Attempted to unload invalid skinned model handle");
+    }
+}
+
 void AssetManager::FreezeModel(Assets::ModelID modelId)
 {
     if (!IsModelFrozen(modelId)) { frozenModelIds.PushBack(modelId); }
@@ -934,6 +982,23 @@ ResolveLoadResult AssetManager::ResolveLoads(Render::FrameBuffer& stagingFrameBu
         }
     }
 
+    Assets::SkinnedModelLoadComplete skinnedComplete{};
+    while (assetLoadManager->TryDequeueSkinnedModelComplete(skinnedComplete)) {
+        if (skinnedComplete.bSuccess) {
+            skinnedComplete.model->modelLoadState = Assets::SkinnedModel::ModelLoadState::Loaded;
+            skinnedComplete.model->acquireFrame = ctx->currentRenderFrame;
+            if (bVerboseLogging.load(std::memory_order_relaxed)) {
+                LOG_TRACE(Asset, "Skinned model load succeeded: {}", skinnedComplete.model->name.c_str());
+            }
+            loadCounts.modelLoadedCount++;
+            modelsThisTick++;
+        }
+        else {
+            skinnedComplete.model->modelLoadState = Assets::SkinnedModel::ModelLoadState::FailedToLoad;
+            LOG_ERROR(Asset, "Skinned model load failed: {}", skinnedComplete.model->name.c_str());
+        }
+    }
+
     Assets::StaticModelLoadComplete proceduralComplete{};
     while (assetLoadManager->TryDequeueProceduralModelComplete(proceduralComplete)) {
         if (proceduralComplete.bSuccess) {
@@ -1107,6 +1172,9 @@ void AssetManager::KickOffRetires()
     models.KickOffRetires(currentFrame, retireDelay, [](const Assets::StaticModel& model) {
         return model.modelLoadState == Assets::StaticModel::ModelLoadState::Loaded || model.modelLoadState == Assets::StaticModel::ModelLoadState::FailedToLoad;
     });
+    skinnedModels.KickOffRetires(currentFrame, retireDelay, [](const Assets::SkinnedModel& model) {
+        return model.modelLoadState == Assets::SkinnedModel::ModelLoadState::Loaded || model.modelLoadState == Assets::SkinnedModel::ModelLoadState::FailedToLoad;
+    });
     fonts.KickOffRetires(currentFrame, retireDelay, [](const Assets::Font& font) {
         return font.loadState == Assets::Font::LoadState::Loaded || font.loadState == Assets::Font::LoadState::FailedToLoad;
     });
@@ -1127,6 +1195,7 @@ bool AssetManager::HasPendingLoads() const
     bool bPending = false;
     textures.ForEach([&](Assets::TextureHandle, const Assets::Texture& texture) { bPending |= texture.loadState == Assets::Texture::LoadState::Loading; });
     models.ForEach([&](Assets::StaticModelHandle, const Assets::StaticModel& model) { bPending |= model.modelLoadState == Assets::StaticModel::ModelLoadState::NotLoaded; });
+    skinnedModels.ForEach([&](Assets::SkinnedModelHandle, const Assets::SkinnedModel& model) { bPending |= model.modelLoadState == Assets::SkinnedModel::ModelLoadState::NotLoaded; });
     fonts.ForEach([&](Assets::FontHandle, const Assets::Font& font) { bPending |= font.loadState == Assets::Font::LoadState::Loading; });
     colliders.ForEach([&](Assets::PhysicsColliderHandle, const Assets::PhysicsColliderAsset& collider) { bPending |= collider.loadState == Assets::PhysicsColliderAsset::LoadState::NotLoaded; });
     cubemaps.ForEach([&](Assets::CubemapHandle, const Assets::Cubemap& cubemap) { bPending |= cubemap.loadState == Assets::Cubemap::LoadState::Loading; });
@@ -1144,6 +1213,11 @@ void AssetManager::LogPendingLoads() const
     models.ForEach([this](Assets::StaticModelHandle handle, const Assets::StaticModel& model) {
         if (model.modelLoadState == Assets::StaticModel::ModelLoadState::NotLoaded) {
             LOG_WARN(Asset, "Pending load: model '{}' (refCount {})", model.name.c_str(), models.RefCount(handle));
+        }
+    });
+    skinnedModels.ForEach([this](Assets::SkinnedModelHandle handle, const Assets::SkinnedModel& model) {
+        if (model.modelLoadState == Assets::SkinnedModel::ModelLoadState::NotLoaded) {
+            LOG_WARN(Asset, "Pending load: skinned model '{}' (refCount {})", model.name.c_str(), skinnedModels.RefCount(handle));
         }
     });
     fonts.ForEach([this](Assets::FontHandle handle, const Assets::Font& font) {
@@ -1209,7 +1283,15 @@ ResolveUnloadResult AssetManager::ResolveUnloads()
         }
     });
 
-    modelUnloadLog.Tick(modelsUnloadedThisTick, "model(s) unloaded");
+    const int32_t skinnedModelsUnloadedThisTick = skinnedModels.Reclaim(currentFrame, [this](Assets::SkinnedModel& model, Assets::SkinnedModelID) {
+        if (model.modelLoadState == Assets::SkinnedModel::ModelLoadState::Loaded) {
+            model.modelData.Reset(resourceManager);
+            model.skin.Reset(resourceManager);
+        }
+        if (bVerboseLogging.load(std::memory_order_relaxed)) { LOG_TRACE(Asset, "Skinned model unloaded: {}", model.name.c_str()); }
+    });
+
+    modelUnloadLog.Tick(modelsUnloadedThisTick + skinnedModelsUnloadedThisTick, "model(s) unloaded");
 
     colliders.Reclaim(currentFrame, [this](Assets::PhysicsColliderAsset& collider, Assets::PhysicsColliderID) {
         if (bVerboseLogging.load(std::memory_order_relaxed)) { LOG_TRACE(Asset, "Collider unloaded: {}", collider.name.c_str()); }
@@ -1344,6 +1426,31 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
                         LOG_TRACE(Asset, "Model '{}' (id {:x}) content changed on disk: v{} -> v{}", name.c_str(), id.id, prevVersion, optModelHeader->contentVersion);
                         changedModelIds.PushBack(id);
                     }
+                }
+                else if (ext == ".wskmesh") {
+                    auto optHeader = Assets::ReadWSkinnedModelHeader(path);
+                    if (!optHeader) { continue; }
+                    const Assets::WStaticModelHeader& geometry = optHeader->geometry;
+                    if (geometry.modelId == 0) {
+                        skipNoId("Skinned model", path);
+                        continue;
+                    }
+                    auto optNodes = Assets::ReadWStaticModelNodes(path, geometry, memoryManager->Assets());
+                    if (!optNodes) { continue; }
+
+                    const Assets::SkinnedModelID id{geometry.modelId};
+                    const Core::InlineString<128> name{geometry.name};
+                    const auto [cached, bExisted, prevVersion] = skinnedModelCache.Stamp(id, StringID{name.c_str(), name.Size()}, generation, path);
+                    cached.source = Core::Path(path);
+                    cached.name = name;
+                    cached.nodeCount = geometry.nodeCount;
+                    cached.nodes = std::move(optNodes->nodes);
+                    cached.bounds = optNodes->bounds;
+                    cached.jointCount = optHeader->jointCount;
+                    cached.clipCount = optHeader->clipCount;
+                    cached.influences = optHeader->skinInfluences;
+                    cached.contentVersion = geometry.contentVersion;
+                    cached.uncompressedBodySize = geometry.uncompressedBodySize;
                 }
                 else if (ext == ".wenvmap") {
                     auto header = Assets::ReadWEnvMapHeader(path);
@@ -1522,6 +1629,7 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
         // Asset kinds are only seen when the asset tree was walked; resident assets keep their entry until they unload.
         if (bWalkAssets) {
             modelCache.Prune(generation, [this](Assets::ModelID id, const CachedModelMetadata&) { return models.Contains(id); });
+            skinnedModelCache.Prune(generation, [this](Assets::SkinnedModelID id, const CachedSkinnedModelMetadata&) { return skinnedModels.Contains(id); });
             textureRegistry.Prune(generation, [this](Assets::TextureID id, const CachedTextureMetadata&) { return textures.Contains(id); });
             cubemapCache.Prune(generation, [this](Assets::EnvironmentMapID id, const CachedCubemapMetadata&) { return cubemaps.Contains(id); });
             probeRegistry.Prune(generation, [this](Assets::ProbeID, const ProbeInfo& probe) { return cubemaps.Contains(probe.environmentMapId); });
@@ -1541,6 +1649,7 @@ void AssetManager::Scan(Core::Span<const StringID> loadedScenes)
         playCache.Prune(generation, [](StringID, const CachedPlayMetadata&) { return false; });
 
         modelCache.RebuildNames();
+        skinnedModelCache.RebuildNames();
         textureRegistry.RebuildNames();
         cubemapCache.RebuildNames();
         fontCache.RebuildNames();

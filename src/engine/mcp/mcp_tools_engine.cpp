@@ -266,6 +266,7 @@ static ToolResult GetLogInfo(EngineContext* ctx, EngineState*, Call& call)
 enum class AssetKind : uint8_t
 {
     Model,
+    SkinnedModel,
     Texture,
     Cubemap,
     Font,
@@ -279,6 +280,7 @@ static AssetKind ParseAssetKind(const char* s)
 {
     if (!s || !*s) { return AssetKind::All; }
     if (strcmp(s, "model") == 0) { return AssetKind::Model; }
+    if (strcmp(s, "skinned_model") == 0) { return AssetKind::SkinnedModel; }
     if (strcmp(s, "texture") == 0) { return AssetKind::Texture; }
     if (strcmp(s, "cubemap") == 0) { return AssetKind::Cubemap; }
     if (strcmp(s, "font") == 0) { return AssetKind::Font; }
@@ -307,7 +309,7 @@ static ToolResult QueryAssets(EngineContext* ctx, EngineState* state, Call& call
 {
     const AssetKind kind = ParseAssetKind(call.GetString("type", ""));
     if (kind == AssetKind::Invalid) {
-        call.SetError("Unknown asset type; expected one of model, texture, cubemap, font, scene, prefab");
+        call.SetError("Unknown asset type; expected one of model, skinned_model, texture, cubemap, font, scene, prefab");
         return ToolResult::Error;
     }
     const std::string_view needle = call.GetString("nameContains", "");
@@ -323,6 +325,17 @@ static ToolResult QueryAssets(EngineContext* ctx, EngineState* state, Call& call
             BeginAssetEntry(call, "model", kv.key.id, kv.value.name.c_str(), kv.value.source, kv.value.contentVersion, am.IsModelResident(kv.key));
             call.SetInt("nodeCount", kv.value.nodeCount);
             call.SetInt("meshNodeCount", kv.value.meshNodesCount);
+            call.End();
+        }
+    }
+    if (kind == AssetKind::All || kind == AssetKind::SkinnedModel) {
+        for (const auto kv : am.GetSkinnedModelCache()) {
+            if (!NameMatches(kv.value.name, needle) || !page.Accept()) { continue; }
+            BeginAssetEntry(call, "skinned_model", kv.key.id, kv.value.name.c_str(), kv.value.source, kv.value.contentVersion, am.IsSkinnedModelResident(kv.key));
+            call.SetInt("nodeCount", kv.value.nodeCount);
+            call.SetInt("jointCount", kv.value.jointCount);
+            call.SetInt("clipCount", kv.value.clipCount);
+            call.SetInt("influences", kv.value.influences);
             call.End();
         }
     }
@@ -1177,9 +1190,9 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "query_assets"_sid,
         .name = "query_assets",
-        .description = "Lists the assets the engine knows about (models, textures, cubemaps, fonts, scenes, prefabs) with ids, source paths, content versions and whether each is resident. Paginated.",
+        .description = "Lists the assets the engine knows about (models, skinned models, textures, cubemaps, fonts, scenes, prefabs) with ids, source paths, content versions and whether each is resident. Paginated.",
         .inputSchemaJson = R"({"type":"object","properties":{
-            "type":{"type":"string","enum":["model","texture","cubemap","font","scene","prefab"],"description":"Omit to list every type"},
+            "type":{"type":"string","enum":["model","skinned_model","texture","cubemap","font","scene","prefab"],"description":"Omit to list every type"},
             "nameContains":{"type":"string","description":"Case-insensitive substring filter on the asset name"},
             "limit":{"type":"integer","default":50,"minimum":1,"maximum":500},
             "offset":{"type":"integer","default":0,"minimum":0}}})",
