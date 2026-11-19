@@ -121,4 +121,18 @@ const Core::Path& GetConfigPath()
     }();
     return path;
 }
+
+const Core::Path& GetVisualizationPath()
+{
+    static const Core::Path path = []() {
+#ifdef VISUALIZATIONS_PATH
+        auto p = Core::Path(VISUALIZATIONS_PATH);
+#else
+        Core::Path p = GetExecutablePath() / "visualizations";
+#endif
+        CreateDirectories(p.c_str());
+        return p;
+    }();
+    return path;
+}
 } // Platform

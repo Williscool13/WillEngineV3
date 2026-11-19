@@ -208,6 +208,12 @@ bool TextureGenerateSlot::LoadImageAndGenerate(VkCommandBuffer cmd, const Core::
 
     VkExtent3D imagesize = {static_cast<uint32_t>(imgWidth), static_cast<uint32_t>(imgHeight), 1};
 
+    if (mipmapped && std::max(imgWidth, imgHeight) > 4096) {
+        LOG_ERROR(Asset, "Texture {}x{} exceeds 4096 px, not supported", imgWidth, imgHeight);
+        if (stbiData) { stbi_image_free(stbiData); }
+        return false;
+    }
+
     imageStagingAllocator.Reset();
     auto allocation = imageStagingAllocator.Allocate(pixelSize);
     if (allocation == SIZE_MAX) {

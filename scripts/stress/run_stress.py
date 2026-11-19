@@ -280,7 +280,7 @@ def read_waves(engine):
     engine.call("exec_console_command", {"command": "w.system_graph_dump"})
     time.sleep(1)
     waves = {}
-    for path in (ROOT / "assets" / "visualizations").glob("system_graph_*.dot"):
+    for path in (ROOT / "visualizations").glob("system_graph_*.dot"):
         phase = path.stem.removeprefix("system_graph_")
         if phase != "all" and path.stat().st_mtime >= started:
             found = {int(w) for w in re.findall(r"\\nwave (\d+)", path.read_text(errors="replace"))}

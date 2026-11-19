@@ -173,7 +173,7 @@ RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, 
         renderGraph->SetForceGraphicsQueue(frameBuffer.debug.bDisableAsyncCompute);
 #ifdef ENABLE_VULKAN_VALIDATION
         if (frameBuffer.bLogRDG) {
-            pipelineManager->DumpExecutableStats(Platform::GetAssetPath() / "visualizations" / "pipeline_executable_stats.txt");
+            pipelineManager->DumpExecutableStats(Platform::GetVisualizationPath() / "pipeline_executable_stats.txt");
         }
 #endif
         renderGraph->Compile(frameNumber);

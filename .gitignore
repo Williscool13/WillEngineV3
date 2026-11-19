@@ -1,6 +1,9 @@
 # Compiled shaders
 *.spv
 
+# Debug dumps (system graph, render graph, pipeline stats)
+visualizations/
+
 # Exclude everything in assets/ including subdirectories
 assets/**
 

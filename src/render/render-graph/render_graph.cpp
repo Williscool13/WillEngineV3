@@ -3093,7 +3093,7 @@ void RenderGraph::ExportGraphviz()
 
     dot.Append("}\n");
 
-    const Core::Path outPath = Platform::GetAssetPath() / "visualizations" / "rdg.dot";
+    const Core::Path outPath = Platform::GetVisualizationPath() / "rdg.dot";
     Platform::WriteFile(outPath, dot.c_str(), dot.Size());
 }
 

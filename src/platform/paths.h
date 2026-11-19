@@ -30,6 +30,8 @@ const Core::Path& GetScenePath();
 const Core::Path& GetCachePath();
 
 const Core::Path& GetConfigPath();
+
+const Core::Path& GetVisualizationPath();
 }
 
 #endif //WILL_ENGINE_PLATFORM_H
