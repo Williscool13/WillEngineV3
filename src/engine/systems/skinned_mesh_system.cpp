@@ -24,12 +24,19 @@
 
 namespace Engine
 {
-static void Release(SystemRegistry& registry, Component::SkinnedMeshRuntime& run)
+static void ReleaseDraw(SystemRegistry& registry, Component::SkinnedMeshRuntime& run)
 {
     registry.ServiceMut<InstanceStore>().ReleaseAndFree(&registry.ServiceMut<MaterialManager>(), &registry.ServiceMut<TriLightStore>(), run.instances);
     registry.ServiceMut<ModelStore>().Free(run.modelRange);
     for (uint32_t& slot : run.deformSlots) { registry.ServiceMut<DeformStore>().Free(slot); }
     run.deformSlots.Clear();
+    run.bPosed = false;
+    run.bSettling = false;
+}
+
+static void Release(SystemRegistry& registry, Component::SkinnedMeshRuntime& run)
+{
+    ReleaseDraw(registry, run);
     if (run.model.IsValid()) { registry.Assets().UnloadSkinnedModel(run.model); }
     run.model = Assets::SkinnedModelHandle::INVALID;
     run.bPosed = false;
@@ -42,8 +49,19 @@ static uint32_t PrimitiveCount(const Assets::StaticModelData& data)
     return count;
 }
 
-static bool CreateInstances(SystemRegistry& registry, entt::entity entity, Component::SkinnedMeshRuntime& run, const Assets::SkinnedModel& model, const Mat4& world)
+static bool SameOverrides(Core::Span<const Component::SkinnedMeshComponent::MaterialOverride> a, Core::Span<const Component::SkinnedMeshComponent::MaterialOverride> b)
 {
+    if (a.Size() != b.Size()) { return false; }
+    for (size_t i = 0; i < a.Size(); ++i) {
+        if (!(a[i] == b[i])) { return false; }
+    }
+    return true;
+}
+
+static bool CreateInstances(SystemRegistry& registry, entt::entity entity, const Component::SkinnedMeshComponent& component, Component::SkinnedMeshRuntime& run, const Assets::SkinnedModel& model,
+                            const Mat4& world)
+{
+    run.materialOverrides = component.materialOverrides;
     const Assets::StaticModelData& data = model.modelData;
     const Assets::SkinData& skin = model.skin;
     const uint32_t count = PrimitiveCount(data);
@@ -87,7 +105,10 @@ static bool CreateInstances(SystemRegistry& registry, entt::entity entity, Compo
     for (const Assets::MeshInformation& mesh : data.meshes) {
         for (const Assets::PrimitiveProperty& primitive : mesh.primitiveProperties) {
             const uint32_t slot = run.deformSlots[writeIndex - run.instances.offset];
-            const Assets::MaterialID material = primitive.materialIndex < 0 ? materials.GetDefaultMaterialID() : materials.CreateSynthesizedMaterial(data.materials[primitive.materialIndex]);
+            const Assets::MaterialID authored = primitive.materialIndex < 0 ? Assets::MaterialID::INVALID : component.GetMaterialOverride(static_cast<uint32_t>(primitive.materialIndex));
+            Assets::MaterialID material = materials.GetDefaultMaterialID();
+            if (authored.IsValid() && materials.DoesMutableMaterialExist(authored)) { material = authored; }
+            else if (primitive.materialIndex >= 0) { material = materials.CreateSynthesizedMaterial(data.materials[primitive.materialIndex]); }
             instances.FillEntry(writeIndex, &materials, &triLights, model.name.c_str(), primitive, {
                                     .material = material,
                                     .modelSlot = run.modelRange.offset,
@@ -171,9 +192,12 @@ void UpdateSkinnedMeshes(EngineContext* ctx, EngineState* state, SystemRegistry&
         }
         const Assets::SkinnedModel* model = registry.Assets().GetSkinnedModel(run.model);
         if (!model || model->modelLoadState == Assets::SkinnedModel::ModelLoadState::NotLoaded) { continue; }
+        if (run.instances.IsValid() && !SameOverrides({run.materialOverrides.Data(), run.materialOverrides.Size()}, {mesh.materialOverrides.Data(), mesh.materialOverrides.Size()})) {
+            ReleaseDraw(registry, run);
+        }
         const Mat4 world = Component::ComputeWorldTransform(registry, entity).GetMatrix();
         const bool bCreated = !run.instances.IsValid();
-        if (model->modelLoadState == Assets::SkinnedModel::ModelLoadState::FailedToLoad || (bCreated && !CreateInstances(registry, entity, run, *model, world))) {
+        if (model->modelLoadState == Assets::SkinnedModel::ModelLoadState::FailedToLoad || (bCreated && !CreateInstances(registry, entity, mesh, run, *model, world))) {
             Release(registry, run);
             run.bFailed = true;
             continue;

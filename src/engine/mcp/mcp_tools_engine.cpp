@@ -1018,10 +1018,11 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
     }
     Core::InlineVector<std::string_view, 64> keys;
     for (uint32_t i = 0; i < fieldCount && i < 64; ++i) {
-        const std::string_view line = call.GetArrayString("fields", i);
+        const std::string_view field = call.GetArrayString("fields", i);
+        const std::string_view line = field.substr(0, field.find('\n'));
         const size_t bar = line.find('|');
-        if (bar == std::string_view::npos || bar == 0 || line.find('\n') != std::string_view::npos) {
-            call.SetError("Each field is one \"key|value\" line as the scene file writes it, floats as 0x hex bits");
+        if (bar == std::string_view::npos || bar == 0) {
+            call.SetError("Each field starts with one \"key|value\" line as the scene file writes it, floats as 0x hex bits; a list field continues with its records on further lines");
             return ToolResult::Error;
         }
         keys.PushBack(line.substr(0, bar));
@@ -1035,12 +1036,26 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
     bool bUsed[64]{};
     int32_t depth = 0;
     size_t cursor = 0;
+    // A replaced list field drops the records that followed it
+    bool bSkipping = false;
     while (cursor < text.size()) {
         size_t lineEnd = text.find('\n', cursor);
         if (lineEnd == std::string_view::npos) { lineEnd = text.size(); }
         const std::string_view line = text.substr(cursor, lineEnd - cursor);
         cursor = lineEnd + 1;
         const size_t bar = line.find('|');
+        if (bSkipping) {
+            if (line == ";") {
+                --depth;
+                continue;
+            }
+            if (bar == std::string_view::npos) {
+                ++depth;
+                continue;
+            }
+            if (depth > 0) { continue; }
+            bSkipping = false;
+        }
         if (line == ";") { --depth; }
         else if (bar == std::string_view::npos) { ++depth; }
         else if (depth == 0) {
@@ -1050,6 +1065,7 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
                 AppendLine(patched, call.GetArrayString("fields", k));
                 bUsed[k] = true;
                 bReplaced = true;
+                bSkipping = true;
                 break;
             }
             if (bReplaced) { continue; }
@@ -1230,11 +1246,11 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "set_component"_sid,
         .name = "set_component",
-        .description = "Edits a live entity's component as the inspector would: replaces the given top-level \"key|value\" lines (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
+        .description = "Edits a live entity's component as the inspector would: replaces the given top-level \"key|value\" lines or whole list fields (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "stableId":{"type":"string","description":"16 hex digits"},
             "component":{"type":"string","description":"Registered COMPONENT_NAME, e.g. TransformComponent"},
-            "fields":{"type":"array","items":{"type":"string"},"description":"Lines like translation|0x3f800000|0x00000000|0x40000000"}},"required":["stableId","component","fields"]})",
+            "fields":{"type":"array","items":{"type":"string"},"description":"Lines like translation|0x3f800000|0x00000000|0x40000000. A list field is one entry holding its whole block as get_component prints it, e.g. \"materialOverrides|1\\nm\\nslot|0\\nid|123\\n;\", and replaces the list"}},"required":["stableId","component","fields"]})",
         .invoke = &SetComponent,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
