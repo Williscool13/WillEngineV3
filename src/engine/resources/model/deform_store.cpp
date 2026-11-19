@@ -77,6 +77,14 @@ uint32_t DeformStore::Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], con
     return slot.offset;
 }
 
+void DeformStore::SetSkin(uint32_t slot, uint32_t skinOffset, uint32_t influences)
+{
+    SlotInfo& info = infos_[slot];
+    info.deformer = DEFORMER_SKIN;
+    info.skinOffset = skinOffset;
+    info.skinInfluences = influences;
+}
+
 void DeformStore::Free(uint32_t& slot)
 {
     if (slot == INVALID_SLOT) { return; }
@@ -226,11 +234,37 @@ void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints
         return;
     }
     if (joints.Size() < 2) { return; }
+    const uint32_t poseOffset = SubmitPalette(joints);
+    if (poseOffset == INVALID_POSE) { return; }
+    SubmitJob(slot, poseOffset, static_cast<uint32_t>(joints.Size()), radius, bStill);
+}
+
+uint32_t DeformStore::SubmitPalette(Core::Span<const DeformJoint> joints)
+{
     if (poses_.Size() + joints.Size() > MAX_DEFORM_POSE_JOINTS) {
         if (!bPoseOverflowLogged_) { LOG_WARN(Engine, "Deform poses full ({} joints); dropping poses until the next render frame", MAX_DEFORM_POSE_JOINTS); }
         bPoseOverflowLogged_ = true;
+        return INVALID_POSE;
+    }
+    const auto poseOffset = static_cast<uint32_t>(poses_.Size());
+    for (const DeformJoint& joint : joints) { poses_.PushBack(joint); }
+    return poseOffset;
+}
+
+void DeformStore::SubmitPose(uint32_t slot, uint32_t poseOffset, uint32_t jointCount, bool bStill)
+{
+    SlotInfo& info = infos_[slot];
+    if (info.job != INVALID_JOB) {
+        if (jobs_[info.job].jointCount == jointCount) { jobs_[info.job].poseOffset = poseOffset; }
         return;
     }
+    if (poseOffset == INVALID_POSE || jointCount == 0) { return; }
+    SubmitJob(slot, poseOffset, jointCount, 0.0f, bStill);
+}
+
+void DeformStore::SubmitJob(uint32_t slot, uint32_t poseOffset, uint32_t jointCount, float radius, bool bStill)
+{
+    SlotInfo& info = infos_[slot];
     const bool bFirst = !info.bPosed;
     if (bFirst) {
         info.pickedLod = PickLod(slot);
@@ -243,18 +277,19 @@ void DeformStore::SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints
     const uint32_t versions = bFirst || bRefresh ? 1u : DEFORM_VERTEX_VERSIONS;
     if ((bRefresh || info.versions != versions || info.stride < info.lodVertexCounts[jobLod]) && !Reallocate(slot, versions, jobLod)) { return; }
 
-    const auto poseOffset = static_cast<uint32_t>(poses_.Size());
-    for (const DeformJoint& joint : joints) { poses_.PushBack(joint); }
     const Vec3 extent = info.templateBoundsMax - info.templateBoundsMin;
     const uint32_t previousLod = info.writtenLod;
     info.job = static_cast<uint32_t>(jobs_.Size());
     jobs_.PushBack(DeformJob{
         .poseOffset = poseOffset,
-        .jointCount = static_cast<uint32_t>(joints.Size()),
+        .jointCount = jointCount,
         .templateVertexBase = info.templateVertexBase,
         .vertexCount = info.lodVertexCounts[jobLod],
         .outputOffset = Advance(slot),
         .radius = radius,
+        .deformer = info.deformer,
+        .skinOffset = info.skinOffset,
+        .skinInfluences = info.skinInfluences,
         .templateBoundsMin = Vec4(info.templateBoundsMin, 0.0f),
         .templateBoundsExtent = Vec4(extent, 0.0f),
     });

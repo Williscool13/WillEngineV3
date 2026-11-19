@@ -196,7 +196,7 @@ public:
     void ReleaseAndFree(MaterialManager* materialManager, TriLightStore* triLightStore, Range& range);
 
     // Writes
-    void FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::StaticModel* model, const Assets::PrimitiveProperty& primitive, const InstanceFill& fill);
+    void FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, const char* modelName, const Assets::PrimitiveProperty& primitive, const InstanceFill& fill);
 
     void SetMaterial(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::MaterialID material);
 

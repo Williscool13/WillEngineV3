@@ -66,6 +66,7 @@ void SetupDeformVertices(RenderGraph& graph, PipelineManager* pipelineManager, c
     pass.ReadBuffer(scene.deformPoses);
     pass.ReadBuffer(scene.vertexPositions);
     pass.ReadBuffer(scene.vertexAttributes);
+    pass.ReadBuffer(scene.skins);
     pass.WriteBuffer(scene.deformVertices);
     pass.Execute([pipelineManager, &scene, maxVertices, jobCount](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         const PipelineEntry* pipeline = pipelineManager->GetPipelineEntry("deform_vertices"_sid);
@@ -76,6 +77,7 @@ void SetupDeformVertices(RenderGraph& graph, PipelineManager* pipelineManager, c
             .vertexPosBuffer = graph.GetBufferAddress(scene.vertexPositions),
             .vertexAttrBuffer = graph.GetBufferAddress(scene.vertexAttributes),
             .outVertices = graph.GetBufferAddress(scene.deformVertices),
+            .skinBuffer = graph.GetBufferAddress(scene.skins),
         };
         vkCmdPushConstants(cmd, pipeline->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
         vkCmdDispatch(cmd, (maxVertices + 63) / 64, jobCount, 1);

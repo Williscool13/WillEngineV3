@@ -949,6 +949,30 @@ bool StaticModelGenerateSlot::LoadGltf()
                             }
                         }
                     }
+
+                    // No normals = Generate flat normals (glTF spec)
+                    if (normalAccessor == nullptr) {
+                        const size_t cornerCount = sourceIndices.Size();
+                        auto flatVertices = Core::HeapArray<Assets::FullVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, cornerCount);
+                        Core::HeapArray<Assets::SkinVertex> flatSkin;
+                        if (bSkinned) { flatSkin = Core::HeapArray<Assets::SkinVertex>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, cornerCount); }
+                        for (size_t t = 0; t + 2 < cornerCount; t += 3) {
+                            const Vec3& a = sourceVertices[sourceIndices[t + 0]].position;
+                            const Vec3& b = sourceVertices[sourceIndices[t + 1]].position;
+                            const Vec3& c = sourceVertices[sourceIndices[t + 2]].position;
+                            const Vec3 face = glm::cross(b - a, c - a);
+                            const float length = glm::length(face);
+                            const Vec3 normal = length > 0.0f ? face / length : Vec3(0.0f, 0.0f, 1.0f);
+                            for (size_t k = t; k < t + 3; ++k) {
+                                flatVertices[k] = sourceVertices[sourceIndices[k]];
+                                flatVertices[k].normal = normal;
+                                if (bSkinned) { flatSkin[k] = sourceSkin[sourceIndices[k]]; }
+                                sourceIndices[k] = static_cast<uint32_t>(k);
+                            }
+                        }
+                        sourceVertices = std::move(flatVertices);
+                        if (bSkinned) { sourceSkin = std::move(flatSkin); }
+                    }
                 }
 
                 assert(sourceIndices.IsAllocated());

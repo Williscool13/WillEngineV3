@@ -50,6 +50,7 @@ void MeshGeometryVisibilityBufferDeformed(
     Instance inst = pc.instanceBuffer[instanceIndex];
     Primitive prim = pc.primitiveBuffer[inst.primitiveIndex];
     DeformedGeometry deformed = pc.deformTable[inst.deformIndex];
+    float4x4 modelMatrix = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
 
     uint meshletIndex = prim.meshletOffset[lod] + meshletIndexWithinLOD;
     Meshlet meshlet = pc.meshletBuffer[meshletIndex];
@@ -59,7 +60,7 @@ void MeshGeometryVisibilityBufferDeformed(
     uint32_t threadIndex = gtid.x;
     for (uint i = threadIndex; i < meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
         uint localVertexIndex = pc.meshletVerticesBuffer[meshlet.meshletVertexOffset + i];
-        float3 worldPos = DeformedPosition(LoadDeformedVertex(pc.deformVertices, deformed.vertexDelta, meshlet.vertexOffset + localVertexIndex));
+        float3 worldPos = mul(modelMatrix, float4(DeformedPosition(LoadDeformedVertex(pc.deformVertices, deformed.vertexDelta, meshlet.vertexOffset + localVertexIndex)), 1.0)).xyz;
 
         vertices[i].clipDistance[0] = dot(worldPos, pc.sceneData->clipPlane.xyz) + pc.sceneData->clipPlane.w;
         vertices[i].position = mul(pc.sceneData->viewProj, float4(worldPos, 1.0));

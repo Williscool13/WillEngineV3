@@ -22,6 +22,7 @@
 #include "engine/components/render/procedural_mesh_component.h"
 #include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render/static_mesh_primitive_component.h"
+#include "engine/components/render/skinned_mesh_component.h"
 #include "engine/components/render/text3d_component.h"
 #include "engine/material_manager.h"
 #include "game/fwd_components.h"
@@ -277,6 +278,22 @@ static bool ResolveModelArg(Engine::EngineContext* ctx, Engine::EngineState* sta
     return false;
 }
 
+static bool ResolveSkinnedModelArg(Engine::SystemRegistry& registry, const char* text, Assets::SkinnedModelID& outId)
+{
+    uint64_t raw = 0;
+    if (Engine::MCP::ParseHexId(text, raw) && registry.Assets().GetSkinnedModelMetadata(Assets::SkinnedModelID(raw))) {
+        outId = Assets::SkinnedModelID(raw);
+        return true;
+    }
+    for (const auto kv : registry.Assets().GetSkinnedModelCache()) {
+        if (kv.value.name == text) {
+            outId = kv.key;
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool SameShapeName(const char* a, const char* b)
 {
     while (true) {
@@ -363,12 +380,20 @@ static ToolResult SpawnEntity(Engine::EngineContext* ctx, Engine::EngineState* s
     }
     else if (*model) {
         Assets::ModelID modelId{};
-        if (!ResolveModelArg(ctx, state, registry, model, modelId)) {
-            call.SetError("Unknown model; pass a name or the hex id from query_assets type=model");
+        Assets::SkinnedModelID skinnedId{};
+        if (ResolveModelArg(ctx, state, registry, model, modelId)) {
+            const auto spawned = Engine::SpawnModel(ctx, state, registry, modelId, position);
+            entity = spawned.IsEmpty() ? entt::null : spawned[0];
+        }
+        else if (ResolveSkinnedModelArg(registry, model, skinnedId)) {
+            entity = Engine::CreateSceneEntity(state, registry);
+            registry.GetMut<Component::TransformComponent>(entity).translation = position;
+            registry.Add<Component::SkinnedMeshComponent>(entity, Component::SkinnedMeshComponent{.modelId = skinnedId});
+        }
+        else {
+            call.SetError("Unknown model; pass a name or the hex id from query_assets type=model or skinned_model");
             return ToolResult::Error;
         }
-        const auto spawned = Engine::SpawnModel(ctx, state, registry, modelId, position);
-        entity = spawned.IsEmpty() ? entt::null : spawned[0];
     }
     else if (*procedural) {
         const size_t shape = FindProceduralShape(procedural);

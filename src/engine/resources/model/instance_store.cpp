@@ -72,7 +72,7 @@ InstanceStore::Range InstanceStore::AllocateSingleMeshRange(MaterialManager* mat
 
     uint32_t writeIndex = range.offset;
     for (uint32_t j = 0; j < count; ++j) {
-        FillEntry(writeIndex, materialManager, triLightStore, model, mesh.primitiveProperties[j], {
+        FillEntry(writeIndex, materialManager, triLightStore, model->name.c_str(), mesh.primitiveProperties[j], {
             .material = material,
             .modelSlot = modelSlot,
             .modelPrimitiveOrdinal = j,
@@ -98,7 +98,7 @@ void InstanceStore::ReleaseAndFree(MaterialManager* materialManager, TriLightSto
     range = {};
 }
 
-void InstanceStore::FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, Assets::StaticModel* model, const Assets::PrimitiveProperty& primitive, const InstanceFill& fill)
+void InstanceStore::FillEntry(uint32_t slot, MaterialManager* materialManager, TriLightStore* triLightStore, const char* modelName, const Assets::PrimitiveProperty& primitive, const InstanceFill& fill)
 {
     materialManager->AcquireMaterial(fill.material);
     const Assets::Material* material = materialManager->GetMaterial(fill.material);
@@ -111,7 +111,7 @@ void InstanceStore::FillEntry(uint32_t slot, MaterialManager* materialManager, T
 
     uint32_t emissiveMeshSlot = TriLightStore::INVALID_MESH_SLOT;
     if (fill.bEmissiveLight && (bIsMaterialEmissive || bMayEmitLater)) {
-        emissiveMeshSlot = triLightStore->Reserve(slot, primitive.triangleCount, primitive.meshletCount, model->name.c_str());
+        emissiveMeshSlot = triLightStore->Reserve(slot, primitive.triangleCount, primitive.meshletCount, modelName);
     }
 
     records.sources[slot] = {

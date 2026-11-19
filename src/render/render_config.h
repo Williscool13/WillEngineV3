@@ -50,6 +50,7 @@ inline const StringID GEOMETRY_MODEL_BUFFER = "model_buffer"_sid;
 inline const StringID GEOMETRY_INSTANCE_BUFFER = "main_instance_buffer"_sid;
 inline const StringID GEOMETRY_VERTEX_POSITION_BUFFER = "vertex_position_buffer"_sid;
 inline const StringID GEOMETRY_VERTEX_ATTRIBUTE_BUFFER = "vertex_attribute_buffer"_sid;
+inline const StringID GEOMETRY_SKIN_BUFFER = "skin_buffer"_sid;
 inline const StringID GEOMETRY_INDEX_BUFFER = "index_buffer"_sid;
 inline const StringID GEOMETRY_MESHLET_VERTEX_BUFFER = "meshlet_vertex_buffer"_sid;
 inline const StringID GEOMETRY_MESHLET_TRIANGLE_BUFFER = "meshlet_triangle_buffer"_sid;

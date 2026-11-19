@@ -1440,6 +1440,10 @@ void WillEngine::EditorImgui()
                     label = label.substr(assetRootView.size() + 1);
                 }
                 ImGui::TextUnformatted(label.data(), label.data() + label.size());
+                if (entry.bSkinned) {
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("skinned");
+                }
                 if (entry.state == Editor::AssetOutputState::Missing) {
                     ImGui::SameLine();
                     ImGui::TextDisabled("not generated");

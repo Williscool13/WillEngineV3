@@ -124,6 +124,10 @@ void PlaybackCommands(EngineContext* ctx, EngineState* state, SystemRegistry& re
                 registry.Assets().UnloadFont(command.payload.fontHandle);
                 break;
             }
+            case CommandType::SkinnedModelRelease: {
+                registry.Assets().UnloadSkinnedModel(command.payload.skinnedModelHandle);
+                break;
+            }
             case CommandType::ProbeConstruct: {
                 if (registry.Valid(command.entity) && registry.Has<Component::ReflectionProbeComponent>(command.entity)) {
                     Component::ReflectionProbeComponent::DeferredConstruct(ctx, state, registry, command.entity);

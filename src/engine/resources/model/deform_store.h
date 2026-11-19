@@ -32,6 +32,7 @@ public:
     static constexpr const char* COMPONENT_NAME = "DeformStore";
 
     static constexpr uint32_t INVALID_SLOT = ~0u;
+    static constexpr uint32_t INVALID_POSE = ~0u;
     static constexpr uint32_t REUSE_DELAY_FRAMES = DEFORM_VERTEX_VERSIONS;
     static constexpr uint32_t DORMANT_FRAMES = 60;
     static constexpr uint32_t MAX_LOD_POINTS = 16;
@@ -44,6 +45,8 @@ public:
     uint32_t Allocate(const uint32_t (&lodVertexCounts)[LOD_COUNT], const Assets::PrimitiveLodIndices* localLodIndices, uint32_t templateVertexBase, const Vec3& templateBoundsMin,
                       const Vec3& templateBoundsMax);
 
+    void SetSkin(uint32_t slot, uint32_t skinOffset, uint32_t influences);
+
     void Free(uint32_t& slot);
 
     /** Once per render frame before the payload is read: frees quarantined slots and settles slots that moved last frame but got no pose since. */
@@ -54,6 +57,15 @@ public:
      * @param bStill the pose equals the last one and only the picked LOD needs deforming; a dormant slot then stays at one version.
      */
     void SubmitPose(uint32_t slot, Core::Span<const DeformJoint> joints, float radius, bool bStill = false);
+
+    /**
+     * Joints several slots' poses can share for the next render frame.
+     * @return INVALID_POSE when the pose buffer is full
+     */
+    uint32_t SubmitPalette(Core::Span<const DeformJoint> joints);
+
+    /** As SubmitPose, reading a palette from SubmitPalette. */
+    void SubmitPose(uint32_t slot, uint32_t poseOffset, uint32_t jointCount, bool bStill = false);
 
     void SetBounds(uint32_t slot, const Vec4& sphere, const Vec3& boxMin, const Vec3& boxMax);
 
@@ -129,6 +141,9 @@ private:
         uint64_t lastWriteFrame{0};
         Vec3 templateBoundsMin{0.0f};
         Vec3 templateBoundsMax{0.0f};
+        uint32_t deformer{DEFORMER_ROPE};
+        uint32_t skinOffset{0};
+        uint32_t skinInfluences{0};
         bool bPosed{false};
     };
 
@@ -147,6 +162,8 @@ private:
     [[nodiscard]] bool IsLive(uint32_t slot) const { return infos_[slot].lodVertexCounts[0] != 0; }
 
     [[nodiscard]] uint32_t PickLod(uint32_t slot) const;
+
+    void SubmitJob(uint32_t slot, uint32_t poseOffset, uint32_t jointCount, float radius, bool bStill);
 
     bool Reallocate(uint32_t slot, uint32_t versions, uint32_t lod);
 

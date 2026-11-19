@@ -32,6 +32,7 @@ enum class CommandType : uint32_t
     DeformSlotFree,
     CubemapRelease,
     FontRelease,
+    SkinnedModelRelease,
     ProbeConstruct,
     TextConstruct,
     DestroyEntity,
@@ -62,6 +63,7 @@ struct Command
         uint32_t deformSlot;
         Assets::CubemapHandle cubemapHandle;
         Assets::FontHandle fontHandle;
+        Assets::SkinnedModelHandle skinnedModelHandle;
     } payload{};
 };
 

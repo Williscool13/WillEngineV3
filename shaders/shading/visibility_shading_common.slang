@@ -255,9 +255,6 @@ public ReconstructedShadingData ReconstructShadingInputs(
         prevObjPos0 = DeformedPosition(LoadDeformedVertex(deformVertices, deformed.prevVertexDelta, meshlet.vertexOffset + v0i));
         prevObjPos1 = DeformedPosition(LoadDeformedVertex(deformVertices, deformed.prevVertexDelta, meshlet.vertexOffset + v1i));
         prevObjPos2 = DeformedPosition(LoadDeformedVertex(deformVertices, deformed.prevVertexDelta, meshlet.vertexOffset + v2i));
-        float4x4 identity = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
-        result.model.modelMatrix = identity;
-        result.model.prevModelMatrix = identity;
     }
 
     float4x4 mvp = mul(sceneData->viewProj, result.model.modelMatrix);

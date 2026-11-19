@@ -45,6 +45,7 @@
 #include "engine/systems/common_systems.h"
 #include "engine/systems/motion_systems.h"
 #include "engine/systems/rope_system.h"
+#include "engine/systems/skinned_mesh_system.h"
 #include "engine/systems/physics_system.h"
 #include "engine/systems/render_systems.h"
 #include "engine/systems/render_systems_helpers.h"
@@ -292,6 +293,10 @@ void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& grap
 
     graph.Add("UpdateRopes",
         &UpdateRopes,
+        AccessSet::EXCLUSIVE);
+
+    graph.Add("UpdateSkinnedMeshes",
+        &UpdateSkinnedMeshes,
         AccessSet::EXCLUSIVE);
 
     graph.Add("ResolveWorldTransforms",

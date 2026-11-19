@@ -334,6 +334,7 @@ void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer cmd, VkCo
         };
         scene.vertexPositions = importMega(GEOMETRY_VERTEX_POSITION_BUFFER, resourceManager->megaVertexPositionBuffer);
         scene.vertexAttributes = importMega(GEOMETRY_VERTEX_ATTRIBUTE_BUFFER, resourceManager->megaVertexAttributeBuffer);
+        scene.skins = importMega(GEOMETRY_SKIN_BUFFER, resourceManager->megaSkinBuffer);
         scene.indices = importMega(GEOMETRY_INDEX_BUFFER, resourceManager->megaIndexBuffer);
         scene.meshletVertices = importMega(GEOMETRY_MESHLET_VERTEX_BUFFER, resourceManager->megaMeshletVerticesBuffer);
         scene.meshletTriangles = importMega(GEOMETRY_MESHLET_TRIANGLE_BUFFER, resourceManager->megaMeshletTrianglesBuffer);

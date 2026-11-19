@@ -27,6 +27,7 @@
 #include "engine/components/render/reflection_probe_component.h"
 #include "engine/components/render/static_mesh_component.h"
 #include "engine/components/render/static_mesh_primitive_component.h"
+#include "engine/components/render/skinned_mesh_component.h"
 #include "engine/components/render/text_component.h"
 #include "engine/components/render/text3d_component.h"
 #include "engine/include/engine_context.h"
@@ -74,6 +75,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterComponent<Component::StaticMeshComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::StaticMeshOverridesComponent>(componentRegistry, Origin::Engine, true, true);
     RegisterComponent<Component::StaticMeshPrimitiveComponent>(componentRegistry, Origin::Engine, false, false);
+    RegisterComponent<Component::SkinnedMeshComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::TextComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::AreaLightComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::SphereLightComponent>(componentRegistry, Origin::Engine, false, false);

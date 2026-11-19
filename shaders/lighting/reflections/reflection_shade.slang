@@ -172,10 +172,12 @@ void ComputeReflectionShade(uniform ReflectionShadePushConstant pc, uint3 thread
                 float3 hitDelta = float3(0.0);
                 if (IsDeformed(inst)) {
                     DeformedGeometry row = pc.deformTable[DeformRow(inst)];
+                    Model model = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy);
                     for (uint k = 0; k < 3; ++k) {
                         uint vertex = row.templateVertexBase + pc.indexBuffer[firstIndex + k];
-                        hitDelta += hitBary[k] * (DeformedPosition(LoadDeformedVertex(row.vertices, row.prevVertexDelta, vertex)) -
-                                                  DeformedPosition(LoadDeformedVertex(row.vertices, row.vertexDelta, vertex)));
+                        float3 prevPos = mul(model.prevModelMatrix, float4(DeformedPosition(LoadDeformedVertex(row.vertices, row.prevVertexDelta, vertex)), 1.0)).xyz;
+                        float3 currPos = mul(model.modelMatrix, float4(DeformedPosition(LoadDeformedVertex(row.vertices, row.vertexDelta, vertex)), 1.0)).xyz;
+                        hitDelta += hitBary[k] * (prevPos - currPos);
                     }
                 }
                 else {

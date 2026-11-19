@@ -34,6 +34,7 @@ struct SceneResources
     RDGBuffer primitives;
     RDGBuffer vertexPositions;
     RDGBuffer vertexAttributes;
+    RDGBuffer skins;
     RDGBuffer indices;
     RDGBuffer meshlets;
     RDGBuffer meshletVertices;

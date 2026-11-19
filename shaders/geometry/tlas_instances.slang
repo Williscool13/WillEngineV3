@@ -31,7 +31,7 @@ void ComputeTLASInstances(uniform TLASInstancePushConstant pc, uint3 dtid : SV_D
     if (IsDeformed(inst)) {
         blas = inst.deformIndex < pc.deformBlasCount ? deformedBlas : 0;
     }
-    else if (blas != 0) {
+    if (blas != 0) {
         m = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
     }
 

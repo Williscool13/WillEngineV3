@@ -157,6 +157,8 @@ add_library(engine STATIC
         components/render/spline_mesh_component.h
         components/render/static_mesh_component.cpp
         components/render/static_mesh_component.h
+        components/render/skinned_mesh_component.cpp
+        components/render/skinned_mesh_component.h
         components/render/static_mesh_primitive_component.cpp
         components/render/static_mesh_primitive_component.h
         components/render/text3d_component.cpp
@@ -178,6 +180,8 @@ add_library(engine STATIC
         systems/physics_system.h
         systems/rope_system.cpp
         systems/rope_system.h
+        systems/skinned_mesh_system.cpp
+        systems/skinned_mesh_system.h
         systems/render_systems.cpp
         systems/render_systems.h
         systems/render_systems_assets.cpp

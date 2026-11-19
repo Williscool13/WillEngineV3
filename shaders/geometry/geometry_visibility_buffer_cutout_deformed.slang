@@ -64,20 +64,20 @@ void MeshGeometryVisibilityBufferCutoutDeformed(
 
     uint alphaImageIndex = material.textureImageIndices.x >= 0 ? uint(material.textureImageIndices.x) : 0xFFFFFFFF;
     uint alphaSamplerIndex = material.textureSamplerIndices.x >= 0 ? uint(material.textureSamplerIndices.x) : 0;
-    float4x4 identity = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    float4x4 modelMatrix = LoadModel(pc.modelBuffer, inst, pc.sceneData->modelCopy).modelMatrix;
 
     uint32_t threadIndex = gtid.x;
     for (uint i = threadIndex; i < meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
         uint vertexIndex = meshlet.vertexOffset + pc.meshletVerticesBuffer[meshlet.meshletVertexOffset + i];
         DeformedVertex deformedVertex = LoadDeformedVertex(pc.deformVertices, deformed.vertexDelta, vertexIndex);
         VertexAttribute attr = DeformedAttribute(pc.vertexAttrBuffer[vertexIndex], deformedVertex);
-        float3 worldPos = DeformedPosition(deformedVertex);
+        float3 worldPos = mul(modelMatrix, float4(DeformedPosition(deformedVertex), 1.0)).xyz;
 
         vertices[i].clipDistance[0] = dot(worldPos, pc.sceneData->clipPlane.xyz) + pc.sceneData->clipPlane.w;
         vertices[i].position = mul(pc.sceneData->viewProj, float4(worldPos, 1.0));
         vertices[i].stableId = inst.stableId;
         vertices[i].visibility = uint2(meshletIndex, instanceIndex);
-        vertices[i].uv = MaterialBaseUV(material, DecodeUV(attr), identity, worldPos, DecodeNormal(attr)) * material.colorUvTransform.xy + material.colorUvTransform.zw;
+        vertices[i].uv = MaterialBaseUV(material, DecodeUV(attr), modelMatrix, worldPos, DecodeNormal(attr)) * material.colorUvTransform.xy + material.colorUvTransform.zw;
         vertices[i].alphaScale = material.colorFactor.a * DecodeColor(attr).a;
         vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
         vertices[i].alphaCutoff = material.alphaProperties.x;

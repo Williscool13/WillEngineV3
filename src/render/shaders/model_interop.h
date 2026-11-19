@@ -208,6 +208,9 @@ SHADER_PUBLIC struct DeformJoint
     SHADER_PUBLIC float4 rotation; // quaternion xyzw, template +Y to the rope direction
 };
 
+SHADER_PUBLIC SHADER_CONST uint32_t DEFORMER_ROPE = 0;
+SHADER_PUBLIC SHADER_CONST uint32_t DEFORMER_SKIN = 1;
+
 /**
  * One deform slot's work for a frame: bend the template's rest-pose vertices by its pose into the pool at outputOffset.
  */
@@ -219,8 +222,12 @@ SHADER_PUBLIC struct DeformJob
     SHADER_PUBLIC uint32_t vertexCount;
     SHADER_PUBLIC uint32_t outputOffset;
     SHADER_PUBLIC float radius;
+    SHADER_PUBLIC uint32_t deformer;
+    SHADER_PUBLIC uint32_t skinOffset;
+    SHADER_PUBLIC uint32_t skinInfluences;
     SHADER_PUBLIC uint32_t _pad0;
     SHADER_PUBLIC uint32_t _pad1;
+    SHADER_PUBLIC uint32_t _pad2;
     // Template position quantization box (xyz)
     SHADER_PUBLIC float4 templateBoundsMin;
     SHADER_PUBLIC float4 templateBoundsExtent;

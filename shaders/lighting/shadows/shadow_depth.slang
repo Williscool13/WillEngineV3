@@ -127,7 +127,8 @@ void MeshShadowDepthDeformed(
     for (uint i = gtid.x; i < m.meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
         uint vertexIndex;
         float clipDistance[4];
-        vertices[i].position = ViewToAtlasClip(m.view, DeformedPosition(LoadDeformed(pc, m, vertexDelta, i, vertexIndex)), clipDistance);
+        float3 worldPos = mul(m.model.modelMatrix, float4(DeformedPosition(LoadDeformed(pc, m, vertexDelta, i, vertexIndex)), 1.0)).xyz;
+        vertices[i].position = ViewToAtlasClip(m.view, worldPos, clipDistance);
         vertices[i].clipDistance = clipDistance;
     }
     for (uint i = gtid.x; i < m.meshlet.meshletTriangleCount; i += MESH_SHADER_DISPATCH_X) {
@@ -203,18 +204,16 @@ void MeshShadowDepthCutoutDeformed(
     MaterialProperties material = pc.materialBuffer[m.inst.materialIndex];
     uint alphaImageIndex = material.textureImageIndices.x >= 0 ? uint(material.textureImageIndices.x) : 0xFFFFFFFF;
     uint alphaSamplerIndex = material.textureSamplerIndices.x >= 0 ? uint(material.textureSamplerIndices.x) : 0;
-    float4x4 identity = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
-
     int vertexDelta = pc.deformTable[m.inst.deformIndex].vertexDelta;
     for (uint i = gtid.x; i < m.meshlet.meshletVertexCount; i += MESH_SHADER_DISPATCH_X) {
         uint vertexIndex;
         DeformedVertex deformedVertex = LoadDeformed(pc, m, vertexDelta, i, vertexIndex);
         VertexAttribute attr = DeformedAttribute(pc.vertexAttrBuffer[vertexIndex], deformedVertex);
-        float3 worldPos = DeformedPosition(deformedVertex);
+        float3 worldPos = mul(m.model.modelMatrix, float4(DeformedPosition(deformedVertex), 1.0)).xyz;
         float clipDistance[4];
         vertices[i].position = ViewToAtlasClip(m.view, worldPos, clipDistance);
         vertices[i].clipDistance = clipDistance;
-        vertices[i].uv = MaterialBaseUV(material, DecodeUV(attr), identity, worldPos, DecodeNormal(attr)) * material.colorUvTransform.xy + material.colorUvTransform.zw;
+        vertices[i].uv = MaterialBaseUV(material, DecodeUV(attr), m.model.modelMatrix, worldPos, DecodeNormal(attr)) * material.colorUvTransform.xy + material.colorUvTransform.zw;
         vertices[i].alphaScale = material.colorFactor.a * DecodeColor(attr).a;
         vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
         vertices[i].alphaCutoff = material.alphaProperties.x;

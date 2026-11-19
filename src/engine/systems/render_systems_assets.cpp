@@ -27,6 +27,7 @@
 #include "engine/components/render/reflection_probe_component.h"
 #include "engine/components/render/static_mesh_component.h"
 #include "engine/components/render/static_mesh_primitive_component.h"
+#include "engine/components/render/skinned_mesh_component.h"
 #include "engine/components/render/text_component.h"
 #include "engine/components/core_components.h"
 #include "engine/components/physics/physics_body_desc.h"
@@ -65,6 +66,8 @@ void ConnectRenderObservers(Engine::Registry& registry)
 
     registry.ConnectConstruct<Component::StaticMeshPrimitiveComponent, &Component::StaticMeshPrimitiveComponent::OnConstruct>();
     registry.ConnectDestroy<Component::StaticMeshPrimitiveComponent, &Component::StaticMeshPrimitiveComponent::OnDestroy>();
+
+    registry.ConnectDestroy<Component::SkinnedMeshRuntime, &Component::SkinnedMeshRuntime::OnDestroy>();
 
     registry.ConnectConstruct<Component::ProceduralMeshComponent, &Component::ProceduralMeshComponent::OnConstruct>();
     registry.ConnectDestroy<Component::ProceduralMeshComponent, &Component::ProceduralMeshComponent::OnDestroy>();
@@ -119,6 +122,8 @@ void DisconnectRenderObservers(Engine::Registry& registry)
 
     registry.DisconnectConstruct<Component::StaticMeshPrimitiveComponent, &Component::StaticMeshPrimitiveComponent::OnConstruct>();
     registry.DisconnectDestroy<Component::StaticMeshPrimitiveComponent, &Component::StaticMeshPrimitiveComponent::OnDestroy>();
+
+    registry.DisconnectDestroy<Component::SkinnedMeshRuntime, &Component::SkinnedMeshRuntime::OnDestroy>();
 
     registry.DisconnectConstruct<Component::ProceduralMeshComponent, &Component::ProceduralMeshComponent::OnConstruct>();
     registry.DisconnectDestroy<Component::ProceduralMeshComponent, &Component::ProceduralMeshComponent::OnDestroy>();
@@ -787,7 +792,7 @@ static void ApplyStaticMeshResolve(Engine::EngineContext* ctx, Engine::EngineSta
                 }
             }
 
-            store.FillEntry(writeIndex, materialManager, &registry.ServiceMut<Engine::TriLightStore>(), model, primitive, {
+            store.FillEntry(writeIndex, materialManager, &registry.ServiceMut<Engine::TriLightStore>(), model->name.c_str(), primitive, {
                                 .material = matID,
                                 .modelSlot = nodeModelSlot,
                                 .materialSlot = primitive.materialIndex,
@@ -920,7 +925,7 @@ static void ApplyStaticMeshPrimitiveResolve(Engine::EngineContext* ctx, Engine::
         return;
     }
 
-    store.FillEntry(range.offset, materialManager, &registry.ServiceMut<Engine::TriLightStore>(), model, *targetPrim, {
+    store.FillEntry(range.offset, materialManager, &registry.ServiceMut<Engine::TriLightStore>(), model->name.c_str(), *targetPrim, {
                         .material = matID,
                         .modelSlot = modelRange.offset,
                         .materialSlot = targetPrim->materialIndex,
@@ -1039,7 +1044,7 @@ static void FillModuleMeshRange(Engine::EngineContext* ctx, Engine::EngineState*
                 matID = slotMat;
             }
         }
-        store.FillEntry(writeIndex, &registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), model, primitive, {
+        store.FillEntry(writeIndex, &registry.ServiceMut<Engine::MaterialManager>(), &registry.ServiceMut<Engine::TriLightStore>(), model->name.c_str(), primitive, {
                             .material = matID,
                             .modelSlot = modelRange.offset,
                             .materialSlot = primitive.materialIndex,

@@ -2314,6 +2314,7 @@ SHADER_PUBLIC struct DeformVerticesPushConstant
     SHADER_PUBLIC SHADER_PTR(VertexPosition) vertexPosBuffer;
     SHADER_PUBLIC SHADER_PTR(VertexAttribute) vertexAttrBuffer;
     SHADER_PUBLIC SHADER_PTR(DeformedVertex) outVertices;
+    SHADER_PUBLIC SHADER_PTR(uint) skinBuffer;
 };
 
 SHADER_PUBLIC struct TLASInstancePushConstant
