@@ -116,6 +116,19 @@ public:
 
     [[nodiscard]] const FrameStats& GetFrameStats() const { return frameStats_; }
 
+    /** The slots the last render frame's jobs deformed. */
+    [[nodiscard]] Core::Span<const uint32_t> LastJobSlots() const { return {lastJobSlots_.Data(), lastJobSlots_.Size()}; }
+
+    struct SlotSummary
+    {
+        uint32_t deformer;
+        uint32_t lod;
+        uint32_t pickedLod;
+        uint32_t versions;
+    };
+
+    [[nodiscard]] SlotSummary GetSlotSummary(uint32_t slot) const { return {infos_[slot].deformer, rows_[slot].lod, infos_[slot].pickedLod, infos_[slot].versions}; }
+
 private:
     static constexpr uint32_t INVALID_JOB = ~0u;
 
@@ -194,6 +207,7 @@ private:
     Core::Vector<DeformBlasBuild> blasBuilds_{};
     Core::Vector<uint32_t> jobSlots_{};
     Core::Vector<uint32_t> movedLastFrame_{};
+    Core::Vector<uint32_t> lastJobSlots_{};
     FrameStats frameStats_{};
     bool bPoseOverflowLogged_{false};
     bool bHasCamera_{false};

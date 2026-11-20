@@ -127,10 +127,15 @@ Engine::ComponentEditorResult AnimatorComponent::DrawEditor(Engine::EngineContex
     float speed = component.speed;
     if (ImGui::DragFloat("Speed", &speed, 0.01f)) { edit.PreviewSet(&AnimatorComponent::speed, speed); }
     if (ImGui::IsItemDeactivatedAfterEdit()) { edit.Commit<AnimatorComponent>(); }
+    float startTime = component.startTime;
+    if (ImGui::DragFloat("Start Time", &startTime, 0.01f)) { edit.PreviewSet(&AnimatorComponent::startTime, startTime); }
+    if (ImGui::IsItemDeactivatedAfterEdit()) { edit.Commit<AnimatorComponent>(); }
     bool bLoop = component.bLoop;
     if (ImGui::Checkbox("Loop", &bLoop)) { edit.Set(&AnimatorComponent::bLoop, bLoop); }
     bool bPlayOnStart = component.bPlayOnStart;
     if (ImGui::Checkbox("Play On Start", &bPlayOnStart)) { edit.Set(&AnimatorComponent::bPlayOnStart, bPlayOnStart); }
+    bool bPaused = component.bPaused;
+    if (ImGui::Checkbox("Paused", &bPaused)) { edit.Set(&AnimatorComponent::bPaused, bPaused); }
     return {.bRequestRemoval = bRemove};
 }
 

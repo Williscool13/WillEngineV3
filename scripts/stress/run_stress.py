@@ -17,6 +17,7 @@ import os
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -42,16 +43,20 @@ STRESSES = {
     "smoke": {"host": "engine", "needs": "device", "budget": 0},
     "load_churn": {"host": "engine", "needs": "device", "budget": 120},
     "scene_churn": {"host": "engine", "needs": "render", "budget": 480},
+    "skin_churn": {"host": "engine", "needs": "device", "budget": 60},
 }
 
 PRESETS = {
     "quick": ["layers", "unit", "handle_allocator", "slot_pool", "id_map", "asset_pool", "parallel_for", "smoke"],
-    "soak": ["layers", "unit", "handle_allocator:60s", "slot_pool:60s", "id_map:60s", "asset_pool:60s", "parallel_for:60s", "smoke", "load_churn:10m", "scene_churn:30m"],
+    "soak": ["layers", "unit", "handle_allocator:60s", "slot_pool:60s", "id_map:60s", "asset_pool:60s", "parallel_for:60s", "smoke", "load_churn:10m", "skin_churn:5m", "scene_churn:30m"],
 }
 
 SMOKE_SCENES = ["sponza_light_swarm", "lighting_lab", "ballance"]
 CHURN_SCENES = ["ballance", "ballance_test_course", "prism_run", "demo_gallery", "sponza_light_swarm", "emissive_stress_groups",
                 "bistro_daytime_area_lights", "lighting_lab", "military_sandbox", "level0", "study_brutalism"]
+
+SKIN_CHURN_SCENE = "lighting_lab"
+SKINNED_MODELS = [("3a042503c365607f", ["Survey", "Walk", "Run", ""]), ("531d8dc3182e90bc", [""]), ("79eb8d5ae81745ba", [""]), ("4329ed0878deb5e1", [""])]
 
 COUNTERS = {
     "access_check": re.compile(r"\[AccessCheck\]"),
@@ -335,7 +340,77 @@ def scene_churn(engine, budget, rng, note):
     return {"loads": loads}
 
 
-ENGINE_STRESSES = {"smoke": smoke, "load_churn": scene_churn, "scene_churn": scene_churn}
+def tool_json(engine, tool, args=None):
+    reply = json.loads(engine.call(tool, args, timeout=10))
+    return json.loads(reply["result"]["content"][0]["text"])
+
+
+def store_counts(engine):
+    return tool_json(engine, "get_engine_status").get("stores", {})
+
+
+def resident_skinned(engine):
+    return [a["name"] for a in tool_json(engine, "query_assets", {"type": "skinned_model", "limit": 500})["assets"] if a["resident"]]
+
+
+def wait_released(engine, baseline, seconds=15):
+    """Store usage back to the scene's own after every spawned skinned entity is gone, and no skinned model still resident."""
+    deadline = time.time() + seconds
+    while True:
+        counts, resident = store_counts(engine), resident_skinned(engine)
+        leaked = {k: (baseline[k], v) for k, v in counts.items() if k != "deformJobs" and k in baseline and v != baseline[k]}
+        if not leaked and not resident:
+            return
+        if time.time() > deadline:
+            raise StressFailure(f"skinned entities leaked: stores (before, after) {leaked}, still resident {resident}")
+        time.sleep(0.3)
+
+
+def spawn_skinned(engine, rng, count):
+    for _ in range(count):
+        model, clips = rng.choice(SKINNED_MODELS)
+        reply = engine.call("spawn_entity", {"model": model, "x": rng.uniform(-6, 6), "y": rng.uniform(0, 3), "z": rng.uniform(-6, 6)})
+        stable_id = re.search(r'stableId[^0-9a-f]+([0-9a-f]{16})', reply)[1]
+        if rng.random() < 0.8:
+            fields = [f"clip|{rng.choice(clips)}", f"speed|{struct.unpack('<I', struct.pack('<f', rng.choice([1.0, 2.5, -1.0, 0.0])))[0]:#010x}",
+                      f"bLoop|{int(rng.random() < 0.7)}", f"bPaused|{int(rng.random() < 0.15)}"]
+            engine.call("set_component", {"stableId": stable_id, "component": "AnimatorComponent", "fields": fields})
+
+
+def skin_churn(engine, budget, rng, note):
+    """Skinned entities spawned in edit, Simulate and Play, torn down by Stop or a scene reload; every teardown must return the stores to the scene's own usage."""
+    engine.call("load_scene", {"name": SKIN_CHURN_SCENE, "discardChanges": True})
+    time.sleep(0.5)
+    engine.wait_settled(90)
+    baseline = store_counts(engine)
+    if "deformSlotsUsed" not in baseline:
+        raise StressFailure("get_engine_status has no stores block; the editor build predates it")
+    wait_released(engine, baseline)
+    deadline = time.time() + max(budget, 10)
+    rounds = 0
+    while time.time() < deadline:
+        roll = rng.randrange(100)
+        if roll < 40:
+            mode = rng.choice(["simulate", "play"])
+            engine.call("set_run_mode", {"mode": mode})
+            spawn_skinned(engine, rng, rng.randint(1, 12))
+            time.sleep(rng.random() * 2)
+            engine.call("set_run_mode", {"mode": "edit"})
+            note(f"{mode} spawn, stop")
+        else:
+            spawn_skinned(engine, rng, rng.randint(1, 12))
+            if roll < 70:
+                time.sleep(rng.random() * 1.5)
+            engine.call("load_scene", {"name": SKIN_CHURN_SCENE, "discardChanges": True})
+            note(f"edit spawn, reload after {'settle' if roll < 70 else 'no wait'}")
+        time.sleep(0.5)
+        engine.wait_settled(60)
+        wait_released(engine, baseline)
+        rounds += 1
+    return {"rounds": rounds}
+
+
+ENGINE_STRESSES = {"smoke": smoke, "load_churn": scene_churn, "scene_churn": scene_churn, "skin_churn": skin_churn}
 
 
 def parse_entry(text):

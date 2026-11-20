@@ -260,7 +260,7 @@ static uint32_t TickAnimator(EngineState* state, SystemRegistry& registry, entt:
     if (!animator || !IsRunning(state) || skin.clips.Size() == 0) { return ~0u; }
     if (!registry.Has<Component::AnimatorRuntime>(entity)) {
         if (!animator->bPlayOnStart) { return ~0u; }
-        registry.Add<Component::AnimatorRuntime>(entity, Component::AnimatorRuntime{});
+        registry.Add<Component::AnimatorRuntime>(entity, Component::AnimatorRuntime{.time = animator->startTime});
     }
     uint32_t clip = FindClip(skin, animator->clip);
     if (clip == ~0u) {
@@ -271,7 +271,7 @@ static uint32_t TickAnimator(EngineState* state, SystemRegistry& registry, entt:
 
     auto& anim = registry.GetMut<Component::AnimatorRuntime>(entity);
     const float duration = skin.clips[clip].duration;
-    if (!anim.bFinished) {
+    if (!anim.bFinished && !animator->bPaused) {
         const auto* timeScale = registry.TryGet<Component::TimeScaleRuntime>(entity);
         anim.time += state->timeFrame->deltaTime * animator->speed * (timeScale ? timeScale->scale : 1.0f);
         if (animator->bLoop && duration > 0.0f) {

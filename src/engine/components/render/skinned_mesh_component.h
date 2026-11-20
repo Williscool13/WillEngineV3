@@ -55,14 +55,18 @@ struct AnimatorComponent
 
     Core::InlineString<64> clip{};
     float speed{1.0f};
+    float startTime{0.0f};
     bool bLoop{true};
     bool bPlayOnStart{true};
+    bool bPaused{false};
 
     WILL_REFLECT(AnimatorComponent,
         WILL_FIELD(clip),
         WILL_FIELD(speed, .speed = 0.01f),
+        WILL_FIELD(startTime, .speed = 0.01f),
         WILL_FIELD(bLoop),
-        WILL_FIELD(bPlayOnStart))
+        WILL_FIELD(bPlayOnStart),
+        WILL_FIELD(bPaused))
 
     static bool CanAdd(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity);
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);

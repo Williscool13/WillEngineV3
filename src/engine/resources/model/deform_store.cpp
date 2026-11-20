@@ -23,6 +23,7 @@ void DeformStore::Init(uint32_t slotCapacity, uint32_t vertexCapacity, Core::Tls
     blasBuilds_ = Core::Vector<DeformBlasBuild>(alloc, tag);
     jobSlots_ = Core::Vector<uint32_t>(alloc, tag);
     movedLastFrame_ = Core::Vector<uint32_t>(alloc, tag);
+    lastJobSlots_ = Core::Vector<uint32_t>(alloc, tag);
 }
 
 static constexpr float LOD_HYSTERESIS = 1.25f;
@@ -333,7 +334,9 @@ void DeformStore::ClearJobs()
     frameStats_.jobs = static_cast<uint32_t>(jobs_.Size());
     frameStats_.poseJoints = static_cast<uint32_t>(poses_.Size());
     movedLastFrame_.Clear();
+    lastJobSlots_.Clear();
     for (const uint32_t slot : jobSlots_) {
+        lastJobSlots_.PushBack(slot);
         if (infos_[slot].job == INVALID_JOB) { continue; }
         infos_[slot].job = INVALID_JOB;
         movedLastFrame_.PushBack(slot);

@@ -19,6 +19,9 @@
 #include "engine/components/core_components.h"
 #include "engine/components/render_components.h"
 #include "engine/editor/editor_systems.h"
+#include "engine/components/common/stable_id_component.h"
+#include "engine/components/physics/rope_component.h"
+#include "engine/components/render/skinned_mesh_component.h"
 #include "render/shaders/restir_interop.h"
 #include "render/shaders/world_grid_interop.h"
 #include "engine/include/engine_context.h"
@@ -643,6 +646,59 @@ static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
     return ToolResult::Complete;
 }
 
+static ToolResult GetDeformJobs(EngineContext* ctx, EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/get_deform_jobs"};
+    const DeformStore& store = registry.Service<DeformStore>();
+    if (!store.IsInitialized()) {
+        call.SetError("Deform store is not initialized");
+        return ToolResult::Error;
+    }
+
+    const Core::Span<const uint32_t> slots = store.LastJobSlots();
+    const auto ownerOf = [&registry](uint32_t slot, const char*& kind) -> entt::entity {
+        for (const auto [entity, run] : registry.View<Component::SkinnedMeshRuntime>().each()) {
+            for (const uint32_t owned : run.deformSlots) {
+                if (owned == slot) {
+                    kind = "skin";
+                    return entity;
+                }
+            }
+        }
+        for (const auto [entity, run] : registry.View<Component::RopeRuntime>().each()) {
+            for (const uint32_t owned : run.deformSlots) {
+                if (owned == slot) {
+                    kind = "rope";
+                    return entity;
+                }
+            }
+        }
+        return entt::null;
+    };
+
+    call.SetInt("jobs", static_cast<int64_t>(slots.Size()));
+    call.BeginArray("slots");
+    for (const uint32_t slot : slots) {
+        const DeformStore::SlotSummary summary = store.GetSlotSummary(slot);
+        const char* kind = "unowned";
+        const entt::entity entity = ownerOf(slot, kind);
+        call.PushObject();
+        call.SetInt("slot", slot);
+        call.SetString("owner", kind);
+        call.SetString("deformer", summary.deformer == DEFORMER_SKIN ? "skin" : "rope");
+        call.SetInt("lod", summary.lod);
+        call.SetInt("pickedLod", summary.pickedLod);
+        call.SetInt("versions", summary.versions);
+        const auto* stable = entity != entt::null ? registry.TryGet<Component::StableIdComponent>(entity) : nullptr;
+        const auto* name = entity != entt::null ? registry.TryGet<Component::NameComponent>(entity) : nullptr;
+        if (stable) { call.SetString("stableId", HexId(stable->id.id).c_str()); } else { call.SetNull("stableId"); }
+        call.SetString("name", name ? name->name.c_str() : "");
+        call.End();
+    }
+    call.End();
+    return ToolResult::Complete;
+}
+
 static ToolResult SaveSceneTool(EngineContext* ctx, EngineState* state, Call& call)
 {
     if (IsRunning(state)) {
@@ -932,6 +988,19 @@ static ToolResult GetEngineStatus(EngineContext* ctx, EngineState* state, Call& 
     call.SetInt("dynamicAwake", bodies.dynamicAwake);
     call.SetInt("dynamicAsleep", bodies.dynamic - bodies.dynamicAwake);
     call.End();
+    call.BeginObject("stores");
+    const InstanceStore& instanceStore = registry.Service<InstanceStore>();
+    const ModelStore& modelStore = registry.Service<ModelStore>();
+    const DeformStore& deformStore = registry.Service<DeformStore>();
+    if (instanceStore.IsInitialized()) { call.SetInt("instancesUsed", instanceStore.GetStats().used); }
+    if (modelStore.IsInitialized()) { call.SetInt("modelsUsed", modelStore.GetStats().used); }
+    if (deformStore.IsInitialized()) {
+        call.SetInt("deformSlotsUsed", deformStore.GetStats().used);
+        call.SetInt("deformVerticesUsed", deformStore.GetVertexStats().used);
+        call.SetInt("deformPendingFrees", deformStore.GetPendingFreeCount());
+        call.SetInt("deformJobs", deformStore.GetFrameStats().jobs);
+    }
+    call.End();
     call.SetBool("playtestActive", state->playtest.bActive || !state->playtest.pendingPath.IsEmpty());
     call.SetString("playtestOutputDir", state->playtest.outputDir.c_str());
     return ToolResult::Complete;
@@ -1115,7 +1184,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "get_engine_status"_sid,
         .name = "get_engine_status",
-        .description = "Readiness of the running scene: settled (no loads in flight for 30 frames), loading entity count, pending asset work, pipelines registered and loaded, current scene, input context, physics body counts (awake and asleep by motion type). Poll this after any mutation before trusting a screenshot or query.",
+        .description = "Readiness of the running scene: settled (no loads in flight for 30 frames), loading entity count, pending asset work, pipelines registered and loaded, current scene, input context, physics body counts (awake and asleep by motion type), GPU store usage (instances, model rows, deform slots and vertices, pending deform frees, last frame's deform jobs). Poll this after any mutation before trusting a screenshot or query.",
         .inputSchemaJson = nullptr,
         .invoke = &GetEngineStatus,
         .origin = Origin::Engine,
@@ -1202,6 +1271,16 @@ void RegisterEngineTools(EngineState* state)
             "name":{"type":"string","description":"Scene name (the file stem) or its 16 hex digit id"},
             "discardChanges":{"type":"boolean","default":false,"description":"Proceed even if a loaded scene has unsaved edits, dropping them"}}})",
         .invoke = &LoadScene,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "get_deform_jobs"_sid,
+        .name = "get_deform_jobs",
+        .description = "The deform slots the last render frame re-deformed, each with its owning entity (skinned mesh or rope), deformer, drawn and picked LOD and vertex versions. Answers what is still deforming when nothing should be.",
+        .inputSchemaJson = nullptr,
+        .invoke = &GetDeformJobs,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
