@@ -953,7 +953,7 @@ void RenderGraph::AssignPhysicalResources(uint64_t currentFrame)
             }
 
             if (phys.stencilOnlyView != VK_NULL_HANDLE) {
-                phys.stencilOnlyDescriptorHandle = transientStorageUIntHandleAllocator.Add();
+                phys.stencilOnlyDescriptorHandle = transientSampledUIntHandleAllocator.Add();
                 ENGINE_ASSERT(Renderer, phys.stencilOnlyDescriptorHandle.IsValid(), "Stencil-only descriptor handle pool exhausted");
                 resourceManager->bindlessRDGTransientDescriptorBuffer.WriteSampledUIntDescriptor(
                     phys.stencilOnlyDescriptorHandle.index,
@@ -3372,7 +3372,7 @@ void RenderGraph::DestroyPhysicalResource(PhysicalResource& resource)
             resource.stencilOnlyView = VK_NULL_HANDLE;
         }
         if (resource.stencilOnlyDescriptorHandle.IsValid()) {
-            transientStorageUIntHandleAllocator.Remove(resource.stencilOnlyDescriptorHandle);
+            transientSampledUIntHandleAllocator.Remove(resource.stencilOnlyDescriptorHandle);
             resource.stencilOnlyDescriptorHandle = {};
         }
 
