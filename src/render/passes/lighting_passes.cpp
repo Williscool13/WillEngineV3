@@ -16,6 +16,7 @@
 #include "render/render-graph/render_pass.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_config.h"
+#include "render/vulkan/vk_utils.h"
 
 namespace Render
 {
@@ -466,7 +467,13 @@ void SetupVisibilityLightingResolvePass(RenderGraph& graph,
                     .localShadowAtlasIndex = localShadowAtlas.IsValid() ? graph.GetSampledImageViewDescriptorIndex(localShadowAtlas) : ~0x0u,
                 };
                 vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+#ifdef WDEBUG
+                WriteGpuDispatchMarker(cmd, false, entry.index, shaderToUse.ToString());
+#endif
                 vkCmdDispatchIndirect(cmd, graph.GetBufferHandle(scene.lightingBucketingDispatches), entry.index * sizeof(BucketDispatchParameters) + offsetof(BucketDispatchParameters, xDispatch));
+#ifdef WDEBUG
+                WriteGpuDispatchMarker(cmd, true, entry.index, shaderToUse.ToString());
+#endif
             }
         });
 }

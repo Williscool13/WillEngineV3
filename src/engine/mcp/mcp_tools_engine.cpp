@@ -601,6 +601,32 @@ static ToolResult SelectEntities(EngineContext*, EngineState* state, Call& call)
     return ToolResult::Complete;
 }
 
+static ToolResult DeleteEntities(EngineContext* ctx, EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/delete_entities"};
+    Core::InlineVector<uint64_t, 64> missing;
+    state->editor.selectedFolders.Clear();
+    state->editor.selectedEntities.Clear();
+    const uint32_t count = call.GetArraySize("ids");
+    call.BeginArray("deleted");
+    for (uint32_t i = 0; i < count; ++i) {
+        uint64_t raw = 0;
+        const entt::entity entity = ParseHexId(call.GetArrayString("ids", i), raw) ? FindEntity(state, StringID(raw), registry) : entt::null;
+        if (entity == entt::null) {
+            if (!missing.IsFull()) { missing.PushBack(raw); }
+            continue;
+        }
+        state->editor.selectedEntities.PushBack(entity);
+        call.PushString(HexId(raw).c_str());
+    }
+    call.End();
+    call.BeginArray("missing");
+    for (const uint64_t raw : missing) { call.PushString(HexId(raw).c_str()); }
+    call.End();
+    DeleteSelectedEntities(ctx, state, registry);
+    return ToolResult::Complete;
+}
+
 static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
 {
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/load_scene"};
@@ -1259,6 +1285,17 @@ void RegisterEngineTools(EngineState* state)
             "focus":{"type":"boolean","default":false},
             "distance":{"type":"number","default":6,"description":"Metres from the selection's centre when focusing"}}})",
         .invoke = &SelectEntities,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "delete_entities"_sid,
+        .name = "delete_entities",
+        .description = "Deletes the entities whose stable ids are given, with all their descendants, as the editor's Delete key does; the selection is cleared and the scene marked modified. Returns the ids deleted and the ones not found.",
+        .inputSchemaJson = R"({"type":"object","required":["ids"],"properties":{
+            "ids":{"type":"array","items":{"type":"string"},"description":"16 hex digit stable ids, as find_entities returns"}}})",
+        .invoke = &DeleteEntities,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });

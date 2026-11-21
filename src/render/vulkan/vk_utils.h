@@ -15,7 +15,14 @@ void ReportDeviceFault();
 #ifdef WDEBUG
 void BeginGpuMarkerFrame();
 
+uint32_t CurrentGpuMarkerFrame();
+
+/** Called on the device-fault report after the GPU markers, from the thread that hit device lost. */
+void SetDeviceFaultDump(void (*dumpFn)(void*), void* user);
+
 void WriteGpuPassMarker(VkCommandBuffer cmd, bool bAsync, bool bEnd, uint32_t passIndex, const char* passName);
+
+void WriteGpuDispatchMarker(VkCommandBuffer cmd, bool bEnd, uint32_t dispatchIndex, const char* dispatchName);
 
 /** Records which mega buffer bytes a load touches until it finishes; loads overlapping in flight break, and syncval's copy/BLAS hazards are checked against these ranges. */
 void TrackGeometryLoadBegin(VkCommandBuffer transferCmd, VkCommandBuffer graphicsCmd, VkDeviceSize positionBegin, VkDeviceSize positionSize, VkDeviceSize indexBegin, VkDeviceSize indexSize, const char* model);

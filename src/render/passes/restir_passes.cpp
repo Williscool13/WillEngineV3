@@ -18,6 +18,7 @@
 #include "render/render-graph/render_pass.h"
 #include "render/vulkan/vk_helpers.h"
 #include "render/vulkan/vk_config.h"
+#include "render/vulkan/vk_utils.h"
 #include "render/shaders/restir_features_macros.h"
 
 namespace Render
@@ -700,7 +701,13 @@ void SetupReSTIRLightingResolvePass(RenderGraph& graph,
                     .tileCapacity = BucketTileCapacity(renderExtent.width, renderExtent.height),
                 };
                 vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+#ifdef WDEBUG
+                WriteGpuDispatchMarker(cmd, false, entry.index, shaderToUse.ToString());
+#endif
                 vkCmdDispatchIndirect(cmd, graph.GetBufferHandle(scene.lightingBucketingDispatches), entry.index * sizeof(BucketDispatchParameters) + offsetof(BucketDispatchParameters, xDispatch));
+#ifdef WDEBUG
+                WriteGpuDispatchMarker(cmd, true, entry.index, shaderToUse.ToString());
+#endif
             }
         });
 }

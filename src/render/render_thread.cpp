@@ -94,6 +94,9 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
 
     renderArena = Core::VirtualArena(memoryManager.Virtual(), 16ull * 1024 * 1024, Core::AllocTag::Render, "render");
     renderGraph = new(memoryManager.RenderAllocRaw(sizeof(RenderGraph))) RenderGraph(context, resourceManager, renderAlloc, renderArena.Get());
+#ifdef WDEBUG
+    SetDeviceFaultDump([](void* graph) { static_cast<RenderGraph*>(graph)->DumpTraceHistory(); }, renderGraph);
+#endif
     screenCapture = new(memoryManager.RenderAllocRaw(sizeof(RenderScreenCapture))) RenderScreenCapture(context, scheduler);
     shadowBakeReadback.context = context;
     deformBlas.Init(context, resourceManager, &renderAlloc);
@@ -120,6 +123,9 @@ RenderThread::~RenderThread()
     deformBlas.Destroy();
     nrdDenoiser->~NrdDenoiser();
     pipelineManager->~PipelineManager();
+#ifdef WDEBUG
+    SetDeviceFaultDump(nullptr, nullptr);
+#endif
     renderGraph->~RenderGraph();
     resourceManager->~ResourceManager();
     renderExtents->~RenderExtents();

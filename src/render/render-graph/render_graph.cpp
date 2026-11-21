@@ -1542,7 +1542,79 @@ void RenderGraph::Compile(uint64_t currentFrame)
     ValidateAsyncHazards(currentFrame);
 
     PrecomputeBarriers(currentFrame);
+
+#ifdef WDEBUG
+    if constexpr (RDG_TRACE_ALIASING) { RecordTraceFrame(currentFrame); }
+#endif
 }
+
+#ifdef WDEBUG
+void RenderGraph::RecordTraceFrame(uint64_t currentFrame)
+{
+    traceHead = (traceHead + 1) % RDG_TRACE_FRAMES;
+    TraceFrame& trace = traceHistory[traceHead];
+    trace.frame = currentFrame;
+    trace.markerFrame = 0;
+    trace.asyncWaveCount = asyncWaveCount;
+    trace.crossCutWaitStageMask = crossCutWaitStageMask;
+    trace.passCount = 0;
+    for (const RenderPass* pass : sortedPasses) {
+        if (trace.passCount >= RDG_MAX_PASSES) { break; }
+        trace.passes[trace.passCount++] = {pass->renderPassId, static_cast<uint16_t>(pass->waveIndex), pass->waveIndex < asyncWaveCount};
+    }
+    trace.resourceCount = 0;
+    auto add = [&](StringID name, uint32_t physicalIndex, uint32_t firstPass, uint32_t lastPass, bool bAsyncTouched, bool bImage) {
+        if (physicalIndex == UINT32_MAX || firstPass == UINT32_MAX || trace.resourceCount >= RDG_TRACE_MAX_RESOURCES) { return; }
+        const PhysicalResource& phys = physicalResources[physicalIndex];
+        const RenderPass* first = sortedPasses[firstPass];
+        const RenderPass* last = sortedPasses[lastPass];
+        trace.resources[trace.resourceCount++] = {
+            .name = name,
+            .firstPass = first->renderPassId,
+            .lastPass = last->renderPassId,
+            .handle = bImage ? reinterpret_cast<uint64_t>(phys.image) : reinterpret_cast<uint64_t>(phys.buffer),
+            .address = bImage ? 0 : phys.bufferAddress,
+            .lastGraphicsFrame = phys.lastGraphicsFrame,
+            .physicalIndex = physicalIndex,
+            .firstWave = static_cast<uint16_t>(first->waveIndex),
+            .lastWave = static_cast<uint16_t>(last->waveIndex),
+            .bAsync = bAsyncTouched,
+            .bImage = bImage,
+        };
+    };
+    for (const TextureResource& tex : textures) { add(tex.textureId, tex.physicalIndex, tex.firstPass, tex.lastPass, tex.bAsyncTouched, true); }
+    for (const BufferResource& buf : buffers) { add(buf.bufferId, buf.physicalIndex, buf.firstPass, buf.lastPass, buf.bAsyncTouched, false); }
+}
+
+void RenderGraph::DumpTraceHistory() const
+{
+    if constexpr (!RDG_TRACE_ALIASING) { return; }
+    LOG_ERROR(Renderer, "[RDG trace] last {} compiled frames, oldest first", RDG_TRACE_FRAMES);
+    for (uint32_t age = RDG_TRACE_FRAMES; age-- > 0;) {
+        const TraceFrame& trace = traceHistory[(traceHead + RDG_TRACE_FRAMES - age) % RDG_TRACE_FRAMES];
+        if (trace.frame == RDG_FRAME_NEVER) { continue; }
+        LOG_ERROR(Renderer, "[RDG trace] frame {} (gpu marker frame {}): {} passes, async waves [0, {}), cross-cut wait stages 0x{:x}, {} resources",
+                  trace.frame, trace.markerFrame, trace.passCount, trace.asyncWaveCount, trace.crossCutWaitStageMask, trace.resourceCount);
+        for (uint32_t i = 0; i < trace.passCount; ++i) {
+            const TracePass& pass = trace.passes[i];
+            LOG_ERROR(Renderer, "[RDG trace]   pass w{} {} '{}'", pass.wave, pass.bAsync ? "async" : "gfx", pass.name.ToString());
+        }
+        for (uint32_t i = 0; i < trace.resourceCount; ++i) {
+            const TraceResource& head = trace.resources[i];
+            bool bSeen = false;
+            for (uint32_t j = 0; j < i && !bSeen; ++j) { bSeen = trace.resources[j].bImage == head.bImage && trace.resources[j].physicalIndex == head.physicalIndex; }
+            if (bSeen) { continue; }
+            LOG_ERROR(Renderer, "[RDG trace]   {} phys {} 0x{:x} address 0x{:x} last graphics frame {}", head.bImage ? "image" : "buffer", head.physicalIndex, head.handle, head.address,
+                      head.lastGraphicsFrame == RDG_FRAME_NEVER ? -1 : static_cast<int64_t>(head.lastGraphicsFrame));
+            for (uint32_t j = i; j < trace.resourceCount; ++j) {
+                const TraceResource& r = trace.resources[j];
+                if (r.bImage != head.bImage || r.physicalIndex != head.physicalIndex) { continue; }
+                LOG_ERROR(Renderer, "[RDG trace]     '{}' {} w{}-{} '{}'..'{}'", r.name.ToString(), r.bAsync ? "async-touched" : "gfx", r.firstWave, r.lastWave, r.firstPass.ToString(), r.lastPass.ToString());
+            }
+        }
+    }
+}
+#endif
 
 void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer cmd)
 {
@@ -1557,6 +1629,7 @@ void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer cmd)
     gpuTimestampQuery.BeginFrame(cmd, currentFrameIndex);
 #ifdef WDEBUG
     BeginGpuMarkerFrame();
+    if constexpr (RDG_TRACE_ALIASING) { traceHistory[traceHead].markerFrame = CurrentGpuMarkerFrame(); }
 #endif
 
     auto GetPhysical = [this](uint32_t texIndex) -> PhysicalResource& {

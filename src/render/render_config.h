@@ -19,6 +19,11 @@ inline constexpr int32_t RDG_PHYSICAL_RESOURCE_UNUSED_THRESHOLD = 1024; // in ti
 inline constexpr int32_t RDG_MAX_TEXTURES = 2048;
 inline constexpr int32_t RDG_MAX_BUFFERS = 2048;
 
+/** WDEBUG: record every frame which logical resources each physical holds, by queue, wave and pass, and dump the last RDG_TRACE_FRAMES on device lost. */
+inline constexpr bool RDG_TRACE_ALIASING = true;
+inline constexpr uint32_t RDG_TRACE_FRAMES = 8;
+inline constexpr uint32_t RDG_TRACE_MAX_RESOURCES = 1024;
+
 inline constexpr int32_t RDG_MAX_SAMPLED_TEXTURES = 512;
 inline constexpr int32_t RDG_MAX_SAMPLED_FLOAT2 = 256;
 inline constexpr int32_t RDG_MAX_SAMPLED_FLOAT = 256;

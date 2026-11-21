@@ -27,6 +27,7 @@ namespace Render
 DeviceInfo VulkanContext::deviceInfo{};
 bool VulkanContext::bForceNoREBAR{false};
 bool VulkanContext::bEnableSyncValidation{false};
+bool VulkanContext::bEnableGpuMarkers{false};
 
 static VkDevice gFaultReportDevice{VK_NULL_HANDLE};
 
@@ -77,10 +78,27 @@ static VmaAllocation gGpuMarkerAllocation{VK_NULL_HANDLE};
 static volatile uint32_t* gGpuMarkerValues{nullptr};
 static uint32_t gGpuMarkerFrame{0};
 static Core::Array<Core::Array<const char*, GPU_MARKER_MAX_PASSES>, GPU_MARKER_FRAME_HISTORY> gGpuMarkerPassNames;
+static constexpr uint32_t GPU_MARKER_MAX_DISPATCHES = 64;
+static constexpr uint32_t GPU_MARKER_DISPATCH_SLOT = 4;
+static Core::Array<Core::Array<const char*, GPU_MARKER_MAX_DISPATCHES>, GPU_MARKER_FRAME_HISTORY> gGpuMarkerDispatchNames;
+
+static void (*gDeviceFaultDumpFn)(void*){nullptr};
+static void* gDeviceFaultDumpUser{nullptr};
 
 void BeginGpuMarkerFrame()
 {
     gGpuMarkerFrame = (gGpuMarkerFrame + 1) & 0xFFFF;
+}
+
+uint32_t CurrentGpuMarkerFrame()
+{
+    return gGpuMarkerFrame;
+}
+
+void SetDeviceFaultDump(void (*dumpFn)(void*), void* user)
+{
+    gDeviceFaultDumpFn = dumpFn;
+    gDeviceFaultDumpUser = user;
 }
 
 void WriteGpuPassMarker(VkCommandBuffer cmd, bool bAsync, bool bEnd, uint32_t passIndex, const char* passName)
@@ -90,6 +108,27 @@ void WriteGpuPassMarker(VkCommandBuffer cmd, bool bAsync, bool bEnd, uint32_t pa
     const VkPipelineStageFlagBits stage = bEnd ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
     const VkDeviceSize offset = ((bAsync ? 2u : 0u) + (bEnd ? 1u : 0u)) * sizeof(uint32_t);
     vkCmdWriteBufferMarkerAMD(cmd, stage, gGpuMarkerBuffer, offset, gGpuMarkerFrame << 16 | passIndex);
+}
+
+void WriteGpuDispatchMarker(VkCommandBuffer cmd, bool bEnd, uint32_t dispatchIndex, const char* dispatchName)
+{
+    if (gGpuMarkerBuffer == VK_NULL_HANDLE || dispatchIndex >= GPU_MARKER_MAX_DISPATCHES) { return; }
+    gGpuMarkerDispatchNames[gGpuMarkerFrame % GPU_MARKER_FRAME_HISTORY][dispatchIndex] = dispatchName;
+    const VkPipelineStageFlagBits stage = bEnd ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    const VkDeviceSize offset = (GPU_MARKER_DISPATCH_SLOT + (bEnd ? 1u : 0u)) * sizeof(uint32_t);
+    vkCmdWriteBufferMarkerAMD(cmd, stage, gGpuMarkerBuffer, offset, gGpuMarkerFrame << 16 | (dispatchIndex + 1u));
+}
+
+static void LogGpuDispatchMarker(const char* label, uint32_t value)
+{
+    if (value == 0) {
+        LOG_ERROR(Engine, "Device fault dispatch {}: none written", label);
+        return;
+    }
+    const uint32_t frame = value >> 16;
+    const uint32_t dispatchIndex = (value & 0xFFFF) - 1u;
+    const char* name = dispatchIndex < GPU_MARKER_MAX_DISPATCHES ? gGpuMarkerDispatchNames[frame % GPU_MARKER_FRAME_HISTORY][dispatchIndex] : nullptr;
+    LOG_ERROR(Engine, "Device fault dispatch {}: frame {} dispatch {} '{}'", label, frame, dispatchIndex, name ? name : "?");
 }
 
 static void LogGpuMarker(const char* label, uint32_t value)
@@ -114,6 +153,8 @@ static void ReportGpuMarkers()
     LogGpuMarker("graphics finished", gGpuMarkerValues[1]);
     LogGpuMarker("async started", gGpuMarkerValues[2]);
     LogGpuMarker("async finished", gGpuMarkerValues[3]);
+    LogGpuDispatchMarker("started", gGpuMarkerValues[GPU_MARKER_DISPATCH_SLOT]);
+    LogGpuDispatchMarker("finished", gGpuMarkerValues[GPU_MARKER_DISPATCH_SLOT + 1]);
 
     const uint32_t started = gGpuMarkerValues[0];
     const uint32_t finished = gGpuMarkerValues[1];
@@ -212,6 +253,7 @@ void ReportDeviceFault()
         }
 #ifdef WDEBUG
         ReportGpuMarkers();
+        if (gDeviceFaultDumpFn != nullptr) { gDeviceFaultDumpFn(gDeviceFaultDumpUser); }
 #endif
     });
 }
@@ -921,7 +963,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             if (strcmp(addressBindingExts[i].extensionName, VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME) == 0) {
                 bAddressBindingEnabled = addressBindingMessenger != VK_NULL_HANDLE;
             }
-            if (strcmp(addressBindingExts[i].extensionName, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) == 0) {
+            if (bEnableGpuMarkers && strcmp(addressBindingExts[i].extensionName, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) == 0) {
                 bGpuMarkersEnabled = true;
             }
         }
@@ -1059,7 +1101,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
 #ifdef WDEBUG
     if (bGpuMarkersEnabled) {
         VkBufferCreateInfo markerBufferInfo{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        markerBufferInfo.size = 4 * sizeof(uint32_t);
+        markerBufferInfo.size = (GPU_MARKER_DISPATCH_SLOT + 2) * sizeof(uint32_t);
         markerBufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         const VkBufferCreateInfo sharedMarkerBufferInfo = ApplyBufferSharing(markerBufferInfo);
         VmaAllocationCreateInfo markerAllocInfo{};

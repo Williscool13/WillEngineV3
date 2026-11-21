@@ -469,6 +469,51 @@ private:
 
     static void AppendUsageChain(PhysicalResource& phys, StringID resourceId, bool bCanAlias, bool debugLogging);
 
+#ifdef WDEBUG
+public:
+    void DumpTraceHistory() const;
+
+private:
+    struct TraceResource
+    {
+        StringID name;
+        StringID firstPass;
+        StringID lastPass;
+        uint64_t handle{0};
+        uint64_t address{0};
+        uint64_t lastGraphicsFrame{RDG_FRAME_NEVER};
+        uint32_t physicalIndex{0};
+        uint16_t firstWave{0};
+        uint16_t lastWave{0};
+        bool bAsync{false};
+        bool bImage{false};
+    };
+
+    struct TracePass
+    {
+        StringID name;
+        uint16_t wave{0};
+        bool bAsync{false};
+    };
+
+    struct TraceFrame
+    {
+        uint64_t frame{RDG_FRAME_NEVER};
+        uint32_t markerFrame{0};
+        uint32_t asyncWaveCount{0};
+        VkPipelineStageFlags2 crossCutWaitStageMask{0};
+        uint32_t passCount{0};
+        uint32_t resourceCount{0};
+        Core::Array<TracePass, RDG_MAX_PASSES> passes{};
+        Core::Array<TraceResource, RDG_TRACE_MAX_RESOURCES> resources{};
+    };
+
+    void RecordTraceFrame(uint64_t currentFrame);
+
+    Core::Array<TraceFrame, RDG_TRACE_FRAMES> traceHistory{};
+    uint32_t traceHead{0};
+#endif
+
     friend class RenderPass;
     friend class RenderGraphInspector;
 };

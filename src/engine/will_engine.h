@@ -89,6 +89,7 @@ namespace Engine
 {
 inline constexpr Args::ArgDesc ARG_NO_REBAR = Args::BoolArg("no-rebar", "report no resizable BAR, forcing per frame data through the staged upload path");
 inline constexpr Args::ArgDesc ARG_SYNCVAL = Args::BoolArg("syncval", "run synchronization validation in validation builds");
+inline constexpr Args::ArgDesc ARG_GPU_MARKERS = Args::BoolArg("gpu-markers", "write AMD buffer markers per pass and per lighting dispatch, logged on device lost (WDEBUG builds)");
 inline constexpr Args::ArgDesc ARG_UNATTENDED = Args::BoolArg("unattended", "open on a secondary monitor without taking focus, as --play does");
 inline constexpr Args::ArgDesc ARG_HEADLESS = Args::BoolArg("headless", "no game window and no rendering: the render graph never runs and nothing presents; pipelines and asset loads still use the real device. Screenshots and pixel picks are refused");
 inline constexpr Args::ArgDesc ARG_LOG_LEVEL = Args::StringArg("log-level", "", "runtime log level for every category from boot: trace, debug, info, warn, error, critical or off; `w.log_level` changes it live");
