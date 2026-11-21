@@ -98,8 +98,17 @@ static void UpdateTurrets(Engine::EngineState* state, Engine::SystemRegistry& re
         direction = glm::clamp(direction, -1.0f, 1.0f);
         const auto* current = direction != 0.0f ? registry.TryGet<Component::TransformComponent>(turretEntity) : nullptr;
         if (!current) { continue; }
+        Component::TurretRuntime* existing = registry.TryGetMut<Component::TurretRuntime>(turretEntity);
+        Component::TurretRuntime added{};
+        Component::TurretRuntime& run = existing ? *existing : added;
+        float yaw = run.yawDegrees + turret.yawSpeedDegrees * direction * dt;
+        if (turret.bLimitYaw) { yaw = glm::clamp(yaw, turret.minYawDegrees, turret.maxYawDegrees); }
+        const float step = yaw - run.yawDegrees;
+        run.yawDegrees = yaw;
+        if (!existing) { registry.Set<Component::TurretRuntime>(turretEntity, added); }
+        if (step == 0.0f) { continue; }
         Component::TransformComponent transform = *current;
-        transform.rotation = glm::angleAxis(glm::radians(turret.yawSpeedDegrees * direction * dt), Vec3(0.0f, 1.0f, 0.0f)) * transform.rotation;
+        transform.rotation = glm::angleAxis(glm::radians(step), Vec3(0.0f, 1.0f, 0.0f)) * transform.rotation;
         SetMoved(registry, turretEntity, transform);
     }
 }
@@ -173,7 +182,7 @@ static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state,
                     if (bFire) { run.timer = 0.0f; }
                     break;
                 case Component::PistonTrigger::Touch:
-                    bFire = Touched(state, head, toWorld, face, piston.bTouchSides, ball);
+                    bFire = Touched(state, head, toWorld, face, piston.bTouchSides, ball) || (bBall && OverFace(local, face, ball.radius + piston.touchReach));
                     break;
                 case Component::PistonTrigger::Timer:
                     run.timer -= dt;
@@ -297,6 +306,110 @@ static void UpdateCannon(Engine::EngineState* state, Engine::SystemRegistry& reg
     }
     Pitch(registry, entity, run.tilt - previous);
 }
+
+#ifdef WDEBUG
+static constexpr float PATH_GRAVITY = -9.81f;
+static constexpr float PATH_STEP = 0.04f;
+static constexpr float PATH_MAX_TIME = 8.0f;
+static constexpr float PATH_MAX_DROP = 40.0f;
+static constexpr float SWEEP_RADIUS = 2.5f;
+static constexpr int32_t SWEEP_SEGMENTS = 24;
+static constexpr Vec4 PATH_COLOR{1.0f, 0.55f, 0.1f, 1.0f};
+static constexpr Vec4 LIMIT_COLOR{0.9f, 0.15f, 0.15f, 1.0f};
+
+static entt::entity ParentOf(Engine::SystemRegistry& registry, entt::entity entity)
+{
+    const auto* node = registry.TryGet<Component::HierarchyComponent>(entity);
+    return node ? node->parent : entt::null;
+}
+
+static entt::entity TurretOf(Engine::SystemRegistry& registry, entt::entity cannon)
+{
+    for (entt::entity e = cannon; registry.Valid(e); e = ParentOf(registry, e)) {
+        if (registry.Has<Component::TurretComponent>(e)) { return e; }
+    }
+    return entt::null;
+}
+
+/** Whether a selected entity is `root`, inside it, or one of its turret's zones. */
+static bool IsSelected(Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity root)
+{
+    for (const entt::entity selected : state->editor.selectedEntities) {
+        const auto* zone = registry.TryGet<Component::TurretZoneComponent>(selected);
+        if (zone && zone->turret.Get(state, registry) == root) { return true; }
+        for (entt::entity e = selected; registry.Valid(e); e = ParentOf(registry, e)) {
+            if (e == root) { return true; }
+        }
+    }
+    return false;
+}
+
+/** `pose` carried along with the turret turned `degrees` further about its parent's +Y. */
+static Transform Yawed(Engine::SystemRegistry& registry, entt::entity turret, const Transform& pose, float degrees)
+{
+    const auto* local = registry.TryGet<Component::TransformComponent>(turret);
+    if (!local || degrees == 0.0f) { return pose; }
+    const entt::entity parent = ParentOf(registry, turret);
+    const Transform parentWorld = registry.Valid(parent) ? Component::ComputeWorldTransform(registry, parent) : Transform{};
+    const Transform turned{local->translation, glm::angleAxis(glm::radians(degrees), Vec3(0.0f, 1.0f, 0.0f)) * local->rotation, local->scale};
+    const Transform relative = Component::ComposeLocalFromWorld(Component::ComputeWorldTransform(registry, turret), pose);
+    return Component::ComposeWorldTransform(Component::ComposeWorldTransform(parentWorld, turned), relative);
+}
+
+static void DrawPath(Render::ViewFamilyDebugDraws& draws, const Transform& muzzle, float speed, const Vec4& color)
+{
+    Vec3 position = muzzle.translation;
+    Vec3 velocity = muzzle.rotation * Vec3(0.0f, speed, 0.0f);
+    for (float t = 0.0f; t < PATH_MAX_TIME && position.y > muzzle.translation.y - PATH_MAX_DROP; t += PATH_STEP) {
+        const Vec3 next = position + velocity * PATH_STEP + Vec3(0.0f, 0.5f * PATH_GRAVITY * PATH_STEP * PATH_STEP, 0.0f);
+        velocity.y += PATH_GRAVITY * PATH_STEP;
+        DEBUG_ADD_LINE(draws.debugLines, Core::DebugLine{.start = position, .end = next, .color = color, .width = 0.04f});
+        position = next;
+    }
+}
+
+static void DrawSweep(Render::ViewFamilyDebugDraws& draws, const Vec3& centre, const Vec3& facing, float fromDegrees, float toDegrees)
+{
+    const Vec3 flat(facing.x, 0.0f, facing.z);
+    if (glm::dot(flat, flat) < 1e-6f) { return; }
+    const Vec3 forward = glm::normalize(flat) * SWEEP_RADIUS;
+    const auto at = [&](float degrees) { return centre + glm::angleAxis(glm::radians(degrees), Vec3(0.0f, 1.0f, 0.0f)) * forward; };
+    DEBUG_ADD_LINE(draws.debugLines, Core::DebugLine{.start = centre, .end = at(fromDegrees), .color = LIMIT_COLOR, .width = 0.03f});
+    DEBUG_ADD_LINE(draws.debugLines, Core::DebugLine{.start = centre, .end = at(toDegrees), .color = LIMIT_COLOR, .width = 0.03f});
+    for (int32_t i = 0; i < SWEEP_SEGMENTS; ++i) {
+        const float a = glm::mix(fromDegrees, toDegrees, static_cast<float>(i) / SWEEP_SEGMENTS);
+        const float b = glm::mix(fromDegrees, toDegrees, static_cast<float>(i + 1) / SWEEP_SEGMENTS);
+        DEBUG_ADD_LINE(draws.debugLines, Core::DebugLine{.start = at(a), .end = at(b), .color = LIMIT_COLOR, .width = 0.03f});
+    }
+}
+
+void DrawSelectedLaunchers(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    if (state->editor.selectedEntities.IsEmpty()) { return; }
+    Render::ViewFamilyDebugDraws& draws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
+    for (const auto& [entity, cannon, local] : registry.View<Component::CannonComponent, Component::TransformComponent>().each()) {
+        const entt::entity turret = TurretOf(registry, entity);
+        if (!IsSelected(state, registry, turret != entt::null ? turret : entity)) { continue; }
+
+        const Vec3 up = local.rotation * Vec3(0.0f, 1.0f, 0.0f);
+        const auto* run = registry.TryGet<Component::CannonRuntime>(entity);
+        const float fire = run && run->bAimed ? run->aimTilt : cannon.tiltDegrees;
+        const Transform pivot = Component::ComputeWorldTransform(registry, entity);
+        const Transform fired{pivot.translation, pivot.rotation * glm::angleAxis(glm::radians(glm::degrees(std::atan2(up.x, up.y)) - fire), Vec3(0.0f, 0.0f, 1.0f)), pivot.scale};
+        const entt::entity muzzleEntity = cannon.muzzle.Get(state, registry);
+        const Transform muzzle = registry.Valid(muzzleEntity) ? Component::ComposeWorldTransform(fired, Component::ComposeLocalFromWorld(pivot, Component::ComputeWorldTransform(registry, muzzleEntity))) : fired;
+        DrawPath(draws, muzzle, cannon.launchSpeed, PATH_COLOR);
+
+        const auto* limits = turret != entt::null ? registry.TryGet<Component::TurretComponent>(turret) : nullptr;
+        if (!limits || !limits->bLimitYaw) { continue; }
+        const auto* turned = registry.TryGet<Component::TurretRuntime>(turret);
+        const float yaw = turned ? turned->yawDegrees : 0.0f;
+        DrawPath(draws, Yawed(registry, turret, muzzle, limits->minYawDegrees - yaw), cannon.launchSpeed, LIMIT_COLOR);
+        DrawPath(draws, Yawed(registry, turret, muzzle, limits->maxYawDegrees - yaw), cannon.launchSpeed, LIMIT_COLOR);
+        DrawSweep(draws, Component::ComputeWorldTransform(registry, turret).translation, muzzle.rotation * Vec3(0.0f, 1.0f, 0.0f), limits->minYawDegrees - yaw, limits->maxYawDegrees - yaw);
+    }
+}
+#endif
 
 void UpdateLaunchers(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {

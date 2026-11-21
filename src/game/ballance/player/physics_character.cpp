@@ -115,7 +115,7 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
 
     if (jumpBufferTimer > 0.0f) {
         const float verticalSpeed = inPhysicsWorld->GetLinearVelocity(bodyId).y;
-        const bool bSupported = grounded || (coyoteTimer > 0.0f && verticalSpeed < control.jumpSpeed * 0.5f);
+        const bool bSupported = (grounded && verticalSpeed < control.jumpSpeed) || (coyoteTimer > 0.0f && verticalSpeed < control.jumpSpeed * 0.5f);
         const bool bAirJump = !bSupported && jumpRequested && airJumpsLeft > 0;
         if (bSupported || bAirJump) {
             if (bAirJump) { --airJumpsLeft; }

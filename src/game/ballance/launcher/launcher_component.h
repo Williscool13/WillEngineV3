@@ -28,7 +28,7 @@ enum class PistonTrigger : uint32_t
 {
     /** Once the ball has sat on the face for `chargeTime`. */
     Charge = 0,
-    /** The moment the ball touches the face, or any side with `bTouchSides`. */
+    /** The moment the ball touches the face (or any side with `bTouchSides`), or its centre is over the face within its radius plus `touchReach`. */
     Touch = 1,
     /** Every `period` seconds, the first after `startDelay`. */
     Timer = 2,
@@ -49,6 +49,7 @@ struct PistonComponent
     PistonTrigger trigger{PistonTrigger::Charge};
     float chargeTime{0.4f};
     bool bTouchSides{false};
+    float touchReach{0.25f};
     float period{2.0f};
     float startDelay{0.0f};
     float stroke{1.0f};
@@ -64,6 +65,7 @@ struct PistonComponent
         WILL_FIELD(trigger, .enumNames = "Charge\0Touch\0Timer\0"),
         WILL_FIELD(chargeTime, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.trigger == PistonTrigger::Charge)),
         WILL_FIELD(bTouchSides, WILL_SHOW_IF(self.trigger == PistonTrigger::Touch)),
+        WILL_FIELD(touchReach, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.trigger == PistonTrigger::Touch)),
         WILL_FIELD(period, .min = 0.05f, .speed = 0.05f, WILL_SHOW_IF(self.trigger == PistonTrigger::Timer)),
         WILL_FIELD(startDelay, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.trigger == PistonTrigger::Timer)),
         WILL_FIELD(stroke, .min = 0.0f, .speed = 0.05f),
@@ -155,7 +157,10 @@ struct CannonAimRequest
     WILL_REFLECT(CannonAimRequest, WILL_FIELD(tilt))
 };
 
-/** On a turret's root, which turns about its parent's +Y while the ball is inside any of its zones. A launcher mounted under it turns with it. */
+/**
+ * On a turret's root, which turns about its parent's +Y while the ball is inside any of its zones. A launcher mounted under it turns with it.
+ * With `bLimitYaw` it stops at `minYawDegrees` and `maxYawDegrees` from its authored facing, counter-clockwise from above positive.
+ */
 struct TurretComponent
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
@@ -163,8 +168,26 @@ struct TurretComponent
     static constexpr bool MOVES_ENTITY = true;
 
     float yawSpeedDegrees{30.0f};
+    bool bLimitYaw{false};
+    float minYawDegrees{-45.0f};
+    float maxYawDegrees{45.0f};
 
-    WILL_REFLECT(TurretComponent, WILL_FIELD(yawSpeedDegrees, .speed = 0.5f))
+    WILL_REFLECT(TurretComponent,
+        WILL_FIELD(yawSpeedDegrees, .speed = 0.5f),
+        WILL_FIELD(bLimitYaw),
+        WILL_FIELD(minYawDegrees, .min = -180.0f, .max = 0.0f, .speed = 0.5f),
+        WILL_FIELD(maxYawDegrees, .min = 0.0f, .max = 180.0f, .speed = 0.5f))
+};
+
+/** How far a turret has turned from its authored facing, in degrees. */
+struct TurretRuntime
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "TurretRuntime";
+
+    float yawDegrees{0.0f};
+
+    WILL_REFLECT(TurretRuntime, WILL_FIELD(yawDegrees))
 };
 
 /** A box of `halfExtents` round this entity, in its frame; while the ball's centre is inside, `turret` turns, counter-clockwise from above for `direction` 1 and clockwise for -1. */

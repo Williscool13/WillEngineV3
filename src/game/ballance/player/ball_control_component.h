@@ -16,6 +16,7 @@ namespace Ballance::Component
  * fading out from `capStart` of `maxRollSpeed` along the input and multiplied by `counterSteer` against its spin.
  * Airborne, input across its horizontal velocity steers, input against it brakes, and input along it pushes only as far as its spin already rolls that way.
  * Jump still works `coyoteTime` after leaving the ground unless launched upward, and a press up to `jumpBuffer` before landing jumps on landing.
+ * A ground jump never stacks on a launch: while rising faster than `jumpSpeed` only an air jump fires, adding `jumpSpeed` to the climb.
  * An air jump turns the horizontal velocity and spin about the vertical towards the input, `airJumpRedirect` of the way, keeping speed.
  */
 struct BallControlComponent

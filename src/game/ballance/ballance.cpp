@@ -96,6 +96,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::CaneCartRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::PistonRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CannonRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::TurretRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CannonAimRequest>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ShardSleepRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DissolvingRuntime>(componentRegistry, Engine::Origin::Game);
@@ -198,7 +199,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::PistonComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
-            Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::CannonAimRequest, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
+            Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::TurretRuntime, Component::CannonAimRequest, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
     graph.Add("Ballance/UpdateSequences",
         &UpdateSequences,
         Engine::SystemWhen::WorldRunning,
@@ -287,6 +288,7 @@ void PrepareFrame(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
 {
 #ifdef WDEBUG
     DebugRender(ctx, state, registry);
+    DrawSelectedLaunchers(ctx, state, registry);
 #if !WILL_EDITOR
     DrawDebugMenu(ctx, state, registry);
 #endif
