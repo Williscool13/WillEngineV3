@@ -19,6 +19,11 @@ void ConnectCheckpointObservers(Engine::Registry& registry);
 void DisconnectCheckpointObservers(Engine::Registry& registry);
 
 void CheckpointUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+#if WILL_EDITOR
+/** Pickable sprites where the ball appears: the player-spawn icon on each PlayerSpawn, the generic icon on each checkpoint's respawn point. Clicking selects the entity. */
+void GatherSpawnSprites(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+#endif
 void DeathZoneUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 } // Ballance
 

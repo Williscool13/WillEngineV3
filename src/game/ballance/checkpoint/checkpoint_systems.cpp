@@ -7,14 +7,43 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "engine/engine_api.h"
+#include "engine/components/common/stable_id_component.h"
 #include "engine/components/physics/physics_components.h"
 #include "game/ballance/fwd_components.h"
 #include "game/ballance/state.h"
 #include "game/ballance/checkpoint/checkpoint_component.h"
 #include "game/ballance/checkpoint/death_zone_component.h"
+#include "game/ballance/checkpoint/player_spawn_component.h"
+#include "render/shaders/constants_interop.h"
 
 namespace Ballance
 {
+#if WILL_EDITOR
+static void PushSpawnSprite(Core::ArenaVector<Render::Sprite>& sprites, const Vec3& position, const Vec4& color, uint64_t stableId, uint32_t textureIndex)
+{
+    sprites.PushBack(Render::Sprite{
+        .worldPosition = position,
+        .pixelSize = 0.5f,
+        .color = color,
+        .stableId = stableId,
+        .textureIndex = textureIndex,
+        .samplerIndex = ASSET_SAMPLER_NEAREST_BINDLESS_INDEX,
+        .billboard = true,
+    });
+}
+
+void GatherSpawnSprites(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    Core::ArenaVector<Render::Sprite>& sprites = registry.FrameMut<Render::ViewFamilySprites>().sprites;
+    for (const auto& [entity, spawn, transform, stable] : registry.View<Component::PlayerSpawnComponent, Component::TransformComponent, Component::StableIdComponent>().each()) {
+        PushSpawnSprite(sprites, transform.translation + spawn.offset, {0.2f, 1.0f, 0.3f, 1.0f}, stable.id.id, SPRITE_PLAYER_SPAWN_BINDLESS_INDEX);
+    }
+    for (const auto& [entity, checkpoint, transform, stable] : registry.View<Component::CheckpointComponent, Component::TransformComponent, Component::StableIdComponent>().each()) {
+        PushSpawnSprite(sprites, transform.translation + checkpoint.spawnOffset, {0.3f, 0.8f, 1.0f, 1.0f}, stable.id.id, SPRITE_GENERIC_BINDLESS_INDEX);
+    }
+}
+#endif
+
 void ConnectCheckpointObservers(Engine::Registry& registry)
 {
     registry.ConnectConstruct<Component::CheckpointComponent, &Component::CheckpointComponent::OnConstruct>();

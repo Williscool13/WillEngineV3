@@ -192,6 +192,26 @@ AssetManager::AssetManager(Core::MemoryManager& memoryManager, Engine::EngineCon
         LOG_CRITICAL(Asset, "Sprite texture sprite_post_process_volume does not exist, please generate and restart the engine");
     }
 
+    Assets::TextureID spriteGeneric = FindTextureByName("sprite_generic");
+    if (spriteGeneric.IsValid()) {
+        Assets::Texture* spriteGenericTex = LoadTexture(spriteGeneric);
+        assert(spriteGenericTex && spriteGenericTex->bindlessHandle.index == SPRITE_GENERIC_BINDLESS_INDEX);
+    }
+    else {
+        resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
+        LOG_CRITICAL(Asset, "Sprite texture sprite_generic does not exist, please generate and restart the engine");
+    }
+
+    Assets::TextureID spritePlayerSpawn = FindTextureByName("sprite_player_spawn");
+    if (spritePlayerSpawn.IsValid()) {
+        Assets::Texture* spritePlayerSpawnTex = LoadTexture(spritePlayerSpawn);
+        assert(spritePlayerSpawnTex && spritePlayerSpawnTex->bindlessHandle.index == SPRITE_PLAYER_SPAWN_BINDLESS_INDEX);
+    }
+    else {
+        resourceManager->bindlessSamplerTextureDescriptorBuffer.ReserveAllocateTexture();
+        LOG_CRITICAL(Asset, "Sprite texture sprite_player_spawn does not exist, please generate and restart the engine");
+    }
+
     auto roboto = FindFontByName("Roboto");
     if (roboto.IsValid()) {
         LoadFont(roboto);
