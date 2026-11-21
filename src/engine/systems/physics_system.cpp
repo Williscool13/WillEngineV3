@@ -46,6 +46,9 @@ namespace Engine
 using Physics::PhysicsHelpers::ToJolt;
 using Physics::PhysicsHelpers::ToHandle;
 
+/** The density Jolt builds convex shapes with, which their mass properties assume. */
+static constexpr float JOLT_SHAPE_DENSITY = 1000.0f;
+
 void ConnectPhysicsObservers(Engine::Registry& registry)
 {
     registry.ConnectConstruct<Component::PhysicsBodyDesc, &Component::PhysicsBodyDesc::OnConstruct>();
@@ -452,7 +455,7 @@ JPH::BodyID CreateBodyFromShape(JPH::BodyInterface& bodyInterface, const Compone
     JPH::BodyCreationSettings settings(shapeRef, position, rotation.Normalized(), joltMotionType, layer);
     if (motionType != Component::PhysicsMotionType::Static) {
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-        settings.mMassPropertiesOverride.mMass = desc.mass;
+        settings.mMassPropertiesOverride.mMass = desc.density > 0.0f ? shapeRef->GetMassProperties().mMass * (desc.density / JOLT_SHAPE_DENSITY) : desc.mass;
     }
 
     settings.mFriction = desc.friction;

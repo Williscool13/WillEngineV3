@@ -121,6 +121,8 @@ struct PhysicsBodyDesc
 
     PhysicsMotionType motionType{PhysicsMotionType::Static};
     float mass{1.0f};
+    /** Above zero, a moving body's mass is its shape's volume times this (kg/m^3) and `mass` is ignored. */
+    float density{0.0f};
     float friction{0.5f};
     float restitution{0.0f};
     PhysicsMotionQuality motionQuality{PhysicsMotionQuality::Discrete};
@@ -137,6 +139,7 @@ struct PhysicsBodyDesc
     WILL_REFLECT(PhysicsBodyDesc,
         WILL_FIELD(motionType),
         WILL_FIELD(mass),
+        WILL_FIELD(density, .min = 0.0f),
         WILL_FIELD(friction),
         WILL_FIELD(restitution),
         WILL_FIELD(motionQuality),
