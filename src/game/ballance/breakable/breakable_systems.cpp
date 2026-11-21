@@ -5,6 +5,7 @@
 #include "breakable_systems.h"
 
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 #include <utility>
 
@@ -202,7 +203,7 @@ void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, En
         const Vec3 normal = event.e1 == ball ? event.worldNormal : -event.worldNormal;
         const auto* otherBody = Component::FindBody(registry, other);
         const Vec3 relative = (ballBody ? physicsWorld.GetLinearVelocity(ballBody->bodyID) : Vec3(0.0f)) - (otherBody ? physicsWorld.GetLinearVelocity(otherBody->bodyID) : Vec3(0.0f));
-        Break(ctx, other, registry, relative - normal * glm::dot(relative, normal) + normal * event.closingSpeed);
+        Break(ctx, other, registry, relative - normal * glm::dot(relative, normal) + normal * event.closingSpeed, &event.contactPoint);
     }
 }
 
@@ -218,7 +219,14 @@ struct BreakPayload
 {
     entt::entity entity;
     Vec3 impactVelocity;
+    Vec3 impactPoint;
+    bool bHasImpactPoint;
 };
+
+static bool IsStump(const char* nodeName)
+{
+    return std::strncmp(nodeName, "Stump", 5) == 0;
+}
 
 static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const BreakPayload& payload)
 {
@@ -272,10 +280,9 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const glm::vec3 scale{glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))};
         const glm::quat rotation = glm::quat_cast(glm::mat3(glm::vec3(m[0]) / scale.x, glm::vec3(m[1]) / scale.y, glm::vec3(m[2]) / scale.z));
 
+        const bool bStump = IsStump(nodes[n].name.c_str());
         const entt::entity shard = Engine::CreateSceneEntity(state, registry);
-        shards.PushBack(shard);
         registry.Add<Component::DoNotSerializeTag>(shard);
-        registry.Add<Component::ShardTag>(shard);
         registry.GetMut<Component::NameComponent>(shard).name = Core::InlineString<128>::Format("%s %s", name ? name->name.c_str() : "Broken", nodes[n].name.c_str());
 
         auto& transform = registry.GetMut<Component::TransformComponent>(shard);
@@ -286,16 +293,27 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
 
         registry.Add<Component::StaticMeshComponent>(shard, Component::StaticMeshComponent{.modelId = brokenModelId, .nodeIndex = n});
 
+        Component::PhysicsShapeDesc shape{.geometry = Component::ColliderShape{.meshSourceModelId = brokenModelId, .meshSourceNodeIndex = n}, .bakedScale = scale};
+        if (bStump) {
+            Component::PhysicsBodyDesc stumpDesc{.motionType = Component::PhysicsMotionType::Static, .friction = friction, .restitution = restitution};
+            stumpDesc.shapes.PushBack(shape);
+            registry.Add<Component::PhysicsBodyDesc>(shard, stumpDesc);
+            continue;
+        }
+        shards.PushBack(shard);
+        registry.Add<Component::ShardTag>(shard);
+
         Component::PhysicsBodyDesc shardDesc{
             .motionType = Component::PhysicsMotionType::Dynamic,
             .mass = shardMass,
+            .density = breakable->shardDensity,
             .friction = friction,
             .restitution = restitution,
             .motionQuality = Component::PhysicsMotionQuality::LinearCast,
             .layerOverride = Layers::DEBRIS,
             .bEnhancedInternalEdgeRemoval = true,
         };
-        shardDesc.shapes.PushBack(Component::PhysicsShapeDesc{.geometry = Component::ColliderShape{.meshSourceModelId = brokenModelId, .meshSourceNodeIndex = n}, .bakedScale = scale});
+        shardDesc.shapes.PushBack(shape);
         registry.Add<Component::PhysicsBodyDesc>(shard, shardDesc);
 
         glm::vec3 boundsMin(1e30f);
@@ -311,9 +329,16 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         const glm::vec3 spin = LimitAlignment(Random::UnitVector() * (scatterSpin * Random::Range(0.5f, 1.0f)), rotation * thinAxis, MAX_THIN_AXIS_SPIN_ALIGNMENT);
 
         const glm::vec3 offset = position - centerOfMass;
-        const float offsetLength = glm::length(offset);
+        const glm::vec3 outward = offset - glm::vec3(0.0f, glm::min(offset.y, 0.0f), 0.0f);
+        const float outwardLength = glm::length(outward);
+        const glm::vec3 shardCarry = offset.y < 0.0f ? glm::vec3(carry.x, glm::max(carry.y, 0.0f), carry.z) : carry;
+        float carryScale = 1.0f;
+        if (payload.bHasImpactPoint && breakable->impactRadius > 0.0f) {
+            const float d = glm::length(position - payload.impactPoint) / breakable->impactRadius;
+            carryScale = 1.0f / (1.0f + d * d);
+        }
         registry.Add<Component::SetVelocityRequest>(shard,Component::SetVelocityRequest{
-            .linearVelocity = linearVelocity + glm::cross(angularVelocity, offset) + (offsetLength > 1e-4f ? scatterSpeed / offsetLength : 0.0f) * offset + carry * Random::Range(0.6f, 1.0f),
+            .linearVelocity = linearVelocity + glm::cross(angularVelocity, offset) + (outwardLength > 1e-4f ? scatterSpeed / outwardLength : 0.0f) * outward + shardCarry * (carryScale * Random::Range(0.6f, 1.0f)),
             .angularVelocity = angularVelocity + spin,
         });
     }
@@ -323,10 +348,15 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
     registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
 }
 
-bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry, Vec3 impactVelocity)
+bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry, Vec3 impactVelocity, const Vec3* impactPoint)
 {
     if (!FindBrokenModel(ctx, entity, registry)) { return false; }
-    registry.RunExclusive<&ApplyBreak>(BreakPayload{.entity = entity, .impactVelocity = impactVelocity});
+    registry.RunExclusive<&ApplyBreak>(BreakPayload{
+        .entity = entity,
+        .impactVelocity = impactVelocity,
+        .impactPoint = impactPoint ? *impactPoint : Vec3(0.0f),
+        .bHasImpactPoint = impactPoint != nullptr,
+    });
     return true;
 }
 } // Ballance

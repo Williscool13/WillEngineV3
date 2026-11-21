@@ -25,13 +25,19 @@ struct BreakableComponent
     float scatterSpin{3.0f};
     float impactBreakSpeed{7.0f};
     float impactCarry{0.2f};
+    /** Above zero, a shard's carry falls off with its distance d from the impact point as 1 / (1 + (d / impactRadius)^2); zero carries every shard alike. */
+    float impactRadius{0.0f};
+    /** Above zero, each shard weighs its collider's volume times this (kg/m^3); zero splits the body's mass evenly. */
+    float shardDensity{0.0f};
 
     WILL_REFLECT(BreakableComponent,
         WILL_FIELD(brokenModelId),
         WILL_FIELD(scatterSpeed, .speed = 0.05f),
         WILL_FIELD(scatterSpin, .speed = 0.1f),
         WILL_FIELD(impactBreakSpeed, .min = 0.0f, .speed = 0.1f),
-        WILL_FIELD(impactCarry, .min = 0.0f, .speed = 0.01f))
+        WILL_FIELD(impactCarry, .min = 0.0f, .speed = 0.01f),
+        WILL_FIELD(impactRadius, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(shardDensity, .min = 0.0f, .speed = 10.0f))
 };
 
 struct BreakableRuntime
