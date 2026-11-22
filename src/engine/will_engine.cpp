@@ -1843,9 +1843,9 @@ void WillEngine::EngineThreadMain()
             }
         }
 
-        ResolveLoadResult loadCounts = assetManager->ResolveLoads(*engineRenderSynchronization->GetCurrentFrameBuffer());
+        assetManager->ResolveLoads(*engineRenderSynchronization->GetCurrentFrameBuffer());
         assetManager->KickOffRetires();
-        const ResolveUnloadResult unloadCounts = assetManager->ResolveUnloads();
+        assetManager->ResolveUnloads();
         TickQuietFrames(engineContext, engineState);
         {
             constexpr uint32_t SCRATCH_RELEASE_QUIET_FRAMES = 120;
@@ -1926,16 +1926,6 @@ void WillEngine::EngineThreadMain()
         engineContext->bImguiKeyboardCaptured = ImGui::GetIO().WantCaptureKeyboard;
         engineContext->bImguiMouseCaptured = ImGui::GetIO().WantCaptureMouse;
         engineContext->bImGuiWantsTextInput = ImGui::GetIO().WantTextInput;
-        engineContext->frameEvents = {
-            .modelsLoaded = loadCounts.modelLoadedCount,
-            .texturesLoaded = loadCounts.textureLoadedCount,
-            .cubemapsLoaded = loadCounts.cubeLoadedCount,
-            .samplersLoaded = loadCounts.samplerLoadedCount,
-            .fontsLoaded = loadCounts.fontLoadedCount,
-            .collidersLoaded = loadCounts.colliderLoadedCount,
-            .modelsUnloaded = unloadCounts.modelUnloadedCount,
-            .fontsUnloaded = unloadCounts.fontUnloadedCount,
-        };
         engineContext->frameStatus.bScreenshotInFlight = renderThread->IsScreenshotInFlight();
         if (!engineContext->frameStatus.bEmissiveLightsPipelineReady) {
             engineContext->frameStatus.bEmissiveLightsPipelineReady = renderThread->GetPipelineManager()->IsCategoryReady(Render::PipelineCategory::EmissiveLights);

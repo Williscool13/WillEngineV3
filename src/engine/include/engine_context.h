@@ -227,18 +227,6 @@ struct EngineFrameStatus
     float gameWorkMs{0.0f};
 };
 
-struct FrameEvents
-{
-    int32_t modelsLoaded{0};
-    int32_t texturesLoaded{0};
-    int32_t cubemapsLoaded{0};
-    int32_t samplersLoaded{0};
-    int32_t fontsLoaded{0};
-    int32_t collidersLoaded{0};
-    int32_t modelsUnloaded{0};
-    int32_t fontsUnloaded{0};
-};
-
 struct RescanRequests
 {
     bool bResources{false};
@@ -335,7 +323,6 @@ struct EngineContext
 
     uint64_t currentRenderFrame{0};
     EngineFrameStatus frameStatus{};
-    FrameEvents frameEvents{};
     PublishedTimeFrame publishedTimeFrame{};
     Render::RendererStatisticsManager* rendererStatistics{nullptr};
 
