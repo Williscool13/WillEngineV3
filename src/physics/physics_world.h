@@ -167,6 +167,11 @@ public:
     void AddTorque(BodyHandle body, const Vec3& torque) const;
     /** Turns a kinematic or dynamic body dynamic in place, awake and moving at linearVelocity. */
     void MakeDynamic(BodyHandle body, const Vec3& linearVelocity) const;
+    /**
+     * Turns a dynamic body kinematic in place, at rest.
+     * @param body
+     */
+    void MakeKinematic(BodyHandle body) const;
 
     ConstraintHandle CreateConstraint(const ConstraintDesc& desc);
     void DestroyConstraint(ConstraintHandle constraint);

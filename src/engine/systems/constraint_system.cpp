@@ -15,6 +15,8 @@
 #include "engine/components/common/stable_id_component.h"
 #include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
+#include "engine/components/physics/physics_body_desc.h"
+#include "engine/components/physics/physics_components.h"
 #include "engine/components/physics/rope_component.h"
 #include "physics/physics_world.h"
 
@@ -84,6 +86,32 @@ static Physics::ConstraintDesc MakeDesc(const Component::ConstraintComponent& co
     return desc;
 }
 
+static bool IsWorldHold(const SystemRegistry& registry, const Component::ConstraintComponent& constraint, const Component::ConstraintRuntime& runtime)
+{
+    if (constraint.type != Physics::ConstraintType::Fixed || runtime.endB.stableId.IsValid() || runtime.entityA == entt::null) { return false; }
+    const auto* desc = registry.TryGet<Component::PhysicsBodyDesc>(runtime.entityA);
+    return desc && desc->motionType == Component::PhysicsMotionType::Dynamic;
+}
+
+static void Hold(SystemRegistry& registry, const Physics::PhysicsWorld& physics, entt::entity entity, Physics::BodyHandle body)
+{
+    registry.Set<Component::PhysicsMotionOverrideRuntime>(entity, Component::PhysicsMotionOverrideRuntime{.motionType = Component::PhysicsMotionType::Kinematic});
+    physics.MakeKinematic(body);
+}
+
+static void ReleaseHold(SystemRegistry& registry, const Physics::PhysicsWorld& physics, entt::entity entity)
+{
+    if (!registry.Valid(entity)) { return; }
+    registry.Remove<Component::PhysicsMotionOverrideRuntime>(entity);
+    const auto* body = Component::FindBody(registry, entity);
+    if (!body) { return; }
+    physics.MakeDynamic(body->bodyID, glm::vec3(0.0f));
+    if (!registry.Has<Component::DynamicPhysicsBodyRuntime>(entity)) {
+        const Pose pose = PoseOf(registry, entity);
+        registry.Set<Component::DynamicPhysicsBodyRuntime>(entity, pose.translation, pose.rotation, pose.translation, pose.rotation);
+    }
+}
+
 void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
     ZoneScoped;
@@ -101,6 +129,8 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         for (const entt::entity entity : releases) { due.PushBack(entity); }
         for (const entt::entity entity : due) {
             auto& runtime = registry.GetMut<Component::ConstraintRuntime>(entity);
+            const auto* constraint = registry.TryGet<Component::ConstraintComponent>(entity);
+            if (constraint && !runtime.bReleased && IsWorldHold(registry, *constraint, runtime)) { ReleaseHold(registry, physics, runtime.entityA); }
             physics.DestroyConstraint(runtime.handle);
             runtime.handle = Physics::ConstraintHandle::INVALID;
             runtime.bReleased = true;
@@ -141,7 +171,8 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         const Physics::BodyHandle handleA = bodyA ? bodyA->bodyID : Physics::BodyHandle{};
         const Physics::BodyHandle handleB = bodyB ? bodyB->bodyID : Physics::BodyHandle{};
         const bool bChain = constraint.type == Physics::ConstraintType::Distance && registry.Has<Component::RopeComponent>(entity);
-        if ((bChain || physics.IsConstraintAlive(runtime.handle)) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }
+        const bool bHold = !runtime.bReleased && IsWorldHold(registry, constraint, runtime);
+        if ((bChain || bHold || physics.IsConstraintAlive(runtime.handle)) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }
         physics.DestroyConstraint(runtime.handle);
 
         const Pose poseA = bGoneA ? Pose{} : PoseOf(registry, runtime.entityA);
@@ -152,6 +183,10 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         runtime.bodyA = handleA;
         runtime.bodyB = handleB;
         if (bChain || runtime.bReleased) { continue; }
+        if (bHold) {
+            Hold(registry, physics, runtime.entityA, handleA);
+            continue;
+        }
         runtime.handle = physics.CreateConstraint(MakeDesc(constraint, runtime, poseA, poseB));
         if (!runtime.handle.IsValid()) { runtime.bReleased = true; }
     }

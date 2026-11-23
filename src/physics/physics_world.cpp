@@ -441,6 +441,13 @@ void PhysicsWorld::MakeDynamic(BodyHandle body, const Vec3& linearVelocity) cons
     bodyInterface.SetLinearVelocity(ToJolt(body), ToJolt(linearVelocity));
 }
 
+void PhysicsWorld::MakeKinematic(BodyHandle body) const
+{
+    JPH::BodyInterface& bodyInterface = jolt->GetBodyInterface();
+    bodyInterface.SetMotionType(ToJolt(body), JPH::EMotionType::Kinematic, JPH::EActivation::DontActivate);
+    bodyInterface.SetLinearAndAngularVelocity(ToJolt(body), JPH::Vec3::sZero(), JPH::Vec3::sZero());
+}
+
 ConstraintHandle PhysicsWorld::CreateConstraint(const ConstraintDesc& desc)
 {
     constexpr float DRAW_SIZE = 0.2f;
