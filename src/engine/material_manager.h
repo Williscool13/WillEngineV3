@@ -149,7 +149,11 @@ public:
     /** Retries texture resolve for runtime-loaded materials with unresolved slots; call after a rescan makes new textures loadable (e.g. freshly generated stubs). */
     void ResolveMissingTextures();
 
-    void RebindTexture(Assets::TextureID textureId, int32_t bindlessIndex);
+    /** Re-resolves every runtime-loaded material referencing the texture. */
+    void RebindTexture(Assets::TextureID textureId);
+
+    /** Publishes texture and sampler indices whose descriptors finished writing since the material was acquired. */
+    void ResolvePendingTextures();
 
     // TextMaterial management
     void CreateTextMaterial(std::string_view name);
@@ -208,6 +212,15 @@ private:
 
     void MarkDirtyIndex(uint32_t index);
 
+    /**
+     * Publishes only slots whose descriptors are written.
+     * @param mat
+     * @return true while any slot is still loading
+     */
+    bool ResolveTextureSlots(Assets::Material& mat) const;
+
+    void TrackPendingTextures(Assets::Material& mat);
+
     void ScanMaterialFile(const Core::Path& path, uint32_t generation);
 
     void ScanTextMaterialFile(const Core::Path& path, uint32_t generation);
@@ -234,6 +247,7 @@ private:
     Core::FixedMap<Assets::MaterialID, Assets::Material> materials;
     CatalogTable<Assets::MaterialID, CachedMaterialFile> materialCatalog;
     Core::InlineVector<Assets::MaterialID, 64> unsavedMaterials;
+    Core::InlineVector<Assets::MaterialID, Render::BINDLESS_MATERIAL_BUFFER_COUNT> pendingTextureMaterials;
 
     int32_t pendingMaterialLoadLogCount{0};
     std::chrono::steady_clock::time_point materialLoadLastActivity{};

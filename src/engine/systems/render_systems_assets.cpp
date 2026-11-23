@@ -273,7 +273,7 @@ void TextureHotReload(Engine::EngineContext* ctx, Engine::EngineState* state, En
 
     for (auto hotId : state->assetLoad.pendingHotReloadTextureIds) {
         if (registry.Assets().IsTextureLoaded(hotId) && registry.ServiceMut<Engine::AssetManager>().ReloadTexture(hotId)) {
-            registry.ServiceMut<Engine::MaterialManager>().RebindTexture(hotId, registry.Assets().GetTextureBindlessIndex(hotId));
+            registry.ServiceMut<Engine::MaterialManager>().RebindTexture(hotId);
         }
     }
 

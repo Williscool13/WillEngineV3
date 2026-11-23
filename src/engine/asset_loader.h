@@ -188,6 +188,8 @@ public: // Textures
 
     [[nodiscard]] virtual int32_t GetTextureBindlessIndex(Assets::TextureID textureId) const = 0;
 
+    [[nodiscard]] virtual bool IsTextureLoading(Assets::TextureID textureId) const = 0;
+
     [[nodiscard]] virtual Assets::TextureID FindTextureByName(std::string_view name) const = 0;
 
     virtual Assets::Texture* LoadTexture(Assets::TextureID textureId) = 0;
@@ -215,6 +217,10 @@ public: // Samplers
     virtual Assets::Sampler* LoadSampler(Assets::SamplerDesc& samplerDesc) = 0;
 
     virtual void UnloadSampler(Assets::SamplerDesc& desc) = 0;
+
+    [[nodiscard]] virtual int32_t GetSamplerBindlessIndex(const Assets::SamplerDesc& desc) const = 0;
+
+    [[nodiscard]] virtual bool IsSamplerLoading(const Assets::SamplerDesc& desc) const = 0;
 
 public: // Cubemaps
     struct CachedCubemapMetadata

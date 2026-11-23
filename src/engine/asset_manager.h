@@ -109,8 +109,13 @@ public: // IAssetLoader
     [[nodiscard]] int32_t GetTextureBindlessIndex(const Assets::TextureID textureId) const override
     {
         const Assets::Texture* texture = textures.Get(textures.Find(textureId));
-        if (texture == nullptr) { return -1; }
+        if (texture == nullptr || texture->loadState != Assets::Texture::LoadState::Loaded) { return -1; }
         return static_cast<int32_t>(texture->bindlessHandle.index);
+    }
+    [[nodiscard]] bool IsTextureLoading(const Assets::TextureID textureId) const override
+    {
+        const Assets::Texture* texture = textures.Get(textures.Find(textureId));
+        return texture != nullptr && texture->loadState == Assets::Texture::LoadState::Loading;
     }
     [[nodiscard]] Assets::TextureID FindTextureByName(std::string_view name) const override { return FindByName(textureRegistry, name); }
     Assets::Texture* LoadTexture(Assets::TextureID textureId) override;
@@ -120,6 +125,8 @@ public: // IAssetLoader
 
     Assets::Sampler* LoadSampler(Assets::SamplerDesc& samplerDesc) override;
     void UnloadSampler(Assets::SamplerDesc& desc) override;
+    [[nodiscard]] int32_t GetSamplerBindlessIndex(const Assets::SamplerDesc& desc) const override;
+    [[nodiscard]] bool IsSamplerLoading(const Assets::SamplerDesc& desc) const override;
 
     [[nodiscard]] Assets::EnvironmentMapID FindCubemapByName(std::string_view name) const override { return FindByName(cubemapCache, name); }
     [[nodiscard]] bool IsCubemapLoaded(const Assets::EnvironmentMapID cubemapId) const override { return cubemaps.Contains(cubemapId); }

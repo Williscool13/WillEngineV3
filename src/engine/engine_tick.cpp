@@ -115,6 +115,7 @@ static void PostUpdateCleanup(EngineContext* ctx, EngineState* state, SystemRegi
     registry.ServiceMut<Physics::PhysicsWorld>().ClearCollisionEvents();
     registry.ServiceMut<Physics::PhysicsWorld>().ClearActivationEvents();
     registry.ServiceMut<Engine::MaterialManager>().ProcessRetirements();
+    registry.ServiceMut<Engine::MaterialManager>().ResolvePendingTextures();
 }
 
 void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& graph)

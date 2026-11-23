@@ -143,30 +143,11 @@ void MaterialManager::AcquireMaterial(Assets::MaterialID materialID)
 
     // todo material needs to be marked as "in progress". And the model should only be loaded if the material is ready, which should only be true if all the textures and samplers are ready.
     if (!mat.bIsRuntimeLoaded) {
-        auto resolveTexture = [&](Assets::TextureID id) -> int32_t {
-            if (!id.IsValid()) return -1;
-            Assets::Texture* tex = assetLoader->LoadTexture(id);
-            return tex ? static_cast<int32_t>(tex->bindlessHandle.index) : -1;
-        };
-
-        auto resolveSampler = [&](Assets::SamplerDesc& desc) -> int32_t {
-            Assets::Sampler* s = assetLoader->LoadSampler(desc);
-            return s ? static_cast<int32_t>(s->bindlessHandle.index) : ASSET_SAMPLER_LINEAR_BINDLESS_INDEX;
-        };
-
-        mat.props.textureImageIndices.x = resolveTexture(mat.textureRefs[0]);
-        mat.props.textureImageIndices.y = resolveTexture(mat.textureRefs[1]);
-        mat.props.textureImageIndices.z = resolveTexture(mat.textureRefs[2]);
-        mat.props.textureImageIndices.w = resolveTexture(mat.textureRefs[3]);
-        mat.props.textureImageIndices2.x = resolveTexture(mat.textureRefs[4]);
-        mat.props.textureImageIndices2.y = resolveTexture(mat.textureRefs[5]);
-
-        mat.props.textureSamplerIndices.x = resolveSampler(mat.samplerDesc[0]);
-        mat.props.textureSamplerIndices.y = resolveSampler(mat.samplerDesc[1]);
-        mat.props.textureSamplerIndices.z = resolveSampler(mat.samplerDesc[2]);
-        mat.props.textureSamplerIndices.w = resolveSampler(mat.samplerDesc[3]);
-        mat.props.textureSamplerIndices2.x = resolveSampler(mat.samplerDesc[4]);
-        mat.props.textureSamplerIndices2.y = resolveSampler(mat.samplerDesc[5]);
+        for (int32_t i = 0; i < 6; ++i) {
+            if (mat.textureRefs[i].IsValid()) { assetLoader->LoadTexture(mat.textureRefs[i]); }
+            assetLoader->LoadSampler(mat.samplerDesc[i]);
+        }
+        TrackPendingTextures(mat);
 
         mat.bIsRuntimeLoaded = true;
         pendingMaterialLoadLogCount++;
@@ -267,12 +248,6 @@ void MaterialManager::UpdateMutableMaterial(Assets::MaterialID id, const Assets:
         SaveMaterialFile(&memoryManager->AssetsScratch(), mat.sourcePath, header, mat);
     };
 
-    // Save old resolved indices before overwriting props (caller doesn't know bindless indices)
-    const glm::ivec4 oldTexIdx = mat.props.textureImageIndices;
-    const glm::ivec4 oldTexIdx2 = mat.props.textureImageIndices2;
-    const glm::ivec4 oldSamplerIdx = mat.props.textureSamplerIndices;
-    const glm::ivec4 oldSamplerIdx2 = mat.props.textureSamplerIndices2;
-
     mat.props = newMat.props;
     mat.fragmentShader = newMat.fragmentShader;
     mat.lightingShader = newMat.lightingShader;
@@ -286,50 +261,22 @@ void MaterialManager::UpdateMutableMaterial(Assets::MaterialID id, const Assets:
         return;
     }
 
-    // Restore old resolved indices as baseline; changed slots will be overwritten below
-    mat.props.textureImageIndices = oldTexIdx;
-    mat.props.textureImageIndices2 = oldTexIdx2;
-    mat.props.textureSamplerIndices = oldSamplerIdx;
-    mat.props.textureSamplerIndices2 = oldSamplerIdx2;
-
-    auto texIdxRef = [&](int32_t slot) -> int32_t& {
-        switch (slot) {
-            case 0: return mat.props.textureImageIndices.x;
-            case 1: return mat.props.textureImageIndices.y;
-            case 2: return mat.props.textureImageIndices.z;
-            case 3: return mat.props.textureImageIndices.w;
-            case 4: return mat.props.textureImageIndices2.x;
-            default: return mat.props.textureImageIndices2.y;
-        }
-    };
-    auto samplerIdxRef = [&](int32_t slot) -> int32_t& {
-        switch (slot) {
-            case 0: return mat.props.textureSamplerIndices.x;
-            case 1: return mat.props.textureSamplerIndices.y;
-            case 2: return mat.props.textureSamplerIndices.z;
-            case 3: return mat.props.textureSamplerIndices.w;
-            case 4: return mat.props.textureSamplerIndices2.x;
-            default: return mat.props.textureSamplerIndices2.y;
-        }
-    };
-
     for (int32_t i = 0; i < 6; ++i) {
         if (mat.textureRefs[i] != newMat.textureRefs[i]) {
             if (mat.textureRefs[i].IsValid()) {
                 assetLoader->UnloadTexture(mat.textureRefs[i]);
             }
             mat.textureRefs[i] = newMat.textureRefs[i];
-            Assets::Texture* tex = newMat.textureRefs[i].IsValid() ? assetLoader->LoadTexture(newMat.textureRefs[i]) : nullptr;
-            texIdxRef(i) = tex ? static_cast<int32_t>(tex->bindlessHandle.index) : -1;
+            if (mat.textureRefs[i].IsValid()) { assetLoader->LoadTexture(mat.textureRefs[i]); }
         }
 
         if (mat.samplerDesc[i] != newMat.samplerDesc[i]) {
             assetLoader->UnloadSampler(mat.samplerDesc[i]);
             mat.samplerDesc[i] = newMat.samplerDesc[i];
-            Assets::Sampler* s = assetLoader->LoadSampler(mat.samplerDesc[i]);
-            samplerIdxRef(i) = s ? static_cast<int32_t>(s->bindlessHandle.index) : ASSET_SAMPLER_LINEAR_BINDLESS_INDEX;
+            assetLoader->LoadSampler(mat.samplerDesc[i]);
         }
     }
+    TrackPendingTextures(mat);
 
     MarkDirty(id);
     if (bSerialize) { serialize(); }
@@ -391,25 +338,17 @@ void MaterialManager::ResolveMissingTextures()
         Assets::Material& mat = pair.value;
         if (!mat.bIsRuntimeLoaded) { continue; }
 
-        auto texIdxRef = [&](int32_t slot) -> int32_t& {
-            switch (slot) {
-                case 0: return mat.props.textureImageIndices.x;
-                case 1: return mat.props.textureImageIndices.y;
-                case 2: return mat.props.textureImageIndices.z;
-                case 3: return mat.props.textureImageIndices.w;
-                case 4: return mat.props.textureImageIndices2.x;
-                default: return mat.props.textureImageIndices2.y;
-            }
-        };
-
+        bool bResolved = false;
         for (int32_t i = 0; i < 6; ++i) {
-            if (!mat.textureRefs[i].IsValid() || texIdxRef(i) != -1) { continue; }
-            Assets::Texture* tex = assetLoader->LoadTexture(mat.textureRefs[i]);
-            if (tex) {
-                texIdxRef(i) = static_cast<int32_t>(tex->bindlessHandle.index);
+            if (!mat.textureRefs[i].IsValid() || assetLoader->IsTextureLoaded(mat.textureRefs[i])) { continue; }
+            if (assetLoader->LoadTexture(mat.textureRefs[i])) {
                 resolvedCount++;
-                MarkDirty(mat.id);
+                bResolved = true;
             }
+        }
+        if (bResolved) {
+            TrackPendingTextures(mat);
+            MarkDirty(mat.id);
         }
     }
     if (resolvedCount > 0) {
@@ -417,20 +356,59 @@ void MaterialManager::ResolveMissingTextures()
     }
 }
 
-void MaterialManager::RebindTexture(Assets::TextureID textureId, int32_t bindlessIndex)
+void MaterialManager::RebindTexture(Assets::TextureID textureId)
 {
     for (auto pair : materials) {
         Assets::Material& mat = pair.value;
+        if (!mat.bIsRuntimeLoaded) { continue; }
         for (int32_t i = 0; i < 6; ++i) {
             if (mat.textureRefs[i] != textureId) { continue; }
-            if (i < 4) {
-                mat.props.textureImageIndices[i] = bindlessIndex;
-            }
-            else {
-                mat.props.textureImageIndices2[i - 4] = bindlessIndex;
-            }
+            TrackPendingTextures(mat);
             MarkDirty(mat.id);
+            break;
         }
+    }
+}
+
+bool MaterialManager::ResolveTextureSlots(Assets::Material& mat) const
+{
+    int32_t* textureSlots[6] = {&mat.props.textureImageIndices.x, &mat.props.textureImageIndices.y, &mat.props.textureImageIndices.z, &mat.props.textureImageIndices.w,
+                                &mat.props.textureImageIndices2.x, &mat.props.textureImageIndices2.y};
+    int32_t* samplerSlots[6] = {&mat.props.textureSamplerIndices.x, &mat.props.textureSamplerIndices.y, &mat.props.textureSamplerIndices.z, &mat.props.textureSamplerIndices.w,
+                                &mat.props.textureSamplerIndices2.x, &mat.props.textureSamplerIndices2.y};
+    bool bPending = false;
+    for (int32_t i = 0; i < 6; ++i) {
+        const Assets::TextureID textureId = mat.textureRefs[i];
+        *textureSlots[i] = textureId.IsValid() ? assetLoader->GetTextureBindlessIndex(textureId) : -1;
+        bPending |= textureId.IsValid() && assetLoader->IsTextureLoading(textureId);
+
+        const int32_t samplerIndex = assetLoader->GetSamplerBindlessIndex(mat.samplerDesc[i]);
+        *samplerSlots[i] = samplerIndex >= 0 ? samplerIndex : ASSET_SAMPLER_LINEAR_BINDLESS_INDEX;
+        bPending |= assetLoader->IsSamplerLoading(mat.samplerDesc[i]);
+    }
+    return bPending;
+}
+
+void MaterialManager::TrackPendingTextures(Assets::Material& mat)
+{
+    if (ResolveTextureSlots(mat) && !pendingTextureMaterials.Contains(mat.id)) {
+        pendingTextureMaterials.PushBack(mat.id);
+    }
+}
+
+void MaterialManager::ResolvePendingTextures()
+{
+    for (size_t i = pendingTextureMaterials.Size(); i > 0;) {
+        --i;
+        Assets::Material* mat = materials.Find(pendingTextureMaterials[i]);
+        if (mat == nullptr || !mat->bIsRuntimeLoaded) {
+            pendingTextureMaterials.SwapRemove(i);
+            continue;
+        }
+        const MaterialProperties before = mat->props;
+        const bool bPending = ResolveTextureSlots(*mat);
+        if (memcmp(&before, &mat->props, sizeof(MaterialProperties)) != 0) { MarkDirty(mat->id); }
+        if (!bPending) { pendingTextureMaterials.SwapRemove(i); }
     }
 }
 

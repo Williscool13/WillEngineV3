@@ -1950,6 +1950,19 @@ void AssetManager::UnloadSampler(Assets::SamplerDesc& desc)
     }
 }
 
+int32_t AssetManager::GetSamplerBindlessIndex(const Assets::SamplerDesc& desc) const
+{
+    const Assets::Sampler* sampler = samplers.Get(samplers.Find(Assets::SamplerID{Hash(&desc, sizeof(desc))}));
+    if (sampler == nullptr || sampler->loadState != Assets::Sampler::LoadState::Loaded) { return -1; }
+    return static_cast<int32_t>(sampler->bindlessHandle.index);
+}
+
+bool AssetManager::IsSamplerLoading(const Assets::SamplerDesc& desc) const
+{
+    const Assets::Sampler* sampler = samplers.Get(samplers.Find(Assets::SamplerID{Hash(&desc, sizeof(desc))}));
+    return sampler != nullptr && (sampler->loadState == Assets::Sampler::LoadState::NotLoaded || sampler->loadState == Assets::Sampler::LoadState::Loading);
+}
+
 Assets::CubemapHandle AssetManager::LoadCubemap(Assets::EnvironmentMapID cubemapId)
 {
     if (!cubemapId.IsValid()) {
