@@ -35,7 +35,21 @@ static Pose PoseOf(const SystemRegistry& registry, entt::entity entity)
     return {world.translation, world.rotation};
 }
 
-static void BuildFrame(const Component::ConstraintComponent& constraint, Component::ConstraintRuntime& runtime, const Pose& frame, const Pose& poseA, const Pose& poseB)
+static float PathLength(const Component::RopeComponent* rope, const Pose& frame, const glm::vec3& anchorB)
+{
+    if (!rope) { return glm::length(anchorB - frame.translation); }
+    float length = 0.0f;
+    glm::vec3 previous = frame.translation;
+    for (const glm::vec3& local : rope->initialPath) {
+        const glm::vec3 point = frame.translation + frame.rotation * local;
+        length += glm::length(point - previous);
+        previous = point;
+    }
+    return length + glm::length(anchorB - previous);
+}
+
+static void BuildFrame(const Component::ConstraintComponent& constraint, const Component::RopeComponent* rope, Component::ConstraintRuntime& runtime, const Pose& frame, const Pose& poseA,
+                       const Pose& poseB)
 {
     if (constraint.type == Physics::ConstraintType::Pulley) {
         runtime.pointA = constraint.pulleyBodyPointA;
@@ -51,7 +65,7 @@ static void BuildFrame(const Component::ConstraintComponent& constraint, Compone
         runtime.rotationA = inverseA * frame.rotation;
         runtime.pointB = inverseB * (anchorB - poseB.translation);
         runtime.rotationB = inverseB * frame.rotation;
-        runtime.distanceMax = constraint.distanceMax >= 0.0f ? constraint.distanceMax : glm::length(anchorB - frame.translation);
+        runtime.distanceMax = constraint.distanceMax >= 0.0f ? constraint.distanceMax : PathLength(rope, frame, anchorB);
     }
     runtime.bHasFrame = true;
 }
@@ -178,7 +192,7 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         const Pose poseA = bGoneA ? Pose{} : PoseOf(registry, runtime.entityA);
         const Pose poseB = bGoneB ? Pose{} : PoseOf(registry, runtime.entityB);
         if (!runtime.bHasFrame) {
-            BuildFrame(constraint, runtime, PoseOf(registry, entity), poseA, poseB);
+            BuildFrame(constraint, bChain ? registry.TryGet<Component::RopeComponent>(entity) : nullptr, runtime, PoseOf(registry, entity), poseA, poseB);
         }
         runtime.bodyA = handleA;
         runtime.bodyB = handleB;

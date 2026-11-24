@@ -124,6 +124,8 @@ void DebugRender(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
 
 #ifdef WDEBUG
 static constexpr const char* E_STOP_SEQUENCE = "Pillar Hall E-Stop";
+static constexpr const char* STATION_A_UNDERSIDE_SEQUENCE = "Bundle Underside";
+static constexpr const char* STATION_A_CRATE_PREFIX = "Bundle Crate ";
 
 static bool MatchesFilter(const char* name, const char* filter)
 {
@@ -144,15 +146,14 @@ static void DrawPlayerSection(State* gameState)
     }
 }
 
-static void DrawSequenceSection(DebugMenuState& menu, Engine::SystemRegistry& registry)
+static void SequenceButton(DebugMenuState& menu, Engine::SystemRegistry& registry, const char* label, const char* sequenceName)
 {
-    ImGui::SeparatorText("Pillar Hall");
     for (const auto& [entity, sequence, name] : registry.View<Component::SequenceComponent, Component::NameComponent>().each()) {
-        if (std::strcmp(name.name.c_str(), E_STOP_SEQUENCE) != 0) { continue; }
+        if (std::strcmp(name.name.c_str(), sequenceName) != 0) { continue; }
         const auto* run = registry.TryGet<Component::SequenceRuntime>(entity);
         const bool bSpent = run && sequence.bOnce && run->bPlayed;
         ImGui::BeginDisabled(bSpent || (run && run->bPlaying));
-        if (ImGui::Button("Press E-Stop")) { menu.pendingSequence = entity; }
+        if (ImGui::Button(label)) { menu.pendingSequence = entity; }
         ImGui::EndDisabled();
         if (run && (run->bPlaying || bSpent)) {
             ImGui::SameLine();
@@ -160,7 +161,25 @@ static void DrawSequenceSection(DebugMenuState& menu, Engine::SystemRegistry& re
         }
         return;
     }
-    ImGui::TextDisabled("No %s sequence loaded", E_STOP_SEQUENCE);
+    ImGui::TextDisabled("No %s sequence loaded", sequenceName);
+}
+
+static void DrawSequenceSection(DebugMenuState& menu, Engine::SystemRegistry& registry)
+{
+    ImGui::SeparatorText("Pillar Hall");
+    SequenceButton(menu, registry, "Press E-Stop", E_STOP_SEQUENCE);
+    SequenceButton(menu, registry, "Station A: hit underside", STATION_A_UNDERSIDE_SEQUENCE);
+
+    entt::entity crate = entt::null;
+    for (const auto& [entity, breakable, name] : registry.View<Component::BreakableComponent, Component::NameComponent>().each()) {
+        if (std::strncmp(name.name.c_str(), STATION_A_CRATE_PREFIX, std::strlen(STATION_A_CRATE_PREFIX)) == 0) {
+            crate = entity;
+            break;
+        }
+    }
+    ImGui::BeginDisabled(crate == entt::null);
+    if (ImGui::Button("Station A: break crate")) { menu.pendingBreak = crate; }
+    ImGui::EndDisabled();
 }
 
 static void DrawBreakableSection(DebugMenuState& menu, Engine::SystemRegistry& registry)

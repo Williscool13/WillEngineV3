@@ -122,10 +122,21 @@ static void BreakUnder(Engine::EngineContext* ctx, Engine::SystemRegistry& regis
     }
 }
 
-static void ReleaseUnder(Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene)
+static void Launch(Engine::SystemRegistry& registry, const Component::ConstraintComponent& constraint, entt::entity entity, const Vec3& velocity)
 {
-    for (const entt::entity entity : registry.View<Component::ConstraintComponent>()) {
-        if (Targets(root, bWholeScene, registry, entity)) { registry.Set<Component::ConstraintReleaseRequest>(entity); }
+    const auto* runtime = registry.TryGet<Component::ConstraintRuntime>(entity);
+    if (constraint.type != Physics::ConstraintType::Fixed || !runtime || runtime->bReleased || !registry.Valid(runtime->entityA) || !registry.Has<Component::PhysicsBodyRuntime>(runtime->entityA)) { return; }
+    const auto* frameB = runtime->entityB != entt::null && registry.Valid(runtime->entityB) ? registry.TryGet<Component::WorldTransformRuntime>(runtime->entityB) : nullptr;
+    const Quat frame = frameB ? frameB->rotation : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    registry.Set<Component::SetVelocityRequest>(runtime->entityA, Component::SetVelocityRequest{.linearVelocity = frame * velocity});
+}
+
+static void ReleaseUnder(Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene, const Vec3& launch)
+{
+    for (const auto& [entity, constraint] : registry.View<Component::ConstraintComponent>().each()) {
+        if (!Targets(root, bWholeScene, registry, entity)) { continue; }
+        if (launch != Vec3(0.0f)) { Launch(registry, constraint, entity, launch); }
+        registry.Set<Component::ConstraintReleaseRequest>(entity);
     }
 }
 
@@ -168,7 +179,7 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
             SetPowered(registry, target, event.value > 0.5f);
             break;
         case Component::SequenceAction::Release:
-            ReleaseUnder(registry, target, bWholeScene);
+            ReleaseUnder(registry, target, bWholeScene, event.offset);
             break;
         case Component::SequenceAction::Aim:
             if (target != entt::null && registry.Has<Component::CannonComponent>(target)) { registry.Set<Component::CannonAimRequest>(target, Component::CannonAimRequest{.tilt = event.value}); }
@@ -191,17 +202,22 @@ static void Start(Engine::SystemRegistry& registry, entt::entity sequence, Compo
     }
 }
 
-static bool NothingBreakableUnder(const Engine::SystemRegistry& registry, entt::entity root)
+static uint32_t CountBreakableUnder(const Engine::SystemRegistry& registry, entt::entity root)
+{
+    uint32_t count = 0;
+    for (const entt::entity entity : registry.View<Component::BreakableComponent>()) {
+        if (IsUnder(registry, entity, root)) { ++count; }
+    }
+    return count;
+}
+
+static bool IsWatchCleared(const Engine::SystemRegistry& registry, const Component::SequenceComponent& desc, Component::SequenceRuntime& run, entt::entity root)
 {
     if (root == entt::null) { return false; }
-    for (const entt::entity entity : registry.View<Component::BreakableComponent>()) {
-        for (entt::entity e = entity; e != entt::null;) {
-            if (e == root) { return false; }
-            const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(e);
-            e = hierarchy ? hierarchy->parent : entt::null;
-        }
-    }
-    return true;
+    const uint32_t count = CountBreakableUnder(registry, root);
+    const bool bCleared = desc.bWatchAny ? count < run.watchPeak : count == 0;
+    run.watchPeak = std::max(run.watchPeak, count);
+    return bCleared;
 }
 
 void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -229,7 +245,7 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         const bool bTriggered = bBall && glm::any(glm::greaterThan(desc.triggerHalfExtents, Vec3(0.0f)))
                                 && glm::all(glm::lessThanEqual(glm::abs(Vec3(glm::inverse(Component::GetMatrix(world)) * Vec4(ball, 1.0f))), desc.triggerHalfExtents))
                                 && (desc.minPressSpeed <= 0.0f || glm::dot(ballVelocity, world.rotation * Vec3(0.0f, -1.0f, 0.0f)) >= desc.minPressSpeed);
-        const bool bCleared = bCanStart && desc.watch.stableId.IsValid() && NothingBreakableUnder(registry, desc.watch.Get(state, registry));
+        const bool bCleared = bCanStart && desc.watch.stableId.IsValid() && IsWatchCleared(registry, desc, run, desc.watch.Get(state, registry));
         if ((bRequested && !run.bPlaying) || ((bTriggered || bCleared) && bCanStart)) { Start(registry, sequence, run); }
 
         if (run.bPlaying) {

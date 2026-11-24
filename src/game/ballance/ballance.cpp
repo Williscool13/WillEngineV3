@@ -69,6 +69,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::BreakableComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::SelfDestructComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::ShatterOnContactTag>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::LooseShatterComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::ShardTag>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::CrusherComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::ThroatValveComponent>(componentRegistry, Engine::Origin::Game, false, false);
@@ -92,6 +93,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CrateFeederRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::SelfDestructRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::LooseShatterRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CaneLiftRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CaneCartRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::PistonRuntime>(componentRegistry, Engine::Origin::Game);
@@ -169,6 +171,12 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
             Engine::Reads<Component::ShatterOnContactTag, Component::BreakableComponent, Component::BreakableRuntime>>());
+    graph.Add("Ballance/UpdateLooseShatter",
+        &UpdateLooseShatter,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::LooseShatterComponent, Component::ConstraintRuntime, Component::BreakableComponent, Component::BreakableRuntime>,
+            Engine::Writes<Component::LooseShatterRuntime>>());
     graph.Add("Ballance/BallImpactBreaks",
         &BallImpactBreaks,
         Engine::SystemWhen::Gameplay,
@@ -206,10 +214,10 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::SequenceComponent, Component::SequenceEventComponent, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::CheckpointComponent, Component::BreakableComponent, Component::BreakableRuntime,
                 Component::PhysicsBodyRuntime, Component::CrusherComponent, Component::CrateFeederComponent, Component::CaneLiftComponent, Component::ConveyorComponent, Component::PathMoverComponent, Component::RotateInPlaceComponent,
-                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::CannonComponent, Physics::PhysicsWorld, PhysicsPlayerController>,
+                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::ConstraintRuntime, Component::CannonComponent, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::SequenceRuntime, Component::SequenceEventRuntime, Component::SequencePlayRequest, Component::TimeScaleRuntime, Component::PowerGroupRuntime,
-                Component::ConstraintReleaseRequest, Component::CannonAimRequest, Engine::SceneState>>());
+                Component::ConstraintReleaseRequest, Component::SetVelocityRequest, Component::CannonAimRequest, Engine::SceneState>>());
     graph.Add("Ballance/UpdateIndicators",
         &UpdateIndicators,
         Engine::SystemWhen::Running,

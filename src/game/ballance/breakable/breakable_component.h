@@ -10,6 +10,7 @@
 #include "engine/component_registry.h"
 #include "assets/ids/model_id.h"
 #include "engine/core/registry.h"
+#include "engine/core/entity_ref.h"
 #include "core/reflection/reflection.h"
 #include "game/ballance/fwd_components.h"
 
@@ -55,6 +56,29 @@ struct ShatterOnContactTag
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
     static constexpr const char* COMPONENT_NAME = "ShatterOnContactTag";
+};
+
+struct LooseShatterComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "LooseShatterComponent";
+
+    Engine::EntityRef hold;
+    float grace{0.15f};
+
+    WILL_REFLECT(LooseShatterComponent,
+        WILL_FIELD(hold),
+        WILL_FIELD(grace, .min = 0.0f, .speed = 0.01f))
+};
+
+struct LooseShatterRuntime
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "LooseShatterRuntime";
+
+    float looseTime{0.0f};
+
+    WILL_REFLECT(LooseShatterRuntime, WILL_FIELD(looseTime))
 };
 
 struct ShardTag

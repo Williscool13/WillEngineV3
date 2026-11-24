@@ -46,6 +46,7 @@ namespace GizmoId
 
     constexpr int32_t SPLINE_POINT_BASE = 100000;
     constexpr int32_t PATH_MOVER_POINT_BASE = 200000;
+    constexpr int32_t ROPE_PATH_POINT_BASE = 300000;
 }
 
 namespace DotHandleId

@@ -16,6 +16,7 @@
 #include "core/types/math.h"
 #include "core/reflection/reflection.h"
 #include "engine/component_registry.h"
+#include "engine/core/entity_ref.h"
 #include "physics/body_handle.h"
 #include "physics/constraint_handle.h"
 #include "physics/physics_layers.h"
@@ -27,6 +28,7 @@ struct RopeComponent
 {
     static constexpr const char* COMPONENT_NAME = "RopeComponent";
     static constexpr uint32_t MAX_LINKS = 64;
+    static constexpr uint32_t MAX_INITIAL_PATH = 8;
 
     Assets::MaterialID material{};
     float radius{0.05f};
@@ -37,6 +39,10 @@ struct RopeComponent
     float bendRadius{0.25f};
     float cutAt{0.5f};
     uint16_t layer{Physics::Layers::MOVING};
+    bool bFreeEnd{false};
+    /** While this constraint holds, every link is welded to bodyA. */
+    EntityRef hold;
+    Core::InlineVector<glm::vec3, MAX_INITIAL_PATH> initialPath;
 
     WILL_REFLECT(RopeComponent,
         WILL_FIELD(material),
@@ -47,7 +53,12 @@ struct RopeComponent
         WILL_FIELD(mass, .min = 0.01f, .speed = 0.05f),
         WILL_FIELD(bendRadius, .min = 0.0f, .speed = 0.01f),
         WILL_FIELD(cutAt, .min = 0.0f, .max = 1.0f, .speed = 0.01f),
-        WILL_FIELD(layer))
+        WILL_FIELD(layer),
+        WILL_FIELD(bFreeEnd),
+        WILL_FIELD(hold),
+        WILL_FIELD(initialPath, WILL_SHOW_IF(false)))
+
+    static ComponentEditorResult DrawEditor(EngineContext* ctx, EngineState* state, SystemRegistry& registry, EditContext& edit, const char* name);
 };
 
 struct RopeRuntime
@@ -56,9 +67,15 @@ struct RopeRuntime
 
     Core::InlineVector<Physics::BodyHandle, RopeComponent::MAX_LINKS> links;
     Core::InlineVector<Physics::ConstraintHandle, RopeComponent::MAX_LINKS + 1> joints;
+    Core::InlineVector<Physics::ConstraintHandle, RopeComponent::MAX_LINKS> welds;
     Core::InlineVector<float, RopeComponent::MAX_LINKS> linkLengths;
     Physics::BodyHandle pinnedA;
     Physics::BodyHandle pinnedB;
+    /** Pinned body's centre-of-mass frame; world space when pinned to the world. */
+    Vec3 pinPointA{0.0f};
+    Vec3 pinPointB{0.0f};
+    bool bPinA{false};
+    bool bPinB{false};
     Assets::StaticModelHandle templates[3]{};
     Assets::StaticModelHandle pendingTemplate{};
     uint32_t deformSlots[3]{~0u, ~0u, ~0u};
@@ -68,8 +85,10 @@ struct RopeRuntime
     Vec3 lastB{0.0f};
     float lastLength{-1.0f};
     float lastRadius{-1.0f};
+    Core::InlineVector<Vec3, RopeComponent::MAX_INITIAL_PATH> lastInitialPath;
     uint64_t cutJoints{0};
     bool bChainFailed{false};
+    bool bHoldReleased{false};
     bool bMoved{false};
 
     static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);

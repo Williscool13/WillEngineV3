@@ -20,6 +20,7 @@
 #include "engine/console/console.h"
 #include "engine/engine_api.h"
 #include "engine/components/common_components.h"
+#include "engine/components/physics/constraint_component.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
@@ -182,6 +183,31 @@ void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, En
         for (const auto [shatterer, other] : {std::pair{event.e1, event.e2}, std::pair{event.e2, event.e1}}) {
             if (shatterer == entt::null || other == entt::null || !registry.Has<Component::ShatterOnContactTag>(shatterer)) { continue; }
             Break(ctx, other, registry);
+        }
+    }
+}
+
+void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    auto view = registry.View<Component::LooseShatterComponent>();
+    if (view.size() == 0) { return; }
+
+    const float dt = state->timeFrame->deltaTime;
+    for (const auto& [entity, loose] : view.each()) {
+        const entt::entity hold = loose.hold.Get(state, registry);
+        const auto* constraint = hold != entt::null ? registry.TryGet<Component::ConstraintRuntime>(hold) : nullptr;
+        if (!constraint || !constraint->bReleased) { continue; }
+        const auto* run = registry.TryGet<Component::LooseShatterRuntime>(entity);
+        registry.Set<Component::LooseShatterRuntime>(entity, Component::LooseShatterRuntime{.looseTime = (run ? run->looseTime : 0.0f) + dt});
+    }
+
+    for (const auto& event : state->physics.resolvedAddedEvents) {
+        for (const entt::entity entity : {event.e1, event.e2}) {
+            if (entity == entt::null) { continue; }
+            const auto* loose = registry.TryGet<Component::LooseShatterComponent>(entity);
+            const auto* run = loose ? registry.TryGet<Component::LooseShatterRuntime>(entity) : nullptr;
+            if (run && run->looseTime >= loose->grace) { Break(ctx, entity, registry); }
         }
     }
 }

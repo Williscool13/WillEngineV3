@@ -1,4 +1,4 @@
-layers|10
+layers|11
 l
 id|0
 name|NonMoving
@@ -58,4 +58,10 @@ id|9
 name|Rope
 bStatic|0
 collidesWith|7
+;
+l
+id|10
+name|Cargo
+bStatic|0
+collidesWith|4294966783
 ;

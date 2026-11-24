@@ -30,7 +30,7 @@ enum class SequenceAction : uint32_t
 
 /**
  * Plays its children's events from 0 when the ball enters the trigger box (zero for none), on a Play event or on `b.seq <name>`.
- * minPressSpeed is along -Y.
+ * minPressSpeed is along -Y. `watch` plays it once nothing under it is breakable, or with bWatchAny once anything has broken.
  */
 struct SequenceComponent
 {
@@ -41,12 +41,14 @@ struct SequenceComponent
     bool bOnce{true};
     float minPressSpeed{0.0f};
     Engine::EntityRef watch;
+    bool bWatchAny{false};
 
     WILL_REFLECT(SequenceComponent,
         WILL_FIELD(triggerHalfExtents, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(bOnce),
         WILL_FIELD(minPressSpeed, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(watch))
+        WILL_FIELD(watch),
+        WILL_FIELD(bWatchAny, WILL_SHOW_IF(self.watch.stableId.IsValid())))
 };
 
 struct SequenceRuntime
@@ -57,8 +59,9 @@ struct SequenceRuntime
     bool bPlaying{false};
     bool bPlayed{false};
     float time{0.0f};
+    uint32_t watchPeak{0};
 
-    WILL_REFLECT(SequenceRuntime, WILL_FIELD(bPlaying), WILL_FIELD(bPlayed), WILL_FIELD(time))
+    WILL_REFLECT(SequenceRuntime, WILL_FIELD(bPlaying), WILL_FIELD(bPlayed), WILL_FIELD(time), WILL_FIELD(watchPeak))
 };
 
 struct SequencePlayRequest
@@ -69,6 +72,7 @@ struct SequencePlayRequest
 
 /**
  * TimeScale, Break and Release act on everything under `target`, the whole scene when unset.
+ * Release launches each freed Fixed constraint's bodyA at `offset` in bodyB's frame.
  * Rotate's offset is axis-angle degrees in the target's frame; Power: value 1 on, 0 off.
  * Aim: the target cannon rests and fires at `value` degrees of tilt from then on, turning there at its own tiltSpeed.
  */
@@ -90,7 +94,7 @@ struct SequenceEventComponent
         WILL_FIELD(target),
         WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power || self.action == SequenceAction::Aim)),
         WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
-        WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)))
+        WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate || self.action == SequenceAction::Release)))
 };
 
 struct SequenceEventRuntime
