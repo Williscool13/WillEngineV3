@@ -281,6 +281,7 @@ void UnloadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
         return m.sceneId == sceneId;
     });
     state->editor.modifiedScenes.RemoveFirst(sceneId);
+    ++state->editor.sceneEditGeneration;
 
     if (const auto* meta = registry.Assets().GetSceneMetadata(sceneId); meta && meta->bUnsaved) {
         ctx->rescan.bScenes = true;
@@ -393,6 +394,7 @@ LoadSceneResult LoadSceneFromFile(Engine::EngineContext* ctx, Engine::EngineStat
     }
     state->editor.loadedScenes.PushBack({loadedId});
     state->editor.modifiedScenes.RemoveFirst(loadedId);
+    ++state->editor.sceneEditGeneration;
 
     ResolvePrefabLoads(ctx, state, registry);
     ResolveHierarchyLinks(state, registry);
@@ -1049,6 +1051,7 @@ uint32_t PropagatePrefabToInstances(Engine::EngineContext* ctx, Engine::EngineSt
         if (view.get<Component::PrefabInstanceComponent>(entity).prefabId != prefabId) { continue; }
         if (!PropagatePrefabChange(ctx, state, registry, entity, oldBody, newBody, fragment)) { continue; }
         ++updated;
+        ++state->editor.sceneEditGeneration;
         if (const auto* sc = registry.TryGet<Component::SceneRuntime>(entity); sc && !state->editor.modifiedScenes.Contains(sc->sceneId)) {
             state->editor.modifiedScenes.PushBack(sc->sceneId);
         }

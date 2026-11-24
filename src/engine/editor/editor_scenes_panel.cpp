@@ -437,6 +437,7 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
             registry.ServiceMut<Engine::AssetManager>().RegisterScene(newId, gScenesPanel.folder / Core::InlineString<160>::Format("%s.wscene", name).c_str());
             state->editor.loadedScenes.PushBack({newId});
             state->editor.modifiedScenes.PushBack(newId);
+            ++state->editor.sceneEditGeneration;
             state->scene.currentSceneId = newId;
             SyncActiveScene(ctx, state, registry);
         }

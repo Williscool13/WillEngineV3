@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 
 #include "mcp_tool.h"
@@ -669,6 +670,121 @@ static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
     }
     call.SetString("sceneId", HexId(sceneId.id).c_str());
     call.SetString("sceneName", state->scene.currentSceneName.c_str());
+    return ToolResult::Complete;
+}
+
+using CadenceValues = Core::InlineVector<float, Engine::FrameCadenceState::CAPACITY>;
+
+/** p is 0..1, nearest rank; sorts values. */
+static float Percentile(CadenceValues& values, float p)
+{
+    if (values.Size() == 0) { return 0.0f; }
+    std::sort(values.begin(), values.end());
+    const size_t rank = std::min(values.Size() - 1, static_cast<size_t>(p * static_cast<float>(values.Size() - 1) + 0.5f));
+    return values[rank];
+}
+
+/** Writes min/p1/p5/p50/p95/p99/max, mean and stddev, plus how many values sit more than a quarter off the median. */
+static void WriteDistribution(Call& call, const char* key, const CadenceValues& source)
+{
+    CadenceValues values = source;
+    call.BeginObject(key);
+    call.SetInt("n", static_cast<int64_t>(values.Size()));
+    if (values.Size() > 0) {
+        double sum = 0.0;
+        for (const float v : values) { sum += v; }
+        const double mean = sum / static_cast<double>(values.Size());
+        double variance = 0.0;
+        for (const float v : values) { variance += (v - mean) * (v - mean); }
+        call.SetFloat("mean", mean);
+        call.SetFloat("stddev", std::sqrt(variance / static_cast<double>(values.Size())));
+        call.SetFloat("min", Percentile(values, 0.0f));
+        call.SetFloat("p1", Percentile(values, 0.01f));
+        call.SetFloat("p5", Percentile(values, 0.05f));
+        const float median = Percentile(values, 0.5f);
+        call.SetFloat("p50", median);
+        call.SetFloat("p95", Percentile(values, 0.95f));
+        call.SetFloat("p99", Percentile(values, 0.99f));
+        call.SetFloat("max", Percentile(values, 1.0f));
+        int64_t offQuarter = 0;
+        for (const float v : values) {
+            if (std::abs(v - median) > 0.25f * median) { ++offQuarter; }
+        }
+        call.SetInt("offMedianOver25Pct", offQuarter);
+    }
+    call.End();
+}
+
+static ToolResult GetFrameCadence(EngineContext*, EngineState* state, Call& call)
+{
+    constexpr float MOVE_EPSILON_MM = 0.01f;
+    constexpr float TURN_EPSILON_DEG = 0.001f;
+
+    const Engine::FrameCadenceState& cadence = state->debug.cadence;
+    if (cadence.count < 2) {
+        call.SetError("Fewer than two handoffs recorded");
+        return ToolResult::Error;
+    }
+    const uint32_t frames = static_cast<uint32_t>(std::clamp<int64_t>(call.GetInt("frames", 512), 2, static_cast<int64_t>(cadence.count)));
+    const bool bSamples = call.GetBool("samples", false);
+
+    CadenceValues interval{};
+    CadenceValues contentDt{};
+    CadenceValues contentMinusInterval{};
+    CadenceValues gameWait{};
+    CadenceValues moveMm{};
+    CadenceValues turnDeg{};
+    CadenceValues moveSpeed{};
+    Core::Array<int64_t, 4> tickHistogram{};
+
+    const uint32_t first = (cadence.next + Engine::FrameCadenceState::CAPACITY - frames) % Engine::FrameCadenceState::CAPACITY;
+    if (bSamples) { call.BeginArray("samples"); }
+    for (uint32_t i = 1; i < frames; ++i) {
+        const Engine::FrameCadenceSample& prev = cadence.samples[(first + i - 1) % Engine::FrameCadenceState::CAPACITY];
+        const Engine::FrameCadenceSample& cur = cadence.samples[(first + i) % Engine::FrameCadenceState::CAPACITY];
+        const float intervalMs = static_cast<float>(cur.handoffUs - prev.handoffUs) / 1000.0f;
+        const float move = glm::length(cur.cameraPos - prev.cameraPos) * 1000.0f;
+        const float turn = glm::degrees(std::acos(std::clamp(glm::dot(glm::normalize(cur.cameraForward), glm::normalize(prev.cameraForward)), -1.0f, 1.0f)));
+
+        interval.PushBack(intervalMs);
+        contentDt.PushBack(cur.contentDtMs);
+        contentMinusInterval.PushBack(cur.contentDtMs - intervalMs);
+        gameWait.PushBack(cur.gameWaitMs);
+        tickHistogram[std::min(cur.ticks, 3u)]++;
+        if (move > MOVE_EPSILON_MM) {
+            moveMm.PushBack(move);
+            if (cur.contentDtMs > 0.0f) { moveSpeed.PushBack(move / cur.contentDtMs); }
+        }
+        if (turn > TURN_EPSILON_DEG) { turnDeg.PushBack(turn); }
+
+        if (bSamples) {
+            call.PushArray();
+            call.PushFloat(intervalMs);
+            call.PushFloat(cur.contentDtMs);
+            call.PushInt(cur.ticks);
+            call.PushFloat(cur.gameWaitMs);
+            call.PushFloat(move);
+            call.PushFloat(turn);
+            call.End();
+        }
+    }
+    if (bSamples) { call.End(); }
+
+    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg");
+    call.SetInt("frames", frames - 1);
+    WriteDistribution(call, "handoffIntervalMs", interval);
+    WriteDistribution(call, "contentDtMs", contentDt);
+    WriteDistribution(call, "contentDtMinusIntervalMs", contentMinusInterval);
+    WriteDistribution(call, "gameWaitMs", gameWait);
+    WriteDistribution(call, "cameraMoveMm", moveMm);
+    WriteDistribution(call, "cameraMoveMmPerContentMs", moveSpeed);
+    WriteDistribution(call, "cameraTurnDeg", turnDeg);
+    call.BeginObject("ticksPerHandoff");
+    call.SetInt("0", tickHistogram[0]);
+    call.SetInt("1", tickHistogram[1]);
+    call.SetInt("2", tickHistogram[2]);
+    call.SetInt("3+", tickHistogram[3]);
+    call.End();
     return ToolResult::Complete;
 }
 
@@ -1341,6 +1457,18 @@ void RegisterEngineTools(EngineState* state)
         .invoke = &GetFrameTimings,
         .origin = Origin::Engine,
         .bNeedsDrain = false,
+    });
+
+    RegisterTool(state, {
+        .id = "get_frame_cadence"_sid,
+        .name = "get_frame_cadence",
+        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. Display flips are even when the render side is fine, so spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "frames":{"type":"integer","default":512,"description":"Most recent handoffs to analyse, 2..1024"},
+            "samples":{"type":"boolean","default":false,"description":"Include one row per frame"}}})",
+        .invoke = &GetFrameCadence,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
     });
 
     RegisterTool(state, {

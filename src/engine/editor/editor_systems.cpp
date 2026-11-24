@@ -84,6 +84,7 @@ static void DrawComponentPanels(Engine::EngineContext* ctx, Engine::EngineState*
 
 void MarkSceneModified(Engine::EngineState* state, StringID sceneId)
 {
+    ++state->editor.sceneEditGeneration;
     if (!state->editor.modifiedScenes.Contains(sceneId)) {
         state->editor.modifiedScenes.PushBack(sceneId);
     }

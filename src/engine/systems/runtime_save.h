@@ -34,7 +34,7 @@ bool SaveRuntimeScene(EngineContext* ctx, EngineState* state, SystemRegistry& re
 
 bool DeleteRuntimeScene(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID sceneId);
 
-/** Loaded scenes only; cached for 500 ms. */
+/** Loaded scenes only; cached until a scene edit, load, unload, runtime save or delete, or a run mode change. */
 const RuntimeSceneStatus& GetRuntimeSceneStatus(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID sceneId);
 
 /** Over each loaded scene. */

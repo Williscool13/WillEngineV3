@@ -5,7 +5,6 @@
 #include "runtime_save.h"
 
 #include <charconv>
-#include <chrono>
 
 #include <tracy/Tracy.hpp>
 
@@ -32,7 +31,8 @@ static constexpr uint32_t RUNTIME_SCENE_VERSION = 1;
 struct CachedRuntimeSceneStatus
 {
     RuntimeSceneStatus status;
-    std::chrono::steady_clock::time_point refreshed;
+    uint32_t editGeneration;
+    bool bRunning;
 };
 
 static Core::InlineMap<StringID, CachedRuntimeSceneStatus, 16> gRuntimeSceneStatus;
@@ -236,9 +236,9 @@ bool DeleteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRe
 
 const RuntimeSceneStatus& GetRuntimeSceneStatus(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, StringID sceneId)
 {
-    constexpr auto REFRESH = std::chrono::milliseconds(500);
-    const auto now = std::chrono::steady_clock::now();
-    if (const CachedRuntimeSceneStatus* cached = gRuntimeSceneStatus.Find(sceneId); cached && now - cached->refreshed < REFRESH) {
+    const uint32_t editGeneration = state->editor.sceneEditGeneration;
+    const bool bRunning = IsRunning(state);
+    if (const CachedRuntimeSceneStatus* cached = gRuntimeSceneStatus.Find(sceneId); cached && cached->editGeneration == editGeneration && cached->bRunning == bRunning) {
         return cached->status;
     }
     if (gRuntimeSceneStatus.Size() == gRuntimeSceneStatus.GetCapacity()) {
@@ -250,7 +250,7 @@ const RuntimeSceneStatus& GetRuntimeSceneStatus(EngineContext* ctx, EngineState*
         status = ComputeRuntimeSceneStatus(ctx, state, registry, sceneId, Platform::ScopedFileMapping(path));
     }
     CachedRuntimeSceneStatus& cached = gRuntimeSceneStatus[sceneId];
-    cached = CachedRuntimeSceneStatus{status, now};
+    cached = CachedRuntimeSceneStatus{status, editGeneration, bRunning};
     return cached.status;
 }
 

@@ -104,6 +104,7 @@ struct EditorState
     // Scene management
     Core::InlineVector<RuntimeSceneMetadata, 8> loadedScenes{};
     Core::InlineVector<StringID, 8> modifiedScenes{};
+    uint32_t sceneEditGeneration{0};
     Core::Vector<OpenAsset> openAssets{};
     float openAssetPollTimer{0.0f};
     bool bAutoSave{false};

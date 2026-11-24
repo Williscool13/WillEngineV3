@@ -2142,6 +2142,21 @@ void WillEngine::EngineThreadMain()
                     gameFunctions.gamePrepareFrame(engineContext, engineState);
                     ScrubFrame(engineContext, engineState);
                     engineContext->services.frameBuffer = nullptr;
+
+                    Engine::FrameCadenceState& cadence = engineState->debug.cadence;
+                    Engine::FrameCadenceSample& sample = cadence.samples[cadence.next];
+                    const Render::ViewData& viewData = MainViewFamily(*frameBuffer).mainView.currentViewData;
+                    sample.handoffUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                    sample.contentDtMs = engineState->renderTimeFrame.deltaTime * 1000.0f;
+                    sample.gameWaitMs = gameWaitMs;
+                    const uint64_t frameCount = engineState->renderTimeFrame.frameCount;
+                    sample.ticks = frameCount > cadence.lastFrameCount ? static_cast<uint32_t>(frameCount - cadence.lastFrameCount) : 0u;
+                    sample.cameraPos = viewData.cameraPos;
+                    sample.cameraForward = viewData.cameraForward;
+                    cadence.lastFrameCount = std::max(cadence.lastFrameCount, frameCount);
+                    cadence.next = (cadence.next + 1) % Engine::FrameCadenceState::CAPACITY;
+                    cadence.count = std::min(cadence.count + 1, Engine::FrameCadenceState::CAPACITY);
+
                     engineState->renderTimeFrame = {};
                 }
 
