@@ -477,7 +477,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 ZoneScopedN("QueuePresent");
                 VkPresentInfoKHR presentInfo = VkHelpers::PresentInfo(&swapchain->handle, nullptr, &swapchainImageIndex);
                 presentInfo.pWaitSemaphores = &swapchain->presentSemaphores[swapchainImageIndex];
-                const uint64_t presentId = frameNumber + 1;
+                const uint64_t presentId = frameBuffer.renderFrame + 1;
                 const VkPresentId2KHR presentId2{.sType = VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR, .swapchainCount = 1, .pPresentIds = &presentId};
                 const VkPresentIdKHR presentId1{.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &presentId};
                 presentInfo.pNext = context->presentWaitMode == PresentWaitMode::V2 ? static_cast<const void*>(&presentId2) : &presentId1;

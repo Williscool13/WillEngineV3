@@ -723,6 +723,7 @@ struct FrameBuffer
     ViewFamilyWatermarks windowWatermarks{};
 
     Core::TimeFrame timeFrame{};
+    uint64_t renderFrame{0};
     uint32_t currentFrameBuffer{};
     Core::Array<uint32_t, 2> currentMousePosition{};
     SwapchainRecreateCommand swapchainRecreateCommand{};

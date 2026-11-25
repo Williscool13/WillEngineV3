@@ -191,7 +191,9 @@ struct PickPixelState
 
 struct FrameCadenceSample
 {
+    int64_t tickStartUs{0};
     int64_t handoffUs{0};
+    uint64_t renderFrame{0};
     float contentDtMs{0.0f};
     float gameWaitMs{0.0f};
     uint32_t ticks{0};

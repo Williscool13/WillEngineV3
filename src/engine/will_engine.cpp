@@ -597,6 +597,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->services.localShadowSelection = &engineState->localShadowSelection;
         engineContext->pipelineManager = renderThread->GetPipelineManager();
         engineContext->rendererStatistics = renderThread->GetStatisticsManager();
+        engineContext->presentWaiter = renderThread->GetPresentWaiter();
         MCP::RegisterEngineTools(engineState);
         RegisterEngineComponents(engineState->componentRegistry);
         RegisterEngineInputActions(engineState->input);
@@ -1649,6 +1650,7 @@ void WillEngine::EngineThreadMain()
     auto lastHandoffTime = nextFrameTime;
     float gameWaitMs = 0.0f;
     float smoothedGameWorkMs = 0.0f;
+    int64_t tickStartUs = 0;
     while (true) {
         ZoneScopedN("EngineFrame");
 
@@ -1703,6 +1705,7 @@ void WillEngine::EngineThreadMain()
             }
             gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         }
+        tickStartUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         while (windowEvents->try_dequeue(windowEvent)) {
             if (e.type == SDL_EVENT_TEXT_INPUT) { e.text.text = windowEvent.text; }
             else if (e.type == SDL_EVENT_TEXT_EDITING) { e.edit.text = windowEvent.text; }
@@ -2146,7 +2149,9 @@ void WillEngine::EngineThreadMain()
                     Engine::FrameCadenceState& cadence = engineState->debug.cadence;
                     Engine::FrameCadenceSample& sample = cadence.samples[cadence.next];
                     const Render::ViewData& viewData = MainViewFamily(*frameBuffer).mainView.currentViewData;
+                    sample.tickStartUs = tickStartUs;
                     sample.handoffUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                    sample.renderFrame = engineContext->currentRenderFrame;
                     sample.contentDtMs = engineState->renderTimeFrame.deltaTime * 1000.0f;
                     sample.gameWaitMs = gameWaitMs;
                     const uint64_t frameCount = engineState->renderTimeFrame.frameCount;
@@ -2165,6 +2170,7 @@ void WillEngine::EngineThreadMain()
                     ZoneScopedN("SwapAndPrepare");
                     Core::TimeFrame& handoffTimeFrame = engineRenderSynchronization->GetCurrentFrameBuffer()->timeFrame;
                     handoffTimeFrame = timeManager->GetTime();
+                    engineRenderSynchronization->GetCurrentFrameBuffer()->renderFrame = engineContext->currentRenderFrame;
                     const Render::RendererStatistics renderStats = renderThread->GetRendererStatistics();
                     handoffTimeFrame.renderWallMs = renderStats.wallFrameMs;
                     handoffTimeFrame.renderWorkMs = renderStats.workFrameMs;

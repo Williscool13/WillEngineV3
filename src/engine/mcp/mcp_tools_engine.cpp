@@ -33,6 +33,7 @@
 #include "physics/physics_world.h"
 #include "platform/paths.h"
 #include "render/renderer_statistics.h"
+#include "render/vulkan/vk_present_waiter.h"
 #include "render/render-graph/render_graph_resources.h"
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
@@ -715,10 +716,11 @@ static void WriteDistribution(Call& call, const char* key, const CadenceValues& 
     call.End();
 }
 
-static ToolResult GetFrameCadence(EngineContext*, EngineState* state, Call& call)
+static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& call)
 {
     constexpr float MOVE_EPSILON_MM = 0.01f;
     constexpr float TURN_EPSILON_DEG = 0.001f;
+    constexpr float MISSED_FLIP_RATIO = 1.5f;
 
     const Engine::FrameCadenceState& cadence = state->debug.cadence;
     if (cadence.count < 2) {
@@ -735,7 +737,19 @@ static ToolResult GetFrameCadence(EngineContext*, EngineState* state, Call& call
     CadenceValues moveMm{};
     CadenceValues turnDeg{};
     CadenceValues moveSpeed{};
+    CadenceValues shownInterval{};
+    CadenceValues tickToShown{};
+    CadenceValues handoffToShown{};
     Core::Array<int64_t, 4> tickHistogram{};
+
+    Core::Array<Render::PresentShownSample, Render::PresentWaiter::HISTORY_CAPACITY> shown{};
+    const uint32_t shownCount = ctx->presentWaiter ? ctx->presentWaiter->CopyRecent(shown) : 0;
+    const auto findShown = [&shown, shownCount](uint64_t presentId) -> const Render::PresentShownSample* {
+        const Render::PresentShownSample* begin = shown.Data();
+        const Render::PresentShownSample* end = begin + shownCount;
+        const Render::PresentShownSample* it = std::lower_bound(begin, end, presentId, [](const Render::PresentShownSample& s, uint64_t id) { return s.presentId < id; });
+        return it != end && it->presentId == presentId ? it : nullptr;
+    };
 
     const uint32_t first = (cadence.next + Engine::FrameCadenceState::CAPACITY - frames) % Engine::FrameCadenceState::CAPACITY;
     if (bSamples) { call.BeginArray("samples"); }
@@ -757,6 +771,16 @@ static ToolResult GetFrameCadence(EngineContext*, EngineState* state, Call& call
         }
         if (turn > TURN_EPSILON_DEG) { turnDeg.PushBack(turn); }
 
+        const Render::PresentShownSample* curShown = findShown(cur.renderFrame + 1);
+        const Render::PresentShownSample* prevShown = findShown(prev.renderFrame + 1);
+        const float shownIntervalMs = curShown && prevShown ? static_cast<float>(curShown->shownUs - prevShown->shownUs) / 1000.0f : -1.0f;
+        const float tickToShownMs = curShown ? static_cast<float>(curShown->shownUs - cur.tickStartUs) / 1000.0f : -1.0f;
+        if (shownIntervalMs >= 0.0f) { shownInterval.PushBack(shownIntervalMs); }
+        if (curShown) {
+            tickToShown.PushBack(tickToShownMs);
+            handoffToShown.PushBack(static_cast<float>(curShown->shownUs - cur.handoffUs) / 1000.0f);
+        }
+
         if (bSamples) {
             call.PushArray();
             call.PushFloat(intervalMs);
@@ -765,13 +789,32 @@ static ToolResult GetFrameCadence(EngineContext*, EngineState* state, Call& call
             call.PushFloat(cur.gameWaitMs);
             call.PushFloat(move);
             call.PushFloat(turn);
+            call.PushFloat(shownIntervalMs);
+            call.PushFloat(tickToShownMs);
             call.End();
         }
     }
     if (bSamples) { call.End(); }
 
-    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg");
+    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs (-1 = not shown yet or not recorded)");
     call.SetInt("frames", frames - 1);
+    call.SetInt("shownMatched", static_cast<int64_t>(tickToShown.Size()));
+    CadenceValues sortedShownInterval = shownInterval;
+    const float refreshMs = Percentile(sortedShownInterval, 0.5f);
+    int64_t missedFlips = 0;
+    int64_t missedRefreshes = 0;
+    for (const float v : shownInterval) {
+        if (refreshMs > 0.0f && v > MISSED_FLIP_RATIO * refreshMs) {
+            ++missedFlips;
+            missedRefreshes += static_cast<int64_t>(std::lround(v / refreshMs)) - 1;
+        }
+    }
+    call.SetFloat("refreshMs", refreshMs);
+    call.SetInt("missedFlips", missedFlips);
+    call.SetInt("missedRefreshes", missedRefreshes);
+    WriteDistribution(call, "shownIntervalMs", shownInterval);
+    WriteDistribution(call, "tickToShownMs", tickToShown);
+    WriteDistribution(call, "handoffToShownMs", handoffToShown);
     WriteDistribution(call, "handoffIntervalMs", interval);
     WriteDistribution(call, "contentDtMs", contentDt);
     WriteDistribution(call, "contentDtMinusIntervalMs", contentMinusInterval);
@@ -1462,7 +1505,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "get_frame_cadence"_sid,
         .name = "get_frame_cadence",
-        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. Display flips are even when the render side is fine, so spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
+        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown) and handoffToShownMs; the newest few handoffs are not shown yet. Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "frames":{"type":"integer","default":512,"description":"Most recent handoffs to analyse, 2..1024"},
             "samples":{"type":"boolean","default":false,"description":"Include one row per frame"}}})",
