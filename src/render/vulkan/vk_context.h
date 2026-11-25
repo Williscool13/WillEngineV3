@@ -29,6 +29,9 @@ struct DeviceInfo
     bool bREBAR{false};
 };
 
+/** Which present id/wait extension pair is enabled (one is required); V2 also needs a surface that reports both capabilities. */
+enum class PresentWaitMode : uint8_t { V1, V2 };
+
 struct VulkanContext
 {
     static DeviceInfo deviceInfo;
@@ -95,6 +98,7 @@ struct VulkanContext
     bool bMeshShaderQueriesEnabled{false};
     bool bPipelineExecutablePropertiesEnabled{false};
     bool bDeviceFaultEnabled{false};
+    PresentWaitMode presentWaitMode{PresentWaitMode::V2};
 
     VmaVulkanFunctions vulkanFunctions{};
 

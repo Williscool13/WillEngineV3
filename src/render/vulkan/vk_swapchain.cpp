@@ -95,6 +95,9 @@ void Swapchain::Create(uint32_t width, uint32_t height)
 
     VkSwapchainCreateInfoKHR createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    if (context->presentWaitMode == PresentWaitMode::V2) {
+        createInfo.flags = VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR | VK_SWAPCHAIN_CREATE_PRESENT_WAIT_2_BIT_KHR;
+    }
     createInfo.surface = context->surface;
     createInfo.minImageCount = selectedImageCount;
     createInfo.imageFormat = selectedFormat.format;
@@ -170,6 +173,7 @@ void Swapchain::Recreate(uint32_t width, uint32_t height)
     swapchainImages.Clear();
     swapchainImageViews.Clear();
     presentSemaphores.Clear();
+    lastPresentId = 0;
     Create(width, height);
     Dump();
 }

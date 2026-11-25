@@ -40,6 +40,8 @@ struct Swapchain
     Core::InlineVector<VkImage, SWAPCHAIN_MAX_IMAGES> swapchainImages{};
     Core::InlineVector<VkImageView, SWAPCHAIN_MAX_IMAGES> swapchainImageViews{};
     Core::InlineVector<VkSemaphore, SWAPCHAIN_MAX_IMAGES> presentSemaphores{};
+    /** Id of the last present this swapchain accepted, 0 before the first; ids are the render frame number + 1. */
+    uint64_t lastPresentId{0};
 
 private:
     const VulkanContext* context;

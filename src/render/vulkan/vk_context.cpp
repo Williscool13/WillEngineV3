@@ -447,6 +447,58 @@ static bool DetectREBAR(const VkPhysicalDeviceMemoryProperties& memProps)
     return false;
 }
 
+static bool SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, bool bSurfaceCapabilities2, PresentWaitMode& outMode)
+{
+    uint32_t extCount = 0;
+    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, nullptr);
+    assert(extCount <= 512);
+    Core::Array<VkExtensionProperties, 512> exts;
+    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, exts.Data());
+    bool bHasId = false;
+    bool bHasWait = false;
+    bool bHasId2 = false;
+    bool bHasWait2 = false;
+    for (uint32_t i = 0; i < extCount; i++) {
+        bHasId |= strcmp(exts[i].extensionName, VK_KHR_PRESENT_ID_EXTENSION_NAME) == 0;
+        bHasWait |= strcmp(exts[i].extensionName, VK_KHR_PRESENT_WAIT_EXTENSION_NAME) == 0;
+        bHasId2 |= strcmp(exts[i].extensionName, VK_KHR_PRESENT_ID_2_EXTENSION_NAME) == 0;
+        bHasWait2 |= strcmp(exts[i].extensionName, VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME) == 0;
+    }
+
+    VkPhysicalDevicePresentIdFeaturesKHR idFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+    VkPhysicalDevicePresentWaitFeaturesKHR waitFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    VkPhysicalDevicePresentId2FeaturesKHR id2Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR};
+    VkPhysicalDevicePresentWait2FeaturesKHR wait2Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_2_FEATURES_KHR};
+    VkPhysicalDeviceFeatures2 query{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    void** tail = &query.pNext;
+    if (bHasId && bHasWait) {
+        *tail = &idFeatures;
+        idFeatures.pNext = &waitFeatures;
+        tail = &waitFeatures.pNext;
+    }
+    if (bHasId2 && bHasWait2) {
+        *tail = &id2Features;
+        id2Features.pNext = &wait2Features;
+    }
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &query);
+
+    if (bSurfaceCapabilities2 && id2Features.presentId2 && wait2Features.presentWait2) {
+        VkSurfaceCapabilitiesPresentWait2KHR wait2Caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_WAIT_2_KHR};
+        VkSurfaceCapabilitiesPresentId2KHR id2Caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_ID_2_KHR, .pNext = &wait2Caps};
+        VkSurfaceCapabilities2KHR caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR, .pNext = &id2Caps};
+        const VkPhysicalDeviceSurfaceInfo2KHR surfaceInfo{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR, .surface = surface};
+        if (vkGetPhysicalDeviceSurfaceCapabilities2KHR(physicalDevice, &surfaceInfo, &caps) == VK_SUCCESS && id2Caps.presentId2Supported && wait2Caps.presentWait2Supported) {
+            outMode = PresentWaitMode::V2;
+            return true;
+        }
+    }
+    if (idFeatures.presentId && waitFeatures.presentWait) {
+        outMode = PresentWaitMode::V1;
+        return true;
+    }
+    return false;
+}
+
 VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryManager)
 {
     hostAllocationCallbacks.pUserData = &memoryManager;
@@ -459,6 +511,8 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         LOG_ERROR(Engine, "Failed to initialize volk: {}", string_VkResult(res));
         std::abort();
     }
+
+    bool bSurfaceCapabilities2 = false;
 
     // --- Instance ---
     {
@@ -480,6 +534,24 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         }
         if (bDebugUtils) {
             instanceExtensions.PushBack(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        }
+
+        uint32_t availableInstanceExtCount = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &availableInstanceExtCount, nullptr);
+        assert(availableInstanceExtCount <= 128);
+        Core::Array<VkExtensionProperties, 128> availableInstanceExts;
+        vkEnumerateInstanceExtensionProperties(nullptr, &availableInstanceExtCount, availableInstanceExts.Data());
+        for (uint32_t i = 0; i < availableInstanceExtCount; i++) {
+            if (strcmp(availableInstanceExts[i].extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) == 0) {
+                bSurfaceCapabilities2 = true;
+            }
+        }
+        bool bSurfaceCapabilities2Listed = false;
+        for (const char* name : instanceExtensions) {
+            bSurfaceCapabilities2Listed |= strcmp(name, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) == 0;
+        }
+        if (bSurfaceCapabilities2 && !bSurfaceCapabilities2Listed) {
+            instanceExtensions.PushBack(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
         }
 
         Core::InlineVector<const char*, 4> instanceLayers;
@@ -586,6 +658,10 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
     VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
     VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
     VkPhysicalDeviceFaultFeaturesEXT deviceFaultFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT};
+    VkPhysicalDevicePresentIdFeaturesKHR presentIdFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+    VkPhysicalDevicePresentWaitFeaturesKHR presentWaitFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    VkPhysicalDevicePresentId2FeaturesKHR presentId2Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR};
+    VkPhysicalDevicePresentWait2FeaturesKHR presentWait2Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_2_FEATURES_KHR};
 #ifdef WDEBUG
     VkPhysicalDeviceAddressBindingReportFeaturesEXT addressBindingFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ADDRESS_BINDING_REPORT_FEATURES_EXT};
     bool bAddressBindingEnabled = false;
@@ -626,6 +702,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         bool selectedMaintenance9 = false;
         bool selectedMeshShaderQueries = false;
         bool selectedDeviceFault = false;
+        PresentWaitMode selectedPresentWaitMode = PresentWaitMode::V2;
 #ifdef ENABLE_VULKAN_VALIDATION
         bool selectedPipelineExecProps = false;
 #endif
@@ -804,6 +881,11 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
                 continue;
             }
 
+            PresentWaitMode presentWait = PresentWaitMode::V2;
+            if (!SelectPresentWaitMode(pd, surface, bSurfaceCapabilities2, presentWait)) {
+                continue;
+            }
+
             bool hasMaintenance9 = false;
             for (uint32_t j = 0; j < extCount; j++) {
                 if (strcmp(exts[j].extensionName, VK_KHR_MAINTENANCE_9_EXTENSION_NAME) == 0) {
@@ -840,6 +922,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
                 selectedMaintenance9 = hasMaintenance9;
                 selectedMeshShaderQueries = static_cast<bool>(qMesh.meshShaderQueries);
                 selectedDeviceFault = hasDeviceFault;
+                selectedPresentWaitMode = presentWait;
                 selectedIsDiscrete = isDiscrete;
 #ifdef ENABLE_VULKAN_VALIDATION
                 selectedPipelineExecProps = hasPipelineExecProps;
@@ -848,7 +931,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         }
 
         if (selected == VK_NULL_HANDLE) {
-            LOG_ERROR(Engine, "No suitable GPU found; requires Vulkan 1.3, mesh shaders, and descriptor buffers");
+            LOG_ERROR(Engine, "No suitable GPU found; requires Vulkan 1.3, mesh shaders, descriptor buffers, ray query and present wait");
             std::abort();
         }
 
@@ -860,6 +943,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         bMaintenance9Enabled = selectedMaintenance9;
         bMeshShaderQueriesEnabled = selectedMeshShaderQueries;
         bDeviceFaultEnabled = selectedDeviceFault;
+        presentWaitMode = selectedPresentWaitMode;
 #ifdef ENABLE_VULKAN_VALIDATION
         bPipelineExecutablePropertiesEnabled = selectedPipelineExecProps;
 #endif
@@ -953,6 +1037,21 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             deviceFaultFeatures.pNext = features11.pNext;
             features11.pNext = &deviceFaultFeatures;
         }
+        if (presentWaitMode == PresentWaitMode::V2) {
+            presentId2Features.presentId2 = VK_TRUE;
+            presentWait2Features.presentWait2 = VK_TRUE;
+            presentId2Features.pNext = &presentWait2Features;
+            presentWait2Features.pNext = features11.pNext;
+            features11.pNext = &presentId2Features;
+        }
+        else {
+            presentIdFeatures.presentId = VK_TRUE;
+            presentWaitFeatures.presentWait = VK_TRUE;
+            presentIdFeatures.pNext = &presentWaitFeatures;
+            presentWaitFeatures.pNext = features11.pNext;
+            features11.pNext = &presentIdFeatures;
+        }
+        LOG_INFO(Engine, "Present wait: {}", presentWaitMode == PresentWaitMode::V2 ? "KHR_present_wait2" : "KHR_present_wait");
 #ifdef WDEBUG
         uint32_t addressBindingExtCount = 0;
         vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &addressBindingExtCount, nullptr);
@@ -974,7 +1073,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         }
 #endif
 
-        Core::InlineVector<const char*, 16> deviceExts;
+        Core::InlineVector<const char*, 20> deviceExts;
         deviceExts.PushBack(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         deviceExts.PushBack(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME);
         deviceExts.PushBack(VK_EXT_MESH_SHADER_EXTENSION_NAME);
@@ -990,6 +1089,14 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         }
         if (bDeviceFaultEnabled) {
             deviceExts.PushBack(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+        }
+        if (presentWaitMode == PresentWaitMode::V2) {
+            deviceExts.PushBack(VK_KHR_PRESENT_ID_2_EXTENSION_NAME);
+            deviceExts.PushBack(VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME);
+        }
+        else {
+            deviceExts.PushBack(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+            deviceExts.PushBack(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
         }
 #ifdef WDEBUG
         if (bAddressBindingEnabled) {
