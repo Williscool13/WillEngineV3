@@ -13,6 +13,8 @@ add_library(render STATIC
         vulkan/vk_context.h
         vulkan/vk_swapchain.cpp
         vulkan/vk_swapchain.h
+        vulkan/vk_present_waiter.cpp
+        vulkan/vk_present_waiter.h
         vulkan/vk_synchronization.cpp
         vulkan/vk_synchronization.h
         vulkan/vk_utils.h

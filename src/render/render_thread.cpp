@@ -167,6 +167,9 @@ void RenderThread::ThreadMain()
     ZoneScoped;
     tracy::SetThreadName("RenderThread");
     scheduler->RegisterExternalTaskThread();
+    if (!bRenderingDisabled) {
+        presentWaiter.Start(context, swapchain->handle);
+    }
 
 
     while (!bShouldExit.load()) {
@@ -201,7 +204,11 @@ void RenderThread::ThreadMain()
                     gpuDispatcher->WaitAsyncComputeIdle();
                     LOG_INFO(Renderer, "Swapchain Recreated");
 
+                    presentWaiter.Stop();
                     swapchain->Recreate(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
+                    if (!bRenderingDisabled) {
+                        presentWaiter.Start(context, swapchain->handle);
+                    }
                     renderExtents->ApplySwapchainResize(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     renderGraph->InvalidateAllSwapchainAssociated();
 
@@ -257,6 +264,7 @@ void RenderThread::ThreadMain()
     }
 
     vkDeviceWaitIdle(context->device);
+    presentWaiter.Stop();
 }
 
 void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer)
@@ -478,6 +486,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
                 if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR) {
                     swapchain->lastPresentId = presentId;
+                    presentWaiter.OnPresented(presentId);
                 }
 
                 if (presentResult == VK_ERROR_OUT_OF_DATE_KHR) {

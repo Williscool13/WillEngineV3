@@ -16,6 +16,7 @@
 #include "render/renderer_statistics.h"
 #include "render/render-graph/render_graph_resources.h"
 #include "render/vulkan/vk_pipeline_stats.h"
+#include "render/vulkan/vk_present_waiter.h"
 #include "render/vulkan/vk_resources.h"
 #include "render/vulkan/vk_synchronization.h"
 #include "render/systems/deform_blas_store.h"
@@ -226,6 +227,7 @@ private:
     // Owning
     VulkanContext* context{};
     Swapchain* swapchain{};
+    PresentWaiter presentWaiter;
     ImguiWrapper* imgui{};
     ResourceManager* resourceManager{};
     RenderExtents* renderExtents{};
