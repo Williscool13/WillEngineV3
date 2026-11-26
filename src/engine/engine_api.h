@@ -305,7 +305,7 @@ struct FrameRequests
     Core::InlineString<512> screenshotBurstBase{};
     bool bViewportClickPending{false};
     bool bRequestedQuit{false};
-    bool bCycleWindowMode{false};
+    bool bToggleBorderless{false};
     bool bLogRDG{false};
     /** One shot: the next dirty pass teleports kinematic bodies instead of sweeping them. */
     bool bTeleportPhysics{false};

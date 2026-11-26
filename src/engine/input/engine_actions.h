@@ -30,7 +30,7 @@ inline const Engine::ActionHandle ACTION_GIZMO_SCALE{"Gizmo_Scale"_sid.id};
 inline const Engine::ActionHandle ACTION_MODIFIER_CTRL{"Modifier_Ctrl"_sid.id};
 inline const Engine::ActionHandle ACTION_MODIFIER_SHIFT{"Modifier_Shift"_sid.id};
 inline const Engine::ActionHandle ACTION_MODIFIER_ALT{"Modifier_Alt"_sid.id};
-inline const Engine::ActionHandle ACTION_CYCLE_WINDOW_MODE{"CycleWindowMode"_sid.id};
+inline const Engine::ActionHandle ACTION_TOGGLE_BORDERLESS{"ToggleBorderless"_sid.id};
 inline const Engine::ActionHandle ACTION_DUPLICATE{"Duplicate"_sid.id};
 inline const Engine::ActionHandle ACTION_DELETE_SELECTED{"DeleteSelected"_sid.id};
 inline const Engine::ActionHandle ACTION_UNDO{"Undo"_sid.id};

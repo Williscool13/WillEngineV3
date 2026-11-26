@@ -1611,17 +1611,11 @@ void WillEngine::ApplyWindowRequests(void* userdata)
         }
     }
 
-    const WindowMode windowMode = requests.windowMode.load(std::memory_order_relaxed);
-    if (windowMode != self->appliedWindowMode) {
-        self->appliedWindowMode = windowMode;
-        if (windowMode == WindowMode::Windowed) {
-            SDL_SetWindowFullscreen(window, false);
-        }
-        else {
-            const SDL_DisplayMode* exclusiveMode = windowMode == WindowMode::Exclusive ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window)) : nullptr;
-            SDL_SetWindowFullscreenMode(window, exclusiveMode);
-            SDL_SetWindowFullscreen(window, true);
-        }
+    const bool bBorderless = requests.bBorderless.load(std::memory_order_relaxed);
+    if (bBorderless != self->bAppliedBorderless) {
+        self->bAppliedBorderless = bBorderless;
+        SDL_SetWindowFullscreenMode(window, nullptr);
+        SDL_SetWindowFullscreen(window, bBorderless);
     }
 
     const int32_t cursor = requests.cursor.load(std::memory_order_relaxed);
@@ -1824,12 +1818,11 @@ void WillEngine::EngineThreadMain()
             engineState->editor.bQuitPromptRequested = true;
         }
 #endif
-        if (engineState->requests.bCycleWindowMode) {
-            engineState->requests.bCycleWindowMode = false;
-            const WindowMode current = windowRequests.windowMode.load(std::memory_order_relaxed);
-            const WindowMode next = current == WindowMode::Windowed ? WindowMode::Borderless : current == WindowMode::Borderless ? WindowMode::Exclusive : WindowMode::Windowed;
-            windowRequests.windowMode.store(next, std::memory_order_relaxed);
-            LOG_INFO(Engine, "Window mode: {}", next == WindowMode::Windowed ? "windowed" : next == WindowMode::Borderless ? "borderless fullscreen" : "exclusive fullscreen");
+        if (engineState->requests.bToggleBorderless) {
+            engineState->requests.bToggleBorderless = false;
+            const bool bBorderless = !windowRequests.bBorderless.load(std::memory_order_relaxed);
+            windowRequests.bBorderless.store(bBorderless, std::memory_order_relaxed);
+            LOG_INFO(Engine, "Window mode: {}", bBorderless ? "borderless fullscreen" : "windowed");
             RequestWindowUpdate();
         }
         if (inputManager->IsQuitRequested() || renderThread->IsShutdownRequestedByRender() || engineState->requests.bRequestedQuit) {
