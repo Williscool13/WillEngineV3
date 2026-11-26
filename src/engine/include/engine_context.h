@@ -27,7 +27,7 @@
 namespace Render
 {
 struct RendererStatisticsManager;
-class PresentWaiter;
+class FrameStampRing;
 }
 
 namespace enki
@@ -326,7 +326,8 @@ struct EngineContext
     EngineFrameStatus frameStatus{};
     PublishedTimeFrame publishedTimeFrame{};
     Render::RendererStatisticsManager* rendererStatistics{nullptr};
-    const Render::PresentWaiter* presentWaiter{nullptr};
+    const Render::FrameStampRing* shownStamps{nullptr};
+    const Render::FrameStampRing* gpuDoneStamps{nullptr};
 
     RadianceCacheStatsSnapshot radianceCacheStats{};
     ReGIRStatsSnapshot regirStats{};

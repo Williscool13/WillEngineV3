@@ -4,7 +4,6 @@
 
 #include "vk_present_waiter.h"
 
-#include <algorithm>
 #include <cassert>
 #include <chrono>
 
@@ -46,25 +45,6 @@ void PresentWaiter::OnPresented(uint64_t presentId)
     wake.notify_one();
 }
 
-uint32_t PresentWaiter::CopyRecent(Core::Span<PresentShownSample> out) const
-{
-    const uint64_t written = historyWritten.load(std::memory_order_acquire);
-    const uint64_t count = std::min({written, static_cast<uint64_t>(out.Size()), static_cast<uint64_t>(HISTORY_CAPACITY)});
-    const uint64_t first = written - count;
-    for (uint64_t i = first; i < written; ++i) {
-        const HistorySlot& slot = history[i % HISTORY_CAPACITY];
-        out[i - first] = {slot.presentId.load(std::memory_order_relaxed), slot.shownUs.load(std::memory_order_relaxed)};
-    }
-    std::atomic_thread_fence(std::memory_order_acquire);
-    const uint64_t begun = historyBegun.load(std::memory_order_relaxed);
-    const uint64_t firstIntact = begun > HISTORY_CAPACITY ? begun - HISTORY_CAPACITY : 0;
-    const uint64_t torn = firstIntact > first ? std::min(firstIntact - first, count) : 0;
-    for (uint64_t i = torn; i < count; ++i) {
-        out[i - torn] = out[i];
-    }
-    return static_cast<uint32_t>(count - torn);
-}
-
 void PresentWaiter::ThreadMain()
 {
     tracy::SetThreadName("PresentWaiter");
@@ -102,13 +82,7 @@ void PresentWaiter::ThreadMain()
             break;
         }
 
-        const uint64_t index = historyWritten.load(std::memory_order_relaxed);
-        historyBegun.store(index + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        HistorySlot& slot = history[index % HISTORY_CAPACITY];
-        slot.presentId.store(presentId, std::memory_order_relaxed);
-        slot.shownUs.store(shownUs, std::memory_order_relaxed);
-        historyWritten.store(index + 1, std::memory_order_release);
+        shown.Push(presentId, shownUs);
 
         if (lastShownUs != 0) {
             TracyPlot("Present/Shown interval ms", static_cast<double>(shownUs - lastShownUs) / 1000.0);

@@ -17,6 +17,7 @@
 #include "render/render-graph/render_graph_resources.h"
 #include "render/vulkan/vk_pipeline_stats.h"
 #include "render/vulkan/vk_present_waiter.h"
+#include "render/vulkan/vk_frame_done_query.h"
 #include "render/vulkan/vk_resources.h"
 #include "render/vulkan/vk_synchronization.h"
 #include "render/systems/deform_blas_store.h"
@@ -126,7 +127,8 @@ public:
     PipelineManager* GetPipelineManager() const { return pipelineManager; }
     RendererStatistics GetRendererStatistics() { return statisticsManager.GetPublished(); }
     RendererStatisticsManager* GetStatisticsManager() { return &statisticsManager; }
-    const PresentWaiter* GetPresentWaiter() const { return &presentWaiter; }
+    const FrameStampRing* GetShownStamps() const { return &presentWaiter.Shown(); }
+    const FrameStampRing* GetGpuDoneStamps() const { return &frameDoneQuery.Done(); }
     void RequestVRAMReport() { bVRAMReportShouldWrite.store(true, std::memory_order_relaxed); }
 
     /** @returns the latest VRAM snapshot if one is ready, otherwise an empty report. */
@@ -229,6 +231,7 @@ private:
     VulkanContext* context{};
     Swapchain* swapchain{};
     PresentWaiter presentWaiter;
+    FrameDoneQuery frameDoneQuery;
     ImguiWrapper* imgui{};
     ResourceManager* resourceManager{};
     RenderExtents* renderExtents{};

@@ -103,6 +103,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
     // Vulkan-side NRD init is deferred to the first Record when DenoiserMode::NRD is selected
     nrdDenoiser = new(memoryManager.RenderAllocRaw(sizeof(NrdDenoiser))) NrdDenoiser(context, renderAlloc);
     pipelineStatsQuery.Init(context);
+    frameDoneQuery.Init(context);
 #if WILL_EDITOR
     RegisterDebugReadbacks();
 #endif
@@ -111,6 +112,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
 RenderThread::~RenderThread()
 {
     pipelineStatsQuery.Destroy(context->device, context->HostAllocCallbacks());
+    frameDoneQuery.Destroy();
     screenCapture->~RenderScreenCapture();
 
     for (auto& sync : frameSynchronization) {
@@ -318,6 +320,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
         VK_CHECK(vkResetFences(context->device, 1, &renderSync.renderFence));
     }
 
+    frameDoneQuery.Collect(currentFrameIndex);
     const PipelineStatsResults pipelineStats = pipelineStatsQuery.Collect(context->device, currentFrameIndex);
     statisticsManager.scratch.fragmentInvocations = pipelineStats.fragmentInvocations;
     statisticsManager.scratch.computeInvocations = pipelineStats.computeInvocations;
@@ -461,6 +464,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 VK_CHECK(vkResetCommandBuffer(renderSync.presentCommandBuffer, 0));
                 VK_CHECK(vkBeginCommandBuffer(renderSync.presentCommandBuffer, &beginInfo));
                 RecordPresent(renderSync.presentCommandBuffer, swapchainImageIndex, frameBuffer, imguiSnapshot);
+                frameDoneQuery.Write(renderSync.presentCommandBuffer, currentFrameIndex, frameBuffer.renderFrame);
                 VK_CHECK(vkEndCommandBuffer(renderSync.presentCommandBuffer));
             }
             //

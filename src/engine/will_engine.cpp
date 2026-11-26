@@ -597,7 +597,8 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->services.localShadowSelection = &engineState->localShadowSelection;
         engineContext->pipelineManager = renderThread->GetPipelineManager();
         engineContext->rendererStatistics = renderThread->GetStatisticsManager();
-        engineContext->presentWaiter = renderThread->GetPresentWaiter();
+        engineContext->shownStamps = renderThread->GetShownStamps();
+        engineContext->gpuDoneStamps = renderThread->GetGpuDoneStamps();
         MCP::RegisterEngineTools(engineState);
         RegisterEngineComponents(engineState->componentRegistry);
         RegisterEngineInputActions(engineState->input);

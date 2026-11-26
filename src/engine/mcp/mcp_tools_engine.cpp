@@ -33,7 +33,7 @@
 #include "physics/physics_world.h"
 #include "platform/paths.h"
 #include "render/renderer_statistics.h"
-#include "render/vulkan/vk_present_waiter.h"
+#include "render/frame_stamp_ring.h"
 #include "render/render-graph/render_graph_resources.h"
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
@@ -740,15 +740,20 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     CadenceValues shownInterval{};
     CadenceValues tickToShown{};
     CadenceValues handoffToShown{};
+    CadenceValues tickToGpuDone{};
+    CadenceValues gpuDoneToShown{};
     Core::Array<int64_t, 4> tickHistogram{};
 
-    Core::Array<Render::PresentShownSample, Render::PresentWaiter::HISTORY_CAPACITY> shown{};
-    const uint32_t shownCount = ctx->presentWaiter ? ctx->presentWaiter->CopyRecent(shown) : 0;
-    const auto findShown = [&shown, shownCount](uint64_t presentId) -> const Render::PresentShownSample* {
-        const Render::PresentShownSample* begin = shown.Data();
-        const Render::PresentShownSample* end = begin + shownCount;
-        const Render::PresentShownSample* it = std::lower_bound(begin, end, presentId, [](const Render::PresentShownSample& s, uint64_t id) { return s.presentId < id; });
-        return it != end && it->presentId == presentId ? it : nullptr;
+    using Stamps = Core::Array<Render::FrameStamp, Render::FrameStampRing::CAPACITY>;
+    Stamps shown{};
+    Stamps gpuDone{};
+    const uint32_t shownCount = ctx->shownStamps ? ctx->shownStamps->CopyRecent(shown) : 0;
+    const uint32_t gpuDoneCount = ctx->gpuDoneStamps ? ctx->gpuDoneStamps->CopyRecent(gpuDone) : 0;
+    const auto find = [](const Stamps& stamps, uint32_t count, uint64_t id) -> const Render::FrameStamp* {
+        const Render::FrameStamp* begin = stamps.Data();
+        const Render::FrameStamp* end = begin + count;
+        const Render::FrameStamp* it = std::lower_bound(begin, end, id, [](const Render::FrameStamp& s, uint64_t v) { return s.id < v; });
+        return it != end && it->id == id ? it : nullptr;
     };
 
     const uint32_t first = (cadence.next + Engine::FrameCadenceState::CAPACITY - frames) % Engine::FrameCadenceState::CAPACITY;
@@ -771,14 +776,20 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
         }
         if (turn > TURN_EPSILON_DEG) { turnDeg.PushBack(turn); }
 
-        const Render::PresentShownSample* curShown = findShown(cur.renderFrame + 1);
-        const Render::PresentShownSample* prevShown = findShown(prev.renderFrame + 1);
-        const float shownIntervalMs = curShown && prevShown ? static_cast<float>(curShown->shownUs - prevShown->shownUs) / 1000.0f : -1.0f;
-        const float tickToShownMs = curShown ? static_cast<float>(curShown->shownUs - cur.tickStartUs) / 1000.0f : -1.0f;
+        const Render::FrameStamp* curShown = find(shown, shownCount, cur.renderFrame + 1);
+        const Render::FrameStamp* prevShown = find(shown, shownCount, prev.renderFrame + 1);
+        const Render::FrameStamp* curGpuDone = find(gpuDone, gpuDoneCount, cur.renderFrame);
+        const float shownIntervalMs = curShown && prevShown ? static_cast<float>(curShown->us - prevShown->us) / 1000.0f : -1.0f;
+        const float tickToShownMs = curShown ? static_cast<float>(curShown->us - cur.tickStartUs) / 1000.0f : -1.0f;
+        const float tickToGpuDoneMs = curGpuDone ? static_cast<float>(curGpuDone->us - cur.tickStartUs) / 1000.0f : -1.0f;
+        if (curGpuDone) {
+            tickToGpuDone.PushBack(tickToGpuDoneMs);
+            if (curShown) { gpuDoneToShown.PushBack(static_cast<float>(curShown->us - curGpuDone->us) / 1000.0f); }
+        }
         if (shownIntervalMs >= 0.0f) { shownInterval.PushBack(shownIntervalMs); }
         if (curShown) {
             tickToShown.PushBack(tickToShownMs);
-            handoffToShown.PushBack(static_cast<float>(curShown->shownUs - cur.handoffUs) / 1000.0f);
+            handoffToShown.PushBack(static_cast<float>(curShown->us - cur.handoffUs) / 1000.0f);
         }
 
         if (bSamples) {
@@ -791,12 +802,13 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
             call.PushFloat(turn);
             call.PushFloat(shownIntervalMs);
             call.PushFloat(tickToShownMs);
+            call.PushFloat(tickToGpuDoneMs);
             call.End();
         }
     }
     if (bSamples) { call.End(); }
 
-    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs (-1 = not shown yet or not recorded)");
+    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs, tickToGpuDoneMs (-1 = not reached yet or not recorded)");
     call.SetInt("frames", frames - 1);
     call.SetInt("shownMatched", static_cast<int64_t>(tickToShown.Size()));
     CadenceValues sortedShownInterval = shownInterval;
@@ -815,6 +827,8 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     WriteDistribution(call, "shownIntervalMs", shownInterval);
     WriteDistribution(call, "tickToShownMs", tickToShown);
     WriteDistribution(call, "handoffToShownMs", handoffToShown);
+    WriteDistribution(call, "tickToGpuDoneMs", tickToGpuDone);
+    WriteDistribution(call, "gpuDoneToShownMs", gpuDoneToShown);
     WriteDistribution(call, "handoffIntervalMs", interval);
     WriteDistribution(call, "contentDtMs", contentDt);
     WriteDistribution(call, "contentDtMinusIntervalMs", contentMinusInterval);
@@ -1505,7 +1519,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "get_frame_cadence"_sid,
         .name = "get_frame_cadence",
-        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown) and handoffToShownMs; the newest few handoffs are not shown yet. Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
+        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown), handoffToShownMs, tickToGpuDoneMs (tick start to the GPU finishing the frame) and gpuDoneToShownMs (time queued for display); the newest few handoffs are not shown yet. Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "frames":{"type":"integer","default":512,"description":"Most recent handoffs to analyse, 2..1024"},
             "samples":{"type":"boolean","default":false,"description":"Include one row per frame"}}})",

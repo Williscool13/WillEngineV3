@@ -15,6 +15,9 @@ add_library(render STATIC
         vulkan/vk_swapchain.h
         vulkan/vk_present_waiter.cpp
         vulkan/vk_present_waiter.h
+        vulkan/vk_frame_done_query.cpp
+        vulkan/vk_frame_done_query.h
+        frame_stamp_ring.h
         vulkan/vk_synchronization.cpp
         vulkan/vk_synchronization.h
         vulkan/vk_utils.h

@@ -683,9 +683,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         requiredDeviceExtensions.PushBack(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
         requiredDeviceExtensions.PushBack(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
         requiredDeviceExtensions.PushBack(VK_KHR_RAY_QUERY_EXTENSION_NAME);
-#if PROFILER_ENABLED
         requiredDeviceExtensions.PushBack(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
-#endif
 
         uint32_t deviceCount = 0;
         vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
@@ -1081,9 +1079,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         deviceExts.PushBack(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
         deviceExts.PushBack(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
         deviceExts.PushBack(VK_KHR_RAY_QUERY_EXTENSION_NAME);
-#if PROFILER_ENABLED
         deviceExts.PushBack(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
-#endif
         if (bMaintenance9Enabled) {
             deviceExts.PushBack(VK_KHR_MAINTENANCE_9_EXTENSION_NAME);
         }
