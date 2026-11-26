@@ -149,6 +149,8 @@ private:
 #endif
 
 private: // Windowing
+    enum class WindowMode : uint8_t { Windowed, Borderless, Exclusive };
+
     struct WindowRequests
     {
         std::atomic<bool> bRelativeMouse{false};
@@ -160,6 +162,7 @@ private: // Windowing
         std::atomic<int32_t> imeLineHeight{0};
         /** ImGuiMouseCursor, -1 hides the OS cursor. */
         std::atomic<int32_t> cursor{0};
+        std::atomic<WindowMode> windowMode{WindowMode::Windowed};
     };
 
     struct WindowEvent
@@ -174,6 +177,7 @@ private: // Windowing
     WindowRequests windowRequests{};
     Core::Array<SDL_Cursor*, ImGuiMouseCursor_COUNT> systemCursors{};
     int32_t appliedCursor{-2};
+    WindowMode appliedWindowMode{WindowMode::Windowed};
     Core::Vector<char> imguiClipboardText{};
     bool bRequireSwapchainRecreate{false};
     bool bViewportChanged{false};

@@ -103,7 +103,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
     // Vulkan-side NRD init is deferred to the first Record when DenoiserMode::NRD is selected
     nrdDenoiser = new(memoryManager.RenderAllocRaw(sizeof(NrdDenoiser))) NrdDenoiser(context, renderAlloc);
     pipelineStatsQuery.Init(context);
-    frameDoneQuery.Init(context);
+    frameDoneWaiter.Init(context);
 #if WILL_EDITOR
     RegisterDebugReadbacks();
 #endif
@@ -112,7 +112,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
 RenderThread::~RenderThread()
 {
     pipelineStatsQuery.Destroy(context->device, context->HostAllocCallbacks());
-    frameDoneQuery.Destroy();
+    frameDoneWaiter.Destroy();
     screenCapture->~RenderScreenCapture();
 
     for (auto& sync : frameSynchronization) {
@@ -170,7 +170,8 @@ void RenderThread::ThreadMain()
     tracy::SetThreadName("RenderThread");
     scheduler->RegisterExternalTaskThread();
     if (!bRenderingDisabled) {
-        presentWaiter.Start(context, swapchain->handle);
+        frameShownWaiter.Start(context, swapchain->handle);
+        frameDoneWaiter.Start();
     }
 
 
@@ -206,10 +207,10 @@ void RenderThread::ThreadMain()
                     gpuDispatcher->WaitAsyncComputeIdle();
                     LOG_INFO(Renderer, "Swapchain Recreated");
 
-                    presentWaiter.Stop();
+                    frameShownWaiter.Stop();
                     swapchain->Recreate(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     if (!bRenderingDisabled) {
-                        presentWaiter.Start(context, swapchain->handle);
+                        frameShownWaiter.Start(context, swapchain->handle);
                     }
                     renderExtents->ApplySwapchainResize(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     renderGraph->InvalidateAllSwapchainAssociated();
@@ -266,7 +267,8 @@ void RenderThread::ThreadMain()
     }
 
     vkDeviceWaitIdle(context->device);
-    presentWaiter.Stop();
+    frameShownWaiter.Stop();
+    frameDoneWaiter.Stop();
 }
 
 void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer)
@@ -320,7 +322,6 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
         VK_CHECK(vkResetFences(context->device, 1, &renderSync.renderFence));
     }
 
-    frameDoneQuery.Collect(currentFrameIndex);
     const PipelineStatsResults pipelineStats = pipelineStatsQuery.Collect(context->device, currentFrameIndex);
     statisticsManager.scratch.fragmentInvocations = pipelineStats.fragmentInvocations;
     statisticsManager.scratch.computeInvocations = pipelineStats.computeInvocations;
@@ -464,7 +465,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 VK_CHECK(vkResetCommandBuffer(renderSync.presentCommandBuffer, 0));
                 VK_CHECK(vkBeginCommandBuffer(renderSync.presentCommandBuffer, &beginInfo));
                 RecordPresent(renderSync.presentCommandBuffer, swapchainImageIndex, frameBuffer, imguiSnapshot);
-                frameDoneQuery.Write(renderSync.presentCommandBuffer, currentFrameIndex, frameBuffer.renderFrame);
+                frameDoneWaiter.RecordTimestamp(renderSync.presentCommandBuffer, frameBuffer.renderFrame);
                 VK_CHECK(vkEndCommandBuffer(renderSync.presentCommandBuffer));
             }
             //
@@ -472,9 +473,15 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 ZoneScopedN("QueueSubmit");
                 VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.presentCommandBuffer);
                 VkSemaphoreSubmitInfo swapchainWaitInfo = VkHelpers::SemaphoreSubmitInfo(renderSync.swapchainSemaphore, VK_PIPELINE_STAGE_2_BLIT_BIT);
-                VkSemaphoreSubmitInfo presentSemaphoreSignalInfo = VkHelpers::SemaphoreSubmitInfo(swapchain->presentSemaphores[swapchainImageIndex], VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT);
-                VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, &swapchainWaitInfo, &presentSemaphoreSignalInfo);
+                const VkSemaphoreSubmitInfo signalInfos[2] = {
+                    VkHelpers::SemaphoreSubmitInfo(swapchain->presentSemaphores[swapchainImageIndex], VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT),
+                    frameDoneWaiter.SignalInfo(frameBuffer.renderFrame),
+                };
+                VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, &swapchainWaitInfo, nullptr);
+                submitInfo.signalSemaphoreInfoCount = 2;
+                submitInfo.pSignalSemaphoreInfos = signalInfos;
                 VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, renderSync.renderFence));
+                frameDoneWaiter.OnSubmitted(frameBuffer.renderFrame);
             }
             //
             {
@@ -490,7 +497,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
                 if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR) {
                     swapchain->lastPresentId = presentId;
-                    presentWaiter.OnPresented(presentId);
+                    frameShownWaiter.OnPresented(presentId);
                 }
 
                 if (presentResult == VK_ERROR_OUT_OF_DATE_KHR) {

@@ -42,6 +42,9 @@ void FunctionKeyUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, E
     if (state->input.GetActionState(Actions::ACTION_SCREENSHOT).pressed) {
         state->requests.bWantsScreenshot |= true;
     }
+    if (state->input.GetActionState(Actions::ACTION_CYCLE_WINDOW_MODE).pressed && state->input.GetActionState(Actions::ACTION_MODIFIER_ALT).down) {
+        state->requests.bCycleWindowMode = true;
+    }
     if (state->cameraRecorder.bActive && state->input.GetActionState(Actions::ACTION_ESCAPE).pressed) {
         state->cameraRecorder.Stop(ctx, state, registry);
     }

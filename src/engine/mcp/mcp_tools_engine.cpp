@@ -34,6 +34,7 @@
 #include "platform/paths.h"
 #include "render/renderer_statistics.h"
 #include "render/frame_stamp_ring.h"
+#include "render/vsync_grid.h"
 #include "render/render-graph/render_graph_resources.h"
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
@@ -811,6 +812,15 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs, tickToGpuDoneMs (-1 = not reached yet or not recorded)");
     call.SetInt("frames", frames - 1);
     call.SetInt("shownMatched", static_cast<int64_t>(tickToShown.Size()));
+    const Render::VsyncGrid grid = ctx->vsyncGrid ? ctx->vsyncGrid->Read() : Render::VsyncGrid{};
+    const int32_t frameLimit = state->playtest.frameLimit > 0 ? state->playtest.frameLimit : (state->projectConfig.bLimitFps ? state->projectConfig.frameLimitTarget : 0);
+    call.BeginObject("vsyncGrid");
+    call.SetBool("valid", grid.bValid);
+    call.SetFloat("periodMs", grid.periodUs / 1000.0);
+    call.SetInt("generation", grid.generation);
+    call.SetInt("frameLimit", frameLimit);
+    call.SetBool("vsyncTicks", grid.bValid && frameLimit == 0);
+    call.End();
     CadenceValues sortedShownInterval = shownInterval;
     const float refreshMs = Percentile(sortedShownInterval, 0.5f);
     int64_t missedFlips = 0;
@@ -1519,7 +1529,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "get_frame_cadence"_sid,
         .name = "get_frame_cadence",
-        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown), handoffToShownMs, tickToGpuDoneMs (tick start to the GPU finishing the frame) and gpuDoneToShownMs (time queued for display); the newest few handoffs are not shown yet. Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
+        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. vsyncGrid reports the fitted refresh and whether ticks advance by whole vsyncs (vsyncTicks; false means wall-time deltas). Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown), handoffToShownMs, tickToGpuDoneMs (tick start to the GPU finishing the frame) and gpuDoneToShownMs (time queued for display); the newest few handoffs are not shown yet. Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "frames":{"type":"integer","default":512,"description":"Most recent handoffs to analyse, 2..1024"},
             "samples":{"type":"boolean","default":false,"description":"Include one row per frame"}}})",

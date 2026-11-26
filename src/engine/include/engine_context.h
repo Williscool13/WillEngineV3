@@ -28,6 +28,7 @@ namespace Render
 {
 struct RendererStatisticsManager;
 class FrameStampRing;
+class VsyncGridPublisher;
 }
 
 namespace enki
@@ -328,6 +329,7 @@ struct EngineContext
     Render::RendererStatisticsManager* rendererStatistics{nullptr};
     const Render::FrameStampRing* shownStamps{nullptr};
     const Render::FrameStampRing* gpuDoneStamps{nullptr};
+    const Render::VsyncGridPublisher* vsyncGrid{nullptr};
 
     RadianceCacheStatsSnapshot radianceCacheStats{};
     ReGIRStatsSnapshot regirStats{};

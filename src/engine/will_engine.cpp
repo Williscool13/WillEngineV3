@@ -25,6 +25,7 @@
 #include "engine/editor/playtest_system.h"
 #include "engine/include/game_interface.h"
 #include "engine/input/input_manager.h"
+#include "engine/vsync_tick_pacer.h"
 #include "components/component_registration.h"
 #include "console/console.h"
 #include "input/input_action_registry.h"
@@ -599,6 +600,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->rendererStatistics = renderThread->GetStatisticsManager();
         engineContext->shownStamps = renderThread->GetShownStamps();
         engineContext->gpuDoneStamps = renderThread->GetGpuDoneStamps();
+        engineContext->vsyncGrid = renderThread->GetVsyncGrid();
         MCP::RegisterEngineTools(engineState);
         RegisterEngineComponents(engineState->componentRegistry);
         RegisterEngineInputActions(engineState->input);
@@ -1550,13 +1552,27 @@ static void TickQuietFrames(EngineContext* ctx, EngineState* state)
     }
 }
 
+static double DisplayRefreshPeriodUs(SDL_Window* window)
+{
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    if (!mode) { return 0.0; }
+    if (mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0) {
+        return 1e6 * static_cast<double>(mode->refresh_rate_denominator) / static_cast<double>(mode->refresh_rate_numerator);
+    }
+    return mode->refresh_rate > 0.0f ? 1e6 / static_cast<double>(mode->refresh_rate) : 0.0;
+}
+
 void WillEngine::Run()
 {
     std::jthread engineThread([this] { EngineThreadMain(); });
+    renderThread->SetRefreshHint(DisplayRefreshPeriodUs(window));
     WindowEvent windowEvent{};
     SDL_Event& e = windowEvent.event;
     while (SDL_WaitEvent(&e)) {
         if (e.type == engineThreadExitEvent) { break; }
+        if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) {
+            renderThread->SetRefreshHint(DisplayRefreshPeriodUs(window));
+        }
         windowEvent.text[0] = '\0';
         if (e.type == SDL_EVENT_TEXT_INPUT && e.text.text) { SDL_strlcpy(windowEvent.text, e.text.text, sizeof(windowEvent.text)); }
         else if (e.type == SDL_EVENT_TEXT_EDITING && e.edit.text) { SDL_strlcpy(windowEvent.text, e.edit.text, sizeof(windowEvent.text)); }
@@ -1592,6 +1608,19 @@ void WillEngine::ApplyWindowRequests(void* userdata)
         }
         else {
             SDL_StopTextInput(window);
+        }
+    }
+
+    const WindowMode windowMode = requests.windowMode.load(std::memory_order_relaxed);
+    if (windowMode != self->appliedWindowMode) {
+        self->appliedWindowMode = windowMode;
+        if (windowMode == WindowMode::Windowed) {
+            SDL_SetWindowFullscreen(window, false);
+        }
+        else {
+            const SDL_DisplayMode* exclusiveMode = windowMode == WindowMode::Exclusive ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window)) : nullptr;
+            SDL_SetWindowFullscreenMode(window, exclusiveMode);
+            SDL_SetWindowFullscreen(window, true);
         }
     }
 
@@ -1652,6 +1681,9 @@ void WillEngine::EngineThreadMain()
     float gameWaitMs = 0.0f;
     float smoothedGameWorkMs = 0.0f;
     int64_t tickStartUs = 0;
+    Engine::VsyncTickPacer vsyncPacer{};
+    uint32_t pendingCatchUpTicks = 0;
+    bool bCarriedRenderSlot = false;
     while (true) {
         ZoneScopedN("EngineFrame");
 
@@ -1675,11 +1707,24 @@ void WillEngine::EngineThreadMain()
             }
         }
         //
+        const int32_t frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
+        const Render::VsyncGrid vsyncGrid = engineContext->vsyncGrid ? engineContext->vsyncGrid->Read() : Render::VsyncGrid{};
+        const bool bVsyncTicks = vsyncGrid.bValid && frameLimit == 0;
         bool bHaveRenderSlot = false;
-        {
+        bool bCatchUpTick = false;
+        bool bCarriedTick = false;
+        if (pendingCatchUpTicks > 0) {
+            --pendingCatchUpTicks;
+            bCatchUpTick = true;
+        }
+        else if (bCarriedRenderSlot) {
+            bCarriedRenderSlot = false;
+            bHaveRenderSlot = true;
+            bCarriedTick = true;
+        }
+        else {
             ZoneScopedN("FramePacing");
             const auto waitStart = std::chrono::steady_clock::now();
-            const int32_t frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
             if (frameLimit > 0) {
                 const auto interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / static_cast<double>(frameLimit)));
                 nextFrameTime += interval;
@@ -1697,7 +1742,7 @@ void WillEngine::EngineThreadMain()
 
             // Tick when render can take a snapshot or the next fixed physics step is due; the timestep-length fallback keeps housekeeping alive while render stalls.
             float waitSeconds = Physics::PHYSICS_TIMESTEP;
-            if (IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
+            if (!bVsyncTicks && IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
                 const float untilStep = Physics::PHYSICS_TIMESTEP - engineState->physics.deltaTimeAccumulator;
                 waitSeconds = untilStep > 0.0f ? std::min(untilStep, waitSeconds) : 0.0f;
             }
@@ -1707,6 +1752,31 @@ void WillEngine::EngineThreadMain()
             gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
         }
         tickStartUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+
+        // One tick per vsync slot. Slots this tick missed run first as catch-up ticks without PrepareFrame, so content time keeps to the display.
+        float tickDelta = -1.0f;
+        if (!bVsyncTicks) {
+            vsyncPacer.Invalidate();
+        }
+        else {
+            const auto period = static_cast<float>(vsyncGrid.periodUs * 1e-6);
+            tickDelta = period;
+            if (!bCatchUpTick && !bCarriedTick) {
+                const uint32_t slots = vsyncPacer.SlotsSince(vsyncGrid, tickStartUs, bHaveRenderSlot);
+                if (slots < 2) {
+                    tickDelta = period * static_cast<float>(slots);
+                }
+                else {
+                    // A render slot is kept for the real tick after the catch-ups; without one every slot is a catch-up
+                    constexpr uint32_t MAX_CATCH_UP_TICKS = 3;
+                    const uint32_t catchUps = std::min(bHaveRenderSlot ? slots - 1 : slots, MAX_CATCH_UP_TICKS);
+                    pendingCatchUpTicks = catchUps - 1;
+                    bCarriedRenderSlot = bHaveRenderSlot;
+                    bHaveRenderSlot = false;
+                    bCatchUpTick = true;
+                }
+            }
+        }
         while (windowEvents->try_dequeue(windowEvent)) {
             if (e.type == SDL_EVENT_TEXT_INPUT) { e.text.text = windowEvent.text; }
             else if (e.type == SDL_EVENT_TEXT_EDITING) { e.edit.text = windowEvent.text; }
@@ -1730,13 +1800,15 @@ void WillEngine::EngineThreadMain()
                     bMinimized = false;
                     bRequireSwapchainRecreate = true;
                     break;
+                case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+                    bRequireSwapchainRecreate = true;
+                    break;
                 default:
                     break;
             }
 
             inputManager->ProcessEvent(e);
-        }
-        {
+        } {
             int32_t windowWidth = 0;
             int32_t windowHeight = 0;
             SDL_GetWindowSize(window, &windowWidth, &windowHeight);
@@ -1752,6 +1824,14 @@ void WillEngine::EngineThreadMain()
             engineState->editor.bQuitPromptRequested = true;
         }
 #endif
+        if (engineState->requests.bCycleWindowMode) {
+            engineState->requests.bCycleWindowMode = false;
+            const WindowMode current = windowRequests.windowMode.load(std::memory_order_relaxed);
+            const WindowMode next = current == WindowMode::Windowed ? WindowMode::Borderless : current == WindowMode::Borderless ? WindowMode::Exclusive : WindowMode::Windowed;
+            windowRequests.windowMode.store(next, std::memory_order_relaxed);
+            LOG_INFO(Engine, "Window mode: {}", next == WindowMode::Windowed ? "windowed" : next == WindowMode::Borderless ? "borderless fullscreen" : "exclusive fullscreen");
+            RequestWindowUpdate();
+        }
         if (inputManager->IsQuitRequested() || renderThread->IsShutdownRequestedByRender() || engineState->requests.bRequestedQuit) {
 #if WILL_EDITOR
             bQuitPendingGeneration = PendingGenerationCount(assetGenerator, bForceQuitRequested) > 0 && !renderThread->IsShutdownRequestedByRender();
@@ -1766,7 +1846,7 @@ void WillEngine::EngineThreadMain()
         audioManager->Update();
 
         inputManager->UpdateFocus(SDL_GetWindowFlags(window));
-        timeManager->UpdateGame();
+        timeManager->UpdateGame(tickDelta);
         Core::gGameFrame.store(timeManager->GetTime().frameCount, std::memory_order_relaxed);
 
 
@@ -1810,8 +1890,7 @@ void WillEngine::EngineThreadMain()
                 Toast(engineContext, ToastLevel::Info, Core::InlineString<256>::Format("Reloaded %u pipeline%s", reloadedSinceToast, reloadedSinceToast == 1 ? "" : "s").c_str(), 3.0f);
                 reloadedSinceToast = 0;
             }
-        }
-        {
+        } {
             constexpr uint32_t SCREENSHOT_TOAST_QUIET_FRAMES = 15;
             static uint32_t savedSinceToast = 0;
             static uint32_t screenshotQuietFrames = 0;
@@ -1837,12 +1916,12 @@ void WillEngine::EngineThreadMain()
             if (savedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
                 const Core::Path reveal = lastScreenshot;
                 Toast(engineContext, Origin::Engine, ToastDesc{
-                    .level = ToastLevel::Info,
-                    .text = savedSinceToast == 1 ? Core::InlineString<256>::Format("Screenshot saved: %s", reveal.c_str()) : Core::InlineString<256>::Format("%u screenshots saved, last: %s", savedSinceToast, reveal.c_str()),
-                    .seconds = 6.0f,
-                    .actionLabel = Core::InlineString<32>("Show in folder"),
-                    .action = [reveal](EngineContext*, EngineState*, SystemRegistry&) { Platform::RevealInFileExplorer(reveal); },
-                });
+                          .level = ToastLevel::Info,
+                          .text = savedSinceToast == 1 ? Core::InlineString<256>::Format("Screenshot saved: %s", reveal.c_str()) : Core::InlineString<256>::Format("%u screenshots saved, last: %s", savedSinceToast, reveal.c_str()),
+                          .seconds = 6.0f,
+                          .actionLabel = Core::InlineString<32>("Show in folder"),
+                          .action = [reveal](EngineContext*, EngineState*, SystemRegistry&) { Platform::RevealInFileExplorer(reveal); },
+                      });
                 savedSinceToast = 0;
             }
         }
@@ -1850,8 +1929,7 @@ void WillEngine::EngineThreadMain()
         assetManager->ResolveLoads(*engineRenderSynchronization->GetCurrentFrameBuffer());
         assetManager->KickOffRetires();
         assetManager->ResolveUnloads();
-        TickQuietFrames(engineContext, engineState);
-        {
+        TickQuietFrames(engineContext, engineState); {
             constexpr uint32_t SCRATCH_RELEASE_QUIET_FRAMES = 120;
             const uint32_t activeScratchLoads = asyncAssetLoadManager->GetActiveModelLoadCount() + asyncAssetLoadManager->GetActiveProceduralModelLoadCount()
                                                 + asyncAssetLoadManager->GetActiveTextureLoadCount() + asyncAssetLoadManager->GetActiveCubemapLoadCount()
@@ -1955,20 +2033,17 @@ void WillEngine::EngineThreadMain()
                 SaveInputConfig(engineState->input, engineState->projectConfig, engineState->allocator);
                 engineState->input.bBindingsDirty = false;
             }
-            systemGraph.BeginFrame();
-            {
+            systemGraph.BeginFrame(); {
                 ZoneScopedN("PreUpdate");
                 systemGraph.BeginPhase(SystemPhase::PreUpdate, CurrentSystemConditions(engineState));
                 CollectPreUpdate(engineContext, engineState, systemGraph);
                 systemGraph.ExecutePhase(engineContext, engineState);
-            }
-            {
+            } {
                 ZoneScopedN("GameUpdate");
                 systemGraph.BeginPhase(SystemPhase::GameUpdate, CurrentSystemConditions(engineState));
                 gameFunctions.gameCollect(engineContext, engineState, systemGraph);
                 systemGraph.ExecutePhase(engineContext, engineState);
-            }
-            {
+            } {
                 ZoneScopedN("PostUpdate");
                 systemGraph.BeginPhase(SystemPhase::PostUpdate, CurrentSystemConditions(engineState));
                 CollectPostUpdate(engineContext, engineState, systemGraph);
@@ -1993,9 +2068,8 @@ void WillEngine::EngineThreadMain()
         {
             ZoneScopedN("PrepareRenderFrameData");
             // Catches a render frame that finished while this game frame was already running after a physics-deadline wake.
-            if (!bHaveRenderSlot) { bHaveRenderSlot = engineRenderSynchronization->gameFrames.TryAcquire(); }
+            if (!bHaveRenderSlot && !bCatchUpTick && !bCarriedRenderSlot) { bHaveRenderSlot = engineRenderSynchronization->gameFrames.TryAcquire(); }
             if (bHaveRenderSlot) {
-
                 //
                 {
                     ZoneScopedN("UpdateRender");
@@ -2093,8 +2167,7 @@ void WillEngine::EngineThreadMain()
                     ImGui_ImplSDL3_NewFrame();
                     const ImGuiMouseCursor imguiCursor = ImGui::GetMouseCursor();
                     const int32_t cursor = ImGui::GetIO().MouseDrawCursor || imguiCursor == ImGuiMouseCursor_None ? -1 : imguiCursor;
-                    if (windowRequests.cursor.exchange(cursor, std::memory_order_relaxed) != cursor) { RequestWindowUpdate(); }
-                    {
+                    if (windowRequests.cursor.exchange(cursor, std::memory_order_relaxed) != cursor) { RequestWindowUpdate(); } {
                         std::lock_guard lock(engineRenderSynchronization->imguiTextureQueueMutex);
                         engineRenderSynchronization->imguiTextureQueue.PreNewFrame();
                     }
@@ -2216,8 +2289,7 @@ void WillEngine::PrepareImgui(ImDrawDataSnapshot* imguiSnapshot)
 {
     ZoneScopedN("PreparingImGui")
     ImGui::Render();
-    ImDrawData* drawData = ImGui::GetDrawData();
-    {
+    ImDrawData* drawData = ImGui::GetDrawData(); {
         std::lock_guard lock(engineRenderSynchronization->imguiTextureQueueMutex);
         engineRenderSynchronization->imguiTextureQueue.QueueRequests(drawData);
     }
@@ -2247,22 +2319,17 @@ void WillEngine::Cleanup()
     {
         ZoneScopedN("AsyncAssetLoadJoin");
         asyncAssetLoadManager->Join();
-    }
-    {
+    } {
         ZoneScopedN("SchedulerWaitAll");
         scheduler->WaitforAll();
-    }
-    {
+    } {
         ZoneScopedN("GPUDispatcherShutdown");
         gpuDispatcher->Shutdown();
-    }
-    {
+    } {
         ZoneScopedN("RenderThreadShutdown");
         renderThread->RequestShutdown();
         renderThread->Join();
-    }
-
-    {
+    } {
         ZoneScopedN("GameShutdown");
         gameFunctions.gameUnload(engineContext, engineState);
         gameFunctions.gameShutdown(engineContext, engineState);
@@ -2270,25 +2337,20 @@ void WillEngine::Cleanup()
             memoryManager.PersistentFree(engineContext->gameState);
             engineContext->gameState = nullptr;
         }
-    }
-    {
+    } {
         ZoneScopedN("RegistryTeardown");
         Engine::SystemRegistry registry{engineState->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Lifecycle/RegistryTeardown"};
         registry.ClearAll();
         PlaybackCommands(engineContext, engineState, registry);
         engineState->~EngineState();
-    }
-    {
+    } {
         ZoneScopedN("SchedulerShutdown");
         scheduler->ShutdownNow();
     }
-    engineContext->scheduler = nullptr;
-    {
+    engineContext->scheduler = nullptr; {
         ZoneScopedN("EngineContextDestroy");
         engineContext->~EngineContext();
-    }
-
-    {
+    } {
         ZoneScopedN("InputManagerDestroy");
         inputManager->~InputManager();
     }
@@ -2303,46 +2365,31 @@ void WillEngine::Cleanup()
     {
         ZoneScopedN("PhysicsWorldDestroy");
         physicsWorld->~PhysicsWorld();
-    }
-    {
+    } {
         ZoneScopedN("MaterialManagerDestroy");
         materialManager->~MaterialManager();
-    }
-    {
+    } {
         ZoneScopedN("AssetManagerDestroy");
         assetManager->~AssetManager();
-    }
-
-    {
+    } {
         ZoneScopedN("AsyncAssetLoadDestroy");
         asyncAssetLoadManager->~AsyncAssetLoadManager();
-    }
-    {
+    } {
         ZoneScopedN("GPUDispatcherDestroy");
         gpuDispatcher->~GPUDispatcher();
-    }
-
-    {
+    } {
         ZoneScopedN("AudioManagerDestroy");
         audioManager->~AudioManager();
-    }
-
-    {
+    } {
         ZoneScopedN("RenderThreadDestroy");
         renderThread->~RenderThread();
-    }
-
-    {
+    } {
         ZoneScopedN("FrameSyncDestroy");
         engineRenderSynchronization->~FrameSync();
-    }
-
-    {
+    } {
         ZoneScopedN("TaskSchedulerDestroy");
         scheduler->~TaskScheduler();
-    }
-
-    {
+    } {
         ZoneScopedN("WindowDestroy");
         for (SDL_Cursor*& cursor : systemCursors) {
             SDL_DestroyCursor(cursor);

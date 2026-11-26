@@ -24,13 +24,16 @@ void TimeManager::Reset()
     currentTime = {};
 }
 
-void TimeManager::UpdateGame()
+void TimeManager::UpdateGame(float fixedDelta)
 {
     const auto now = std::chrono::steady_clock::now();
     const auto delta = std::chrono::duration_cast<std::chrono::microseconds>(now - lastTime);
 
     const auto deltaUs = static_cast<uint64_t>(delta.count());
-    if (deltaUs > MAX_GAME_DELTA_US) {
+    if (fixedDelta >= 0.0f) {
+        currentTime.deltaTime = fixedDelta;
+    }
+    else if (deltaUs > MAX_GAME_DELTA_US) {
         currentTime.deltaTime = currentTime.deltaTime > 0.0f ? currentTime.deltaTime : FALLBACK_GAME_DELTA;
     }
     else {

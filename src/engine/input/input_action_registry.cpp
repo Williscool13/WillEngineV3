@@ -100,6 +100,9 @@ void RegisterEngineInputActions(InputState& input)
     AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_MODIFIER_CTRL, BindingSource::FromKey(Key::RCTRL));
     AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_MODIFIER_SHIFT, BindingSource::FromKey(Key::LSHIFT));
     AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_MODIFIER_SHIFT, BindingSource::FromKey(Key::RSHIFT));
+    AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_MODIFIER_ALT, BindingSource::FromKey(Key::LALT));
+    AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_MODIFIER_ALT, BindingSource::FromKey(Key::RALT));
+    AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_CYCLE_WINDOW_MODE, BindingSource::FromKey(Key::RETURN));
 
     AddDefaultAllContexts(input, ORIGIN, Actions::ACTION_UI_POINTER_DOWN, BindingSource::FromMouse(MouseButton::LMB));
     AddDefaultStickAllContexts(input, ORIGIN, Actions::ACTION_UI_SCROLL, {
@@ -166,6 +169,9 @@ void RegisterEngineInputActions(InputState& input)
     AddDefault(input, ORIGIN, Actions::ACTION_MODIFIER_CTRL, InputContext::Console, BindingSource::FromKey(Key::RCTRL));
     AddDefault(input, ORIGIN, Actions::ACTION_MODIFIER_SHIFT, InputContext::Console, BindingSource::FromKey(Key::LSHIFT));
     AddDefault(input, ORIGIN, Actions::ACTION_MODIFIER_SHIFT, InputContext::Console, BindingSource::FromKey(Key::RSHIFT));
+    AddDefault(input, ORIGIN, Actions::ACTION_MODIFIER_ALT, InputContext::Console, BindingSource::FromKey(Key::LALT));
+    AddDefault(input, ORIGIN, Actions::ACTION_MODIFIER_ALT, InputContext::Console, BindingSource::FromKey(Key::RALT));
+    AddDefault(input, ORIGIN, Actions::ACTION_CYCLE_WINDOW_MODE, InputContext::Console, BindingSource::FromKey(Key::RETURN));
     AddDefault(input, ORIGIN, Actions::ACTION_SCREENSHOT, InputContext::Console, BindingSource::FromKey(Key::F10));
 
     AddDefault(input, ORIGIN, Actions::ACTION_DEBUG_VIEW_1, InputContext::Editor, BindingSource::FromKey(Key::NUM_1));

@@ -5,6 +5,8 @@ add_library(engine STATIC
         engine_api.h
         engine_tick.cpp
         engine_tick.h
+        vsync_tick_pacer.cpp
+        vsync_tick_pacer.h
         engine_lifecycle.cpp
         engine_lifecycle.h
         asset_loader.h

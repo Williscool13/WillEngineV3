@@ -17,7 +17,8 @@ public:
 
     void Reset();
 
-    void UpdateGame();
+    /** @param fixedDelta seconds this tick advances; negative uses wall time since the last tick */
+    void UpdateGame(float fixedDelta);
 
     void UpdateRender();
 

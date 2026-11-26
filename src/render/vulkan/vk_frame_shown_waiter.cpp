@@ -2,7 +2,7 @@
 // Created by William on 2026-11-25.
 //
 
-#include "vk_present_waiter.h"
+#include "vk_frame_shown_waiter.h"
 
 #include <cassert>
 #include <chrono>
@@ -15,7 +15,7 @@
 
 namespace Render
 {
-void PresentWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _swapchain)
+void FrameShownWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _swapchain)
 {
     assert(!thread.joinable());
     context = _context;
@@ -23,10 +23,12 @@ void PresentWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _swapcha
     pendingHead.store(0, std::memory_order_relaxed);
     pendingTail.store(0, std::memory_order_relaxed);
     bStop.store(false, std::memory_order_relaxed);
+    fitter.Reset("new swapchain");
+    grid.Publish(VsyncGrid{});
     thread = std::jthread([this] { ThreadMain(); });
 }
 
-void PresentWaiter::Stop()
+void FrameShownWaiter::Stop()
 {
     if (!thread.joinable()) { return; }
     bStop.store(true, std::memory_order_release);
@@ -35,7 +37,7 @@ void PresentWaiter::Stop()
     thread.join();
 }
 
-void PresentWaiter::OnPresented(uint64_t presentId)
+void FrameShownWaiter::OnPresented(uint64_t presentId)
 {
     const uint64_t head = pendingHead.load(std::memory_order_relaxed);
     if (head - pendingTail.load(std::memory_order_acquire) >= PENDING_CAPACITY) { return; }
@@ -45,9 +47,9 @@ void PresentWaiter::OnPresented(uint64_t presentId)
     wake.notify_one();
 }
 
-void PresentWaiter::ThreadMain()
+void FrameShownWaiter::ThreadMain()
 {
-    tracy::SetThreadName("PresentWaiter");
+    tracy::SetThreadName("FrameShownWaiter");
     constexpr uint64_t WAIT_TIMEOUT_NS = 10'000'000;
     int64_t lastShownUs = 0;
 
@@ -83,6 +85,7 @@ void PresentWaiter::ThreadMain()
         }
 
         shown.Push(presentId, shownUs);
+        grid.Publish(fitter.Add(shownUs, refreshHintUs.load(std::memory_order_relaxed)));
 
         if (lastShownUs != 0) {
             TracyPlot("Present/Shown interval ms", static_cast<double>(shownUs - lastShownUs) / 1000.0);
