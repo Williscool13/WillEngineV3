@@ -17,6 +17,8 @@
 
 namespace Render
 {
+static constexpr uint32_t QUERIES_PER_FRAME = 3;
+
 static int64_t SteadyNowUs()
 {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -29,7 +31,7 @@ void FrameDoneWaiter::Init(const VulkanContext* _context)
 
     VkQueryPoolCreateInfo poolInfo{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     poolInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    poolInfo.queryCount = FRAME_SLOTS * 2;
+    poolInfo.queryCount = FRAME_SLOTS * QUERIES_PER_FRAME;
     VK_CHECK(vkCreateQueryPool(context->device, &poolInfo, context->HostAllocCallbacks(), &pool));
 
     VkSemaphoreTypeCreateInfo typeInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
@@ -72,21 +74,28 @@ void FrameDoneWaiter::Stop()
 
 static uint32_t BeginQuery(uint64_t renderFrame)
 {
-    return static_cast<uint32_t>(renderFrame % FrameDoneWaiter::FRAME_SLOTS) * 2;
+    return static_cast<uint32_t>(renderFrame % FrameDoneWaiter::FRAME_SLOTS) * QUERIES_PER_FRAME;
+}
+
+static void WriteTimestamp(VkCommandBuffer cmd, VkQueryPool pool, uint32_t query, VkPipelineStageFlags2 stage)
+{
+    vkCmdResetQueryPool(cmd, pool, query, 1);
+    vkCmdWriteTimestamp2(cmd, stage, pool, query);
 }
 
 void FrameDoneWaiter::RecordBeginTimestamp(VkCommandBuffer cmd, uint64_t renderFrame)
 {
-    const uint32_t query = BeginQuery(renderFrame);
-    vkCmdResetQueryPool(cmd, pool, query, 1);
-    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, pool, query);
+    WriteTimestamp(cmd, pool, BeginQuery(renderFrame), VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT);
+}
+
+void FrameDoneWaiter::RecordRenderedTimestamp(VkCommandBuffer cmd, uint64_t renderFrame)
+{
+    WriteTimestamp(cmd, pool, BeginQuery(renderFrame) + 1, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT);
 }
 
 void FrameDoneWaiter::RecordDoneTimestamp(VkCommandBuffer cmd, uint64_t renderFrame)
 {
-    const uint32_t query = BeginQuery(renderFrame) + 1;
-    vkCmdResetQueryPool(cmd, pool, query, 1);
-    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, pool, query);
+    WriteTimestamp(cmd, pool, BeginQuery(renderFrame) + 2, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT);
 }
 
 VkSemaphoreSubmitInfo FrameDoneWaiter::SignalInfo(uint64_t renderFrame) const
@@ -135,15 +144,16 @@ void FrameDoneWaiter::ThreadMain()
             break;
         }
 
-        uint64_t ticks[2]{};
-        if (vkGetQueryPoolResults(context->device, pool, BeginQuery(renderFrame), 2, sizeof(ticks), ticks, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) { continue; }
+        uint64_t ticks[QUERIES_PER_FRAME]{};
+        if (vkGetQueryPoolResults(context->device, pool, BeginQuery(renderFrame), QUERIES_PER_FRAME, sizeof(ticks), ticks, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) { continue; }
 
         const int64_t nowUs = SteadyNowUs();
         if (lastCalibrationUs == 0 || nowUs - lastCalibrationUs > RECALIBRATE_US) {
             Calibrate(nowUs);
         }
         begun.Push(renderFrame, ToSteadyUs(ticks[0]));
-        done.Push(renderFrame, ToSteadyUs(ticks[1]));
+        rendered.Push(renderFrame, ToSteadyUs(ticks[1]));
+        done.Push(renderFrame, ToSteadyUs(ticks[2]));
     }
 }
 

@@ -27,6 +27,8 @@ struct Swapchain
 
     void Recreate(uint32_t width, uint32_t height);
 
+    void Destroy();
+
     void Dump();
 
     [[nodiscard]] bool IsHDR() const { return format == SWAPCHAIN_HDR_FORMAT && colorSpace == SWAPCHAIN_HDR_COLORSPACE; }

@@ -18,7 +18,7 @@ namespace Render
 {
 struct VulkanContext;
 
-/** Counterpart to FrameShownWaiter: a thread waits on a timeline semaphore the present submit signals and reads that frame's begin and end GPU timestamps, converted to steady_clock us. */
+/** Counterpart to FrameShownWaiter: a thread waits on a timeline semaphore the present submit signals and reads that frame's GPU timestamps, converted to steady_clock us. */
 class FrameDoneWaiter
 {
 public:
@@ -36,6 +36,9 @@ public:
     /** Render thread: the first command of the frame's main command buffer. */
     void RecordBeginTimestamp(VkCommandBuffer cmd, uint64_t renderFrame);
 
+    /** Render thread: the last command of the frame's main command buffer, before the present work that waits on the swapchain image. */
+    void RecordRenderedTimestamp(VkCommandBuffer cmd, uint64_t renderFrame);
+
     /** Render thread: the last command of the frame's final command buffer. */
     void RecordDoneTimestamp(VkCommandBuffer cmd, uint64_t renderFrame);
 
@@ -48,7 +51,10 @@ public:
     /** Render frame and when the GPU started it. */
     const FrameStampRing& Begun() const { return begun; }
 
-    /** Render frame and when the GPU finished it. */
+    /** Render frame and when the GPU finished its main command buffer. */
+    const FrameStampRing& Rendered() const { return rendered; }
+
+    /** Render frame and when the GPU finished it, present blit included. */
     const FrameStampRing& Done() const { return done; }
 
 private:
@@ -74,6 +80,7 @@ private:
     int64_t anchorUs{0};
     int64_t lastCalibrationUs{0};
     FrameStampRing begun{};
+    FrameStampRing rendered{};
     FrameStampRing done{};
 };
 } // Render

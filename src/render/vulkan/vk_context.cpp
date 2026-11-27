@@ -447,6 +447,15 @@ static bool DetectREBAR(const VkPhysicalDeviceMemoryProperties& memProps)
     return false;
 }
 
+static bool SurfaceSupportsPresentWait2(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface)
+{
+    VkSurfaceCapabilitiesPresentWait2KHR wait2Caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_WAIT_2_KHR};
+    VkSurfaceCapabilitiesPresentId2KHR id2Caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_ID_2_KHR, .pNext = &wait2Caps};
+    VkSurfaceCapabilities2KHR caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR, .pNext = &id2Caps};
+    const VkPhysicalDeviceSurfaceInfo2KHR surfaceInfo{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR, .surface = surface};
+    return vkGetPhysicalDeviceSurfaceCapabilities2KHR(physicalDevice, &surfaceInfo, &caps) == VK_SUCCESS && id2Caps.presentId2Supported && wait2Caps.presentWait2Supported;
+}
+
 static bool SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, bool bSurfaceCapabilities2, PresentWaitMode& outMode)
 {
     uint32_t extCount = 0;
@@ -482,15 +491,9 @@ static bool SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR 
     }
     vkGetPhysicalDeviceFeatures2(physicalDevice, &query);
 
-    if (bSurfaceCapabilities2 && id2Features.presentId2 && wait2Features.presentWait2) {
-        VkSurfaceCapabilitiesPresentWait2KHR wait2Caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_WAIT_2_KHR};
-        VkSurfaceCapabilitiesPresentId2KHR id2Caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_ID_2_KHR, .pNext = &wait2Caps};
-        VkSurfaceCapabilities2KHR caps{.sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR, .pNext = &id2Caps};
-        const VkPhysicalDeviceSurfaceInfo2KHR surfaceInfo{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR, .surface = surface};
-        if (vkGetPhysicalDeviceSurfaceCapabilities2KHR(physicalDevice, &surfaceInfo, &caps) == VK_SUCCESS && id2Caps.presentId2Supported && wait2Caps.presentWait2Supported) {
-            outMode = PresentWaitMode::V2;
-            return true;
-        }
+    if (bSurfaceCapabilities2 && id2Features.presentId2 && wait2Features.presentWait2 && SurfaceSupportsPresentWait2(physicalDevice, surface)) {
+        outMode = PresentWaitMode::V2;
+        return true;
     }
     if (idFeatures.presentId && waitFeatures.presentWait) {
         outMode = PresentWaitMode::V1;

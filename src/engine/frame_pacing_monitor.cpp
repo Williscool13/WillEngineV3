@@ -123,9 +123,11 @@ void FramePacingMonitor::Update(const FrameCadenceState& cadence, const Render::
 void FramePacingMonitor::LogHitches(const FrameCadenceState& cadence, uint32_t count, const Hitch& worst, double windowS) const
 {
     const FrameCadenceSample* sample = FindSample(cadence, worst.renderFrame);
+    const FrameCadenceSample* previous = worst.renderFrame > 0 ? FindSample(cadence, worst.renderFrame - 1) : nullptr;
     const StageText stages = sample ? FormatStages(snapshot.Times(sample->renderFrame, sample->tickStartUs, sample->handoffUs)) : StageText("not recorded");
-    LOG_WARN(Engine, "Frame pacing hitch: {} frame(s) shown {}+ refreshes late in {:.1f} s; worst, frame {}, came {} refreshes ({:.1f} ms) after the previous; its stage ms: {}",
-             count, HITCH_LATE_REFRESHES, windowS, worst.renderFrame, worst.refreshes, static_cast<double>(worst.gapUs) / 1000.0, stages.c_str());
+    const double handoffGapMs = sample && previous ? static_cast<double>(sample->handoffUs - previous->handoffUs) / 1000.0 : -1.0;
+    LOG_WARN(Engine, "Frame pacing hitch: {} frame(s) shown {}+ refreshes late in {:.1f} s; worst, frame {}, came {} refreshes ({:.1f} ms) after the previous, handed off {:.1f} ms after it; its stage ms: {}",
+             count, HITCH_LATE_REFRESHES, windowS, worst.renderFrame, worst.refreshes, static_cast<double>(worst.gapUs) / 1000.0, handoffGapMs, stages.c_str());
 }
 
 void FramePacingMonitor::LogDegraded(const FrameCadenceState& cadence, const char* what, int64_t missed, double windowS, double fps, double displayHz, uint64_t firstFrame, uint64_t lastFrame)

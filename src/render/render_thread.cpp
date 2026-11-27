@@ -402,6 +402,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     vkCmdEndDebugUtilsLabelEXT(renderSync.commandBuffer);
     vkCmdEndDebugUtilsLabelEXT(renderSync.asyncComputeCommandBuffer);
 #endif
+    frameDoneWaiter.RecordRenderedTimestamp(renderSync.commandBuffer, frameBuffer.renderFrame);
     VK_CHECK(vkEndCommandBuffer(renderSync.commandBuffer));
     VK_CHECK(vkEndCommandBuffer(renderSync.asyncComputeCommandBuffer));
 

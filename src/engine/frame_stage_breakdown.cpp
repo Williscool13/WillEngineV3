@@ -27,6 +27,7 @@ void FrameStageSnapshot::Capture(const Render::FrameStageStamps& stamps)
     renderFenceDone.Capture(stamps.renderFenceDone);
     renderSubmit.Capture(stamps.renderSubmit);
     gpuBegin.Capture(stamps.gpuBegin);
+    gpuRendered.Capture(stamps.gpuRendered);
     gpuDone.Capture(stamps.gpuDone);
     shown.Capture(stamps.shown);
 }
@@ -37,6 +38,7 @@ FrameStageTimes FrameStageSnapshot::Times(uint64_t renderFrame, int64_t tickStar
     const Render::FrameStamp* fenceDone = renderFenceDone.Find(renderFrame);
     const Render::FrameStamp* submit = renderSubmit.Find(renderFrame);
     const Render::FrameStamp* begin = gpuBegin.Find(renderFrame);
+    const Render::FrameStamp* rendered = gpuRendered.Find(renderFrame);
     const Render::FrameStamp* done = gpuDone.Find(renderFrame);
     const Render::FrameStamp* shownStamp = shown.Find(renderFrame);
 
@@ -51,7 +53,8 @@ FrameStageTimes FrameStageSnapshot::Times(uint64_t renderFrame, int64_t tickStar
     times.ms[static_cast<uint32_t>(FrameStage::RenderFence)] = between(at(pickup), at(fenceDone));
     times.ms[static_cast<uint32_t>(FrameStage::RenderCpu)] = between(at(fenceDone), at(submit));
     times.ms[static_cast<uint32_t>(FrameStage::GpuQueue)] = between(at(submit), at(begin));
-    times.ms[static_cast<uint32_t>(FrameStage::Gpu)] = between(at(begin), at(done));
+    times.ms[static_cast<uint32_t>(FrameStage::Gpu)] = between(at(begin), at(rendered));
+    times.ms[static_cast<uint32_t>(FrameStage::SwapchainWait)] = between(at(rendered), at(done));
     times.ms[static_cast<uint32_t>(FrameStage::Present)] = between(at(done), at(shownStamp));
     return times;
 }

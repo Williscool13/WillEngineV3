@@ -21,13 +21,14 @@ enum class FrameStage : uint8_t
     RenderCpu,
     GpuQueue,
     Gpu,
+    SwapchainWait,
     Present,
     Count,
 };
 
 inline constexpr uint32_t FRAME_STAGE_COUNT = static_cast<uint32_t>(FrameStage::Count);
 
-inline constexpr Core::Array<const char*, FRAME_STAGE_COUNT> FRAME_STAGE_NAMES{"game", "renderPickup", "renderFence", "renderCpu", "gpuQueue", "gpu", "present"};
+inline constexpr Core::Array<const char*, FRAME_STAGE_COUNT> FRAME_STAGE_NAMES{"game", "renderPickup", "renderFence", "renderCpu", "gpuQueue", "gpu", "swapchainWait", "present"};
 
 /** Milliseconds per stage, -1 where a stamp is missing; the stages sum to tick start -> shown. */
 struct FrameStageTimes
@@ -74,6 +75,7 @@ private:
     RingCopy renderFenceDone{};
     RingCopy renderSubmit{};
     RingCopy gpuBegin{};
+    RingCopy gpuRendered{};
     RingCopy gpuDone{};
     RingCopy shown{};
 };

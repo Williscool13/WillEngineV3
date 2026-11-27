@@ -134,6 +134,7 @@ public:
             .renderFenceDone = &renderFenceDoneStamps,
             .renderSubmit = &renderSubmitStamps,
             .gpuBegin = &frameDoneWaiter.Begun(),
+            .gpuRendered = &frameDoneWaiter.Rendered(),
             .gpuDone = &frameDoneWaiter.Done(),
             .shown = &frameShownWaiter.Shown(),
         };

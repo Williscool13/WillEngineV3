@@ -23,13 +23,23 @@ Swapchain::Swapchain(const VulkanContext* context, uint32_t width, uint32_t heig
 
 Swapchain::~Swapchain()
 {
+    Destroy();
+}
+
+void Swapchain::Destroy()
+{
     vkDestroySwapchainKHR(context->device, handle, context->HostAllocCallbacks());
+    handle = VK_NULL_HANDLE;
     for (VkImageView swapchainImageView : swapchainImageViews) {
         vkDestroyImageView(context->device, swapchainImageView, context->HostAllocCallbacks());
     }
     for (VkSemaphore semaphore : presentSemaphores) {
         vkDestroySemaphore(context->device, semaphore, context->HostAllocCallbacks());
     }
+    swapchainImages.Clear();
+    swapchainImageViews.Clear();
+    presentSemaphores.Clear();
+    lastPresentId = 0;
 }
 
 void Swapchain::Create(uint32_t width, uint32_t height)
@@ -162,18 +172,7 @@ void Swapchain::Create(uint32_t width, uint32_t height)
 void Swapchain::Recreate(uint32_t width, uint32_t height)
 {
     vkQueueWaitIdle(context->graphicsQueue);
-    vkDestroySwapchainKHR(context->device, handle, context->HostAllocCallbacks());
-    for (const auto swapchainImage : swapchainImageViews) {
-        vkDestroyImageView(context->device, swapchainImage, context->HostAllocCallbacks());
-    }
-    for (VkSemaphore semaphore : presentSemaphores) {
-        vkDestroySemaphore(context->device, semaphore, context->HostAllocCallbacks());
-    }
-
-    swapchainImages.Clear();
-    swapchainImageViews.Clear();
-    presentSemaphores.Clear();
-    lastPresentId = 0;
+    Destroy();
     Create(width, height);
     Dump();
 }
