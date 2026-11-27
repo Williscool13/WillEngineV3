@@ -25,6 +25,7 @@
 #include "engine/editor/playtest_system.h"
 #include "engine/include/game_interface.h"
 #include "engine/input/input_manager.h"
+#include "engine/frame_pacing_monitor.h"
 #include "components/component_registration.h"
 #include "console/console.h"
 #include "input/input_action_registry.h"
@@ -433,6 +434,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext = new(memoryManager.PersistentAllocRaw(sizeof(EngineContext), Core::AllocTag::EngineContext)) EngineContext();
         inputManager = new(memoryManager.PersistentAllocRaw(sizeof(Engine::InputManager), Core::AllocTag::InputManager)) Engine::InputManager(w, h);
         timeManager = new(memoryManager.PersistentAllocRaw(sizeof(Core::TimeManager), Core::AllocTag::TimeManager)) Core::TimeManager();
+        framePacingMonitor = new(memoryManager.PersistentAllocRaw(sizeof(Engine::FramePacingMonitor), Core::AllocTag::EngineContext)) Engine::FramePacingMonitor();
     }
 
     //
@@ -597,8 +599,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->services.localShadowSelection = &engineState->localShadowSelection;
         engineContext->pipelineManager = renderThread->GetPipelineManager();
         engineContext->rendererStatistics = renderThread->GetStatisticsManager();
-        engineContext->shownStamps = renderThread->GetShownStamps();
-        engineContext->gpuDoneStamps = renderThread->GetGpuDoneStamps();
+        engineContext->frameStageStamps = renderThread->GetFrameStageStamps();
         engineContext->vsyncGrid = renderThread->GetVsyncGrid();
         MCP::RegisterEngineTools(engineState);
         RegisterEngineComponents(engineState->componentRegistry);
@@ -1652,7 +1653,7 @@ WillEngine::TickStart WillEngine::BeginTick(TickPacing& pacing)
     const int32_t frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
     const Render::VsyncGrid vsyncGrid = engineContext->vsyncGrid ? engineContext->vsyncGrid->Read() : Render::VsyncGrid{};
     const bool bVsyncTicks = vsyncGrid.bValid && frameLimit == 0;
-    TickStart tick{};
+    TickStart tick{.bVsyncTicks = bVsyncTicks};
     bool bCarriedTick = false;
     if (pacing.pendingCatchUpTicks > 0) {
         --pacing.pendingCatchUpTicks;
@@ -2214,7 +2215,8 @@ void WillEngine::EngineThreadMain()
                     Engine::FrameCadenceSample& sample = cadence.samples[cadence.next];
                     const Render::ViewData& viewData = MainViewFamily(*frameBuffer).mainView.currentViewData;
                     sample.tickStartUs = tick.tickStartUs;
-                    sample.handoffUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                    const int64_t handoffUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                    sample.handoffUs = handoffUs;
                     sample.renderFrame = engineContext->currentRenderFrame;
                     sample.contentDtMs = engineState->renderTimeFrame.deltaTime * 1000.0f;
                     sample.gameWaitMs = pacing.gameWaitMs;
@@ -2225,6 +2227,8 @@ void WillEngine::EngineThreadMain()
                     cadence.lastFrameCount = std::max(cadence.lastFrameCount, frameCount);
                     cadence.next = (cadence.next + 1) % Engine::FrameCadenceState::CAPACITY;
                     cadence.count = std::min(cadence.count + 1, Engine::FrameCadenceState::CAPACITY);
+                    const Render::VsyncGrid vsyncGrid = engineContext->vsyncGrid ? engineContext->vsyncGrid->Read() : Render::VsyncGrid{};
+                    framePacingMonitor->Update(cadence, engineContext->frameStageStamps, vsyncGrid, tick.bVsyncTicks, handoffUs);
 
                     engineState->renderTimeFrame = {};
                 }

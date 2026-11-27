@@ -84,7 +84,7 @@ void FrameShownWaiter::ThreadMain()
             break;
         }
 
-        shown.Push(presentId, shownUs);
+        shown.Push(presentId - 1, shownUs);
         grid.Publish(fitter.Add(shownUs, refreshHintUs.load(std::memory_order_relaxed)));
 
         if (lastShownUs != 0) {

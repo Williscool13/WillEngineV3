@@ -18,12 +18,12 @@ namespace Render
 {
 struct VulkanContext;
 
-/** Counterpart to FrameShownWaiter: a thread waits on a timeline semaphore the present submit signals and reads that frame's end-of-frame GPU timestamp, converted to steady_clock us. */
+/** Counterpart to FrameShownWaiter: a thread waits on a timeline semaphore the present submit signals and reads that frame's begin and end GPU timestamps, converted to steady_clock us. */
 class FrameDoneWaiter
 {
 public:
     static constexpr uint32_t PENDING_CAPACITY = 64;
-    static constexpr uint32_t QUERY_SLOTS = 2 * PENDING_CAPACITY;
+    static constexpr uint32_t FRAME_SLOTS = 2 * PENDING_CAPACITY;
 
     void Init(const VulkanContext* context);
 
@@ -33,14 +33,20 @@ public:
 
     void Stop();
 
+    /** Render thread: the first command of the frame's main command buffer. */
+    void RecordBeginTimestamp(VkCommandBuffer cmd, uint64_t renderFrame);
+
     /** Render thread: the last command of the frame's final command buffer. */
-    void RecordTimestamp(VkCommandBuffer cmd, uint64_t renderFrame);
+    void RecordDoneTimestamp(VkCommandBuffer cmd, uint64_t renderFrame);
 
     /** Render thread: one of the signals of the submit that carries RecordTimestamp. */
     [[nodiscard]] VkSemaphoreSubmitInfo SignalInfo(uint64_t renderFrame) const;
 
     /** Render thread only, after that submit. Dropped when PENDING_CAPACITY behind. */
     void OnSubmitted(uint64_t renderFrame);
+
+    /** Render frame and when the GPU started it. */
+    const FrameStampRing& Begun() const { return begun; }
 
     /** Render frame and when the GPU finished it. */
     const FrameStampRing& Done() const { return done; }
@@ -49,6 +55,8 @@ private:
     void ThreadMain();
 
     void Calibrate(int64_t nowUs);
+
+    [[nodiscard]] int64_t ToSteadyUs(uint64_t ticks) const;
 
     const VulkanContext* context{};
     VkQueryPool pool{};
@@ -65,6 +73,7 @@ private:
     uint64_t anchorTicks{0};
     int64_t anchorUs{0};
     int64_t lastCalibrationUs{0};
+    FrameStampRing begun{};
     FrameStampRing done{};
 };
 } // Render

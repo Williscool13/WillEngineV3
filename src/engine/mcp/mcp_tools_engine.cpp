@@ -15,6 +15,7 @@
 #include "core/math/constants.h"
 #include "core/time/frame_stamp.h"
 #include "engine/engine_api.h"
+#include "engine/frame_stage_breakdown.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/common_components.h"
 #include "engine/components/core_components.h"
@@ -743,19 +744,11 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     CadenceValues handoffToShown{};
     CadenceValues tickToGpuDone{};
     CadenceValues gpuDoneToShown{};
+    Core::Array<CadenceValues, Engine::FRAME_STAGE_COUNT> stages{};
     Core::Array<int64_t, 4> tickHistogram{};
 
-    using Stamps = Core::Array<Render::FrameStamp, Render::FrameStampRing::CAPACITY>;
-    Stamps shown{};
-    Stamps gpuDone{};
-    const uint32_t shownCount = ctx->shownStamps ? ctx->shownStamps->CopyRecent(shown) : 0;
-    const uint32_t gpuDoneCount = ctx->gpuDoneStamps ? ctx->gpuDoneStamps->CopyRecent(gpuDone) : 0;
-    const auto find = [](const Stamps& stamps, uint32_t count, uint64_t id) -> const Render::FrameStamp* {
-        const Render::FrameStamp* begin = stamps.Data();
-        const Render::FrameStamp* end = begin + count;
-        const Render::FrameStamp* it = std::lower_bound(begin, end, id, [](const Render::FrameStamp& s, uint64_t v) { return s.id < v; });
-        return it != end && it->id == id ? it : nullptr;
-    };
+    Engine::FrameStageSnapshot snapshot{};
+    snapshot.Capture(ctx->frameStageStamps);
 
     const uint32_t first = (cadence.next + Engine::FrameCadenceState::CAPACITY - frames) % Engine::FrameCadenceState::CAPACITY;
     if (bSamples) { call.BeginArray("samples"); }
@@ -777,9 +770,10 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
         }
         if (turn > TURN_EPSILON_DEG) { turnDeg.PushBack(turn); }
 
-        const Render::FrameStamp* curShown = find(shown, shownCount, cur.renderFrame + 1);
-        const Render::FrameStamp* prevShown = find(shown, shownCount, prev.renderFrame + 1);
-        const Render::FrameStamp* curGpuDone = find(gpuDone, gpuDoneCount, cur.renderFrame);
+        const Render::FrameStamp* curShown = snapshot.Shown(cur.renderFrame);
+        const Render::FrameStamp* prevShown = snapshot.Shown(prev.renderFrame);
+        const Render::FrameStamp* curGpuDone = snapshot.GpuDone(cur.renderFrame);
+        const Engine::FrameStageTimes times = snapshot.Times(cur.renderFrame, cur.tickStartUs, cur.handoffUs);
         const float shownIntervalMs = curShown && prevShown ? static_cast<float>(curShown->us - prevShown->us) / 1000.0f : -1.0f;
         const float tickToShownMs = curShown ? static_cast<float>(curShown->us - cur.tickStartUs) / 1000.0f : -1.0f;
         const float tickToGpuDoneMs = curGpuDone ? static_cast<float>(curGpuDone->us - cur.tickStartUs) / 1000.0f : -1.0f;
@@ -791,6 +785,9 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
         if (curShown) {
             tickToShown.PushBack(tickToShownMs);
             handoffToShown.PushBack(static_cast<float>(curShown->us - cur.handoffUs) / 1000.0f);
+        }
+        for (uint32_t stage = 0; stage < Engine::FRAME_STAGE_COUNT; ++stage) {
+            if (times.ms[stage] >= 0.0f) { stages[stage].PushBack(times.ms[stage]); }
         }
 
         if (bSamples) {
@@ -804,12 +801,13 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
             call.PushFloat(shownIntervalMs);
             call.PushFloat(tickToShownMs);
             call.PushFloat(tickToGpuDoneMs);
+            for (const float ms : times.ms) { call.PushFloat(ms); }
             call.End();
         }
     }
     if (bSamples) { call.End(); }
 
-    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs, tickToGpuDoneMs (-1 = not reached yet or not recorded)");
+    call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs, tickToGpuDoneMs, then the stage ms in stages order (-1 = not reached yet or not recorded)");
     call.SetInt("frames", frames - 1);
     call.SetInt("shownMatched", static_cast<int64_t>(tickToShown.Size()));
     const Render::VsyncGrid grid = ctx->vsyncGrid ? ctx->vsyncGrid->Read() : Render::VsyncGrid{};
@@ -839,6 +837,11 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     WriteDistribution(call, "handoffToShownMs", handoffToShown);
     WriteDistribution(call, "tickToGpuDoneMs", tickToGpuDone);
     WriteDistribution(call, "gpuDoneToShownMs", gpuDoneToShown);
+    call.BeginObject("stagesMs");
+    for (uint32_t stage = 0; stage < Engine::FRAME_STAGE_COUNT; ++stage) {
+        WriteDistribution(call, Engine::FRAME_STAGE_NAMES[stage], stages[stage]);
+    }
+    call.End();
     WriteDistribution(call, "handoffIntervalMs", interval);
     WriteDistribution(call, "contentDtMs", contentDt);
     WriteDistribution(call, "contentDtMinusIntervalMs", contentMinusInterval);
@@ -1529,7 +1532,7 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "get_frame_cadence"_sid,
         .name = "get_frame_cadence",
-        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. vsyncGrid reports the fitted refresh and whether ticks advance by whole vsyncs (vsyncTicks; false means wall-time deltas). Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown), handoffToShownMs, tickToGpuDoneMs (tick start to the GPU finishing the frame) and gpuDoneToShownMs (time queued for display); the newest few handoffs are not shown yet. Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
+        .description = "Per-frame cadence of the last game-to-render handoffs (up to 1024): wall interval between handoffs, content time each frame advanced, game ticks folded into each, game wait for a render slot, and editor/game camera movement and turn per frame, as distributions. vsyncGrid reports the fitted refresh and whether ticks advance by whole vsyncs (vsyncTicks; false means wall-time deltas). Joined with the present waiter: shownIntervalMs between consecutive shown frames, refreshMs (its median), missedFlips (intervals over 1.5x refresh) and missedRefreshes, tickToShownMs (tick start to shown), handoffToShownMs, tickToGpuDoneMs (tick start to the GPU finishing the frame) and gpuDoneToShownMs (time queued for display); the newest few handoffs are not shown yet. stagesMs splits tick start to shown into game (tick start to handoff), renderPickup (handoff to the render thread taking it), renderFence (waiting on the frame-in-flight fence), renderCpu (to the main submit), gpuQueue (submit to the GPU starting it), gpu (GPU start to done) and present (GPU done to shown). Spread in contentDtMs or cameraMoveMm while moving at constant speed is visible judder. samples=true adds the raw rows.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "frames":{"type":"integer","default":512,"description":"Most recent handoffs to analyse, 2..1024"},
             "samples":{"type":"boolean","default":false,"description":"Include one row per frame"}}})",

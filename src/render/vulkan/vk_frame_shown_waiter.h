@@ -32,7 +32,7 @@ public:
     /** Render thread only. Dropped when PENDING_CAPACITY behind. */
     void OnPresented(uint64_t presentId);
 
-    /** Present id and when its wait returned. */
+    /** Render frame (present id - 1) and when its present wait returned. */
     const FrameStampRing& Shown() const { return shown; }
 
     /** Main thread, from the window's display mode. */

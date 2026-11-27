@@ -73,6 +73,7 @@ class AsyncAssetLoadManager;
 namespace Engine
 {
 class InputManager;
+class FramePacingMonitor;
 }
 
 namespace Core
@@ -156,6 +157,7 @@ private:
         float tickDelta{-1.0f};
         bool bHaveRenderSlot{false};
         bool bCatchUpTick{false};
+        bool bVsyncTicks{false};
     };
 
     /** Waits for this tick's release and picks its delta: one tick per vsync slot, with missed slots run first as catch-up ticks without PrepareFrame. */
@@ -235,6 +237,7 @@ private: // Main Systems
 private: // Subsystems
     Engine::InputManager* inputManager{};
     Core::TimeManager* timeManager{};
+    Engine::FramePacingMonitor* framePacingMonitor{};
     bool bCursorHidden{false};
 
 private: // Game DLL

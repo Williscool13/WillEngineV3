@@ -72,6 +72,17 @@ private:
     std::atomic<uint64_t> begun{0};
     std::atomic<uint64_t> written{0};
 };
+
+/** Where each frame's stage stamps live, all keyed by render frame. */
+struct FrameStageStamps
+{
+    const FrameStampRing* renderPickup{nullptr};
+    const FrameStampRing* renderFenceDone{nullptr};
+    const FrameStampRing* renderSubmit{nullptr};
+    const FrameStampRing* gpuBegin{nullptr};
+    const FrameStampRing* gpuDone{nullptr};
+    const FrameStampRing* shown{nullptr};
+};
 } // Render
 
 #endif //WILL_ENGINE_FRAME_STAMP_RING_H

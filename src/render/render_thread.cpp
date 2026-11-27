@@ -53,6 +53,11 @@
 
 namespace Render
 {
+static int64_t SteadyUs(std::chrono::steady_clock::time_point time)
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(time.time_since_epoch()).count();
+}
+
 RenderThread::RenderThread() = default;
 
 RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler,
@@ -182,7 +187,9 @@ void RenderThread::ThreadMain()
             ZoneScopedN("Idle - WaitForFrame");
             const auto waitStart = std::chrono::steady_clock::now();
             bHasFrame = engineRenderSynchronization->renderFrames.AcquireFor(std::chrono::milliseconds(1));
-            frameIdleMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
+            const auto waitEnd = std::chrono::steady_clock::now();
+            frameIdleMs += std::chrono::duration<float, std::milli>(waitEnd - waitStart).count();
+            if (bHasFrame) { framePickupUs = SteadyUs(waitEnd); }
         }
 
         if (bShouldExit.load()) {
@@ -318,7 +325,9 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
         ZoneScopedN("WaitForFence");
         const auto waitStart = std::chrono::steady_clock::now();
         VK_CHECK(vkWaitForFences(context->device, 1, &renderSync.renderFence, true, UINT64_MAX));
-        frameGpuWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
+        const auto waitEnd = std::chrono::steady_clock::now();
+        frameGpuWaitMs += std::chrono::duration<float, std::milli>(waitEnd - waitStart).count();
+        frameFenceDoneUs = SteadyUs(waitEnd);
         VK_CHECK(vkResetFences(context->device, 1, &renderSync.renderFence));
     }
 
@@ -341,6 +350,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     VkCommandBufferBeginInfo beginInfo = VkHelpers::CommandBufferBeginInfo();
     VK_CHECK(vkBeginCommandBuffer(renderSync.commandBuffer, &beginInfo));
     VK_CHECK(vkBeginCommandBuffer(renderSync.asyncComputeCommandBuffer, &beginInfo));
+    frameDoneWaiter.RecordBeginTimestamp(renderSync.commandBuffer, frameBuffer.renderFrame);
 
     //
     {
@@ -434,7 +444,11 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.commandBuffer);
                 VkSemaphoreSubmitInfo timelineWaitInfo = VkHelpers::TimelineSemaphoreSubmitInfo(asyncComputeTimelineSemaphore, asyncComputeTimelineValue, timelineWaitStageMask);
                 VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, &timelineWaitInfo, nullptr);
+                const int64_t submitUs = SteadyUs(std::chrono::steady_clock::now());
                 VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE));
+                renderPickupStamps.Push(frameBuffer.renderFrame, framePickupUs);
+                renderFenceDoneStamps.Push(frameBuffer.renderFrame, frameFenceDoneUs);
+                renderSubmitStamps.Push(frameBuffer.renderFrame, submitUs);
             }
 
             uint32_t swapchainImageIndex;
@@ -465,7 +479,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 VK_CHECK(vkResetCommandBuffer(renderSync.presentCommandBuffer, 0));
                 VK_CHECK(vkBeginCommandBuffer(renderSync.presentCommandBuffer, &beginInfo));
                 RecordPresent(renderSync.presentCommandBuffer, swapchainImageIndex, frameBuffer, imguiSnapshot);
-                frameDoneWaiter.RecordTimestamp(renderSync.presentCommandBuffer, frameBuffer.renderFrame);
+                frameDoneWaiter.RecordDoneTimestamp(renderSync.presentCommandBuffer, frameBuffer.renderFrame);
                 VK_CHECK(vkEndCommandBuffer(renderSync.presentCommandBuffer));
             }
             //

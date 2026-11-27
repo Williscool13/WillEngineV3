@@ -21,13 +21,13 @@
 #include "core/memory/virtual_arena.h"
 #include "core/time/time_frame.h"
 #include "assets/resources/environment_map/probe_format.h"
+#include "render/frame_stamp_ring.h"
 #include "render/pipelines/pipeline_manager.h"
 #include "engine/toast/toast.h"
 
 namespace Render
 {
 struct RendererStatisticsManager;
-class FrameStampRing;
 class VsyncGridPublisher;
 }
 
@@ -327,8 +327,7 @@ struct EngineContext
     EngineFrameStatus frameStatus{};
     PublishedTimeFrame publishedTimeFrame{};
     Render::RendererStatisticsManager* rendererStatistics{nullptr};
-    const Render::FrameStampRing* shownStamps{nullptr};
-    const Render::FrameStampRing* gpuDoneStamps{nullptr};
+    Render::FrameStageStamps frameStageStamps{};
     const Render::VsyncGridPublisher* vsyncGrid{nullptr};
 
     RadianceCacheStatsSnapshot radianceCacheStats{};

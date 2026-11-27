@@ -127,8 +127,17 @@ public:
     PipelineManager* GetPipelineManager() const { return pipelineManager; }
     RendererStatistics GetRendererStatistics() { return statisticsManager.GetPublished(); }
     RendererStatisticsManager* GetStatisticsManager() { return &statisticsManager; }
-    const FrameStampRing* GetShownStamps() const { return &frameShownWaiter.Shown(); }
-    const FrameStampRing* GetGpuDoneStamps() const { return &frameDoneWaiter.Done(); }
+    FrameStageStamps GetFrameStageStamps() const
+    {
+        return {
+            .renderPickup = &renderPickupStamps,
+            .renderFenceDone = &renderFenceDoneStamps,
+            .renderSubmit = &renderSubmitStamps,
+            .gpuBegin = &frameDoneWaiter.Begun(),
+            .gpuDone = &frameDoneWaiter.Done(),
+            .shown = &frameShownWaiter.Shown(),
+        };
+    }
     const VsyncGridPublisher* GetVsyncGrid() const { return &frameShownWaiter.Grid(); }
     void SetRefreshHint(double periodUs) { frameShownWaiter.SetRefreshHint(periodUs); }
     void RequestVRAMReport() { bVRAMReportShouldWrite.store(true, std::memory_order_relaxed); }
@@ -234,6 +243,11 @@ private:
     Swapchain* swapchain{};
     FrameShownWaiter frameShownWaiter;
     FrameDoneWaiter frameDoneWaiter;
+    FrameStampRing renderPickupStamps{};
+    FrameStampRing renderFenceDoneStamps{};
+    FrameStampRing renderSubmitStamps{};
+    int64_t framePickupUs{0};
+    int64_t frameFenceDoneUs{0};
     ImguiWrapper* imgui{};
     ResourceManager* resourceManager{};
     RenderExtents* renderExtents{};

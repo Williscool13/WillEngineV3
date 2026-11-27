@@ -29,7 +29,7 @@ void FrameDoneWaiter::Init(const VulkanContext* _context)
 
     VkQueryPoolCreateInfo poolInfo{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     poolInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    poolInfo.queryCount = QUERY_SLOTS;
+    poolInfo.queryCount = FRAME_SLOTS * 2;
     VK_CHECK(vkCreateQueryPool(context->device, &poolInfo, context->HostAllocCallbacks(), &pool));
 
     VkSemaphoreTypeCreateInfo typeInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
@@ -70,11 +70,23 @@ void FrameDoneWaiter::Stop()
     thread.join();
 }
 
-void FrameDoneWaiter::RecordTimestamp(VkCommandBuffer cmd, uint64_t renderFrame)
+static uint32_t BeginQuery(uint64_t renderFrame)
 {
-    const uint32_t slot = static_cast<uint32_t>(renderFrame % QUERY_SLOTS);
-    vkCmdResetQueryPool(cmd, pool, slot, 1);
-    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, pool, slot);
+    return static_cast<uint32_t>(renderFrame % FrameDoneWaiter::FRAME_SLOTS) * 2;
+}
+
+void FrameDoneWaiter::RecordBeginTimestamp(VkCommandBuffer cmd, uint64_t renderFrame)
+{
+    const uint32_t query = BeginQuery(renderFrame);
+    vkCmdResetQueryPool(cmd, pool, query, 1);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, pool, query);
+}
+
+void FrameDoneWaiter::RecordDoneTimestamp(VkCommandBuffer cmd, uint64_t renderFrame)
+{
+    const uint32_t query = BeginQuery(renderFrame) + 1;
+    vkCmdResetQueryPool(cmd, pool, query, 1);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, pool, query);
 }
 
 VkSemaphoreSubmitInfo FrameDoneWaiter::SignalInfo(uint64_t renderFrame) const
@@ -123,17 +135,22 @@ void FrameDoneWaiter::ThreadMain()
             break;
         }
 
-        uint64_t ticks = 0;
-        const uint32_t slot = static_cast<uint32_t>(renderFrame % QUERY_SLOTS);
-        if (vkGetQueryPoolResults(context->device, pool, slot, 1, sizeof(ticks), &ticks, sizeof(ticks), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) { continue; }
+        uint64_t ticks[2]{};
+        if (vkGetQueryPoolResults(context->device, pool, BeginQuery(renderFrame), 2, sizeof(ticks), ticks, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) { continue; }
 
         const int64_t nowUs = SteadyNowUs();
         if (lastCalibrationUs == 0 || nowUs - lastCalibrationUs > RECALIBRATE_US) {
             Calibrate(nowUs);
         }
-        const double sinceAnchorNs = static_cast<double>(static_cast<int64_t>(ticks - anchorTicks)) * timestampPeriodNs;
-        done.Push(renderFrame, anchorUs + static_cast<int64_t>(sinceAnchorNs / 1000.0));
+        begun.Push(renderFrame, ToSteadyUs(ticks[0]));
+        done.Push(renderFrame, ToSteadyUs(ticks[1]));
     }
+}
+
+int64_t FrameDoneWaiter::ToSteadyUs(uint64_t ticks) const
+{
+    const double sinceAnchorNs = static_cast<double>(static_cast<int64_t>(ticks - anchorTicks)) * timestampPeriodNs;
+    return anchorUs + static_cast<int64_t>(sinceAnchorNs / 1000.0);
 }
 
 void FrameDoneWaiter::Calibrate(int64_t nowUs)
