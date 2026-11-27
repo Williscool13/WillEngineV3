@@ -86,85 +86,100 @@ static uint32_t GapsOnGrid(const BootstrapGaps& gaps, double periodUs)
 void VsyncGridFitter::Reset(const char* reason)
 {
     LOG_INFO(Renderer, "Vsync grid reset: {} (generation {})", reason, generation + 1);
-    bHasLast = false;
-    bootstrapCount = 0;
-    periodUs = 0.0;
-    seedPeriodUs = 0.0;
+    phase = FitPhase::Bootstrap;
+    bootstrap = {};
+    tracker = {};
     seedHintUs = 0.0;
+    bSeededFromHint = false;
     bLockLogged = false;
-    bHasAnchor = false;
-    lockedStamps = 0;
-    errorUs = 0.0;
-    rejectRun = 0;
     ++generation;
-}
-
-VsyncGrid VsyncGridFitter::Current() const
-{
-    VsyncGrid grid{.generation = generation};
-    if (!bHasAnchor) { return grid; }
-    grid.anchorIndex = anchorIndex;
-    grid.anchorUs = static_cast<int64_t>(anchorUs);
-    grid.periodUs = periodUs;
-    grid.bValid = lockedStamps >= LOCK_STAMPS && errorUs < MAX_ERROR_US;
-    return grid;
 }
 
 VsyncGrid VsyncGridFitter::Add(int64_t shownUs, double hintPeriodUs)
 {
     const bool bHintChanged = IsPeriod(hintPeriodUs) && seedHintUs > 0.0 && std::abs(hintPeriodUs - seedHintUs) > seedHintUs * SEED_TOLERANCE;
     if (bHintChanged) { Reset("display refresh changed"); }
-    if (periodUs <= 0.0 && !Bootstrap(shownUs, hintPeriodUs)) { return Current(); }
-    Track(shownUs);
+
+    if (phase == FitPhase::Bootstrap) {
+        if (!bootstrap.Add(shownUs)) { return Current(); }
+        const double seed = bootstrap.ChooseSeed(hintPeriodUs);
+        if (!IsPeriod(seed)) { return Current(); }
+        tracker.Begin(seed, shownUs);
+        seedHintUs = IsPeriod(hintPeriodUs) ? hintPeriodUs : 0.0;
+        bSeededFromHint = seed == hintPeriodUs;
+        phase = FitPhase::Tracking;
+        return Current();
+    }
+
+    switch (tracker.Fit(shownUs)) {
+        case FitResult::Accepted:
+            if (!bLockLogged && tracker.IsLocked()) {
+                bLockLogged = true;
+                LOG_INFO(Renderer, "Vsync grid locked: period {:.4f} ms, seeded from {} (generation {})", tracker.periodUs / 1000.0, bSeededFromHint ? "display refresh" : "measured gaps", generation);
+            }
+            break;
+        case FitResult::Rejected:
+            break;
+        case FitResult::TooManyRejects:
+            Reset("too many shown times off the grid");
+            break;
+        case FitResult::Drifted:
+            Reset("period drifted from its seed");
+            break;
+    }
     return Current();
 }
 
-bool VsyncGridFitter::Bootstrap(int64_t shownUs, double hintPeriodUs)
+VsyncGrid VsyncGridFitter::Current() const
 {
-    if (bHasLast) { bootstrapGaps[bootstrapCount++] = shownUs - lastUs; }
+    VsyncGrid grid{.generation = generation};
+    if (phase != FitPhase::Tracking) { return grid; }
+    grid.anchorIndex = tracker.anchorIndex;
+    grid.anchorUs = static_cast<int64_t>(tracker.anchorUs);
+    grid.periodUs = tracker.periodUs;
+    grid.bValid = tracker.IsLocked();
+    return grid;
+}
+
+bool VsyncGridFitter::GridBootstrap::Add(int64_t shownUs)
+{
+    if (bHasLast) { gaps[count++] = shownUs - lastUs; }
     bHasLast = true;
     lastUs = shownUs;
-    if (bootstrapCount < BOOTSTRAP_GAPS) { return false; }
-
-    bootstrapCount = 0;
-    const double seed = ChooseSeedPeriod(hintPeriodUs);
-    if (!IsPeriod(seed)) { return false; }
-    periodUs = seed;
-    seedPeriodUs = seed;
-    seedHintUs = IsPeriod(hintPeriodUs) ? hintPeriodUs : 0.0;
-    bSeededFromHint = seed == hintPeriodUs;
+    if (count < BOOTSTRAP_GAPS) { return false; }
+    count = 0;
     return true;
 }
 
-double VsyncGridFitter::ChooseSeedPeriod(double hintPeriodUs) const
+double VsyncGridFitter::GridBootstrap::ChooseSeed(double hintPeriodUs) const
 {
     // Hz change redundancy
     const bool bHintMatches = IsPeriod(hintPeriodUs)
-                              && GapsOnGrid(bootstrapGaps, hintPeriodUs) >= HINT_GRID_MIN_GAPS
-                              && std::abs(PeriodOverSpan(bootstrapGaps, hintPeriodUs) - hintPeriodUs) <= hintPeriodUs * SEED_TOLERANCE;
+                              && GapsOnGrid(gaps, hintPeriodUs) >= HINT_GRID_MIN_GAPS
+                              && std::abs(PeriodOverSpan(gaps, hintPeriodUs) - hintPeriodUs) <= hintPeriodUs * SEED_TOLERANCE;
     if (bHintMatches) { return hintPeriodUs; }
 
-    BootstrapGaps sorted = bootstrapGaps;
+    BootstrapGaps sorted = gaps;
     std::sort(sorted.begin(), sorted.end());
     const double median = static_cast<double>(sorted[BOOTSTRAP_GAPS / 2]);
-    return IsPeriod(median) ? PeriodOverSpan(bootstrapGaps, median) : 0.0;
+    return IsPeriod(median) ? PeriodOverSpan(gaps, median) : 0.0;
 }
 
-void VsyncGridFitter::Track(int64_t shownUs)
+void VsyncGridFitter::GridTracker::Begin(double seedUs, int64_t shownUs)
 {
-    if (!bHasAnchor) {
-        anchorIndex = 0;
-        anchorUs = static_cast<double>(shownUs);
-        bHasAnchor = true;
-        return;
-    }
+    *this = {};
+    anchorUs = static_cast<double>(shownUs);
+    periodUs = seedUs;
+    seedPeriodUs = seedUs;
+}
 
+VsyncGridFitter::FitResult VsyncGridFitter::GridTracker::Fit(int64_t shownUs)
+{
     const int64_t index = anchorIndex + std::llround((static_cast<double>(shownUs) - anchorUs) / periodUs);
     const double predictedUs = anchorUs + static_cast<double>(index - anchorIndex) * periodUs;
     const double offsetUs = static_cast<double>(shownUs) - predictedUs;
     if (std::abs(offsetUs) > periodUs * REJECT_OFFSET) {
-        if (++rejectRun >= REJECT_RESET) { Reset("too many shown times off the grid"); }
-        return;
+        return ++rejectRun >= REJECT_RESET ? FitResult::TooManyRejects : FitResult::Rejected;
     }
     rejectRun = 0;
 
@@ -174,13 +189,12 @@ void VsyncGridFitter::Track(int64_t shownUs)
     periodUs += offsetUs * PERIOD_GAIN / static_cast<double>(steps);
     errorUs += (std::abs(offsetUs) - errorUs) * ERROR_RATE;
     ++lockedStamps;
-    if (std::abs(periodUs - seedPeriodUs) > seedPeriodUs * SEED_TOLERANCE) {
-        Reset("period drifted from its seed");
-        return;
-    }
-    if (!bLockLogged && lockedStamps >= LOCK_STAMPS && errorUs < MAX_ERROR_US) {
-        bLockLogged = true;
-        LOG_INFO(Renderer, "Vsync grid locked: period {:.4f} ms, seeded from {} (generation {})", periodUs / 1000.0, bSeededFromHint ? "display refresh" : "measured gaps", generation);
-    }
+    if (std::abs(periodUs - seedPeriodUs) > seedPeriodUs * SEED_TOLERANCE) { return FitResult::Drifted; }
+    return FitResult::Accepted;
+}
+
+bool VsyncGridFitter::GridTracker::IsLocked() const
+{
+    return lockedStamps >= LOCK_STAMPS && errorUs < MAX_ERROR_US;
 }
 } // Render

@@ -64,41 +64,55 @@ public:
     VsyncGrid Add(int64_t shownUs, double hintPeriodUs);
 
 private:
-    /**
-     * Collects the gaps between shown times, then picks the starting period from them.
-     * @param shownUs when the next present in order was shown
-     * @param hintPeriodUs display refresh period, 0 if unknown
-     * @returns true once the period is set
-     */
-    bool Bootstrap(int64_t shownUs, double hintPeriodUs);
+    enum class FitPhase : uint8_t { Bootstrap, Tracking };
 
-    /**
-     * @param hintPeriodUs display refresh period, 0 if unknown
-     * @returns the hint when the collected gaps agree with it, otherwise the period measured from them; 0 if neither is usable
-     */
-    [[nodiscard]] double ChooseSeedPeriod(double hintPeriodUs) const;
+    enum class FitResult : uint8_t { Accepted, Rejected, TooManyRejects, Drifted };
 
-    /** Anchors on the first shown time, then nudges phase and period toward each one near the grid. */
-    void Track(int64_t shownUs);
+    /** Collects gaps between shown times to pick the starting period. */
+    struct GridBootstrap
+    {
+        /** @returns true when BOOTSTRAP_GAPS gaps are collected; collection then starts over */
+        bool Add(int64_t shownUs);
+
+        /**
+         * @param hintPeriodUs display refresh period, 0 if unknown
+         * @returns the hint when the collected gaps agree with it, otherwise the period measured from them; 0 if neither is usable
+         */
+        [[nodiscard]] double ChooseSeed(double hintPeriodUs) const;
+
+        Core::Array<int64_t, BOOTSTRAP_GAPS> gaps{};
+        uint32_t count{0};
+        int64_t lastUs{0};
+        bool bHasLast{false};
+    };
+
+    /** Nudges phase and period toward each shown time near the grid. */
+    struct GridTracker
+    {
+        /** Anchors the grid on shownUs. */
+        void Begin(double seedUs, int64_t shownUs);
+
+        FitResult Fit(int64_t shownUs);
+
+        [[nodiscard]] bool IsLocked() const;
+
+        int64_t anchorIndex{0};
+        double anchorUs{0.0};
+        double periodUs{0.0};
+        double seedPeriodUs{0.0};
+        double errorUs{0.0};
+        uint32_t lockedStamps{0};
+        uint32_t rejectRun{0};
+    };
 
     [[nodiscard]] VsyncGrid Current() const;
 
-    Core::Array<int64_t, BOOTSTRAP_GAPS> bootstrapGaps{};
-    uint32_t bootstrapCount{0};
-    int64_t lastUs{0};
-    bool bHasLast{false};
-
-    double periodUs{0.0};
-    double seedPeriodUs{0.0};
+    FitPhase phase{FitPhase::Bootstrap};
+    GridBootstrap bootstrap{};
+    GridTracker tracker{};
     double seedHintUs{0.0};
     bool bSeededFromHint{false};
     bool bLockLogged{false};
-    int64_t anchorIndex{0};
-    double anchorUs{0.0};
-    bool bHasAnchor{false};
-    uint32_t lockedStamps{0};
-    double errorUs{0.0};
-    uint32_t rejectRun{0};
     uint32_t generation{0};
 };
 } // Render

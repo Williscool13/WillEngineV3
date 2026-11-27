@@ -15,6 +15,7 @@
 #include "engine/include/game_interface.h"
 #include "engine/editor/game_build.h"
 #include "engine/launch/launch_args.h"
+#include "engine/vsync_tick_pacer.h"
 #include "engine/systems/system_graph.h"
 #include "render/interface/render_interface.h"
 #include "core/containers/array.h"
@@ -139,6 +140,26 @@ private:
     /** Main thread only. SDL_MainThreadCallback with the WillEngine as userdata. */
     static void ApplyWindowRequests(void* userdata);
     void ApplyWindowSize(uint32_t width, uint32_t height);
+
+    struct TickPacing
+    {
+        std::chrono::steady_clock::time_point nextFrameTime{};
+        float gameWaitMs{0.0f};
+        VsyncTickPacer vsyncPacer{};
+        uint32_t pendingCatchUpTicks{0};
+        bool bCarriedRenderSlot{false};
+    };
+
+    struct TickStart
+    {
+        int64_t tickStartUs{0};
+        float tickDelta{-1.0f};
+        bool bHaveRenderSlot{false};
+        bool bCatchUpTick{false};
+    };
+
+    /** Waits for this tick's release and picks its delta: one tick per vsync slot, with missed slots run first as catch-up ticks without PrepareFrame. */
+    TickStart BeginTick(TickPacing& pacing);
     void EditorImgui();
 #if WILL_EDITOR && !GAME_STATIC
     void HotReloadGame();
