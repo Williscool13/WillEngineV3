@@ -1514,7 +1514,6 @@ TickInputs WillEngine::CurrentTickInputs() const
     inputs.frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
     inputs.fixedLeadMs = engineState->debug.pacingLeadOverrideMs;
     inputs.untilPhysicsStepS = Physics::PHYSICS_TIMESTEP;
-    inputs.bWindowed = !windowHost.IsBorderless();
     if (IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
         const float untilStep = Physics::PHYSICS_TIMESTEP - engineState->physics.deltaTimeAccumulator;
         inputs.untilPhysicsStepS = untilStep > 0.0f ? std::min(untilStep, Physics::PHYSICS_TIMESTEP) : 0.0f;

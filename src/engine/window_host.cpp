@@ -4,6 +4,7 @@
 
 #include "window_host.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "core/memory/memory_manager.h"
@@ -25,15 +26,33 @@ static double DisplayRefreshPeriodUs(SDL_Window* window)
 
 /**
  * SDL ignores a position change on a maximized window, so it is restored around the move.
+ * The window shrinks to fit a smaller display.
  * @param window
  * @param display
  */
 static void MoveWindowToDisplay(SDL_Window* window, SDL_DisplayID display)
 {
+    if (SDL_GetDisplayForWindow(window) == display) { return; }
     const bool bMaximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
     if (bMaximized) {
         SDL_RestoreWindow(window);
         SDL_SyncWindow(window);
+    }
+    SDL_Rect usable{};
+    int width = 0;
+    int height = 0;
+    int top = 0;
+    int left = 0;
+    int bottom = 0;
+    int right = 0;
+    if (SDL_GetDisplayUsableBounds(display, &usable) && SDL_GetWindowSize(window, &width, &height)) {
+        SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right);
+        const int maxWidth = usable.w - left - right;
+        const int maxHeight = usable.h - top - bottom;
+        if (width > maxWidth || height > maxHeight) {
+            SDL_SetWindowSize(window, std::min(width, maxWidth), std::min(height, maxHeight));
+            SDL_SyncWindow(window);
+        }
     }
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(display), SDL_WINDOWPOS_CENTERED_DISPLAY(display));
     SDL_SyncWindow(window);
@@ -45,13 +64,16 @@ static void MoveWindowToDisplay(SDL_Window* window, SDL_DisplayID display)
 
 /**
  * Windows keeps a background process from taking the foreground unless the raise is forced.
+ * SDL's forced raise restores a maximized window, so it is maximized again after.
  * @param window
  */
 static void BringWindowToFront(SDL_Window* window)
 {
+    const bool bMaximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
     SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
     SDL_RaiseWindow(window);
     SDL_ResetHint(SDL_HINT_FORCE_RAISEWINDOW);
+    if (bMaximized) { SDL_MaximizeWindow(window); }
 }
 
 void WindowHost::Create(Core::MemoryManager& memoryManager, bool bUnattended, bool bHeadless, int32_t& outWidth, int32_t& outHeight)

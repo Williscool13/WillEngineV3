@@ -22,7 +22,6 @@
 namespace Engine
 {
 static constexpr double SLACK_MARGIN_US = 1000.0;
-static constexpr double WINDOWED_SLACK_MARGIN_US = 2000.0;
 
 static int64_t SteadyNowUs()
 {
@@ -169,7 +168,7 @@ uint32_t FramePacing::WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, const
     const int64_t nowUs = std::chrono::duration_cast<std::chrono::microseconds>(waitStart.time_since_epoch()).count();
     {
         FrameMiss miss{};
-        const uint32_t misses = planner.Update(vsyncGrid, context->frameStageStamps, inputs.bWindowed ? WINDOWED_SLACK_MARGIN_US : SLACK_MARGIN_US, miss);
+        const uint32_t misses = planner.Update(vsyncGrid, context->frameStageStamps, SLACK_MARGIN_US, miss);
         if (misses > 0) {
             missesSinceLog += misses;
             if (miss.lateUs >= worstMiss.lateUs) { worstMiss = miss; }

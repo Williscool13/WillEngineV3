@@ -55,8 +55,6 @@ struct TickInputs
     float fixedLeadMs{0.0f};
     /** Until the next fixed physics step, the physics timestep when physics is not stepping. */
     float untilPhysicsStepS{0.0f};
-    /** Windowed is often composited, and the compositor latches before the vblank. */
-    bool bWindowed{false};
 };
 
 /** Decides when each game tick starts and with what delta, and records each handoff for the pacing logs and get_frame_cadence. Engine thread only. */
