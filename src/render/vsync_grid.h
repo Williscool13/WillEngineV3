@@ -16,7 +16,7 @@ enum class VsyncGridSource : uint8_t
 {
     /** Present wait completions; on some drivers late, or on another monitor's clock. */
     PresentComplete,
-    /** The window's monitor vblan, which we can use to compute a frame's display time. Platform specific. */
+    /** The window's monitor vblank, which we can use to compute a frame's display time. Platform specific. */
     Vblank,
 };
 
@@ -34,6 +34,8 @@ struct VsyncGrid
 
     bool bValid{false};
     VsyncGridSource source{VsyncGridSource::PresentComplete};
+    /** vblank source keeps failing, such as while the monitor sleeps. */
+    bool bSourceDown{false};
 
     /** FIFO latest ready shows the newest finished image at each vblank and drops older ones. */
     bool bDropsStaleFrames{false};
@@ -63,6 +65,7 @@ private:
 
     std::atomic<bool> bValid{false};
     std::atomic<VsyncGridSource> source{VsyncGridSource::PresentComplete};
+    std::atomic<bool> bSourceDown{false};
 
     std::atomic<bool> bDropsStaleFrames{false};
 };
@@ -156,13 +159,23 @@ class VsyncGridFeed
 {
 public:
     /**
-     * Only while no source thread runs.
+     * From the source thread, or while none runs.
      * @param reason logged with the reset
      */
     void Reset(const char* reason)
     {
         fitter.Reset(reason);
         grid.Publish(VsyncGrid{});
+    }
+
+    /**
+     * Resets, and publishes the source as down until the next Add or Reset. From the source thread.
+     * @param reason logged with the reset
+     */
+    void MarkSourceDown(const char* reason)
+    {
+        fitter.Reset(reason);
+        grid.Publish(VsyncGrid{.source = source, .bSourceDown = true});
     }
 
     /**

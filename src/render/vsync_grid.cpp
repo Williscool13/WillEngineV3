@@ -22,6 +22,7 @@ void VsyncGridPublisher::Publish(const VsyncGrid& grid)
     generation.store(grid.generation, std::memory_order_relaxed);
     bValid.store(grid.bValid, std::memory_order_relaxed);
     source.store(grid.source, std::memory_order_relaxed);
+    bSourceDown.store(grid.bSourceDown, std::memory_order_relaxed);
     sinceUs.store(grid.generationStartUs, std::memory_order_relaxed);
     bDropsStaleFrames.store(grid.bDropsStaleFrames, std::memory_order_relaxed);
     sequence.store(s + 2, std::memory_order_release);
@@ -39,6 +40,7 @@ VsyncGrid VsyncGridPublisher::Read() const
         grid.generation = generation.load(std::memory_order_relaxed);
         grid.bValid = bValid.load(std::memory_order_relaxed);
         grid.source = source.load(std::memory_order_relaxed);
+        grid.bSourceDown = bSourceDown.load(std::memory_order_relaxed);
         grid.generationStartUs = sinceUs.load(std::memory_order_relaxed);
         grid.bDropsStaleFrames = bDropsStaleFrames.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);

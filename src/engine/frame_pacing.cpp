@@ -22,6 +22,8 @@
 namespace Engine
 {
 static constexpr double SLACK_MARGIN_US = 1000.0;
+/** FPS cap when vblank source is down. */
+static constexpr int32_t SOURCE_DOWN_FRAME_LIMIT = 15;
 
 static int64_t SteadyNowUs()
 {
@@ -36,10 +38,15 @@ void FramePacing::Init(const EngineContext* context_, Render::RenderThread* rend
     nextFrameTime = std::chrono::steady_clock::now();
 }
 
+bool FramePacing::UsesVsyncTicks(const Render::VsyncGrid& grid, int32_t frameLimit)
+{
+    return grid.bValid && (frameLimit <= 0 || static_cast<double>(frameLimit) * grid.periodUs >= 1e6);
+}
+
 TickStart FramePacing::BeginTick(const TickInputs& inputs)
 {
     const Render::VsyncGrid vsyncGrid = context->vsyncGrid->Read();
-    const bool bVsyncTicks = vsyncGrid.bValid && inputs.frameLimit == 0;
+    const bool bVsyncTicks = UsesVsyncTicks(vsyncGrid, inputs.frameLimit);
     TickStart tick{.bVsyncTicks = bVsyncTicks};
 
     // 1. Hand out ticks an earlier call already decided
@@ -48,6 +55,11 @@ TickStart FramePacing::BeginTick(const TickInputs& inputs)
     // 2. Wait for the next tick
     uint32_t slots = 1;
     if (bVsyncTicks) { slots = WaitForVsyncTick(vsyncGrid, inputs, tick); }
+    else if (vsyncGrid.bSourceDown) {
+        TickInputs downInputs = inputs;
+        downInputs.frameLimit = inputs.frameLimit > 0 ? std::min(inputs.frameLimit, SOURCE_DOWN_FRAME_LIMIT) : SOURCE_DOWN_FRAME_LIMIT;
+        WaitForUnpacedTick(downInputs, tick);
+    }
     else { WaitForUnpacedTick(inputs, tick); }
 
     // 3. A wake that covers several vsyncs is split into catch-up ticks, handed out by the next calls

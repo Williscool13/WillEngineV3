@@ -70,6 +70,13 @@ public:
     TickStart BeginTick(const TickInputs& inputs);
 
     /**
+     * 
+     * @param grid
+     * @param frameLimit
+     */
+    [[nodiscard]] static bool UsesVsyncTicks(const Render::VsyncGrid& grid, int32_t frameLimit);
+
+    /**
      * After PrepareFrame of a tick that renders.
      * @param tick the tick that handed the frame off
      * @param contentDtMs game time the frame covers

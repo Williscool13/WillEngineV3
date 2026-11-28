@@ -2,11 +2,11 @@ defaultScene|6680640857240007171
 bUseRuntimeScenes|0
 bLimitFps|0
 bVolumetrics|1
-frameLimitTarget|60
+frameLimitTarget|90
 bAutoSaveProjectConfig|0
 bAutoSaveLighting|0
 bAutoSavePostProcess|0
-activeLightingProfile|Analytic RTSun
+activeLightingProfile|Analytic
 activePostProcessProfile|main_post_process
 activeInputProfile|
 aa
