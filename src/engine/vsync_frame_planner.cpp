@@ -1,0 +1,162 @@
+//
+// Created by William on 2026-11-26.
+//
+
+#include "vsync_frame_planner.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "utils/logging/log.h"
+
+namespace Engine
+{
+static constexpr int64_t MISS_MARGIN_US = 100;
+static constexpr double SLACK_MARGIN_US = 1000.0;
+static constexpr double MAX_RAISE_US = 2000.0;
+static constexpr double LOWER_RATE = 0.005;
+static constexpr double MAX_LOWER_US = 200.0;
+static constexpr int64_t QUEUE_WAIT_US = 1000;
+static constexpr double MAX_QUEUE_LOWER_US = 1000.0;
+static constexpr uint64_t QUEUE_AFTER_MISS_FRAMES = 16;
+static constexpr double MIN_LEAD_US = 2000.0;
+static constexpr double MAX_LEAD_US = 50000.0;
+static constexpr double MAX_LEAD_REFRESHES = 3.0;
+static constexpr uint32_t MIN_SAMPLES = 32;
+static constexpr uint32_t MAX_SKIP_SLOTS = 4;
+static constexpr double SETTLE_BAND_US = 250.0;
+static constexpr int64_t SETTLE_US = 2'000'000;
+
+FramePlan VsyncFramePlanner::Plan(const Render::VsyncGrid& grid, int64_t nowUs, int64_t leadUs)
+{
+    const bool bResync = !bHasLast || grid.generation != generation;
+    const int64_t earliest = static_cast<int64_t>(std::ceil(grid.SlotAt(nowUs + leadUs)));
+
+    FramePlan plan{};
+    plan.targetSlot = bResync ? earliest : std::max(earliest, lastTargetSlot + 1 + skipSlots);
+    plan.slots = bResync ? 1u : static_cast<uint32_t>(plan.targetSlot - lastTargetSlot);
+    plan.wakeUs = grid.TimeAt(plan.targetSlot) - leadUs;
+
+    if (skipSlots > 0) { lastSkipWakeUs = plan.wakeUs; }
+    lastTargetSlot = plan.targetSlot;
+    generation = grid.generation;
+    bHasLast = true;
+    skipSlots = 0;
+    return plan;
+}
+
+void VsyncFramePlanner::OnHandoff(uint64_t renderFrame, int64_t tickStartUs, int64_t handoffUs)
+{
+    if (!bHasLast) { return; }
+    targets[renderFrame % TARGET_HISTORY] = {renderFrame, lastTargetSlot, tickStartUs, handoffUs, generation, true};
+}
+
+template<size_t Capacity>
+static int64_t Percentile(const Core::RingBuffer<int64_t, Capacity>& values, uint32_t percent)
+{
+    const size_t count = values.GetSize();
+    Core::Array<int64_t, Capacity> sorted{};
+    for (size_t i = 0; i < count; ++i) { sorted[i] = values.GetAt(i); }
+    const size_t rank = (count - 1) * percent / 100;
+    std::nth_element(sorted.begin(), sorted.begin() + rank, sorted.begin() + count);
+    return sorted[rank];
+}
+
+template<typename Stamps>
+static const Render::FrameStamp* FindStamp(const Stamps& stamps, uint32_t count, uint64_t id)
+{
+    for (uint32_t i = 0; i < count; ++i) {
+        if (stamps[i].id == id) { return &stamps[i]; }
+    }
+    return nullptr;
+}
+
+void VsyncFramePlanner::LeadController::Add(const Sample& sample, int64_t nowUs)
+{
+    const int64_t queueWaitUs = sample.QueueWaitUs();
+    if (queueWaitUs > QUEUE_WAIT_US) {
+        // Late from queueing, not work: the lead is too long, unless a real miss just backed the queue up
+        if (sample.renderFrame > lastRealMissFrame + QUEUE_AFTER_MISS_FRAMES) {
+            leadUs -= std::min(static_cast<double>(queueWaitUs), MAX_QUEUE_LOWER_US);
+        }
+    }
+    else {
+        const int64_t slackUs = sample.SlackUs();
+        slacks.Push(slackUs);
+        const double lateUs = static_cast<double>(MISS_MARGIN_US - slackUs);
+        if (lateUs > 0.0) {
+            lastRealMissFrame = sample.renderFrame;
+            // Frames started before the last raise were planned with the old lead and would raise it again for the same spike
+            if (sample.tickStartUs >= lastRaiseUs) {
+                leadUs += std::min(lateUs + SLACK_MARGIN_US, MAX_RAISE_US);
+                lastRaiseUs = nowUs;
+            }
+        }
+        else if (slacks.GetSize() >= MIN_SAMPLES) {
+            const double excessUs = static_cast<double>(Percentile(slacks, 1)) - SLACK_MARGIN_US;
+            if (excessUs > 0.0) { leadUs -= std::min(excessUs * LOWER_RATE, MAX_LOWER_US); }
+        }
+    }
+    leadUs = std::clamp(leadUs, MIN_LEAD_US, std::min(MAX_LEAD_US, sample.periodUs * MAX_LEAD_REFRESHES));
+}
+
+void VsyncFramePlanner::SettleLog::Add(int64_t tickToGpuDoneUs, const LeadController& lead, int64_t nowUs)
+{
+    tickToGpuDone.Push(tickToGpuDoneUs);
+    if (std::abs(lead.leadUs - leadUs) > SETTLE_BAND_US) {
+        leadUs = lead.leadUs;
+        sinceUs = nowUs;
+        bLogged = false;
+        return;
+    }
+    if (bLogged || tickToGpuDone.GetSize() < MIN_SAMPLES || lead.slacks.GetSize() < MIN_SAMPLES || nowUs - sinceUs < SETTLE_US) { return; }
+    bLogged = true;
+    LOG_INFO(Engine, "Frame pacing lead settled at {:.2f} ms (tick start to GPU done p50 {:.2f}, p99 {:.2f} ms; vsync slack p1 {:.2f} ms)", lead.leadUs / 1000.0,
+             static_cast<double>(Percentile(tickToGpuDone, 50)) / 1000.0, static_cast<double>(Percentile(tickToGpuDone, 99)) / 1000.0, static_cast<double>(Percentile(lead.slacks, 1)) / 1000.0);
+}
+
+uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::FrameStageStamps& stamps, FrameMiss& worst)
+{
+    Core::Array<Render::FrameStamp, TARGET_HISTORY> done{};
+    Core::Array<Render::FrameStamp, TARGET_HISTORY> rendered{};
+    Core::Array<Render::FrameStamp, TARGET_HISTORY> pickup{};
+    const uint32_t doneCount = stamps.gpuDone->CopyRecent(done);
+    const uint32_t renderedCount = stamps.gpuRendered->CopyRecent(rendered);
+    const uint32_t pickupCount = stamps.renderPickup->CopyRecent(pickup);
+
+    uint32_t misses = 0;
+    for (uint32_t i = 0; i < doneCount; ++i) {
+        const Render::FrameStamp& frameDone = done[i];
+        if (frameDone.id < nextCheckFrame) { continue; }
+        nextCheckFrame = frameDone.id + 1;
+
+        const Target& target = targets[frameDone.id % TARGET_HISTORY];
+        if (!target.bSet || target.renderFrame != frameDone.id || target.generation != grid.generation) { continue; }
+        const Render::FrameStamp* frameRendered = FindStamp(rendered, renderedCount, frameDone.id);
+        const Render::FrameStamp* framePickup = FindStamp(pickup, pickupCount, frameDone.id);
+
+        Sample sample{};
+        sample.renderFrame = frameDone.id;
+        sample.periodUs = grid.periodUs;
+        sample.tickStartUs = target.tickStartUs;
+        sample.handoffUs = target.handoffUs;
+        sample.renderPickupUs = framePickup ? framePickup->us : 0;
+        sample.gpuRenderedUs = frameRendered ? frameRendered->us : 0;
+        sample.gpuDoneUs = frameDone.us;
+        sample.targetVsyncUs = grid.TimeAt(target.slot);
+        lead.Add(sample, frameDone.us);
+        settle.Add(sample.TickToGpuDoneUs(), lead, frameDone.us);
+
+        const int64_t lateUs = MISS_MARGIN_US - sample.SlackUs();
+        if (lateUs <= 0) { continue; }
+        ++misses;
+        worst = {frameDone.id, lateUs};
+        // Frames started before the last skip sit behind the same queue
+        if (target.tickStartUs >= lastSkipWakeUs) {
+            const auto queued = static_cast<uint32_t>(std::max<int64_t>(1, std::llround(static_cast<double>(lateUs) / grid.periodUs)));
+            skipSlots = std::max(skipSlots, std::min(queued, MAX_SKIP_SLOTS));
+        }
+    }
+    return misses;
+}
+} // Engine

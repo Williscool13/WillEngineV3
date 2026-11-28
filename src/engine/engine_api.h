@@ -189,28 +189,6 @@ struct PickPixelState
     glm::vec3 worldPos{0.0f};
 };
 
-struct FrameCadenceSample
-{
-    int64_t tickStartUs{0};
-    int64_t handoffUs{0};
-    uint64_t renderFrame{0};
-    float contentDtMs{0.0f};
-    float gameWaitMs{0.0f};
-    uint32_t ticks{0};
-    glm::vec3 cameraPos{0.0f};
-    glm::vec3 cameraForward{0.0f, 0.0f, -1.0f};
-};
-
-struct FrameCadenceState
-{
-    static constexpr uint32_t CAPACITY = 1024;
-
-    Core::Array<FrameCadenceSample, CAPACITY> samples{};
-    uint32_t next{0};
-    uint32_t count{0};
-    uint64_t lastFrameCount{0};
-};
-
 struct CSMDebugState
 {
     bool bDrawCascades{false};
@@ -252,7 +230,8 @@ struct DebugState
     Render::ReSTIRParams restir{};
     DiagnosticsState diagnostics{};
     PickPixelState pick{};
-    FrameCadenceState cadence{};
+    /** Fixed lead for vsync-paced ticks (how long before their target vsync they start); 0 adapts it to the measured chain. */
+    float pacingLeadOverrideMs{0.0f};
     EmissiveDebugState emissive{};
     CSMDebugState csm{};
     LocalShadowDebugState localShadow{};

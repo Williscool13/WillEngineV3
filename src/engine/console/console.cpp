@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "engine/engine_api.h"
+#include "engine/frame_pacing.h"
 #include "engine/include/engine_context.h"
 #include "utils/logging/log.h"
 #include "utils/logging/category_logger.h"
@@ -490,6 +491,15 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
             }
         }
         Print(state, config.bLimitFps ? Core::InlineString<64>::Format("  fpsmax %d", config.frameLimitTarget).c_str() : "  fpsmax uncapped");
+    });
+
+    Register(state, Origin::Engine, "w.pacing_lead_ms", "`w.pacing_lead_ms <ms>` fixes how long before its target vsync a vsync-paced tick starts (1-50); 0 adapts it to the measured chain", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() > 1) {
+            const float value = std::strtof(args[1], nullptr);
+            state->debug.pacingLeadOverrideMs = value > 0.0f ? std::clamp(value, 1.0f, 50.0f) : 0.0f;
+        }
+        const double leadMs = static_cast<double>(ctx->framePacingOverride->Planner().LeadInUseUs(state->debug.pacingLeadOverrideMs)) / 1000.0;
+        Print(state, Core::InlineString<96>::Format("  pacing_lead_ms %s, in use %.2f", state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", leadMs).c_str());
     });
 
     Register(state, Origin::Engine, "w.physics_timescale", "`w.physics_timescale <x>` runs physics x times faster (0.1-64, at most 64 steps a frame) to settle a scene; prints the awake body count",

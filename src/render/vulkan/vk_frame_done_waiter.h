@@ -48,6 +48,14 @@ public:
     /** Render thread only, after that submit. Dropped when PENDING_CAPACITY behind. */
     void OnSubmitted(uint64_t renderFrame);
 
+    /**
+     * Any thread. A frame whose present submit never happened is covered by any later one finishing; a frame not submitted yet waits for the latest submitted one.
+     * @param renderFrame frame to wait for
+     * @param timeoutNs how long to wait at most
+     * @returns true once the GPU has finished renderFrame, or true at once when nothing was submitted
+     */
+    bool WaitDone(uint64_t renderFrame, uint64_t timeoutNs) const;
+
     /** Render frame and when the GPU started it. */
     const FrameStampRing& Begun() const { return begun; }
 
@@ -75,6 +83,8 @@ private:
     Core::Array<uint64_t, PENDING_CAPACITY> pending{};
     std::atomic<uint64_t> pendingHead{0};
     std::atomic<uint64_t> pendingTail{0};
+    /** Timeline value of the latest present submit, 0 before the first. */
+    std::atomic<uint64_t> submittedValue{0};
 
     uint64_t anchorTicks{0};
     int64_t anchorUs{0};

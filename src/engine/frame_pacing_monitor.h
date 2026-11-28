@@ -8,7 +8,7 @@
 #include <cstdint>
 
 #include "core/containers/inline_vector.h"
-#include "engine/engine_api.h"
+#include "engine/frame_cadence.h"
 #include "engine/frame_stage_breakdown.h"
 #include "render/vsync_grid.h"
 
@@ -26,10 +26,10 @@ public:
      * @param bDisplayPaced false under a frame limit, where missing refreshes is intended
      * @param nowUs steady_clock us
      */
-    void Update(const FrameCadenceState& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, bool bDisplayPaced, int64_t nowUs);
+    void Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, bool bDisplayPaced, int64_t nowUs);
 
 private:
-    using StageValues = Core::InlineVector<float, FrameCadenceState::CAPACITY>;
+    using StageValues = Core::InlineVector<float, FrameCadence::CAPACITY>;
 
     struct Hitch
     {
@@ -38,9 +38,9 @@ private:
         int64_t gapUs{0};
     };
 
-    void LogHitches(const FrameCadenceState& cadence, uint32_t count, const Hitch& worst, double windowS) const;
+    void LogHitches(const FrameCadence& cadence, uint32_t count, const Hitch& worst, double windowS) const;
 
-    void LogDegraded(const FrameCadenceState& cadence, const char* what, int64_t missed, double windowS, double fps, double displayHz, uint64_t firstFrame, uint64_t lastFrame);
+    void LogDegraded(const FrameCadence& cadence, const char* what, int64_t missed, double windowS, double fps, double displayHz, uint64_t firstFrame, uint64_t lastFrame);
 
     FrameStageSnapshot snapshot{};
     Core::Array<StageValues, FRAME_STAGE_COUNT> stageValues{};

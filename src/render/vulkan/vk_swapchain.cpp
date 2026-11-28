@@ -70,7 +70,6 @@ void Swapchain::Create(uint32_t width, uint32_t height)
         }
     }
 
-    // Select present mode (FIFO is always guaranteed)
     uint32_t presentModeCount = 0;
     vkGetPhysicalDeviceSurfacePresentModesKHR(context->physicalDevice, context->surface, &presentModeCount, nullptr);
     assert(presentModeCount <= 8);
@@ -79,11 +78,12 @@ void Swapchain::Create(uint32_t width, uint32_t height)
 
     VkPresentModeKHR selectedPresentMode = VK_PRESENT_MODE_FIFO_KHR;
     for (uint32_t i = 0; i < presentModeCount; i++) {
-        if (presentModes[i] == SWAPCHAIN_PRESENT_MODE) {
-            selectedPresentMode = SWAPCHAIN_PRESENT_MODE;
+        if (context->bFifoLatestReadyEnabled && presentModes[i] == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR) {
+            selectedPresentMode = VK_PRESENT_MODE_FIFO_LATEST_READY_KHR;
             break;
         }
     }
+    LOG_INFO(Renderer, "Swapchain present mode: {}", string_VkPresentModeKHR(selectedPresentMode));
 
     // Determine extent
     VkExtent2D selectedExtent;

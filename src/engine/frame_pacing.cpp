@@ -1,0 +1,188 @@
+//
+// Created by William on 2026-11-28.
+//
+
+#include "frame_pacing.h"
+
+#include <algorithm>
+#include <cmath>
+#include <thread>
+
+#include <tracy/Tracy.hpp>
+
+#include "engine/include/engine_context.h"
+#include "physics/physics_config.h"
+#include "platform/thread_utils.h"
+#include "render/render_thread.h"
+#include "render/interface/frame_sync.h"
+#include "utils/logging/log.h"
+
+namespace Engine
+{
+static int64_t SteadyNowUs()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void FramePacing::Init(const EngineContext* context_, Render::RenderThread* renderThread_, Render::FrameSync* frameSync_)
+{
+    context = context_;
+    renderThread = renderThread_;
+    frameSync = frameSync_;
+    nextFrameTime = std::chrono::steady_clock::now();
+}
+
+TickStart FramePacing::BeginTick(const TickInputs& inputs)
+{
+    const Render::VsyncGrid vsyncGrid = context->vsyncGrid->Read();
+    const bool bVsyncTicks = vsyncGrid.bValid && inputs.frameLimit == 0;
+    TickStart tick{.bVsyncTicks = bVsyncTicks};
+
+    // 1. Hand out ticks an earlier call already decided
+    if (TakePendingTick(tick)) { return FinishTick(tick, vsyncGrid, 1); }
+
+    // 2. Wait for the next tick
+    uint32_t slots = 1;
+    if (bVsyncTicks) { slots = WaitForVsyncTick(vsyncGrid, inputs.fixedLeadMs, tick); }
+    else { WaitForUnpacedTick(inputs, tick); }
+
+    // 3. A wake that covers several vsyncs is split into catch-up ticks, handed out by the next calls
+    if (bVsyncTicks && slots >= 2) {
+        QueuePendingTicks(slots, tick);
+        slots = 1;
+    }
+    return FinishTick(tick, vsyncGrid, slots);
+}
+
+void FramePacing::OnHandoff(const TickStart& tick, float contentDtMs, uint64_t frameCount, const glm::vec3& cameraPos, const glm::vec3& cameraForward)
+{
+    const int64_t handoffUs = SteadyNowUs();
+    FrameCadenceSample sample{};
+    sample.tickStartUs = tick.tickStartUs;
+    sample.handoffUs = handoffUs;
+    sample.renderFrame = context->currentRenderFrame;
+    sample.contentDtMs = contentDtMs;
+    sample.gameWaitMs = gameWaitMs;
+    sample.ticks = frameCount > cadence.lastFrameCount ? static_cast<uint32_t>(frameCount - cadence.lastFrameCount) : 0u;
+    sample.cameraPos = cameraPos;
+    sample.cameraForward = cameraForward;
+    cadence.samples.Push(sample);
+    cadence.lastFrameCount = std::max(cadence.lastFrameCount, frameCount);
+
+    if (tick.bVsyncTicks) { planner.OnHandoff(context->currentRenderFrame, tick.tickStartUs, handoffUs); }
+    monitor.Update(cadence, context->frameStageStamps, context->vsyncGrid->Read(), tick.bVsyncTicks, handoffUs);
+}
+
+float FramePacing::TakeGameWaitMs()
+{
+    const float waitMs = gameWaitMs;
+    gameWaitMs = 0.0f;
+    return waitMs;
+}
+
+bool FramePacing::TakePendingTick(TickStart& tick)
+{
+    if (pendingCatchUpTicks > 0) {
+        --pendingCatchUpTicks;
+        tick.bCatchUpTick = true;
+        return true;
+    }
+    if (bPendingRenderTick) {
+        bPendingRenderTick = false;
+        tick.bHaveRenderSlot = true;
+        return true;
+    }
+    return false;
+}
+
+uint32_t FramePacing::WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, float fixedLeadMs, TickStart& tick)
+{
+    ZoneScopedN("FramePacing");
+    const auto waitStart = std::chrono::steady_clock::now();
+    const int64_t nowUs = std::chrono::duration_cast<std::chrono::microseconds>(waitStart.time_since_epoch()).count();
+    {
+        FrameMiss miss{};
+        const uint32_t misses = planner.Update(vsyncGrid, context->frameStageStamps, miss);
+        if (misses > 0) {
+            missesSinceLog += misses;
+            if (miss.lateUs >= worstMiss.lateUs) { worstMiss = miss; }
+        }
+    }
+    if (missesSinceLog > 0 && nowUs - missLogUs >= 1'000'000) {
+        LOG_INFO(Engine, "Frame pacing: {} frame(s) missed their vsync, worst frame {} by {:.2f} ms; skipped vsyncs to drain the queue, lead now {:.2f} ms", missesSinceLog,
+                 worstMiss.renderFrame, static_cast<double>(worstMiss.lateUs) / 1000.0, static_cast<double>(planner.LeadUs()) / 1000.0);
+        missesSinceLog = 0;
+        worstMiss = {};
+        missLogUs = nowUs;
+    }
+
+    const int64_t leadUs = planner.LeadInUseUs(fixedLeadMs);
+
+    // What the lead needs plus one
+    CapFramesInFlight(static_cast<uint64_t>(std::ceil(static_cast<double>(leadUs) / vsyncGrid.periodUs)) + 1);
+    const FramePlan plan = planner.Plan(vsyncGrid, SteadyNowUs(), leadUs);
+    Platform::PreciseSleepUntil(std::chrono::steady_clock::time_point{std::chrono::microseconds(plan.wakeUs)});
+    tick.bHaveRenderSlot = frameSync->gameFrames.AcquireFor(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(Physics::PHYSICS_TIMESTEP)));
+    gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
+    return plan.slots;
+}
+
+void FramePacing::WaitForUnpacedTick(const TickInputs& inputs, TickStart& tick)
+{
+    ZoneScopedN("FramePacing");
+    const auto waitStart = std::chrono::steady_clock::now();
+    constexpr uint64_t UNPACED_FRAMES_IN_FLIGHT = 2;
+    CapFramesInFlight(UNPACED_FRAMES_IN_FLIGHT);
+    if (inputs.frameLimit > 0) {
+        const auto interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / static_cast<double>(inputs.frameLimit)));
+        nextFrameTime += interval;
+        const auto now = std::chrono::steady_clock::now();
+        if (now < nextFrameTime) {
+            std::this_thread::sleep_until(nextFrameTime);
+        }
+        else {
+            nextFrameTime = now;
+        }
+    }
+    else {
+        nextFrameTime = std::chrono::steady_clock::now();
+    }
+
+    // Tick when render can take a snapshot or the next fixed physics step is due; the timestep-length fallback keeps housekeeping alive while render stalls.
+    if (inputs.untilPhysicsStepS > 0.0f) {
+        tick.bHaveRenderSlot = frameSync->gameFrames.AcquireFor(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(inputs.untilPhysicsStepS)));
+    }
+    gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
+}
+
+void FramePacing::QueuePendingTicks(uint32_t slots, TickStart& tick)
+{
+    // The render slot is kept for the last tick; without one every slot is a catch-up
+    constexpr uint32_t MAX_CATCH_UP_TICKS = 3;
+    const uint32_t catchUps = std::min(tick.bHaveRenderSlot ? slots - 1 : slots, MAX_CATCH_UP_TICKS);
+    pendingCatchUpTicks = catchUps - 1;
+    bPendingRenderTick = tick.bHaveRenderSlot;
+    tick.bHaveRenderSlot = false;
+    tick.bCatchUpTick = true;
+}
+
+TickStart FramePacing::FinishTick(TickStart tick, const Render::VsyncGrid& vsyncGrid, uint32_t slots)
+{
+    tick.tickStartUs = SteadyNowUs();
+    if (!tick.bVsyncTicks) {
+        planner.Invalidate();
+        return tick;
+    }
+    tick.tickDelta = static_cast<float>(vsyncGrid.periodUs * 1e-6) * static_cast<float>(slots);
+    return tick;
+}
+
+void FramePacing::CapFramesInFlight(uint64_t framesInFlight) const
+{
+    const uint64_t nextFrame = context->currentRenderFrame;
+    if (nextFrame < framesInFlight) { return; }
+    ZoneScopedN("FramesInFlightCap");
+    constexpr uint64_t CAP_TIMEOUT_NS = 100'000'000;
+    renderThread->WaitGpuDone(nextFrame - framesInFlight, CAP_TIMEOUT_NS);
+}
+} // Engine

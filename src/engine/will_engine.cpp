@@ -4,6 +4,7 @@
 
 #include "will_engine.h"
 
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -25,7 +26,7 @@
 #include "engine/editor/playtest_system.h"
 #include "engine/include/game_interface.h"
 #include "engine/input/input_manager.h"
-#include "engine/frame_pacing_monitor.h"
+#include "engine/frame_pacing.h"
 #include "components/component_registration.h"
 #include "console/console.h"
 #include "input/input_action_registry.h"
@@ -434,7 +435,8 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext = new(memoryManager.PersistentAllocRaw(sizeof(EngineContext), Core::AllocTag::EngineContext)) EngineContext();
         inputManager = new(memoryManager.PersistentAllocRaw(sizeof(Engine::InputManager), Core::AllocTag::InputManager)) Engine::InputManager(w, h);
         timeManager = new(memoryManager.PersistentAllocRaw(sizeof(Core::TimeManager), Core::AllocTag::TimeManager)) Core::TimeManager();
-        framePacingMonitor = new(memoryManager.PersistentAllocRaw(sizeof(Engine::FramePacingMonitor), Core::AllocTag::EngineContext)) Engine::FramePacingMonitor();
+        framePacing = new(memoryManager.PersistentAllocRaw(sizeof(Engine::FramePacing), Core::AllocTag::EngineContext)) Engine::FramePacing();
+        engineContext->framePacingOverride = framePacing;
     }
 
     //
@@ -601,6 +603,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->rendererStatistics = renderThread->GetStatisticsManager();
         engineContext->frameStageStamps = renderThread->GetFrameStageStamps();
         engineContext->vsyncGrid = renderThread->GetVsyncGrid();
+        framePacing->Init(engineContext, renderThread, engineRenderSynchronization);
         MCP::RegisterEngineTools(engineState);
         RegisterEngineComponents(engineState->componentRegistry);
         RegisterEngineInputActions(engineState->input);
@@ -1648,74 +1651,17 @@ void WillEngine::ApplyWindowSize(const uint32_t width, const uint32_t height)
 #endif
 }
 
-WillEngine::TickStart WillEngine::BeginTick(TickPacing& pacing)
+TickInputs WillEngine::CurrentTickInputs() const
 {
-    const int32_t frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
-    const Render::VsyncGrid vsyncGrid = engineContext->vsyncGrid ? engineContext->vsyncGrid->Read() : Render::VsyncGrid{};
-    const bool bVsyncTicks = vsyncGrid.bValid && frameLimit == 0;
-    TickStart tick{.bVsyncTicks = bVsyncTicks};
-    bool bCarriedTick = false;
-    if (pacing.pendingCatchUpTicks > 0) {
-        --pacing.pendingCatchUpTicks;
-        tick.bCatchUpTick = true;
+    TickInputs inputs{};
+    inputs.frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
+    inputs.fixedLeadMs = engineState->debug.pacingLeadOverrideMs;
+    inputs.untilPhysicsStepS = Physics::PHYSICS_TIMESTEP;
+    if (IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
+        const float untilStep = Physics::PHYSICS_TIMESTEP - engineState->physics.deltaTimeAccumulator;
+        inputs.untilPhysicsStepS = untilStep > 0.0f ? std::min(untilStep, Physics::PHYSICS_TIMESTEP) : 0.0f;
     }
-    else if (pacing.bCarriedRenderSlot) {
-        pacing.bCarriedRenderSlot = false;
-        tick.bHaveRenderSlot = true;
-        bCarriedTick = true;
-    }
-    else {
-        ZoneScopedN("FramePacing");
-        const auto waitStart = std::chrono::steady_clock::now();
-        if (frameLimit > 0) {
-            const auto interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / static_cast<double>(frameLimit)));
-            pacing.nextFrameTime += interval;
-            const auto now = std::chrono::steady_clock::now();
-            if (now < pacing.nextFrameTime) {
-                std::this_thread::sleep_until(pacing.nextFrameTime);
-            }
-            else {
-                pacing.nextFrameTime = now;
-            }
-        }
-        else {
-            pacing.nextFrameTime = std::chrono::steady_clock::now();
-        }
-
-        // Tick when render can take a snapshot or the next fixed physics step is due; the timestep-length fallback keeps housekeeping alive while render stalls.
-        float waitSeconds = Physics::PHYSICS_TIMESTEP;
-        if (!bVsyncTicks && IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
-            const float untilStep = Physics::PHYSICS_TIMESTEP - engineState->physics.deltaTimeAccumulator;
-            waitSeconds = untilStep > 0.0f ? std::min(untilStep, waitSeconds) : 0.0f;
-        }
-        if (waitSeconds > 0.0f) {
-            tick.bHaveRenderSlot = engineRenderSynchronization->gameFrames.AcquireFor(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(waitSeconds)));
-        }
-        pacing.gameWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
-    }
-    tick.tickStartUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-
-    if (!bVsyncTicks) {
-        pacing.vsyncPacer.Invalidate();
-        return tick;
-    }
-    const auto period = static_cast<float>(vsyncGrid.periodUs * 1e-6);
-    tick.tickDelta = period;
-    if (tick.bCatchUpTick || bCarriedTick) { return tick; }
-
-    const uint32_t slots = pacing.vsyncPacer.SlotsSince(vsyncGrid, tick.tickStartUs, tick.bHaveRenderSlot);
-    if (slots < 2) {
-        tick.tickDelta = period * static_cast<float>(slots);
-        return tick;
-    }
-    // A render slot is kept for the real tick after the catch-ups; without one every slot is a catch-up
-    constexpr uint32_t MAX_CATCH_UP_TICKS = 3;
-    const uint32_t catchUps = std::min(tick.bHaveRenderSlot ? slots - 1 : slots, MAX_CATCH_UP_TICKS);
-    pacing.pendingCatchUpTicks = catchUps - 1;
-    pacing.bCarriedRenderSlot = tick.bHaveRenderSlot;
-    tick.bHaveRenderSlot = false;
-    tick.bCatchUpTick = true;
-    return tick;
+    return inputs;
 }
 
 void WillEngine::EngineThreadMain()
@@ -1740,9 +1686,9 @@ void WillEngine::EngineThreadMain()
 
     WindowEvent windowEvent{};
     SDL_Event& e = windowEvent.event;
-    TickPacing pacing{.nextFrameTime = std::chrono::steady_clock::now()};
-    auto lastHandoffTime = pacing.nextFrameTime;
+    auto lastHandoffTime = std::chrono::steady_clock::now();
     float smoothedGameWorkMs = 0.0f;
+
     while (true) {
         ZoneScopedN("EngineFrame");
 
@@ -1765,7 +1711,9 @@ void WillEngine::EngineThreadMain()
                 }
             }
         }
-        TickStart tick = BeginTick(pacing);
+
+        TickStart tick = framePacing->BeginTick(CurrentTickInputs());
+
         while (windowEvents->try_dequeue(windowEvent)) {
             if (e.type == SDL_EVENT_TEXT_INPUT) { e.text.text = windowEvent.text; }
             else if (e.type == SDL_EVENT_TEXT_EDITING) { e.edit.text = windowEvent.text; }
@@ -2059,7 +2007,7 @@ void WillEngine::EngineThreadMain()
         {
             ZoneScopedN("PrepareRenderFrameData");
             // Catches a render frame that finished while this game frame was already running after a physics-deadline wake.
-            if (!tick.bHaveRenderSlot && !tick.bCatchUpTick && !pacing.bCarriedRenderSlot) { tick.bHaveRenderSlot = engineRenderSynchronization->gameFrames.TryAcquire(); }
+            if (!tick.bHaveRenderSlot && !tick.bCatchUpTick && !framePacing->IsRenderTickPending()) { tick.bHaveRenderSlot = engineRenderSynchronization->gameFrames.TryAcquire(); }
             if (tick.bHaveRenderSlot) {
                 //
                 {
@@ -2211,24 +2159,8 @@ void WillEngine::EngineThreadMain()
                     ScrubFrame(engineContext, engineState);
                     engineContext->services.frameBuffer = nullptr;
 
-                    Engine::FrameCadenceState& cadence = engineState->debug.cadence;
-                    Engine::FrameCadenceSample& sample = cadence.samples[cadence.next];
                     const Render::ViewData& viewData = MainViewFamily(*frameBuffer).mainView.currentViewData;
-                    sample.tickStartUs = tick.tickStartUs;
-                    const int64_t handoffUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-                    sample.handoffUs = handoffUs;
-                    sample.renderFrame = engineContext->currentRenderFrame;
-                    sample.contentDtMs = engineState->renderTimeFrame.deltaTime * 1000.0f;
-                    sample.gameWaitMs = pacing.gameWaitMs;
-                    const uint64_t frameCount = engineState->renderTimeFrame.frameCount;
-                    sample.ticks = frameCount > cadence.lastFrameCount ? static_cast<uint32_t>(frameCount - cadence.lastFrameCount) : 0u;
-                    sample.cameraPos = viewData.cameraPos;
-                    sample.cameraForward = viewData.cameraForward;
-                    cadence.lastFrameCount = std::max(cadence.lastFrameCount, frameCount);
-                    cadence.next = (cadence.next + 1) % Engine::FrameCadenceState::CAPACITY;
-                    cadence.count = std::min(cadence.count + 1, Engine::FrameCadenceState::CAPACITY);
-                    const Render::VsyncGrid vsyncGrid = engineContext->vsyncGrid ? engineContext->vsyncGrid->Read() : Render::VsyncGrid{};
-                    framePacingMonitor->Update(cadence, engineContext->frameStageStamps, vsyncGrid, tick.bVsyncTicks, handoffUs);
+                    framePacing->OnHandoff(tick, engineState->renderTimeFrame.deltaTime * 1000.0f, engineState->renderTimeFrame.frameCount, viewData.cameraPos, viewData.cameraForward);
 
                     engineState->renderTimeFrame = {};
                 }
@@ -2248,12 +2180,12 @@ void WillEngine::EngineThreadMain()
 
                     const auto handoffTime = std::chrono::steady_clock::now();
                     const float sinceHandoffMs = std::chrono::duration<float, std::milli>(handoffTime - lastHandoffTime).count();
+                    const float gameWaitMs = framePacing->TakeGameWaitMs();
                     if (sinceHandoffMs < 1000.0f) {
-                        const float gameWorkMs = std::max(sinceHandoffMs - pacing.gameWaitMs, 0.0f);
+                        const float gameWorkMs = std::max(sinceHandoffMs - gameWaitMs, 0.0f);
                         smoothedGameWorkMs = smoothedGameWorkMs <= 0.0f ? gameWorkMs : smoothedGameWorkMs + (gameWorkMs - smoothedGameWorkMs) * 0.02f;
                     }
                     lastHandoffTime = handoffTime;
-                    pacing.gameWaitMs = 0.0f;
                     handoffTimeFrame.gameWorkMs = smoothedGameWorkMs;
                     engineContext->frameStatus.gameWorkMs = smoothedGameWorkMs;
                     PrepareImgui(currentImguiSnapshot);

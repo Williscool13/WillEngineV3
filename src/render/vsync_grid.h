@@ -22,6 +22,8 @@ struct VsyncGrid
     bool bValid{false};
 
     [[nodiscard]] double SlotAt(int64_t us) const { return static_cast<double>(anchorIndex) + static_cast<double>(us - anchorUs) / periodUs; }
+
+    [[nodiscard]] int64_t TimeAt(int64_t slot) const { return anchorUs + static_cast<int64_t>(static_cast<double>(slot - anchorIndex) * periodUs); }
 };
 
 /** Single writer, any readers (seqlock). */

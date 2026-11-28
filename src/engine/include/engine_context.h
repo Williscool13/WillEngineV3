@@ -84,6 +84,7 @@ class SystemGraph;
 class SystemRegistry;
 class WillEngine;
 struct GameAPI;
+class FramePacing;
 }
 
 struct ImGuiContext;
@@ -329,6 +330,8 @@ struct EngineContext
     Render::RendererStatisticsManager* rendererStatistics{nullptr};
     Render::FrameStageStamps frameStageStamps{};
     const Render::VsyncGridPublisher* vsyncGrid{nullptr};
+    /** Engine thread only. */
+    const FramePacing* framePacingOverride{nullptr};
 
     RadianceCacheStatsSnapshot radianceCacheStats{};
     ReGIRStatsSnapshot regirStats{};

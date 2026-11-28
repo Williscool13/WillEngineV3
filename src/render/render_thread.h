@@ -140,6 +140,14 @@ public:
         };
     }
     const VsyncGridPublisher* GetVsyncGrid() const { return &frameShownWaiter.Grid(); }
+
+    /**
+     * Any thread.
+     * @param renderFrame
+     * @param timeoutNs
+     * @return true once the GPU has finished renderFrame, false on timeout
+     */
+    bool WaitGpuDone(uint64_t renderFrame, uint64_t timeoutNs) const { return frameDoneWaiter.WaitDone(renderFrame, timeoutNs); }
     void SetRefreshHint(double periodUs) { frameShownWaiter.SetRefreshHint(periodUs); }
     void RequestVRAMReport() { bVRAMReportShouldWrite.store(true, std::memory_order_relaxed); }
 

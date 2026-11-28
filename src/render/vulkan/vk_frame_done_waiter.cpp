@@ -4,6 +4,7 @@
 
 #include "vk_frame_done_waiter.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 
@@ -105,12 +106,21 @@ VkSemaphoreSubmitInfo FrameDoneWaiter::SignalInfo(uint64_t renderFrame) const
 
 void FrameDoneWaiter::OnSubmitted(uint64_t renderFrame)
 {
+    submittedValue.store(renderFrame + 1, std::memory_order_release);
     const uint64_t head = pendingHead.load(std::memory_order_relaxed);
     if (head - pendingTail.load(std::memory_order_acquire) >= PENDING_CAPACITY) { return; }
     pending[head % PENDING_CAPACITY] = renderFrame;
     pendingHead.store(head + 1, std::memory_order_release);
     wake.fetch_add(1, std::memory_order_release);
     wake.notify_one();
+}
+
+bool FrameDoneWaiter::WaitDone(uint64_t renderFrame, uint64_t timeoutNs) const
+{
+    const uint64_t value = std::min(renderFrame + 1, submittedValue.load(std::memory_order_acquire));
+    if (timeline == VK_NULL_HANDLE || value == 0) { return true; }
+    const VkSemaphoreWaitInfo waitInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1, .pSemaphores = &timeline, .pValues = &value};
+    return vkWaitSemaphores(context->device, &waitInfo, timeoutNs) == VK_SUCCESS;
 }
 
 void FrameDoneWaiter::ThreadMain()

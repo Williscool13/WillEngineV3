@@ -10,7 +10,7 @@ namespace Engine
 {
 void FrameStageSnapshot::RingCopy::Capture(const Render::FrameStampRing* ring)
 {
-    count = ring ? ring->CopyRecent(stamps) : 0;
+    count = ring->CopyRecent(stamps);
 }
 
 const Render::FrameStamp* FrameStageSnapshot::RingCopy::Find(uint64_t id) const

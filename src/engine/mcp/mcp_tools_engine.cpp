@@ -15,6 +15,7 @@
 #include "core/math/constants.h"
 #include "core/time/frame_stamp.h"
 #include "engine/engine_api.h"
+#include "engine/frame_pacing.h"
 #include "engine/frame_stage_breakdown.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/common_components.h"
@@ -676,7 +677,7 @@ static ToolResult LoadScene(EngineContext* ctx, EngineState* state, Call& call)
     return ToolResult::Complete;
 }
 
-using CadenceValues = Core::InlineVector<float, Engine::FrameCadenceState::CAPACITY>;
+using CadenceValues = Core::InlineVector<float, Engine::FrameCadence::CAPACITY>;
 
 /** p is 0..1, nearest rank; sorts values. */
 static float Percentile(CadenceValues& values, float p)
@@ -724,12 +725,13 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     constexpr float TURN_EPSILON_DEG = 0.001f;
     constexpr float MISSED_FLIP_RATIO = 1.5f;
 
-    const Engine::FrameCadenceState& cadence = state->debug.cadence;
-    if (cadence.count < 2) {
+    const Engine::FrameCadence& cadence = ctx->framePacingOverride->Cadence();
+    const size_t sampleCount = cadence.samples.GetSize();
+    if (sampleCount < 2) {
         call.SetError("Fewer than two handoffs recorded");
         return ToolResult::Error;
     }
-    const uint32_t frames = static_cast<uint32_t>(std::clamp<int64_t>(call.GetInt("frames", 512), 2, static_cast<int64_t>(cadence.count)));
+    const uint32_t frames = static_cast<uint32_t>(std::clamp<int64_t>(call.GetInt("frames", 512), 2, static_cast<int64_t>(sampleCount)));
     const bool bSamples = call.GetBool("samples", false);
 
     CadenceValues interval{};
@@ -750,11 +752,11 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     Engine::FrameStageSnapshot snapshot{};
     snapshot.Capture(ctx->frameStageStamps);
 
-    const uint32_t first = (cadence.next + Engine::FrameCadenceState::CAPACITY - frames) % Engine::FrameCadenceState::CAPACITY;
+    const size_t first = sampleCount - frames;
     if (bSamples) { call.BeginArray("samples"); }
     for (uint32_t i = 1; i < frames; ++i) {
-        const Engine::FrameCadenceSample& prev = cadence.samples[(first + i - 1) % Engine::FrameCadenceState::CAPACITY];
-        const Engine::FrameCadenceSample& cur = cadence.samples[(first + i) % Engine::FrameCadenceState::CAPACITY];
+        const Engine::FrameCadenceSample& prev = cadence.samples.GetAt(first + i - 1);
+        const Engine::FrameCadenceSample& cur = cadence.samples.GetAt(first + i);
         const float intervalMs = static_cast<float>(cur.handoffUs - prev.handoffUs) / 1000.0f;
         const float move = glm::length(cur.cameraPos - prev.cameraPos) * 1000.0f;
         const float turn = glm::degrees(std::acos(std::clamp(glm::dot(glm::normalize(cur.cameraForward), glm::normalize(prev.cameraForward)), -1.0f, 1.0f)));
@@ -810,7 +812,7 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs, tickToGpuDoneMs, then the stage ms in stages order (-1 = not reached yet or not recorded)");
     call.SetInt("frames", frames - 1);
     call.SetInt("shownMatched", static_cast<int64_t>(tickToShown.Size()));
-    const Render::VsyncGrid grid = ctx->vsyncGrid ? ctx->vsyncGrid->Read() : Render::VsyncGrid{};
+    const Render::VsyncGrid grid = ctx->vsyncGrid->Read();
     const int32_t frameLimit = state->playtest.frameLimit > 0 ? state->playtest.frameLimit : (state->projectConfig.bLimitFps ? state->projectConfig.frameLimitTarget : 0);
     call.BeginObject("vsyncGrid");
     call.SetBool("valid", grid.bValid);
@@ -818,6 +820,8 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     call.SetInt("generation", grid.generation);
     call.SetInt("frameLimit", frameLimit);
     call.SetBool("vsyncTicks", grid.bValid && frameLimit == 0);
+    call.SetFloat("leadMs", static_cast<double>(ctx->framePacingOverride->Planner().LeadInUseUs(state->debug.pacingLeadOverrideMs)) / 1000.0);
+    call.SetBool("leadAdaptive", state->debug.pacingLeadOverrideMs <= 0.0f);
     call.End();
     CadenceValues sortedShownInterval = shownInterval;
     const float refreshMs = Percentile(sortedShownInterval, 0.5f);

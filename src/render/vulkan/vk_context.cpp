@@ -502,6 +502,26 @@ static bool SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR 
     return false;
 }
 
+static const char* FindFifoLatestReadyExtension(VkPhysicalDevice physicalDevice)
+{
+    uint32_t extCount = 0;
+    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, nullptr);
+    assert(extCount <= 512);
+    Core::Array<VkExtensionProperties, 512> exts;
+    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, exts.Data());
+    const char* found = nullptr;
+    for (uint32_t i = 0; i < extCount; i++) {
+        if (strcmp(exts[i].extensionName, VK_KHR_PRESENT_MODE_FIFO_LATEST_READY_EXTENSION_NAME) == 0) { found = VK_KHR_PRESENT_MODE_FIFO_LATEST_READY_EXTENSION_NAME; }
+        if (!found && strcmp(exts[i].extensionName, VK_EXT_PRESENT_MODE_FIFO_LATEST_READY_EXTENSION_NAME) == 0) { found = VK_EXT_PRESENT_MODE_FIFO_LATEST_READY_EXTENSION_NAME; }
+    }
+    if (!found) { return nullptr; }
+
+    VkPhysicalDevicePresentModeFifoLatestReadyFeaturesKHR latestReadyFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_MODE_FIFO_LATEST_READY_FEATURES_KHR};
+    VkPhysicalDeviceFeatures2 query{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &latestReadyFeatures};
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &query);
+    return latestReadyFeatures.presentModeFifoLatestReady ? found : nullptr;
+}
+
 VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryManager)
 {
     hostAllocationCallbacks.pUserData = &memoryManager;
@@ -665,6 +685,8 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
     VkPhysicalDevicePresentWaitFeaturesKHR presentWaitFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
     VkPhysicalDevicePresentId2FeaturesKHR presentId2Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR};
     VkPhysicalDevicePresentWait2FeaturesKHR presentWait2Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_2_FEATURES_KHR};
+    VkPhysicalDevicePresentModeFifoLatestReadyFeaturesKHR fifoLatestReadyFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_MODE_FIFO_LATEST_READY_FEATURES_KHR};
+    const char* fifoLatestReadyExtension = nullptr;
 #ifdef WDEBUG
     VkPhysicalDeviceAddressBindingReportFeaturesEXT addressBindingFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ADDRESS_BINDING_REPORT_FEATURES_EXT};
     bool bAddressBindingEnabled = false;
@@ -948,6 +970,8 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
 #ifdef ENABLE_VULKAN_VALIDATION
         bPipelineExecutablePropertiesEnabled = selectedPipelineExecProps;
 #endif
+        fifoLatestReadyExtension = FindFifoLatestReadyExtension(physicalDevice);
+        bFifoLatestReadyEnabled = fifoLatestReadyExtension != nullptr;
     }
 
     // --- Logical Device ---
@@ -1052,7 +1076,13 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             presentWaitFeatures.pNext = features11.pNext;
             features11.pNext = &presentIdFeatures;
         }
+        if (bFifoLatestReadyEnabled) {
+            fifoLatestReadyFeatures.presentModeFifoLatestReady = VK_TRUE;
+            fifoLatestReadyFeatures.pNext = features11.pNext;
+            features11.pNext = &fifoLatestReadyFeatures;
+        }
         LOG_INFO(Engine, "Present wait: {}", presentWaitMode == PresentWaitMode::V2 ? "KHR_present_wait2" : "KHR_present_wait");
+        LOG_INFO(Engine, "FIFO latest ready: {}", bFifoLatestReadyEnabled ? fifoLatestReadyExtension : "not supported");
 #ifdef WDEBUG
         uint32_t addressBindingExtCount = 0;
         vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &addressBindingExtCount, nullptr);
@@ -1096,6 +1126,9 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         else {
             deviceExts.PushBack(VK_KHR_PRESENT_ID_EXTENSION_NAME);
             deviceExts.PushBack(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+        }
+        if (bFifoLatestReadyEnabled) {
+            deviceExts.PushBack(fifoLatestReadyExtension);
         }
 #ifdef WDEBUG
         if (bAddressBindingEnabled) {

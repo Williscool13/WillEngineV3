@@ -20,7 +20,6 @@ inline constexpr VkFormat SWAPCHAIN_SDR_FORMAT = VK_FORMAT_B8G8R8A8_SRGB;
 inline constexpr VkColorSpaceKHR SWAPCHAIN_SDR_COLORSPACE = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 
 // Swapchain - Present
-inline constexpr VkPresentModeKHR SWAPCHAIN_PRESENT_MODE = VK_PRESENT_MODE_FIFO_KHR;
 inline constexpr uint32_t SWAPCHAIN_EXTRA_IMAGES = 1;
 inline constexpr uint32_t SWAPCHAIN_MAX_IMAGES = 8;
 

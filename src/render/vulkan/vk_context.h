@@ -98,6 +98,7 @@ struct VulkanContext
     bool bMeshShaderQueriesEnabled{false};
     bool bPipelineExecutablePropertiesEnabled{false};
     bool bDeviceFaultEnabled{false};
+    bool bFifoLatestReadyEnabled{false};
     PresentWaitMode presentWaitMode{PresentWaitMode::V2};
 
     VmaVulkanFunctions vulkanFunctions{};

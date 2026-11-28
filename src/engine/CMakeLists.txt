@@ -5,12 +5,15 @@ add_library(engine STATIC
         engine_api.h
         engine_tick.cpp
         engine_tick.h
-        vsync_tick_pacer.cpp
-        vsync_tick_pacer.h
+        vsync_frame_planner.cpp
+        vsync_frame_planner.h
         frame_stage_breakdown.cpp
         frame_stage_breakdown.h
         frame_pacing_monitor.cpp
         frame_pacing_monitor.h
+        frame_cadence.h
+        frame_pacing.cpp
+        frame_pacing.h
         engine_lifecycle.cpp
         engine_lifecycle.h
         asset_loader.h

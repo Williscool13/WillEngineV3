@@ -35,10 +35,11 @@ static StageText FormatStages(const FrameStageTimes& times)
     return text;
 }
 
-static const FrameCadenceSample* FindSample(const FrameCadenceState& cadence, uint64_t renderFrame)
+static const FrameCadenceSample* FindSample(const FrameCadence& cadence, uint64_t renderFrame)
 {
-    for (uint32_t i = 0; i < cadence.count; ++i) {
-        if (cadence.samples[i].renderFrame == renderFrame) { return &cadence.samples[i]; }
+    for (size_t i = 0; i < cadence.samples.GetSize(); ++i) {
+        const FrameCadenceSample& sample = cadence.samples.GetAt(i);
+        if (sample.renderFrame == renderFrame) { return &sample; }
     }
     return nullptr;
 }
@@ -52,7 +53,7 @@ static float Percentile(Values& values, double p)
     return values[rank];
 }
 
-void FramePacingMonitor::Update(const FrameCadenceState& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, bool bDisplayPaced, int64_t nowUs)
+void FramePacingMonitor::Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, bool bDisplayPaced, int64_t nowUs)
 {
     if (!grid.bValid || !bDisplayPaced || grid.generation != generation) {
         generation = grid.generation;
@@ -120,7 +121,7 @@ void FramePacingMonitor::Update(const FrameCadenceState& cadence, const Render::
     }
 }
 
-void FramePacingMonitor::LogHitches(const FrameCadenceState& cadence, uint32_t count, const Hitch& worst, double windowS) const
+void FramePacingMonitor::LogHitches(const FrameCadence& cadence, uint32_t count, const Hitch& worst, double windowS) const
 {
     const FrameCadenceSample* sample = FindSample(cadence, worst.renderFrame);
     const FrameCadenceSample* previous = worst.renderFrame > 0 ? FindSample(cadence, worst.renderFrame - 1) : nullptr;
@@ -130,12 +131,12 @@ void FramePacingMonitor::LogHitches(const FrameCadenceState& cadence, uint32_t c
              count, HITCH_LATE_REFRESHES, windowS, worst.renderFrame, worst.refreshes, static_cast<double>(worst.gapUs) / 1000.0, handoffGapMs, stages.c_str());
 }
 
-void FramePacingMonitor::LogDegraded(const FrameCadenceState& cadence, const char* what, int64_t missed, double windowS, double fps, double displayHz, uint64_t firstFrame, uint64_t lastFrame)
+void FramePacingMonitor::LogDegraded(const FrameCadence& cadence, const char* what, int64_t missed, double windowS, double fps, double displayHz, uint64_t firstFrame, uint64_t lastFrame)
 {
     loggedFps = fps;
     for (StageValues& values : stageValues) { values.Clear(); }
-    for (uint32_t i = 0; i < cadence.count; ++i) {
-        const FrameCadenceSample& sample = cadence.samples[i];
+    for (size_t i = 0; i < cadence.samples.GetSize(); ++i) {
+        const FrameCadenceSample& sample = cadence.samples.GetAt(i);
         if (sample.renderFrame <= firstFrame || sample.renderFrame > lastFrame) { continue; }
         const FrameStageTimes times = snapshot.Times(sample.renderFrame, sample.tickStartUs, sample.handoffUs);
         for (uint32_t stage = 0; stage < FRAME_STAGE_COUNT; ++stage) {
