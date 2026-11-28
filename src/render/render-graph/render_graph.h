@@ -246,9 +246,14 @@ public:
      */
     void Compile(uint64_t currentFrame);
 
-    void Execute(VkCommandBuffer asyncCmd, VkCommandBuffer cmd);
+    /**
+     * @param asyncCmd the async cut
+     * @param preCutCmd graphics waves before the first one that depends on the async cut; submitted without waiting for it
+     * @param cmd the remaining graphics waves, submitted waiting on the async cut
+     */
+    void Execute(VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, VkCommandBuffer cmd);
 
-    /** Accumulated dst stages of the suppressed async->graphics barriers. */
+    /** Accumulated dst stages of the graphics accesses that depend on the async cut. */
     [[nodiscard]] VkPipelineStageFlags2 GetCrossCutWaitStageMask() const { return crossCutWaitStageMask; }
 
     /**
@@ -375,6 +380,7 @@ private:
     uint32_t asyncPassCount{0};
     uint32_t asyncWaveCount{0};
     VkPipelineStageFlags2 crossCutWaitStageMask{0};
+    uint32_t firstAsyncConsumerWave{UINT32_MAX};
 
     struct WaveBarrierRange
     {

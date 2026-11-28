@@ -216,6 +216,7 @@ void RenderThread::ThreadMain()
                     LOG_INFO(Renderer, "Swapchain Recreated");
 
                     StopVsyncSources();
+                    swapchain->bVsync = frameBuffer.swapchainRecreateCommand.bVsync;
                     swapchain->Recreate(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     if (!bRenderingDisabled) {
                         StartVsyncSources();
@@ -365,12 +366,14 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     screenCapture->ResolveProbeCapture(currentFrameIndex);
     shadowBakeReadback.Resolve(currentFrameIndex);
 
+    VK_CHECK(vkResetCommandBuffer(renderSync.preCutCommandBuffer, 0));
     VK_CHECK(vkResetCommandBuffer(renderSync.commandBuffer, 0));
     VK_CHECK(vkResetCommandBuffer(renderSync.asyncComputeCommandBuffer, 0));
     VkCommandBufferBeginInfo beginInfo = VkHelpers::CommandBufferBeginInfo();
+    VK_CHECK(vkBeginCommandBuffer(renderSync.preCutCommandBuffer, &beginInfo));
     VK_CHECK(vkBeginCommandBuffer(renderSync.commandBuffer, &beginInfo));
     VK_CHECK(vkBeginCommandBuffer(renderSync.asyncComputeCommandBuffer, &beginInfo));
-    frameDoneWaiter.RecordBeginTimestamp(renderSync.commandBuffer, frameBuffer.renderFrame);
+    frameDoneWaiter.RecordBeginTimestamp(renderSync.preCutCommandBuffer, frameBuffer.renderFrame);
 
     //
     {
@@ -386,7 +389,8 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
         cutHeadDepInfo.pMemoryBarriers = &cutHeadBarrier;
         vkCmdPipelineBarrier2(renderSync.asyncComputeCommandBuffer, &cutHeadDepInfo);
     }
-    pipelineStatsQuery.Begin(renderSync.commandBuffer, currentFrameIndex);
+    pipelineStatsQuery.Begin(renderSync.preCutCommandBuffer, currentFrameIndex, 0);
+    pipelineStatsQuery.Begin(renderSync.commandBuffer, currentFrameIndex, 1);
 
 #ifdef ENABLE_VULKAN_VALIDATION
     VkDebugUtilsObjectNameInfoEXT nameInfo{VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT};
@@ -400,10 +404,13 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
 
 #ifdef WDEBUG
     Core::InlineString<32> asyncCutLabelName = Core::InlineString<32>::Format("Async Cut F%llu", static_cast<unsigned long long>(frameNumber));
+    Core::InlineString<32> preCutLabelName = Core::InlineString<32>::Format("Pre Cut F%llu", static_cast<unsigned long long>(frameNumber));
     Core::InlineString<32> frameLabelName = Core::InlineString<32>::Format("Frame F%llu", static_cast<unsigned long long>(frameNumber));
     VkDebugUtilsLabelEXT asyncCutLabel = {.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT, .pLabelName = asyncCutLabelName.c_str()};
+    VkDebugUtilsLabelEXT preCutLabel = {.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT, .pLabelName = preCutLabelName.c_str()};
     VkDebugUtilsLabelEXT frameLabel = {.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT, .pLabelName = frameLabelName.c_str()};
     vkCmdBeginDebugUtilsLabelEXT(renderSync.asyncComputeCommandBuffer, &asyncCutLabel);
+    vkCmdBeginDebugUtilsLabelEXT(renderSync.preCutCommandBuffer, &preCutLabel);
     vkCmdBeginDebugUtilsLabelEXT(renderSync.commandBuffer, &frameLabel);
 #endif
 
@@ -411,18 +418,21 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     //
     {
         TracyVkZone(context->tracyContext, renderSync.commandBuffer, "Frame");
-        ProcessAcquisitions(renderSync.commandBuffer, frameBuffer.imageAcquireOperations);
-        res = RecordFrame(currentFrameIndex, renderSync.commandBuffer, renderSync.asyncComputeCommandBuffer, frameBuffer, imguiSnapshot);
+        ProcessAcquisitions(renderSync.preCutCommandBuffer, frameBuffer.imageAcquireOperations);
+        res = RecordFrame(currentFrameIndex, renderSync.preCutCommandBuffer, renderSync.commandBuffer, renderSync.asyncComputeCommandBuffer, frameBuffer, imguiSnapshot);
     }
     // ends if not already ended
-    pipelineStatsQuery.End(renderSync.commandBuffer, currentFrameIndex);
+    pipelineStatsQuery.End(renderSync.preCutCommandBuffer, currentFrameIndex, 0);
+    pipelineStatsQuery.End(renderSync.commandBuffer, currentFrameIndex, 1);
     statisticsManager.Publish();
     TracyVkCollect(context->tracyContext, renderSync.commandBuffer);
 #ifdef WDEBUG
     vkCmdEndDebugUtilsLabelEXT(renderSync.commandBuffer);
+    vkCmdEndDebugUtilsLabelEXT(renderSync.preCutCommandBuffer);
     vkCmdEndDebugUtilsLabelEXT(renderSync.asyncComputeCommandBuffer);
 #endif
     frameDoneWaiter.RecordRenderedTimestamp(renderSync.commandBuffer, frameBuffer.renderFrame);
+    VK_CHECK(vkEndCommandBuffer(renderSync.preCutCommandBuffer));
     VK_CHECK(vkEndCommandBuffer(renderSync.commandBuffer));
     VK_CHECK(vkEndCommandBuffer(renderSync.asyncComputeCommandBuffer));
 
@@ -438,10 +448,19 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
 
     const VkPipelineStageFlags2 crossCutMask = renderGraph->GetCrossCutWaitStageMask();
     const VkPipelineStageFlags2 timelineWaitStageMask = crossCutMask != 0 ? crossCutMask : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    int64_t submitUs = 0;
+    auto submitPreCut = [this, &renderSync, &submitUs] {
+        ZoneScopedN("PreCutSubmit");
+        VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.preCutCommandBuffer);
+        VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, nullptr, nullptr);
+        submitUs = SteadyUs(std::chrono::steady_clock::now());
+        VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE));
+    };
 
     switch (res) {
         case RENDER_REQUESTED_RECREATE:
         {
+            submitPreCut();
             VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.commandBuffer);
             VkSemaphoreSubmitInfo timelineWaitInfo = VkHelpers::TimelineSemaphoreSubmitInfo(asyncComputeTimelineSemaphore, asyncComputeTimelineValue, timelineWaitStageMask);
             VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, &timelineWaitInfo, nullptr);
@@ -459,13 +478,13 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 break;
             }
 #endif
+            submitPreCut();
             //
             {
                 ZoneScopedN("MainSubmit");
                 VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.commandBuffer);
                 VkSemaphoreSubmitInfo timelineWaitInfo = VkHelpers::TimelineSemaphoreSubmitInfo(asyncComputeTimelineSemaphore, asyncComputeTimelineValue, timelineWaitStageMask);
                 VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, &timelineWaitInfo, nullptr);
-                const int64_t submitUs = SteadyUs(std::chrono::steady_clock::now());
                 VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE));
                 renderPickupStamps.Push(frameBuffer.renderFrame, framePickupUs);
                 renderFenceDoneStamps.Push(frameBuffer.renderFrame, frameFenceDoneUs);

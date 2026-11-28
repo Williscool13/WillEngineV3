@@ -32,6 +32,7 @@ struct FrameMiss
 
 /**
  * Starts each tick a lead ahead of the first vsync its frame can make. The lead estimates tick start to GPU done from recent frames: misses and spare times adjust it automatically.
+ * Ticks land every interval vsyncs, the fewest the slowest pipeline stage fits in, so a frame that cannot keep up with the refresh still shows at an even rate.
  */
 class VsyncFramePlanner
 {
@@ -64,6 +65,14 @@ public:
 
     [[nodiscard]] int64_t LeadUs() const { return static_cast<int64_t>(lead.leadUs); }
 
+    [[nodiscard]] uint32_t Interval() const { return intervalOverride > 0 ? intervalOverride : tickInterval.interval; }
+
+    /**
+     *
+     * @param interval vsyncs per tick, 0 for adaptive
+     */
+    void SetIntervalOverride(uint32_t interval) { intervalOverride = interval; }
+
     /**
      * @param fixedLeadMs the w.pacing.lead_ms override, 0 when adaptive
      * @returns the lead a tick plans with
@@ -90,6 +99,7 @@ private:
     {
         uint64_t renderFrame{0};
         double periodUs{0.0};
+        uint32_t interval{1};
 
         // In the order they happen, steady_clock us; 0 when the stamp was not found
         int64_t tickStartUs{0};
@@ -125,7 +135,41 @@ private:
         int64_t lastRaiseUs{0};
         uint64_t lastRealMissFrame{0};
 
-        void Add(const Sample& sample, double slackMarginUs, int64_t nowUs);
+        /**
+         * @param sample
+         * @param slackMarginUs
+         * @param nowUs
+         * @returns true when the frame's own work missed its vsync, not queueing
+         */
+        bool Add(const Sample& sample, double slackMarginUs, int64_t nowUs);
+    };
+
+    static constexpr uint32_t MISS_WINDOW = 256;
+
+    /**
+     * Continuously adjust intervals based on missed frames. Attempts to reduce intervals that fail doubles the wait time before retrying.
+     */
+    struct IntervalController
+    {
+        Core::RingBuffer<int64_t, SLACK_HISTORY> slowestStage{};
+        Core::RingBuffer<bool, MISS_WINDOW> missRuns{};
+        uint32_t interval{1};
+        int64_t changedUs{0};
+        int64_t triedLowerUs{0};
+        int64_t lowerAfterUs{0};
+        double lastPeriodUs{0.0};
+        bool bLastMissed{false};
+
+        /**
+         * @param slowestStageUs the longest of a frame's game, render CPU and GPU stages
+         * @param bRealMiss
+         * @param bLeadAtCap
+         * @param periodUs
+         * @param nowUs
+         */
+        void Add(int64_t slowestStageUs, bool bRealMiss, bool bLeadAtCap, double periodUs, int64_t nowUs);
+
+        void Change(uint32_t newInterval, int64_t nowUs);
     };
 
     /** Logs the lead once it has held still for a while. */
@@ -142,6 +186,8 @@ private:
     Core::Array<Target, TARGET_HISTORY> targets{};
     uint64_t nextCheckFrame{0};
     LeadController lead{};
+    IntervalController tickInterval{};
+    uint32_t intervalOverride{0};
     SettleLog settle{};
 
     int64_t lastTargetSlot{0};

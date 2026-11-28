@@ -727,7 +727,8 @@ SHADER_PUBLIC struct WorldGridBinningPushConstant
     SHADER_PUBLIC SHADER_PTR(uint) worldGridEmissiveIndexList;
     SHADER_PUBLIC SHADER_PTR(float2) worldGridCellPower;
     SHADER_PUBLIC uint32_t sceneDataIndex;
-    SHADER_PUBLIC uint32_t pad0;
+    // Emissive meshlets are only read by ReSTIR DI
+    SHADER_PUBLIC uint32_t bBinEmissive;
     SHADER_PUBLIC SHADER_PTR(ReflectionProbeGPU) reflectionProbes;
     SHADER_PUBLIC SHADER_PTR(uint) worldGridProbeGrid;
     SHADER_PUBLIC uint32_t reflectionProbeCount;
@@ -737,6 +738,18 @@ SHADER_PUBLIC struct WorldGridBinningPushConstant
     SHADER_PUBLIC SHADER_PTR(uint) worldGridDDGIIndexList;
     SHADER_PUBLIC uint32_t ddgiVolumeCount;
     SHADER_PUBLIC uint32_t ddgiVolumeSlotBase;
+    // Includes lights past MAX_LIGHTS_PER_WORLD_GRID_CELL
+    SHADER_PUBLIC SHADER_PTR(uint) worldGridLightArrivals;
+};
+
+SHADER_PUBLIC struct WorldGridLightScatterPushConstant
+{
+    SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
+    SHADER_PUBLIC SHADER_PTR(LightData) lightData;
+    SHADER_PUBLIC SHADER_PTR(uint) worldGridIndexList;
+    SHADER_PUBLIC SHADER_PTR(uint) worldGridLightArrivals;
+    SHADER_PUBLIC uint32_t sceneDataIndex;
+    SHADER_PUBLIC uint32_t pad0;
 };
 
 SHADER_PUBLIC struct WorldGridDebugPushConstant

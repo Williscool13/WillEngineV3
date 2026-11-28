@@ -3,6 +3,7 @@ bUseRuntimeScenes|0
 bLimitFps|0
 bVolumetrics|1
 frameLimitTarget|90
+vsyncMode|2
 bAutoSaveProjectConfig|0
 bAutoSaveLighting|0
 bAutoSavePostProcess|0

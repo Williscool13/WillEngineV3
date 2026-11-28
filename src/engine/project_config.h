@@ -71,6 +71,14 @@ struct ProbeBakeSettings
     int32_t groundTruthSpp{8};
 };
 
+enum class VSyncMode : uint8_t
+{
+    Off,
+    Full,
+    /** Drops to every few vsyncs while frames keep missing their vblanks. */
+    Auto,
+};
+
 struct ProjectConfig
 {
     StringID defaultScene{};
@@ -79,6 +87,7 @@ struct ProjectConfig
 
     bool bLimitFps{false};
     int32_t frameLimitTarget{60};
+    VSyncMode vsyncMode{VSyncMode::Auto};
 
     bool bAutoSaveProjectConfig{false};
     bool bAutoSaveLighting{false};

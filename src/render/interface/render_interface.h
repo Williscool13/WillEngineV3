@@ -280,6 +280,7 @@ struct SwapchainRecreateCommand
     uint32_t windowWidth{0};
     uint32_t windowHeight{0};
     bool bIsMinimized{false};
+    bool bVsync{true};
 };
 
 struct ViewportResizeCommand

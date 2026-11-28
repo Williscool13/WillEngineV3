@@ -23,10 +23,10 @@ public:
      * @param cadence handoff samples, joined for the stage breakdown
      * @param stamps the render stage stamp rings
      * @param grid latest fit; nothing is judged while it is invalid
-     * @param bDisplayPaced false under a frame limit, where missing refreshes is intended
+     * @param refreshesPerFrame the pacing interval; 0 when not vsync paced, such as under a frame limit, where missing refreshes is intended
      * @param nowUs steady_clock us
      */
-    void Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, bool bDisplayPaced, int64_t nowUs);
+    void Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, uint32_t refreshesPerFrame, int64_t nowUs);
 
 private:
     using StageValues = Core::InlineVector<float, FrameCadence::CAPACITY>;

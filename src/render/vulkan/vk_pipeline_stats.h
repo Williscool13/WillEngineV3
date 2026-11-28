@@ -22,7 +22,7 @@ struct PipelineStatsResults
 };
 
 /**
- * One pipeline-statistics query pool per frame-in-flight. Wraps the entire frame.
+ * One pipeline-statistics query pool per frame-in-flight, one query per graphics command buffer of the frame; Collect sums them.
  *
  * Call order each frame (render thread only):
  *   `Collect` after vkWaitForFences
@@ -36,6 +36,7 @@ struct PipelineStatsQueryPool
         VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVOCATIONS_BIT;   // index 1
 
     static constexpr uint32_t kMaxStatCount = 3;
+    static constexpr uint32_t PART_COUNT = 2;
 
     void Init(VulkanContext* context);
     void Destroy(VkDevice device, const VkAllocationCallbacks* hostAllocCallbacks);
@@ -50,22 +51,24 @@ struct PipelineStatsQueryPool
     /**
      * @param cmd Command buffer that has been begun.
      * @param frameIndex Current frame-in-flight index.
+     * @param part which of the frame's graphics command buffers, below PART_COUNT
      */
-    void Begin(VkCommandBuffer cmd, uint32_t frameIndex);
+    void Begin(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t part);
 
     /**
      * @param cmd
      * @param frameIndex
+     * @param part
      */
-    void End(VkCommandBuffer cmd, uint32_t frameIndex);
+    void End(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t part);
 
 private:
     VkQueryPipelineStatisticFlags statFlags{};
     uint32_t statCount{};
     bool bMeshShaderQueriesEnabled{};
     Core::Array<VkQueryPool, Render::FRAME_BUFFER_COUNT> pools{};
-    Core::Array<bool, Render::FRAME_BUFFER_COUNT> poolRunning{};
-    Core::Array<bool, Render::FRAME_BUFFER_COUNT> poolReady{};
+    Core::Array<uint32_t, Render::FRAME_BUFFER_COUNT> partsRunning{};
+    Core::Array<uint32_t, Render::FRAME_BUFFER_COUNT> partsEnded{};
 };
 } // Render
 

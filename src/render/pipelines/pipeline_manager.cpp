@@ -539,6 +539,8 @@ void PipelineManager::RegisterPipelines()
 
     RegisterComputePipeline("frustum_binning"_sid, src / "frustum_binning.spv", "ComputeFrustumBinning",
                             sizeof(FrustumBinningPushConstant), PipelineCategory::Critical);
+    RegisterComputePipeline("world_grid_light_scatter"_sid, src / "world_grid_binning.spv", "ComputeWorldGridLightScatter",
+                            sizeof(WorldGridLightScatterPushConstant), PipelineCategory::Critical);
     RegisterComputePipeline("world_grid_binning"_sid, src / "world_grid_binning.spv", "ComputeWorldGridBinning",
                             sizeof(WorldGridBinningPushConstant), PipelineCategory::Critical);
     RegisterComputePipeline("radiance_cache_carry_forward"_sid, src / "radiance_cache_carry_forward.spv", "ComputeRadianceCacheCarryForward",

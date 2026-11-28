@@ -1045,8 +1045,16 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
     compiledBufferBarriers.Clear();
     compiledWaveRanges.Clear();
     crossCutWaitStageMask = 0;
+    firstAsyncConsumerWave = UINT32_MAX;
 
     if (physicalResources.IsEmpty()) { return; }
+
+    constexpr uint8_t ASYNC_READ = 1u;
+    constexpr uint8_t ASYNC_WRITE = 2u;
+    auto asyncAccess = Core::ArenaArray<uint8_t>(arena, physicalResources.Size());
+    for (uint32_t i = 0; i < physicalResources.Size(); i++) { asyncAccess[i] = 0u; }
+    constexpr VkAccessFlags2 WRITE_ACCESS = VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+                                            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_HOST_WRITE_BIT;
 
     struct WaveLocalState
     {
@@ -1090,6 +1098,15 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
         const uint32_t imageStart = static_cast<uint32_t>(compiledImageBarriers.Size());
         const uint32_t bufferStart = static_cast<uint32_t>(compiledBufferBarriers.Size());
 
+        // Read after an async read needs no wait
+        auto noteAsyncConsumer = [&](uint32_t physIdx, const VkPipelineStageFlags2 dstStages, const VkAccessFlags2 dstAccess) {
+            if (waveIdx < asyncWaveCount) { return; }
+            const uint8_t access = asyncAccess[physIdx];
+            if ((access & ASYNC_WRITE) == 0u && ((access & ASYNC_READ) == 0u || (dstAccess & WRITE_ACCESS) == 0u)) { return; }
+            crossCutWaitStageMask |= dstStages;
+            firstAsyncConsumerWave = std::min(firstAsyncConsumerWave, waveIdx);
+        };
+
         auto addImageBarrier = [&](const TextureResource& tex, const PhysicalResource& physRes, VkImageMemoryBarrier2 b) {
             if (physRes.dimensions.bConcurrent) {
                 ENGINE_ASSERT(Renderer, b.newLayout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && b.newLayout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, "[RDG] GENERAL-pinned image '{}' used as an attachment", tex.textureId.ToString());
@@ -1098,9 +1115,9 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
             const bool bAsyncWave = waveIdx < asyncWaveCount;
             const bool bGraphicsAfterCompute = asyncWaveCount > 0 && !bAsyncWave && physRes.bAsyncEvent;
             const bool bComputeAfterGraphics = bAsyncWave && !physRes.bAsyncEvent;
+            noteAsyncConsumer(tex.physicalIndex, b.dstStageMask, b.dstAccessMask);
             if (bGraphicsAfterCompute) {
                 // Timeline wait is enough, GENERAL->GENERAL so nothing else needed
-                crossCutWaitStageMask |= b.dstStageMask;
                 ENGINE_ASSERT(Renderer, b.oldLayout == b.newLayout, "[RDG] Image '{}' needs a layout transition across the async cut", tex.textureId.ToString());
                 return;
             }
@@ -1135,9 +1152,9 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
             const bool bAsyncWave = waveIdx < asyncWaveCount;
             const bool bGraphicsAfterCompute = asyncWaveCount > 0 && !bAsyncWave && physRes.bAsyncEvent;
             const bool bComputeAfterGraphics = bAsyncWave && !physRes.bAsyncEvent;
+            noteAsyncConsumer(static_cast<uint32_t>(&physRes - &physicalResources[0]), b.dstStageMask, b.dstAccessMask);
             if (bGraphicsAfterCompute) {
                 // Timeline wait is enough
-                crossCutWaitStageMask |= b.dstStageMask;
                 return;
             }
             if (bComputeAfterGraphics) {
@@ -1508,6 +1525,7 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
                 physicalResources[physIdx].event.stages = s.stages;
                 physicalResources[physIdx].event.access = s.access;
                 physicalResources[physIdx].bAsyncEvent = waveIdx < asyncWaveCount;
+                if (waveIdx < asyncWaveCount) { asyncAccess[physIdx] |= s.wasWritten ? ASYNC_READ | ASYNC_WRITE : ASYNC_READ; }
                 if (waveIdx >= asyncWaveCount) {
                     physicalResources[physIdx].lastGraphicsFrame = currentFrame;
                     if (s.wasWritten) {
@@ -1616,7 +1634,7 @@ void RenderGraph::DumpTraceHistory() const
 }
 #endif
 
-void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer cmd)
+void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, VkCommandBuffer cmd)
 {
     ZoneScoped;
 
@@ -1624,9 +1642,10 @@ void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer cmd)
 
     if (bDebugLogging) {
         LOG_INFO(Renderer, "=== RenderGraph Execution ===");
+        LOG_INFO(Renderer, "[RDG] First graphics wave depending on the async cut: {}", firstAsyncConsumerWave);
     }
 
-    gpuTimestampQuery.BeginFrame(cmd, currentFrameIndex);
+    gpuTimestampQuery.BeginFrame(preCutCmd, currentFrameIndex);
 #ifdef WDEBUG
     BeginGpuMarkerFrame();
     if constexpr (RDG_TRACE_ALIASING) { traceHistory[traceHead].markerFrame = CurrentGpuMarkerFrame(); }
@@ -1642,7 +1661,7 @@ void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer cmd)
         const uint32_t waveEnd = waveOffsets[waveIdx + 1];
         const WaveBarrierRange& range = compiledWaveRanges[waveIdx];
         const bool bAsyncWave = waveIdx < asyncWaveCount;
-        VkCommandBuffer waveCmd = bAsyncWave ? asyncCmd : cmd;
+        VkCommandBuffer waveCmd = bAsyncWave ? asyncCmd : waveIdx < firstAsyncConsumerWave ? preCutCmd : cmd;
 
         if (bDebugLogging) {
             LOG_INFO(Renderer, "[WAVE {}]{} passes {}-{}", waveIdx, bAsyncWave ? " (async)" : "", waveStart, waveEnd - 1);

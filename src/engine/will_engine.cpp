@@ -1513,6 +1513,9 @@ TickInputs WillEngine::CurrentTickInputs() const
     TickInputs inputs{};
     inputs.frameLimit = engineState->playtest.frameLimit > 0 ? engineState->playtest.frameLimit : (engineState->projectConfig.bLimitFps ? engineState->projectConfig.frameLimitTarget : 0);
     inputs.fixedLeadMs = engineState->debug.pacingLeadOverrideMs;
+    const VSyncMode vsyncMode = engineState->projectConfig.vsyncMode;
+    inputs.fixedInterval = engineState->debug.pacingIntervalOverride > 0 ? engineState->debug.pacingIntervalOverride : (vsyncMode == VSyncMode::Full ? 1u : 0u);
+    inputs.bVsync = vsyncMode != VSyncMode::Off;
     inputs.untilPhysicsStepS = Physics::PHYSICS_TIMESTEP;
     if (IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
         const float untilStep = Physics::PHYSICS_TIMESTEP - engineState->physics.deltaTimeAccumulator;
@@ -1952,6 +1955,12 @@ void WillEngine::EngineThreadMain()
                 {
                     ZoneScopedN("SwapchainRecreate");
                     engineRenderSynchronization->GetCurrentFrameBuffer()->swapchainRecreateCommand.bIsMinimized = bMinimized;
+                    const bool bVsync = engineState->projectConfig.vsyncMode != VSyncMode::Off;
+                    if (bVsync != bRequestedVsync) {
+                        bRequestedVsync = bVsync;
+                        bRequireSwapchainRecreate = true;
+                    }
+                    engineRenderSynchronization->GetCurrentFrameBuffer()->swapchainRecreateCommand.bVsync = bVsync;
                     if (bRequireSwapchainRecreate) {
                         engineRenderSynchronization->GetCurrentFrameBuffer()->swapchainRecreateCommand.bEngineCommandsRecreate = true;
 

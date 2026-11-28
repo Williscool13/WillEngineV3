@@ -18,6 +18,7 @@ struct RenderSynchronization
 
     VkCommandPool commandPool{};
     VkCommandPool asyncComputeCommandPool{};
+    VkCommandBuffer preCutCommandBuffer{};
     VkCommandBuffer commandBuffer{};
     VkCommandBuffer asyncComputeCommandBuffer{};
     VkCommandBuffer presentCommandBuffer{};

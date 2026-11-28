@@ -53,9 +53,9 @@ static float Percentile(Values& values, double p)
     return values[rank];
 }
 
-void FramePacingMonitor::Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, bool bDisplayPaced, int64_t nowUs)
+void FramePacingMonitor::Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid, uint32_t refreshesPerFrame, int64_t nowUs)
 {
-    if (!grid.bValid || !bDisplayPaced || grid.generation != generation) {
+    if (!grid.bValid || refreshesPerFrame == 0 || grid.generation != generation) {
         generation = grid.generation;
         bHasLastShown = false;
         windowStartUs = nowUs;
@@ -85,7 +85,7 @@ void FramePacingMonitor::Update(const FrameCadence& cadence, const Render::Frame
         const int64_t gapUs = stamp.us - lastShownUs;
         const int64_t presents = static_cast<int64_t>(stamp.id - lastShownFrame);
         const int64_t refreshes = std::max<int64_t>(0, std::llround(static_cast<double>(gapUs) / grid.periodUs));
-        const int64_t late = std::max<int64_t>(0, refreshes - presents);
+        const int64_t late = std::max<int64_t>(0, refreshes - presents * refreshesPerFrame);
         frames += static_cast<uint64_t>(presents);
         missed += late;
         if (late >= HITCH_LATE_REFRESHES) {

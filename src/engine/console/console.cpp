@@ -502,11 +502,18 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, Core::InlineString<96>::Format("  pacing.lead_ms %s, in use %.2f", state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", leadMs).c_str());
     });
 
+    Register(state, Origin::Engine, "w.pacing.interval", "`w.pacing.interval <0-4>` ticks every N vsyncs; 0 picks N from frames missing their vsync", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() > 1) {
+            state->debug.pacingIntervalOverride = static_cast<uint32_t>(std::clamp(std::atoi(args[1]), 0, 4));
+        }
+        Print(state, Core::InlineString<96>::Format("  pacing.interval %s, in use %u", state->debug.pacingIntervalOverride > 0 ? "fixed" : "adaptive", ctx->framePacingOverride->Planner().Interval()).c_str());
+    });
+
     Register(state, Origin::Engine, "w.pacing.stats", "`w.pacing.stats` prints the vsync grid, lead, tick to GPU done / shown and stage percentiles over the last second", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*>) {
         const Engine::PacingSummary s = ctx->framePacingOverride->Summarize(state->debug.pacingLeadOverrideMs);
         const char* source = s.grid.source == Render::VsyncGridSource::Vblank ? "vblank" : "present complete";
-        Print(state, Core::InlineString<160>::Format("  grid %.3f ms (%s, %s), lead %.2f ms %s, %u frames", s.grid.periodUs / 1000.0, source, s.grid.bValid ? "locked" : "not locked", s.leadMs,
-                                                     state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", s.frames).c_str());
+        Print(state, Core::InlineString<160>::Format("  grid %.3f ms (%s, %s), every %u vsync(s), lead %.2f ms %s, %u frames", s.grid.periodUs / 1000.0, source, s.grid.bValid ? "locked" : "not locked", s.interval,
+                                                     s.leadMs, state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", s.frames).c_str());
         Print(state, Core::InlineString<160>::Format("  tick -> GPU done  p50 %.2f  p95 %.2f  p99 %.2f ms", s.tickToGpuDoneP50P95P99[0], s.tickToGpuDoneP50P95P99[1], s.tickToGpuDoneP50P95P99[2]).c_str());
         Print(state, Core::InlineString<160>::Format("  tick -> shown     p50 %.2f  p95 %.2f  p99 %.2f ms; %u shown, %u late, %u dropped", s.tickToShownP50P95P99[0], s.tickToShownP50P95P99[1], s.tickToShownP50P95P99[2], s.shown, s.late, s.dropped).c_str());
         Core::InlineString<320> stages("  stages p50/p95:");

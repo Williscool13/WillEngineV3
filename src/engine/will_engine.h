@@ -158,6 +158,7 @@ private: // Window
 
     // Engine thread: swapchain and viewport sent to render
     bool bRequireSwapchainRecreate{false};
+    bool bRequestedVsync{true};
     bool bViewportChanged{false};
     std::chrono::steady_clock::time_point viewportChangedTime{};
     uint32_t sentViewportWidth{0};

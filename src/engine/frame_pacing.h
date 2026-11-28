@@ -37,9 +37,10 @@ struct PacingSummary
     uint32_t frames{0};
     Render::VsyncGrid grid{};
     double leadMs{0.0};
+    uint32_t interval{1};
     Core::Array<float, 3> tickToGpuDoneP50P95P99{-1.0f, -1.0f, -1.0f};
     Core::Array<float, 3> tickToShownP50P95P99{-1.0f, -1.0f, -1.0f};
-    /** Shown frames that came more refreshes after the previous shown one than frames were handed off between them. */
+    /** Shown frames that came more refreshes after the previous shown one than the interval allows for the frames handed off between them. */
     uint32_t late{0};
     uint32_t shown{0};
     /** Finished frames a newer one replaced before they were shown. */
@@ -53,6 +54,9 @@ struct TickInputs
     int32_t frameLimit{0};
     /** 0 = adaptive. Any value = override by debug. */
     float fixedLeadMs{0.0f};
+    /** 0 = adaptive. Any value = override by debug or VSyncMode::Full. */
+    uint32_t fixedInterval{0};
+    bool bVsync{true};
     /** Until the next fixed physics step, the physics timestep when physics is not stepping. */
     float untilPhysicsStepS{0.0f};
 };
@@ -64,7 +68,7 @@ public:
     void Init(const EngineContext* context, Render::RenderThread* renderThread, Render::FrameSync* frameSync);
 
     /**
-     * Waits for this tick's start and picks its delta: under vsync ticks, lead before its target vsync, one vsync per tick, skipped vsyncs run first as catch-up ticks.
+     * Waits for this tick's start and picks its delta: under vsync ticks, lead before its target vsync, one interval per tick, skipped intervals run first as catch-up ticks.
      * @param inputs
      */
     TickStart BeginTick(const TickInputs& inputs);
@@ -131,10 +135,10 @@ private:
 
     /**
      * Makes this tick a catch-up and queues the rest, the render slot kept for the last one.
-     * @param slots vsyncs the wake covers
+     * @param ticks ticks the wake covers
      * @param tick
      */
-    void QueuePendingTicks(uint32_t slots, TickStart& tick);
+    void QueuePendingTicks(uint32_t ticks, TickStart& tick);
 
     /**
      * Stamps the tick start and its delta: slots vsync periods, or measured when not vsync paced.
@@ -162,6 +166,7 @@ private:
     float gameWaitMs{0.0f};
     uint32_t pendingCatchUpTicks{0};
     bool bPendingRenderTick{false};
+    uint32_t pendingTickSlots{1};
     int64_t missLogUs{0};
     uint32_t missesSinceLog{0};
     FrameMiss worstMiss{};

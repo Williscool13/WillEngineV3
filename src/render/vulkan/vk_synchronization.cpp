@@ -30,6 +30,7 @@ RenderSynchronization::RenderSynchronization(RenderSynchronization&& other) noex
     context = other.context;
     commandPool = other.commandPool;
     asyncComputeCommandPool = other.asyncComputeCommandPool;
+    preCutCommandBuffer = other.preCutCommandBuffer;
     commandBuffer = other.commandBuffer;
     asyncComputeCommandBuffer = other.asyncComputeCommandBuffer;
     presentCommandBuffer = other.presentCommandBuffer;
@@ -39,6 +40,7 @@ RenderSynchronization::RenderSynchronization(RenderSynchronization&& other) noex
     other.context = nullptr;
     other.commandPool = VK_NULL_HANDLE;
     other.asyncComputeCommandPool = VK_NULL_HANDLE;
+    other.preCutCommandBuffer = VK_NULL_HANDLE;
     other.commandBuffer = VK_NULL_HANDLE;
     other.asyncComputeCommandBuffer = VK_NULL_HANDLE;
     other.presentCommandBuffer = VK_NULL_HANDLE;
@@ -59,6 +61,7 @@ RenderSynchronization& RenderSynchronization::operator=(RenderSynchronization&& 
         context = other.context;
         commandPool = other.commandPool;
         asyncComputeCommandPool = other.asyncComputeCommandPool;
+        preCutCommandBuffer = other.preCutCommandBuffer;
         commandBuffer = other.commandBuffer;
         asyncComputeCommandBuffer = other.asyncComputeCommandBuffer;
         presentCommandBuffer = other.presentCommandBuffer;
@@ -68,6 +71,7 @@ RenderSynchronization& RenderSynchronization::operator=(RenderSynchronization&& 
         other.context = nullptr;
         other.commandPool = VK_NULL_HANDLE;
         other.asyncComputeCommandPool = VK_NULL_HANDLE;
+        other.preCutCommandBuffer = VK_NULL_HANDLE;
         other.commandBuffer = VK_NULL_HANDLE;
         other.asyncComputeCommandBuffer = VK_NULL_HANDLE;
         other.presentCommandBuffer = VK_NULL_HANDLE;
@@ -86,21 +90,23 @@ void RenderSynchronization::Initialize()
         VkCommandPoolCreateInfo asyncPoolCreateInfo = VkHelpers::CommandPoolCreateInfo(context->computeQueueFamily);
         VK_CHECK(vkCreateCommandPool(context->device, &asyncPoolCreateInfo, context->HostAllocCallbacks(), &asyncComputeCommandPool));
 
-        VkCommandBufferAllocateInfo commandBufferAllocateInfo = VkHelpers::CommandBufferAllocateInfo(2, commandPool);
-        VkCommandBuffer commandBuffers[2]{};
-        VK_CHECK(vkAllocateCommandBuffers(context->device, &commandBufferAllocateInfo, commandBuffers));
-        commandBuffer = commandBuffers[0];
-        presentCommandBuffer = commandBuffers[1];
-        VkCommandBufferAllocateInfo asyncAllocateInfo = VkHelpers::CommandBufferAllocateInfo(1, asyncComputeCommandPool);
-        VK_CHECK(vkAllocateCommandBuffers(context->device, &asyncAllocateInfo, &asyncComputeCommandBuffer));
-    }
-    else {
         VkCommandBufferAllocateInfo commandBufferAllocateInfo = VkHelpers::CommandBufferAllocateInfo(3, commandPool);
         VkCommandBuffer commandBuffers[3]{};
         VK_CHECK(vkAllocateCommandBuffers(context->device, &commandBufferAllocateInfo, commandBuffers));
         commandBuffer = commandBuffers[0];
+        presentCommandBuffer = commandBuffers[1];
+        preCutCommandBuffer = commandBuffers[2];
+        VkCommandBufferAllocateInfo asyncAllocateInfo = VkHelpers::CommandBufferAllocateInfo(1, asyncComputeCommandPool);
+        VK_CHECK(vkAllocateCommandBuffers(context->device, &asyncAllocateInfo, &asyncComputeCommandBuffer));
+    }
+    else {
+        VkCommandBufferAllocateInfo commandBufferAllocateInfo = VkHelpers::CommandBufferAllocateInfo(4, commandPool);
+        VkCommandBuffer commandBuffers[4]{};
+        VK_CHECK(vkAllocateCommandBuffers(context->device, &commandBufferAllocateInfo, commandBuffers));
+        commandBuffer = commandBuffers[0];
         asyncComputeCommandBuffer = commandBuffers[1];
         presentCommandBuffer = commandBuffers[2];
+        preCutCommandBuffer = commandBuffers[3];
     }
 
     const VkFenceCreateInfo fenceCreateInfo = VkHelpers::FenceCreateInfo();

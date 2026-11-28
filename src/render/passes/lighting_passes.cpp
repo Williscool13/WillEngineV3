@@ -153,14 +153,47 @@ WorldGridFrame SetupWorldGridBinningPass(RenderGraph& graph,
     }
 
     const uint32_t probeCount = static_cast<uint32_t>(viewFamily.probes.reflectionProbes.Size());
+    const uint32_t lightCount = glm::min(viewFamily.lights.analyticLightCount, static_cast<uint32_t>(MAX_ANALYTIC_LIGHTS));
+    const bool bBinEmissive = viewFamily.settings.lightingMode == Render::LightingMode::ReSTIR;
+
+    const RDGBuffer lightArrivals = graph.CreateBuffer("world_grid_light_arrivals"_sid, static_cast<VkDeviceSize>(WORLD_GRID_CELL_COUNT) * sizeof(uint32_t), false);
+    RenderPass& arrivalsClear = graph.AddPass("World Grid Light Arrivals Clear"_sid, VK_PIPELINE_STAGE_2_CLEAR_BIT, Render::RenderCategory::WorldGridBinning);
+    arrivalsClear.AsyncCompute();
+    arrivalsClear.WriteTransferBuffer(lightArrivals);
+    arrivalsClear.Execute([lightArrivals](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        vkCmdFillBuffer(cmd, graph.GetBufferHandle(lightArrivals), 0, VK_WHOLE_SIZE, 0u);
+    });
+
+    RenderPass& scatter = graph.AddPass("World Grid Light Scatter"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::WorldGridBinning);
+    scatter.AsyncCompute();
+    scatter.ReadBuffer(scene.sceneData);
+    scatter.ReadBuffer(scene.lightData);
+    scatter.ReadWriteBuffer(lightArrivals);
+    scatter.WriteBuffer(worldGrid.indexList);
+    scatter.Execute([&scene, pipelineManager, sceneIndex, lightCount, worldGrid, lightArrivals](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        if (lightCount == 0u) { return; }
+        const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("world_grid_light_scatter"_sid);
+        if (!pipelineEntry) { return; }
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineEntry->pipeline);
+        const WorldGridLightScatterPushConstant pc{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
+            .lightData = graph.GetBufferAddress(scene.lightData),
+            .worldGridIndexList = graph.GetBufferAddress(worldGrid.indexList),
+            .worldGridLightArrivals = graph.GetBufferAddress(lightArrivals),
+            .sceneDataIndex = sceneIndex,
+        };
+        vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+        vkCmdDispatch(cmd, lightCount, 1, 1);
+    });
 
     RenderPass& binning = graph.AddPass("World Grid Binning"_sid, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Render::RenderCategory::WorldGridBinning);
     binning.AsyncCompute();
     binning.ReadBuffer(scene.sceneData);
     binning.ReadBuffer(scene.lightData);
     binning.ReadBuffer(scene.reflectionProbes);
+    binning.ReadBuffer(lightArrivals);
     binning.WriteBuffer(worldGrid.lightGrid);
-    binning.WriteBuffer(worldGrid.indexList);
+    binning.ReadWriteBuffer(worldGrid.indexList);
     binning.WriteBuffer(worldGrid.emissiveGrid);
     binning.WriteBuffer(worldGrid.emissiveIndexList);
     binning.WriteBuffer(worldGrid.cellPower);
@@ -168,7 +201,7 @@ WorldGridFrame SetupWorldGridBinningPass(RenderGraph& graph,
     binning.WriteBuffer(worldGrid.ddgiGrid);
     binning.WriteBuffer(worldGrid.ddgiIndexList);
     if (volumeCount > 0u) { binning.ReadBuffer(volumeWindows); }
-    binning.Execute([&scene, pipelineManager, sceneIndex, probeCount, volumeCount, volumeSlotBase, worldGrid, volumeWindows](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+    binning.Execute([&scene, pipelineManager, sceneIndex, probeCount, volumeCount, volumeSlotBase, worldGrid, volumeWindows, lightArrivals, bBinEmissive](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
         const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("world_grid_binning"_sid);
         if (!pipelineEntry) { return; }
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineEntry->pipeline);
@@ -182,6 +215,7 @@ WorldGridFrame SetupWorldGridBinningPass(RenderGraph& graph,
             .worldGridEmissiveIndexList = graph.GetBufferAddress(worldGrid.emissiveIndexList),
             .worldGridCellPower = graph.GetBufferAddress(worldGrid.cellPower),
             .sceneDataIndex = sceneIndex,
+            .bBinEmissive = bBinEmissive ? 1u : 0u,
             .reflectionProbes = probeCount > 0u ? graph.GetBufferAddress(scene.reflectionProbes) : 0,
             .worldGridProbeGrid = graph.GetBufferAddress(worldGrid.probeGrid),
             .reflectionProbeCount = probeCount,
@@ -190,6 +224,7 @@ WorldGridFrame SetupWorldGridBinningPass(RenderGraph& graph,
             .worldGridDDGIIndexList = graph.GetBufferAddress(worldGrid.ddgiIndexList),
             .ddgiVolumeCount = volumeCount,
             .ddgiVolumeSlotBase = volumeSlotBase,
+            .worldGridLightArrivals = graph.GetBufferAddress(lightArrivals),
         };
         vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
         const uint32_t groups = (WORLD_GRID_CELL_COUNT + 63u) / 64u;

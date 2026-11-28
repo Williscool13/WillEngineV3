@@ -78,10 +78,18 @@ void Swapchain::Create(uint32_t width, uint32_t height)
 
     VkPresentModeKHR selectedPresentMode = VK_PRESENT_MODE_FIFO_KHR;
     for (uint32_t i = 0; i < presentModeCount; i++) {
-        if (context->bFifoLatestReadyEnabled && presentModes[i] == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR) {
-            selectedPresentMode = VK_PRESENT_MODE_FIFO_LATEST_READY_KHR;
+        if (bVsync) {
+            if (context->bFifoLatestReadyEnabled && presentModes[i] == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR) {
+                selectedPresentMode = VK_PRESENT_MODE_FIFO_LATEST_READY_KHR;
+                break;
+            }
+            continue;
+        }
+        if (presentModes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+            selectedPresentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
             break;
         }
+        if (presentModes[i] == VK_PRESENT_MODE_MAILBOX_KHR) { selectedPresentMode = VK_PRESENT_MODE_MAILBOX_KHR; }
     }
     LOG_INFO(Renderer, "Swapchain present mode: {}", string_VkPresentModeKHR(selectedPresentMode));
     presentMode = selectedPresentMode;

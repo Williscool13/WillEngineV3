@@ -515,6 +515,13 @@ void DrawProjectConfigWindow(Engine::EngineContext* ctx, Engine::EngineState* st
         }
 
         ImGui::SeparatorText("Rendering");
+        const char* vsyncModes[] = {"Off", "Full", "Auto"};
+        int vsyncMode = static_cast<int>(state->projectConfig.vsyncMode);
+        if (ImGui::Combo("VSync", &vsyncMode, vsyncModes, IM_ARRAYSIZE(vsyncModes))) {
+            state->projectConfig.vsyncMode = static_cast<Engine::VSyncMode>(vsyncMode);
+            changed = true;
+        }
+        ImGui::SetItemTooltip("Full ticks every vsync. Auto drops to every second (or later) vsync when frames keep missing theirs. Off presents immediately and may tear.");
         if (ImGui::Checkbox("Limit FPS", &state->projectConfig.bLimitFps)) { changed = true; }
         if (state->projectConfig.bLimitFps) {
             ImGui::SameLine();

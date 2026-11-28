@@ -22,7 +22,7 @@ void PipelineStatsQueryPool::Init(VulkanContext* context)
 
     VkQueryPoolCreateInfo info{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     info.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
-    info.queryCount = 1;
+    info.queryCount = PART_COUNT;
     info.pipelineStatistics = statFlags;
 
     for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; ++i) {
@@ -44,39 +44,44 @@ PipelineStatsResults PipelineStatsQueryPool::Collect(VkDevice device, uint32_t f
 {
     PipelineStatsResults pipelineStats{};
 
-    if (!poolReady[frameIndex]) { return pipelineStats; }
-    Core::Array<uint64_t, kMaxStatCount + 1> raw{};
-    vkGetQueryPoolResults(device, pools[frameIndex], 0, 1,
-                          (statCount + 1) * sizeof(uint64_t), raw.Data(),
-                          sizeof(uint64_t),
+    constexpr uint32_t ALL_PARTS = (1u << PART_COUNT) - 1u;
+    if (partsEnded[frameIndex] != ALL_PARTS) { return pipelineStats; }
+    const uint32_t stride = statCount + 1;
+    Core::Array<uint64_t, (kMaxStatCount + 1) * PART_COUNT> raw{};
+    vkGetQueryPoolResults(device, pools[frameIndex], 0, PART_COUNT,
+                          PART_COUNT * stride * sizeof(uint64_t), raw.Data(),
+                          stride * sizeof(uint64_t),
                           VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
 
-    if (raw[statCount]) {
-        pipelineStats.fragmentInvocations = raw[0];
-        pipelineStats.computeInvocations = raw[1];
+    for (uint32_t part = 0; part < PART_COUNT; ++part) {
+        const uint64_t* values = raw.Data() + part * stride;
+        if (!values[statCount]) { return PipelineStatsResults{}; }
+        pipelineStats.fragmentInvocations += values[0];
+        pipelineStats.computeInvocations += values[1];
         if (bMeshShaderQueriesEnabled) {
-            pipelineStats.meshInvocations = raw[2];
+            pipelineStats.meshInvocations += values[2];
         }
     }
 
     return pipelineStats;
 }
 
-void PipelineStatsQueryPool::Begin(VkCommandBuffer cmd, uint32_t frameIndex)
+void PipelineStatsQueryPool::Begin(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t part)
 {
-    vkCmdResetQueryPool(cmd, pools[frameIndex], 0, 1);
-    vkCmdBeginQuery(cmd, pools[frameIndex], 0, 0);
+    vkCmdResetQueryPool(cmd, pools[frameIndex], part, 1);
+    vkCmdBeginQuery(cmd, pools[frameIndex], part, 0);
 
-    poolRunning[frameIndex] = true;
+    if (part == 0) { partsEnded[frameIndex] = 0; }
+    partsRunning[frameIndex] |= 1u << part;
 }
 
-void PipelineStatsQueryPool::End(VkCommandBuffer cmd, uint32_t frameIndex)
+void PipelineStatsQueryPool::End(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t part)
 {
-    if (!poolRunning[frameIndex]) {
+    if ((partsRunning[frameIndex] & (1u << part)) == 0u) {
         return;
     }
-    vkCmdEndQuery(cmd, pools[frameIndex], 0);
-    poolReady[frameIndex] = true;
-    poolRunning[frameIndex] = false;
+    vkCmdEndQuery(cmd, pools[frameIndex], part);
+    partsEnded[frameIndex] |= 1u << part;
+    partsRunning[frameIndex] &= ~(1u << part);
 }
 } // Render

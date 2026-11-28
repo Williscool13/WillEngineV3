@@ -84,6 +84,168 @@ static float WorldGridMeshletMass(EmissiveMeshlet meshlet, float3 aabbMin, float
     return meshlet.power / max(dot(gap, gap), LIGHT_GEOM_MIN_DIST2);
 }
 
+// Analytic (area/sphere) only, matching FrustumBinning; triangle lights excluded.
+static bool WorldGridLightReachesCell(LightInfo light, float3 aabbMin, float3 aabbMax, float3 center, float cellSize)
+{
+    float radius = light.range;
+    float d2 = SqDistPointAABB(light.position.xyz, aabbMin, aabbMax);
+    if (d2 > radius * radius) { return false; }
+    if (light.type == LIGHT_TYPE_SPHERE) { return true; }
+    return LightConeReaches(light.position.xyz, light.normal.xyz, light.right.xyz, light.up.xyz, light.right.w, light.up.w, light.type == LIGHT_TYPE_DISK, light.position.w, center, cellSize * 0.8661);
+}
+
+static void WorldGridCellBounds(uint level, uint3 cell, float3 camPos, out float3 center, out float cellSize, out float3 aabbMin, out float3 aabbMax)
+{
+    cellSize = WorldGridCellSizeAtLevel(level);
+    center = WorldGridCellCenter(level, cell, camPos);
+    aabbMin = center - cellSize * 0.5;
+    aabbMax = center + cellSize * 0.5;
+}
+
+static const uint WORLD_GRID_SCATTER_THREADS = 64u;
+
+[shader("compute")]
+[numthreads(WORLD_GRID_SCATTER_THREADS, 1, 1)]
+void ComputeWorldGridLightScatter(uniform WorldGridLightScatterPushConstant pc, uint3 groupID : SV_GroupID, uint3 threadID : SV_GroupThreadID)
+{
+    uint lightIndex = groupID.x;
+    if (int(lightIndex) >= pc.lightData->analyticLightCount) { return; }
+    LightInfo light = pc.lightData->lights[lightIndex];
+    if (!(light.range > 0.0)) { return; }
+
+    float3 camPos = pc.sceneData[pc.sceneDataIndex].cameraWorldPos.xyz;
+    // Widened so cells exactly at the range edge are still tested
+    float boxRadius = light.range * 1.0001 + 1e-3;
+    for (uint level = 0u; level < WORLD_GRID_CASCADES; level++)
+    {
+        float cellSize = WorldGridCellSizeAtLevel(level);
+        float3 origin = WorldGridCascadeOrigin(camPos, level);
+        int3 lo = int3(floor((light.position.xyz - boxRadius - origin) / cellSize));
+        int3 hi = int3(floor((light.position.xyz + boxRadius - origin) / cellSize));
+        if (any(hi < int3(0)) || any(lo >= int3(WORLD_GRID_RES))) { continue; }
+        lo = max(lo, int3(0));
+        hi = min(hi, int3(WORLD_GRID_RES - 1u));
+        if (any(hi < lo)) { continue; }
+        uint3 dims = uint3(hi - lo) + 1u;
+        uint cellCount = dims.x * dims.y * dims.z;
+
+        for (uint i = threadID.x; i < cellCount; i += WORLD_GRID_SCATTER_THREADS)
+        {
+            uint3 cell = uint3(lo) + uint3(i % dims.x, (i / dims.x) % dims.y, i / (dims.x * dims.y));
+            float3 center;
+            float size;
+            float3 aabbMin;
+            float3 aabbMax;
+            WorldGridCellBounds(level, cell, camPos, center, size, aabbMin, aabbMax);
+            if (!WorldGridLightReachesCell(light, aabbMin, aabbMax, center, size)) { continue; }
+
+            uint flatIndex = WorldGridFlatIndex(level, cell);
+            uint slot;
+            InterlockedAdd(pc.worldGridLightArrivals[flatIndex], 1u, slot);
+            if (slot < MAX_LIGHTS_PER_WORLD_GRID_CELL) { pc.worldGridIndexList[flatIndex * MAX_LIGHTS_PER_WORLD_GRID_CELL + slot] = lightIndex; }
+        }
+    }
+}
+
+static float LightMassInSlot(WorldGridBinningPushConstant pc, uint slot, float3 aabbMin, float3 aabbMax)
+{
+    return WorldGridLightMass(pc.lightData->lights[pc.worldGridIndexList[slot]], aabbMin, aabbMax);
+}
+
+// Min-heap by mass: the weakest held light sits at offset
+static void LightHeapSiftDown(WorldGridBinningPushConstant pc, uint offset, uint count, uint pos, float3 aabbMin, float3 aabbMax)
+{
+    uint held = pc.worldGridIndexList[offset + pos];
+    float heldMass = WorldGridLightMass(pc.lightData->lights[held], aabbMin, aabbMax);
+    while (true)
+    {
+        uint child = 2u * pos + 1u;
+        if (child >= count) { break; }
+        float childMass = LightMassInSlot(pc, offset + child, aabbMin, aabbMax);
+        if (child + 1u < count)
+        {
+            float rightMass = LightMassInSlot(pc, offset + child + 1u, aabbMin, aabbMax);
+            if (rightMass < childMass) { child++; childMass = rightMass; }
+        }
+        if (childMass >= heldMass) { break; }
+        pc.worldGridIndexList[offset + pos] = pc.worldGridIndexList[offset + child];
+        pos = child;
+    }
+    pc.worldGridIndexList[offset + pos] = held;
+}
+
+static float MeshletMassInSlot(WorldGridBinningPushConstant pc, uint slot, float3 aabbMin, float3 aabbMax)
+{
+    return WorldGridMeshletMass(pc.lightData->emissiveMeshlets[pc.worldGridEmissiveIndexList[slot]], aabbMin, aabbMax);
+}
+
+static void MeshletHeapSiftDown(WorldGridBinningPushConstant pc, uint offset, uint count, uint pos, float3 aabbMin, float3 aabbMax)
+{
+    uint held = pc.worldGridEmissiveIndexList[offset + pos];
+    float heldMass = WorldGridMeshletMass(pc.lightData->emissiveMeshlets[held], aabbMin, aabbMax);
+    while (true)
+    {
+        uint child = 2u * pos + 1u;
+        if (child >= count) { break; }
+        float childMass = MeshletMassInSlot(pc, offset + child, aabbMin, aabbMax);
+        if (child + 1u < count)
+        {
+            float rightMass = MeshletMassInSlot(pc, offset + child + 1u, aabbMin, aabbMax);
+            if (rightMass < childMass) { child++; childMass = rightMass; }
+        }
+        if (childMass >= heldMass) { break; }
+        pc.worldGridEmissiveIndexList[offset + pos] = pc.worldGridEmissiveIndexList[offset + child];
+        pos = child;
+    }
+    pc.worldGridEmissiveIndexList[offset + pos] = held;
+}
+
+// An overflowing cell keeps the strongest K rather than the first K to arrive
+static void GatherStrongestLights(WorldGridBinningPushConstant pc, uint offset, float3 aabbMin, float3 aabbMax, float3 center, float cellSize)
+{
+    uint count = 0u;
+    float weakestMass = 0.0;
+    int analyticCount = pc.lightData->analyticLightCount;
+    for (int i = 0; i < analyticCount; i++)
+    {
+        LightInfo light = pc.lightData->lights[i];
+        if (!WorldGridLightReachesCell(light, aabbMin, aabbMax, center, cellSize)) { continue; }
+        if (count < MAX_LIGHTS_PER_WORLD_GRID_CELL)
+        {
+            pc.worldGridIndexList[offset + count] = uint(i);
+            count++;
+            if (count == MAX_LIGHTS_PER_WORLD_GRID_CELL)
+            {
+                for (int p = int(MAX_LIGHTS_PER_WORLD_GRID_CELL / 2u) - 1; p >= 0; p--) { LightHeapSiftDown(pc, offset, count, uint(p), aabbMin, aabbMax); }
+                weakestMass = LightMassInSlot(pc, offset, aabbMin, aabbMax);
+            }
+            continue;
+        }
+        if (WorldGridLightMass(light, aabbMin, aabbMax) <= weakestMass) { continue; }
+        pc.worldGridIndexList[offset] = uint(i);
+        LightHeapSiftDown(pc, offset, count, 0u, aabbMin, aabbMax);
+        weakestMass = LightMassInSlot(pc, offset, aabbMin, aabbMax);
+    }
+}
+
+// Same list every frame whatever order the scatter's atomics landed in
+static void SortCellLights(WorldGridBinningPushConstant pc, uint offset, uint count)
+{
+    for (uint i = 1u; i < count; i++)
+    {
+        uint value = pc.worldGridIndexList[offset + i];
+        uint j = i;
+        while (j > 0u)
+        {
+            uint previous = pc.worldGridIndexList[offset + j - 1u];
+            if (previous <= value) { break; }
+            pc.worldGridIndexList[offset + j] = previous;
+            j--;
+        }
+        pc.worldGridIndexList[offset + j] = value;
+    }
+}
+
 // One thread per cell; membership must match WorldGridResolveCell exactly (lighting_pbr.slang reads it back).
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -99,46 +261,17 @@ void ComputeWorldGridBinning(uniform WorldGridBinningPushConstant pc, uint3 thre
     SceneData scene = pc.sceneData[pc.sceneDataIndex];
     float3 camPos = scene.cameraWorldPos.xyz;
 
-    float cellSize = WorldGridCellSizeAtLevel(level);
-    float3 center = WorldGridCellCenter(level, cell, camPos);
-    float3 aabbMin = center - cellSize * 0.5;
-    float3 aabbMax = center + cellSize * 0.5;
+    float3 center;
+    float cellSize;
+    float3 aabbMin;
+    float3 aabbMax;
+    WorldGridCellBounds(level, cell, camPos, center, cellSize, aabbMin, aabbMax);
 
     uint indexOffset = flatIndex * MAX_LIGHTS_PER_WORLD_GRID_CELL;
-    uint count = 0u;
-    // Weakest currently-held light, so an overflowing cell keeps the strongest K rather than the first K encountered.
-    float minMass = 1e30;
-    uint minSlot = 0u;
-
-    // Analytic (area/sphere) only, matching FrustumBinning; triangle lights excluded.
-    int analyticCount = pc.lightData->analyticLightCount;
-    for (int i = 0; i < analyticCount; i++)
-    {
-        LightInfo light = pc.lightData->lights[i];
-        float radius = light.range;
-        float d2 = SqDistPointAABB(light.position.xyz, aabbMin, aabbMax);
-        if (d2 > radius * radius) { continue; }
-        if (light.type != LIGHT_TYPE_SPHERE && !LightConeReaches(light.position.xyz, light.normal.xyz, light.right.xyz, light.up.xyz, light.right.w, light.up.w, light.type == LIGHT_TYPE_DISK, light.position.w, center, cellSize * 0.8661)) { continue; }
-
-        float mass = WorldGridLightMass(light, aabbMin, aabbMax);
-        if (count < MAX_LIGHTS_PER_WORLD_GRID_CELL)
-        {
-            pc.worldGridIndexList[indexOffset + count] = uint(i);
-            if (mass < minMass) { minMass = mass; minSlot = count; }
-            count++;
-        }
-        else if (mass > minMass)
-        {
-            pc.worldGridIndexList[indexOffset + minSlot] = uint(i);
-            minMass = 1e30;
-            for (uint k = 0u; k < MAX_LIGHTS_PER_WORLD_GRID_CELL; k++)
-            {
-                float hm = WorldGridLightMass(pc.lightData->lights[pc.worldGridIndexList[indexOffset + k]], aabbMin, aabbMax);
-                if (hm < minMass) { minMass = hm; minSlot = k; }
-            }
-        }
-    }
-
+    uint arrivals = pc.worldGridLightArrivals[flatIndex];
+    uint count = min(arrivals, MAX_LIGHTS_PER_WORLD_GRID_CELL);
+    if (arrivals > MAX_LIGHTS_PER_WORLD_GRID_CELL) { GatherStrongestLights(pc, indexOffset, aabbMin, aabbMax, center, cellSize); }
+    SortCellLights(pc, indexOffset, count);
     pc.worldGridBuffer[flatIndex] = uint2(indexOffset, count);
 
     float analyticPowerSum = 0.0;
@@ -149,9 +282,8 @@ void ComputeWorldGridBinning(uniform WorldGridBinningPushConstant pc, uint3 thre
 
     uint meshletOffset = flatIndex * MAX_EMISSIVE_MESHLETS_PER_WORLD_GRID_CELL;
     uint meshletCount = 0u;
-    float minMeshletMass = 1e30;
-    uint minMeshletSlot = 0u;
-    int emissiveMeshCount = pc.lightData->emissiveMeshCount;
+    float weakestMeshletMass = 0.0;
+    int emissiveMeshCount = pc.bBinEmissive != 0u ? pc.lightData->emissiveMeshCount : 0;
 
     for (int p = 0; p < emissiveMeshCount; p++)
     {
@@ -163,23 +295,21 @@ void ComputeWorldGridBinning(uniform WorldGridBinningPushConstant pc, uint3 thre
             EmissiveMeshlet meshlet = pc.lightData->emissiveMeshlets[g];
             if (any(meshlet.aabbMin > aabbMax) || any(meshlet.aabbMax < aabbMin)) { continue; }
 
-            float mass = WorldGridMeshletMass(meshlet, aabbMin, aabbMax);
             if (meshletCount < MAX_EMISSIVE_MESHLETS_PER_WORLD_GRID_CELL)
             {
                 pc.worldGridEmissiveIndexList[meshletOffset + meshletCount] = g;
-                if (mass < minMeshletMass) { minMeshletMass = mass; minMeshletSlot = meshletCount; }
                 meshletCount++;
-            }
-            else if (mass > minMeshletMass)
-            {
-                pc.worldGridEmissiveIndexList[meshletOffset + minMeshletSlot] = g;
-                minMeshletMass = 1e30;
-                for (uint k = 0u; k < MAX_EMISSIVE_MESHLETS_PER_WORLD_GRID_CELL; k++)
+                if (meshletCount == MAX_EMISSIVE_MESHLETS_PER_WORLD_GRID_CELL)
                 {
-                    float hm = WorldGridMeshletMass(pc.lightData->emissiveMeshlets[pc.worldGridEmissiveIndexList[meshletOffset + k]], aabbMin, aabbMax);
-                    if (hm < minMeshletMass) { minMeshletMass = hm; minMeshletSlot = k; }
+                    for (int h = int(MAX_EMISSIVE_MESHLETS_PER_WORLD_GRID_CELL / 2u) - 1; h >= 0; h--) { MeshletHeapSiftDown(pc, meshletOffset, meshletCount, uint(h), aabbMin, aabbMax); }
+                    weakestMeshletMass = MeshletMassInSlot(pc, meshletOffset, aabbMin, aabbMax);
                 }
+                continue;
             }
+            if (WorldGridMeshletMass(meshlet, aabbMin, aabbMax) <= weakestMeshletMass) { continue; }
+            pc.worldGridEmissiveIndexList[meshletOffset] = g;
+            MeshletHeapSiftDown(pc, meshletOffset, meshletCount, 0u, aabbMin, aabbMax);
+            weakestMeshletMass = MeshletMassInSlot(pc, meshletOffset, aabbMin, aabbMax);
         }
     }
     pc.worldGridEmissiveGrid[flatIndex] = uint2(meshletOffset, meshletCount);

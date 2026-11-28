@@ -1974,7 +1974,7 @@ static void DrawPacingSection(const Engine::EngineContext* ctx, const Engine::En
     const Engine::PacingSummary s = ctx->framePacingOverride->Summarize(state->debug.pacingLeadOverrideMs);
     const char* source = s.grid.source == Render::VsyncGridSource::Vblank ? "vblank" : "present complete";
     ImGui::Text("Grid %.3f ms (%.1f Hz), %s, %s", s.grid.periodUs / 1000.0, s.grid.periodUs > 0.0 ? 1e6 / s.grid.periodUs : 0.0, source, s.grid.bValid ? "locked" : "not locked");
-    ImGui::Text("Lead %.2f ms, %s", s.leadMs, state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive");
+    ImGui::Text("Every %u vsync(s), lead %.2f ms, %s", s.interval, s.leadMs, state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive");
     ImGui::Text("Last second: %u frames, %u shown, %u late, %u dropped", s.frames, s.shown, s.late, s.dropped);
 
     constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit;

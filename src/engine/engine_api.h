@@ -215,34 +215,36 @@ struct DebugState
 {
     static constexpr uint32_t MAX_ACTIVE_POST_PROCESS_VOLUMES = 64;
 
+    // Views
     Render::DebugRenderParams render{};
-
-    /** Master GI freeze */
-    bool bGIFreeze{false};
-
-    bool bEnableUI{false};
-    bool bProbePreview{false};
-    bool bProbePreviewIrradiance{false};
-    float probePreviewRoughness{0.0f};
-
-    bool bVerifyStoresOnce{false};
-
-    Render::ReSTIRParams restir{};
-    DiagnosticsState diagnostics{};
-    PickPixelState pick{};
-    /** Fixed lead for vsync-paced ticks (how long before their target vsync they start); 0 adapts it to the measured chain. */
-    float pacingLeadOverrideMs{0.0f};
-    /** One shot: the engine thread sleeps this long after the next tick starts, to back frames up. */
-    float pacingStallMs{0.0f};
-    EmissiveDebugState emissive{};
-    CSMDebugState csm{};
-    LocalShadowDebugState localShadow{};
-    Core::InlineVector<ActivePostProcessVolume, MAX_ACTIVE_POST_PROCESS_VOLUMES> postProcessVolumes{};
-    StringID shadingShaderOverride{};
-    StringID lightingShaderOverride{};
     Core::InlineString<> resourceName{};
     DebugTransformationType transformationType{};
     Render::DebugViewAspect viewAspect{};
+    StringID shadingShaderOverride{};
+    StringID lightingShaderOverride{};
+
+    // Lighting
+    bool bGIFreeze{false};
+    Render::ReSTIRParams restir{};
+    EmissiveDebugState emissive{};
+    CSMDebugState csm{};
+    LocalShadowDebugState localShadow{};
+    bool bProbePreview{false};
+    bool bProbePreviewIrradiance{false};
+    float probePreviewRoughness{0.0f};
+    Core::InlineVector<ActivePostProcessVolume, MAX_ACTIVE_POST_PROCESS_VOLUMES> postProcessVolumes{};
+
+    // Tools
+    bool bEnableUI{false};
+    bool bVerifyStoresOnce{false};
+    DiagnosticsState diagnostics{};
+    PickPixelState pick{};
+    int32_t profileCameraSlot{-1};
+
+    // Frame pacing
+    float pacingLeadOverrideMs{0.0f};
+    uint32_t pacingIntervalOverride{0};
+    float pacingStallMs{0.0f};
 
     void SetView(const char* name, DebugTransformationType transform, Render::DebugViewAspect aspect)
     {
@@ -257,8 +259,6 @@ struct DebugState
         render.materialView = mode;
         if (mode != Render::MaterialViewMode::Lit) { resourceName.Clear(); }
     }
-
-    int32_t profileCameraSlot{-1};
 };
 
 struct DDGIConvergeBoost

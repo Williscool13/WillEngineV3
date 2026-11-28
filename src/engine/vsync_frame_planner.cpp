@@ -23,6 +23,14 @@ static constexpr double MAX_LEAD_US = 50000.0;
 static constexpr double MAX_LEAD_REFRESHES = 3.0;
 static constexpr uint32_t MIN_SAMPLES = 32;
 static constexpr uint32_t MAX_SKIP_SLOTS = 4;
+static constexpr uint32_t MAX_INTERVAL = 4;
+static constexpr double INTERVAL_LOWER_MARGIN = 1.2;
+static constexpr int64_t INTERVAL_LOWER_AFTER_US = 2'000'000;
+static constexpr int64_t MAX_INTERVAL_LOWER_AFTER_US = 60'000'000;
+static constexpr int64_t INTERVAL_TRY_US = 5'000'000;
+static constexpr uint32_t INTERVAL_RAISE_MISS_RUNS = 6;
+static constexpr int64_t INTERVAL_SETTLE_US = 1'000'000;
+static constexpr double NEW_PERIOD_FRACTION = 0.01;
 static constexpr double SETTLE_BAND_US = 250.0;
 static constexpr int64_t SETTLE_US = 2'000'000;
 
@@ -32,7 +40,7 @@ FramePlan VsyncFramePlanner::Plan(const Render::VsyncGrid& grid, int64_t nowUs, 
     const int64_t earliest = static_cast<int64_t>(std::ceil(grid.SlotAt(nowUs + leadUs)));
 
     FramePlan plan{};
-    plan.targetSlot = bResync ? earliest : std::max(earliest, lastTargetSlot + 1 + skipSlots);
+    plan.targetSlot = bResync ? earliest : std::max(earliest, lastTargetSlot + Interval() + skipSlots);
     plan.slots = bResync ? 1u : static_cast<uint32_t>(plan.targetSlot - lastTargetSlot);
     plan.wakeUs = grid.TimeAt(plan.targetSlot) - leadUs;
 
@@ -70,8 +78,9 @@ static const Render::FrameStamp* FindStamp(const Stamps& stamps, uint32_t count,
     return nullptr;
 }
 
-void VsyncFramePlanner::LeadController::Add(const Sample& sample, double slackMarginUs, int64_t nowUs)
+bool VsyncFramePlanner::LeadController::Add(const Sample& sample, double slackMarginUs, int64_t nowUs)
 {
+    bool bRealMiss = false;
     const int64_t queueWaitUs = sample.QueueWaitUs();
     if (queueWaitUs > QUEUE_WAIT_US) {
         // Late from queueing, not work: the lead is too long, unless a real miss just backed the queue up
@@ -84,6 +93,7 @@ void VsyncFramePlanner::LeadController::Add(const Sample& sample, double slackMa
         slacks.Push(slackUs);
         const double lateUs = static_cast<double>(MISS_MARGIN_US - slackUs);
         if (lateUs > 0.0) {
+            bRealMiss = true;
             lastRealMissFrame = sample.renderFrame;
             // Frames started before the last raise were planned with the old lead and would raise it again for the same spike
             if (sample.tickStartUs >= lastRaiseUs) {
@@ -96,7 +106,52 @@ void VsyncFramePlanner::LeadController::Add(const Sample& sample, double slackMa
             if (excessUs > 0.0) { leadUs -= std::min(excessUs * LOWER_RATE, MAX_LOWER_US); }
         }
     }
-    leadUs = std::clamp(leadUs, MIN_LEAD_US, std::min(MAX_LEAD_US, sample.periodUs * MAX_LEAD_REFRESHES));
+    leadUs = std::clamp(leadUs, MIN_LEAD_US, std::min(MAX_LEAD_US, sample.periodUs * MAX_LEAD_REFRESHES * sample.interval));
+    return bRealMiss;
+}
+
+void VsyncFramePlanner::IntervalController::Change(uint32_t newInterval, int64_t nowUs)
+{
+    interval = newInterval;
+    changedUs = nowUs;
+    slowestStage.Clear();
+    missRuns.Clear();
+    bLastMissed = false;
+}
+
+void VsyncFramePlanner::IntervalController::Add(int64_t slowestStageUs, bool bRealMiss, bool bLeadAtCap, double periodUs, int64_t nowUs)
+{
+    if (std::abs(periodUs - lastPeriodUs) > lastPeriodUs * NEW_PERIOD_FRACTION) {
+        lastPeriodUs = periodUs;
+        lowerAfterUs = INTERVAL_LOWER_AFTER_US;
+        triedLowerUs = 0;
+        Change(1, nowUs);
+    }
+    slowestStage.Push(slowestStageUs);
+
+    const bool bCounted = bRealMiss && nowUs - changedUs >= INTERVAL_SETTLE_US;
+    missRuns.Push(bCounted && !bLastMissed);
+    bLastMissed = bCounted;
+
+    uint32_t runCount = 0;
+    missRuns.ForEach([&runCount](bool bRun) { runCount += bRun ? 1 : 0; });
+    if (bLeadAtCap && runCount >= INTERVAL_RAISE_MISS_RUNS && interval < MAX_INTERVAL) {
+        if (triedLowerUs != 0 && nowUs - triedLowerUs < INTERVAL_TRY_US) { lowerAfterUs = std::min(lowerAfterUs * 2, MAX_INTERVAL_LOWER_AFTER_US); }
+        triedLowerUs = 0;
+        Change(interval + 1, nowUs);
+        LOG_DEBUG(Engine, "Frame pacing interval raised to {} vsyncs ({} runs of misses in the last {} frames)", interval, runCount, MISS_WINDOW);
+        return;
+    }
+    if (triedLowerUs != 0 && nowUs - triedLowerUs >= INTERVAL_TRY_US) {
+        triedLowerUs = 0;
+        lowerAfterUs = INTERVAL_LOWER_AFTER_US;
+    }
+    if (interval == 1 || nowUs - changedUs < lowerAfterUs || slowestStage.GetSize() < MIN_SAMPLES) { return; }
+    const auto p95 = static_cast<double>(Percentile(slowestStage, 95));
+    if (p95 * INTERVAL_LOWER_MARGIN > (interval - 1) * periodUs) { return; }
+    triedLowerUs = nowUs;
+    Change(interval - 1, nowUs);
+    LOG_DEBUG(Engine, "Frame pacing interval lowered to {} vsyncs (slowest stage p95 {:.2f} ms)", interval, p95 / 1000.0);
 }
 
 void VsyncFramePlanner::SettleLog::Add(int64_t tickToGpuDoneUs, const LeadController& lead, int64_t nowUs)
@@ -119,9 +174,15 @@ uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::
     Core::Array<Render::FrameStamp, TARGET_HISTORY> done{};
     Core::Array<Render::FrameStamp, TARGET_HISTORY> rendered{};
     Core::Array<Render::FrameStamp, TARGET_HISTORY> pickup{};
+    Core::Array<Render::FrameStamp, TARGET_HISTORY> fenceDone{};
+    Core::Array<Render::FrameStamp, TARGET_HISTORY> submit{};
+    Core::Array<Render::FrameStamp, TARGET_HISTORY> gpuBegin{};
     const uint32_t doneCount = stamps.gpuDone->CopyRecent(done);
     const uint32_t renderedCount = stamps.gpuRendered->CopyRecent(rendered);
     const uint32_t pickupCount = stamps.renderPickup->CopyRecent(pickup);
+    const uint32_t fenceDoneCount = stamps.renderFenceDone->CopyRecent(fenceDone);
+    const uint32_t submitCount = stamps.renderSubmit->CopyRecent(submit);
+    const uint32_t gpuBeginCount = stamps.gpuBegin->CopyRecent(gpuBegin);
 
     uint32_t misses = 0;
     for (uint32_t i = 0; i < doneCount; ++i) {
@@ -137,13 +198,23 @@ uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::
         Sample sample{};
         sample.renderFrame = frameDone.id;
         sample.periodUs = grid.periodUs;
+        sample.interval = Interval();
         sample.tickStartUs = target.tickStartUs;
         sample.handoffUs = target.handoffUs;
         sample.renderPickupUs = framePickup ? framePickup->us : 0;
         sample.gpuRenderedUs = frameRendered ? frameRendered->us : 0;
         sample.gpuDoneUs = frameDone.us;
         sample.targetVsyncUs = grid.TimeAt(target.slot);
-        lead.Add(sample, slackMarginUs, frameDone.us);
+        const bool bRealMiss = lead.Add(sample, slackMarginUs, frameDone.us);
+        const bool bLeadAtCap = lead.leadUs >= std::min(MAX_LEAD_US, grid.periodUs * MAX_LEAD_REFRESHES * Interval()) - 1.0;
+
+        const Render::FrameStamp* frameFenceDone = FindStamp(fenceDone, fenceDoneCount, frameDone.id);
+        const Render::FrameStamp* frameSubmit = FindStamp(submit, submitCount, frameDone.id);
+        const Render::FrameStamp* frameGpuBegin = FindStamp(gpuBegin, gpuBeginCount, frameDone.id);
+        int64_t slowestStageUs = target.handoffUs - target.tickStartUs;
+        if (frameFenceDone && frameSubmit) { slowestStageUs = std::max(slowestStageUs, frameSubmit->us - frameFenceDone->us); }
+        if (frameGpuBegin && frameRendered) { slowestStageUs = std::max(slowestStageUs, frameRendered->us - frameGpuBegin->us); }
+        if (intervalOverride == 0) { tickInterval.Add(slowestStageUs, bRealMiss, bLeadAtCap, grid.periodUs, frameDone.us); }
         settle.Add(sample.TickToGpuDoneUs(), lead, frameDone.us);
 
         const int64_t lateUs = MISS_MARGIN_US - sample.SlackUs();
@@ -153,7 +224,9 @@ uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::
         // Only skipping drains the queue: FIFO latest ready keeps queued frames under independent flip. Frames started before the last skip sit behind the same queue
         if (target.tickStartUs >= lastSkipWakeUs) {
             const auto queued = static_cast<uint32_t>(std::max<int64_t>(1, std::llround(static_cast<double>(lateUs) / grid.periodUs)));
-            skipSlots = std::max(skipSlots, std::min(queued, MAX_SKIP_SLOTS));
+            // A frame less than an interval late leaves nothing queued for the next target
+            const uint32_t skip = std::min(queued, MAX_SKIP_SLOTS) / Interval() * Interval();
+            skipSlots = std::max(skipSlots, skip);
         }
     }
     return misses;
