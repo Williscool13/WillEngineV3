@@ -10,6 +10,7 @@ add_library(platform STATIC
         tcp_socket.h
         clipboard.h
         child_process.h
+        vblank_waiter.h
 )
 
 if(WIN32)
@@ -24,6 +25,7 @@ if(WIN32)
             tcp_socket_win32.cpp
             clipboard_win32.cpp
             child_process_win32.cpp
+            vblank_waiter_win32.cpp
             paths.cpp
     )
     target_link_libraries(platform PUBLIC
@@ -31,6 +33,7 @@ if(WIN32)
             dbghelp
             ws2_32
             shell32
+            gdi32
             fmt::fmt
             spdlog::spdlog
     )

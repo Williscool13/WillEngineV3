@@ -36,6 +36,7 @@ struct Swapchain
     VkSwapchainKHR handle{};
     VkFormat format{};
     VkColorSpaceKHR colorSpace{};
+    VkPresentModeKHR presentMode{VK_PRESENT_MODE_FIFO_KHR};
     VkExtent2D extent{};
     VkImageUsageFlags usages{};
     uint32_t imageCount{};

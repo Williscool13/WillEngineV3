@@ -84,6 +84,7 @@ void Swapchain::Create(uint32_t width, uint32_t height)
         }
     }
     LOG_INFO(Renderer, "Swapchain present mode: {}", string_VkPresentModeKHR(selectedPresentMode));
+    presentMode = selectedPresentMode;
 
     // Determine extent
     VkExtent2D selectedExtent;

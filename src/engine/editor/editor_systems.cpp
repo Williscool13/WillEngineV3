@@ -39,6 +39,7 @@
 #include "core/math/constants.h"
 #include "core/math/euler.h"
 #include "engine/engine_api.h"
+#include "engine/frame_pacing.h"
 #include "engine/material_manager.h"
 #include "engine/asset_manager.h"
 #include "assets/ids/model_id.h"
@@ -77,6 +78,7 @@ static void DrawDetailsPanel(Engine::EngineContext* ctx, Engine::EngineState* st
 static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& multiGizmoCentroid, bool bJustSelected);
 
 static void DrawSceneStatsWindow(Engine::EngineState* state, Engine::SystemRegistry& registry);
+static void DrawPerformanceWindow(Engine::EngineContext* ctx, Engine::EngineState* state);
 
 static void DrawUndoHistoryWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
@@ -708,6 +710,10 @@ void DrawEditorInterface(Engine::EngineContext* ctx, Engine::EngineState* state,
     {
         ZoneScopedN("DrawSceneStatsWindow");
         DrawSceneStatsWindow(state, registry);
+    }
+    {
+        ZoneScopedN("DrawPerformanceWindow");
+        DrawPerformanceWindow(ctx, state);
     }
     {
         ZoneScopedN("DrawUndoHistoryWindow");
@@ -1959,6 +1965,50 @@ static void DrawSceneStatsWindow(Engine::EngineState* state, Engine::SystemRegis
         ImGui::SeparatorText("Lights");
         ImGui::Text("Area:   %zu", registry.View<Component::AreaLightComponent>().size());
         ImGui::Text("Sphere: %zu", registry.View<Component::SphereLightComponent>().size());
+    }
+    ImGui::End();
+}
+
+static void DrawPacingSection(const Engine::EngineContext* ctx, const Engine::EngineState* state)
+{
+    const Engine::PacingSummary s = ctx->framePacingOverride->Summarize(state->debug.pacingLeadOverrideMs);
+    const char* source = s.grid.source == Render::VsyncGridSource::Vblank ? "vblank" : "present complete";
+    ImGui::Text("Grid %.3f ms (%.1f Hz), %s, %s", s.grid.periodUs / 1000.0, s.grid.periodUs > 0.0 ? 1e6 / s.grid.periodUs : 0.0, source, s.grid.bValid ? "locked" : "not locked");
+    ImGui::Text("Lead %.2f ms, %s", s.leadMs, state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive");
+    ImGui::Text("Last second: %u frames, %u shown, %u late, %u dropped", s.frames, s.shown, s.late, s.dropped);
+
+    constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit;
+    if (ImGui::BeginTable("##pacing", 4, TABLE_FLAGS)) {
+        ImGui::TableSetupColumn("ms");
+        ImGui::TableSetupColumn("p50");
+        ImGui::TableSetupColumn("p95");
+        ImGui::TableSetupColumn("p99");
+        ImGui::TableHeadersRow();
+        const auto row = [](const char* name, float p50, float p95, float p99) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(name);
+            for (const float value : {p50, p95, p99}) {
+                ImGui::TableNextColumn();
+                if (value >= 0.0f) { ImGui::Text("%.2f", value); }
+                else { ImGui::TextDisabled("-"); }
+            }
+        };
+        row("tick -> GPU done", s.tickToGpuDoneP50P95P99[0], s.tickToGpuDoneP50P95P99[1], s.tickToGpuDoneP50P95P99[2]);
+        row("tick -> shown", s.tickToShownP50P95P99[0], s.tickToShownP50P95P99[1], s.tickToShownP50P95P99[2]);
+        for (uint32_t i = 0; i < Engine::FRAME_STAGE_COUNT; ++i) {
+            row(Engine::FRAME_STAGE_NAMES[i], s.stageP50[i], s.stageP95[i], -1.0f);
+        }
+        ImGui::EndTable();
+    }
+}
+
+static void DrawPerformanceWindow(Engine::EngineContext* ctx, Engine::EngineState* state)
+{
+    bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_PERFORMANCE];
+    if (!bOpen) { return; }
+    if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_PERFORMANCE].title, &bOpen)) {
+        if (ImGui::CollapsingHeader("Pacing", ImGuiTreeNodeFlags_DefaultOpen)) { DrawPacingSection(ctx, state); }
     }
     ImGui::End();
 }

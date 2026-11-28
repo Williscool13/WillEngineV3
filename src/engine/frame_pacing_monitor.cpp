@@ -64,7 +64,7 @@ void FramePacingMonitor::Update(const FrameCadence& cadence, const Render::Frame
     if (nowUs - windowStartUs < WINDOW_US) { return; }
     windowStartUs = nowUs;
 
-    snapshot.Capture(stamps);
+    snapshot.Capture(stamps, grid);
     const Core::Span<const Render::FrameStamp> shown = snapshot.ShownStamps();
     if (shown.IsEmpty()) { return; }
     if (!bHasLastShown) {
@@ -127,7 +127,7 @@ void FramePacingMonitor::LogHitches(const FrameCadence& cadence, uint32_t count,
     const FrameCadenceSample* previous = worst.renderFrame > 0 ? FindSample(cadence, worst.renderFrame - 1) : nullptr;
     const StageText stages = sample ? FormatStages(snapshot.Times(sample->renderFrame, sample->tickStartUs, sample->handoffUs)) : StageText("not recorded");
     const double handoffGapMs = sample && previous ? static_cast<double>(sample->handoffUs - previous->handoffUs) / 1000.0 : -1.0;
-    LOG_WARN(Engine, "Frame pacing hitch: {} frame(s) shown {}+ refreshes late in {:.1f} s; worst, frame {}, came {} refreshes ({:.1f} ms) after the previous, handed off {:.1f} ms after it; its stage ms: {}",
+    LOG_TRACE(Engine, "Frame pacing hitch: {} frame(s) shown {}+ refreshes late in {:.1f} s; worst, frame {}, came {} refreshes ({:.1f} ms) after the previous, handed off {:.1f} ms after it; its stage ms: {}",
              count, HITCH_LATE_REFRESHES, windowS, worst.renderFrame, worst.refreshes, static_cast<double>(worst.gapUs) / 1000.0, handoffGapMs, stages.c_str());
 }
 
@@ -155,6 +155,6 @@ void FramePacingMonitor::LogDegraded(const FrameCadence& cadence, const char* wh
         const float p95 = Percentile(values, 0.95);
         text.Append(Core::InlineString<48>::Format("%s%s %.1f/%.1f", Separator(stage), FRAME_STAGE_NAMES[stage], p50, p95));
     }
-    LOG_WARN(Engine, "Frame pacing {}: {} missed refreshes in {:.1f} s, {:.0f} fps shown (display {:.0f} Hz); stage ms p50/p95: {}", what, missed, windowS, fps, displayHz, text.c_str());
+    LOG_INFO(Engine, "Frame pacing {}: {} missed refreshes in {:.1f} s, {:.0f} fps shown (display {:.0f} Hz); stage ms p50/p95: {}", what, missed, windowS, fps, displayHz, text.c_str());
 }
 } // Engine

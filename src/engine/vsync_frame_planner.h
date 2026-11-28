@@ -56,15 +56,16 @@ public:
      * Feeds newly finished frames to the lead. A frame k vsyncs late has k frames queued ahead of it, so the next plan skips k vsyncs.
      * @param grid latest fit
      * @param stamps stage stamps; needs GPU done, uses render pickup and GPU rendered for queue waits
+     * @param slackMarginUs how early the worst recent frame should finish before its vsync
      * @param worst the latest miss found
      * @returns misses found since the last call
      */
-    uint32_t Update(const Render::VsyncGrid& grid, const Render::FrameStageStamps& stamps, FrameMiss& worst);
+    uint32_t Update(const Render::VsyncGrid& grid, const Render::FrameStageStamps& stamps, double slackMarginUs, FrameMiss& worst);
 
     [[nodiscard]] int64_t LeadUs() const { return static_cast<int64_t>(lead.leadUs); }
 
     /**
-     * @param fixedLeadMs the w.pacing_lead_ms override, 0 when adaptive
+     * @param fixedLeadMs the w.pacing.lead_ms override, 0 when adaptive
      * @returns the lead a tick plans with
      */
     [[nodiscard]] int64_t LeadInUseUs(float fixedLeadMs) const { return fixedLeadMs > 0.0f ? std::llround(static_cast<double>(fixedLeadMs) * 1000.0) : LeadUs(); }
@@ -124,7 +125,7 @@ private:
         int64_t lastRaiseUs{0};
         uint64_t lastRealMissFrame{0};
 
-        void Add(const Sample& sample, int64_t nowUs);
+        void Add(const Sample& sample, double slackMarginUs, int64_t nowUs);
     };
 
     /** Logs the lead once it has held still for a while. */

@@ -82,7 +82,7 @@ struct FrameStageStamps
     const FrameStampRing* gpuBegin{nullptr};
     const FrameStampRing* gpuRendered{nullptr};
     const FrameStampRing* gpuDone{nullptr};
-    const FrameStampRing* shown{nullptr};
+    const FrameStampRing* presentDone{nullptr};
 };
 } // Render
 

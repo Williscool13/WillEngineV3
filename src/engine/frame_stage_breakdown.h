@@ -10,6 +10,7 @@
 #include "core/containers/array.h"
 #include "core/containers/span.h"
 #include "render/frame_stamp_ring.h"
+#include "render/vsync_grid.h"
 
 namespace Engine
 {
@@ -42,7 +43,11 @@ struct FrameStageTimes
 class FrameStageSnapshot
 {
 public:
-    void Capture(const Render::FrameStageStamps& stamps);
+    /**
+     * @param stamps the render stage stamp rings
+     * @param grid latest fit; with a vblank source, shown times are computed from GPU done
+     */
+    void Capture(const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid);
 
     /**
      * @param renderFrame the handoff's render frame
@@ -51,10 +56,16 @@ public:
      */
     [[nodiscard]] FrameStageTimes Times(uint64_t renderFrame, int64_t tickStartUs, int64_t handoffUs) const;
 
-    /** @returns nullptr until the GPU has finished renderFrame */
+    /**
+     * @param renderFrame
+     * @returns nullptr until the GPU has finished renderFrame
+     */
     [[nodiscard]] const Render::FrameStamp* GpuDone(uint64_t renderFrame) const { return gpuDone.Find(renderFrame); }
 
-    /** @returns nullptr until renderFrame is shown */
+    /**
+     * @param renderFrame
+     * @returns nullptr until renderFrame is shown
+     */
     [[nodiscard]] const Render::FrameStamp* Shown(uint64_t renderFrame) const { return shown.Find(renderFrame); }
 
     /** Oldest first. */
@@ -70,6 +81,13 @@ private:
         Core::Array<Render::FrameStamp, Render::FrameStampRing::CAPACITY> stamps{};
         uint32_t count{0};
     };
+
+    /**
+     * Each frame shows at the first vblank after its GPU done. When the frame before it was due at the same vblank, FIFO queues this one a vblank later, while FIFO latest
+     * ready shows this one and drops that one, which gets no shown time. Frames from before the grid began are left out.
+     * @param grid
+     */
+    void ComputeShown(const Render::VsyncGrid& grid);
 
     RingCopy renderPickup{};
     RingCopy renderFenceDone{};

@@ -30,6 +30,7 @@ enum EditorWindow : uint32_t
     EDITOR_WINDOW_PROJECT_CONFIG,
     EDITOR_WINDOW_INPUT_BINDINGS,
     EDITOR_WINDOW_PHYSICS_LAYERS,
+    EDITOR_WINDOW_PERFORMANCE,
     EDITOR_WINDOW_UNDO_HISTORY,
     EDITOR_WINDOW_EDITOR,
     EDITOR_WINDOW_COUNT,
@@ -60,6 +61,7 @@ inline constexpr EditorWindowInfo EDITOR_WINDOWS[EDITOR_WINDOW_COUNT] = {
     {"Project Config", "project_config", "Settings", true},
     {"Input Bindings", "input_bindings", "Settings", true},
     {"Physics Layers", "physics_layers", "Settings", false},
+    {"Performance", "performance", "Tools", true},
     {"Undo History", "undo_history", "Tools", false},
     {"Editor", "editor", "Tools", true},
 };

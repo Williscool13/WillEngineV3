@@ -5,6 +5,7 @@
 #include "frame_stage_breakdown.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace Engine
 {
@@ -21,7 +22,7 @@ const Render::FrameStamp* FrameStageSnapshot::RingCopy::Find(uint64_t id) const
     return it != end && it->id == id ? it : nullptr;
 }
 
-void FrameStageSnapshot::Capture(const Render::FrameStageStamps& stamps)
+void FrameStageSnapshot::Capture(const Render::FrameStageStamps& stamps, const Render::VsyncGrid& grid)
 {
     renderPickup.Capture(stamps.renderPickup);
     renderFenceDone.Capture(stamps.renderFenceDone);
@@ -29,7 +30,35 @@ void FrameStageSnapshot::Capture(const Render::FrameStageStamps& stamps)
     gpuBegin.Capture(stamps.gpuBegin);
     gpuRendered.Capture(stamps.gpuRendered);
     gpuDone.Capture(stamps.gpuDone);
-    shown.Capture(stamps.shown);
+    if (grid.bValid && grid.source == Render::VsyncGridSource::Vblank) { ComputeShown(grid); }
+    else { shown.Capture(stamps.presentDone); }
+}
+
+void FrameStageSnapshot::ComputeShown(const Render::VsyncGrid& grid)
+{
+    shown.count = 0;
+    bool bHasPrevious = false;
+    uint64_t previousId = 0;
+    int64_t previousSlot = 0;
+    for (uint32_t i = 0; i < gpuDone.count; ++i) {
+        const Render::FrameStamp& done = gpuDone.stamps[i];
+        if (done.us < grid.generationStartUs) { continue; }
+        int64_t slot = static_cast<int64_t>(std::ceil(grid.SlotAt(done.us)));
+        const bool bFollows = bHasPrevious && previousId + 1 == done.id;
+        if (bFollows && slot <= previousSlot) {
+            if (grid.bDropsStaleFrames) {
+                --shown.count;
+                slot = previousSlot;
+            }
+            else {
+                slot = previousSlot + 1;
+            }
+        }
+        shown.stamps[shown.count++] = {done.id, grid.TimeAt(slot)};
+        bHasPrevious = true;
+        previousId = done.id;
+        previousSlot = slot;
+    }
 }
 
 FrameStageTimes FrameStageSnapshot::Times(uint64_t renderFrame, int64_t tickStartUs, int64_t handoffUs) const

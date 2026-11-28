@@ -21,6 +21,9 @@ void VsyncGridPublisher::Publish(const VsyncGrid& grid)
     periodUs.store(grid.periodUs, std::memory_order_relaxed);
     generation.store(grid.generation, std::memory_order_relaxed);
     bValid.store(grid.bValid, std::memory_order_relaxed);
+    source.store(grid.source, std::memory_order_relaxed);
+    sinceUs.store(grid.generationStartUs, std::memory_order_relaxed);
+    bDropsStaleFrames.store(grid.bDropsStaleFrames, std::memory_order_relaxed);
     sequence.store(s + 2, std::memory_order_release);
 }
 
@@ -35,6 +38,9 @@ VsyncGrid VsyncGridPublisher::Read() const
         grid.periodUs = periodUs.load(std::memory_order_relaxed);
         grid.generation = generation.load(std::memory_order_relaxed);
         grid.bValid = bValid.load(std::memory_order_relaxed);
+        grid.source = source.load(std::memory_order_relaxed);
+        grid.generationStartUs = sinceUs.load(std::memory_order_relaxed);
+        grid.bDropsStaleFrames = bDropsStaleFrames.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (sequence.load(std::memory_order_relaxed) == before) { return grid; }
     }
@@ -138,6 +144,7 @@ VsyncGrid VsyncGridFitter::Current() const
     grid.anchorUs = static_cast<int64_t>(tracker.anchorUs);
     grid.periodUs = tracker.periodUs;
     grid.bValid = tracker.IsLocked();
+    grid.generationStartUs = tracker.beginUs;
     return grid;
 }
 
@@ -168,6 +175,7 @@ double VsyncGridFitter::GridBootstrap::ChooseSeed(double hintPeriodUs) const
 void VsyncGridFitter::GridTracker::Begin(double seedUs, int64_t shownUs)
 {
     *this = {};
+    beginUs = shownUs;
     anchorUs = static_cast<double>(shownUs);
     periodUs = seedUs;
     seedPeriodUs = seedUs;
@@ -189,12 +197,13 @@ VsyncGridFitter::FitResult VsyncGridFitter::GridTracker::Fit(int64_t shownUs)
     periodUs += offsetUs * PERIOD_GAIN / static_cast<double>(steps);
     errorUs += (std::abs(offsetUs) - errorUs) * ERROR_RATE;
     ++lockedStamps;
+    bLocked = bLocked || (lockedStamps >= LOCK_STAMPS && errorUs < MAX_ERROR_US);
     if (std::abs(periodUs - seedPeriodUs) > seedPeriodUs * SEED_TOLERANCE) { return FitResult::Drifted; }
     return FitResult::Accepted;
 }
 
 bool VsyncGridFitter::GridTracker::IsLocked() const
 {
-    return lockedStamps >= LOCK_STAMPS && errorUs < MAX_ERROR_US;
+    return bLocked;
 }
 } // Render

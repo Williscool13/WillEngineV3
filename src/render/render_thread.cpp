@@ -7,6 +7,7 @@
 #include <cstring>
 #include <chrono>
 #include <enkiTS/src/TaskScheduler.h>
+#include <SDL3/SDL.h>
 #include <glm/gtc/packing.hpp>
 #include <spdlog/spdlog.h>
 #include <tracy/Tracy.hpp>
@@ -175,7 +176,7 @@ void RenderThread::ThreadMain()
     tracy::SetThreadName("RenderThread");
     scheduler->RegisterExternalTaskThread();
     if (!bRenderingDisabled) {
-        frameShownWaiter.Start(context, swapchain->handle);
+        StartVsyncSources();
         frameDoneWaiter.Start();
     }
 
@@ -214,10 +215,10 @@ void RenderThread::ThreadMain()
                     gpuDispatcher->WaitAsyncComputeIdle();
                     LOG_INFO(Renderer, "Swapchain Recreated");
 
-                    frameShownWaiter.Stop();
+                    StopVsyncSources();
                     swapchain->Recreate(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     if (!bRenderingDisabled) {
-                        frameShownWaiter.Start(context, swapchain->handle);
+                        StartVsyncSources();
                     }
                     renderExtents->ApplySwapchainResize(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
                     renderGraph->InvalidateAllSwapchainAssociated();
@@ -274,8 +275,27 @@ void RenderThread::ThreadMain()
     }
 
     vkDeviceWaitIdle(context->device);
-    frameShownWaiter.Stop();
+    StopVsyncSources();
     frameDoneWaiter.Stop();
+}
+
+void RenderThread::StartVsyncSources()
+{
+    vsyncGridFeed.SetDropsStaleFrames(swapchain->presentMode == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR);
+    void* nativeWindow = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    if (vblankThread.Start(nativeWindow, &vsyncGridFeed)) {
+        framePresentWaiter.Start(context, swapchain->handle, nullptr);
+        return;
+    }
+    vsyncGridFeed.Reset("new swapchain");
+    vsyncGridFeed.SetSource(VsyncGridSource::PresentComplete);
+    framePresentWaiter.Start(context, swapchain->handle, &vsyncGridFeed);
+}
+
+void RenderThread::StopVsyncSources()
+{
+    vblankThread.Stop();
+    framePresentWaiter.Stop();
 }
 
 void RenderThread::SubmitAcquisitions(RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer)
@@ -512,7 +532,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
                 if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR) {
                     swapchain->lastPresentId = presentId;
-                    frameShownWaiter.OnPresented(presentId);
+                    framePresentWaiter.OnPresented(presentId);
                 }
 
                 if (presentResult == VK_ERROR_OUT_OF_DATE_KHR) {

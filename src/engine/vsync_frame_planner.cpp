@@ -12,7 +12,6 @@
 namespace Engine
 {
 static constexpr int64_t MISS_MARGIN_US = 100;
-static constexpr double SLACK_MARGIN_US = 1000.0;
 static constexpr double MAX_RAISE_US = 2000.0;
 static constexpr double LOWER_RATE = 0.005;
 static constexpr double MAX_LOWER_US = 200.0;
@@ -71,7 +70,7 @@ static const Render::FrameStamp* FindStamp(const Stamps& stamps, uint32_t count,
     return nullptr;
 }
 
-void VsyncFramePlanner::LeadController::Add(const Sample& sample, int64_t nowUs)
+void VsyncFramePlanner::LeadController::Add(const Sample& sample, double slackMarginUs, int64_t nowUs)
 {
     const int64_t queueWaitUs = sample.QueueWaitUs();
     if (queueWaitUs > QUEUE_WAIT_US) {
@@ -88,12 +87,12 @@ void VsyncFramePlanner::LeadController::Add(const Sample& sample, int64_t nowUs)
             lastRealMissFrame = sample.renderFrame;
             // Frames started before the last raise were planned with the old lead and would raise it again for the same spike
             if (sample.tickStartUs >= lastRaiseUs) {
-                leadUs += std::min(lateUs + SLACK_MARGIN_US, MAX_RAISE_US);
+                leadUs += std::min(lateUs + slackMarginUs, MAX_RAISE_US);
                 lastRaiseUs = nowUs;
             }
         }
         else if (slacks.GetSize() >= MIN_SAMPLES) {
-            const double excessUs = static_cast<double>(Percentile(slacks, 1)) - SLACK_MARGIN_US;
+            const double excessUs = static_cast<double>(Percentile(slacks, 1)) - slackMarginUs;
             if (excessUs > 0.0) { leadUs -= std::min(excessUs * LOWER_RATE, MAX_LOWER_US); }
         }
     }
@@ -111,11 +110,11 @@ void VsyncFramePlanner::SettleLog::Add(int64_t tickToGpuDoneUs, const LeadContro
     }
     if (bLogged || tickToGpuDone.GetSize() < MIN_SAMPLES || lead.slacks.GetSize() < MIN_SAMPLES || nowUs - sinceUs < SETTLE_US) { return; }
     bLogged = true;
-    LOG_INFO(Engine, "Frame pacing lead settled at {:.2f} ms (tick start to GPU done p50 {:.2f}, p99 {:.2f} ms; vsync slack p1 {:.2f} ms)", lead.leadUs / 1000.0,
+    LOG_DEBUG(Engine, "Frame pacing lead settled at {:.2f} ms (tick start to GPU done p50 {:.2f}, p99 {:.2f} ms; vsync slack p1 {:.2f} ms)", lead.leadUs / 1000.0,
              static_cast<double>(Percentile(tickToGpuDone, 50)) / 1000.0, static_cast<double>(Percentile(tickToGpuDone, 99)) / 1000.0, static_cast<double>(Percentile(lead.slacks, 1)) / 1000.0);
 }
 
-uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::FrameStageStamps& stamps, FrameMiss& worst)
+uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::FrameStageStamps& stamps, double slackMarginUs, FrameMiss& worst)
 {
     Core::Array<Render::FrameStamp, TARGET_HISTORY> done{};
     Core::Array<Render::FrameStamp, TARGET_HISTORY> rendered{};
@@ -144,14 +143,14 @@ uint32_t VsyncFramePlanner::Update(const Render::VsyncGrid& grid, const Render::
         sample.gpuRenderedUs = frameRendered ? frameRendered->us : 0;
         sample.gpuDoneUs = frameDone.us;
         sample.targetVsyncUs = grid.TimeAt(target.slot);
-        lead.Add(sample, frameDone.us);
+        lead.Add(sample, slackMarginUs, frameDone.us);
         settle.Add(sample.TickToGpuDoneUs(), lead, frameDone.us);
 
         const int64_t lateUs = MISS_MARGIN_US - sample.SlackUs();
         if (lateUs <= 0) { continue; }
         ++misses;
         worst = {frameDone.id, lateUs};
-        // Frames started before the last skip sit behind the same queue
+        // Only skipping drains the queue: FIFO latest ready keeps queued frames under independent flip. Frames started before the last skip sit behind the same queue
         if (target.tickStartUs >= lastSkipWakeUs) {
             const auto queued = static_cast<uint32_t>(std::max<int64_t>(1, std::llround(static_cast<double>(lateUs) / grid.periodUs)));
             skipSlots = std::max(skipSlots, std::min(queued, MAX_SKIP_SLOTS));

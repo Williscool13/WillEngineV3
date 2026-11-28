@@ -31,6 +31,23 @@ struct TickStart
     bool bVsyncTicks{false};
 };
 
+/** Percentiles over the last second of handoffs, ms; -1 where nothing was measured. */
+struct PacingSummary
+{
+    uint32_t frames{0};
+    Render::VsyncGrid grid{};
+    double leadMs{0.0};
+    Core::Array<float, 3> tickToGpuDoneP50P95P99{-1.0f, -1.0f, -1.0f};
+    Core::Array<float, 3> tickToShownP50P95P99{-1.0f, -1.0f, -1.0f};
+    /** Shown frames that came more refreshes after the previous shown one than frames were handed off between them. */
+    uint32_t late{0};
+    uint32_t shown{0};
+    /** Finished frames a newer one replaced before they were shown. */
+    uint32_t dropped{0};
+    Core::Array<float, FRAME_STAGE_COUNT> stageP50{};
+    Core::Array<float, FRAME_STAGE_COUNT> stageP95{};
+};
+
 struct TickInputs
 {
     int32_t frameLimit{0};
@@ -38,6 +55,8 @@ struct TickInputs
     float fixedLeadMs{0.0f};
     /** Until the next fixed physics step, the physics timestep when physics is not stepping. */
     float untilPhysicsStepS{0.0f};
+    /** Windowed is often composited, and the compositor latches before the vblank. */
+    bool bWindowed{false};
 };
 
 /** Decides when each game tick starts and with what delta, and records each handoff for the pacing logs and get_frame_cadence. Engine thread only. */
@@ -46,7 +65,10 @@ class FramePacing
 public:
     void Init(const EngineContext* context, Render::RenderThread* renderThread, Render::FrameSync* frameSync);
 
-    /** Waits for this tick's start and picks its delta: under vsync ticks, lead before its target vsync, one vsync per tick, with skipped vsyncs run first as catch-up ticks without PrepareFrame. */
+    /**
+     * Waits for this tick's start and picks its delta: under vsync ticks, lead before its target vsync, one vsync per tick, skipped vsyncs run first as catch-up ticks.
+     * @param inputs
+     */
     TickStart BeginTick(const TickInputs& inputs);
 
     /**
@@ -59,7 +81,10 @@ public:
      */
     void OnHandoff(const TickStart& tick, float contentDtMs, uint64_t frameCount, const glm::vec3& cameraPos, const glm::vec3& cameraForward);
 
-    /** @returns time BeginTick spent waiting since the last call, and resets it */
+    /**
+     * Resets it.
+     * @returns time BeginTick spent waiting since the last call
+     */
     float TakeGameWaitMs();
 
     /** The last tick of a split wake, holding its render slot, is still to come. */
@@ -69,26 +94,55 @@ public:
 
     [[nodiscard]] const VsyncFramePlanner& Planner() const { return planner; }
 
+    /**
+     * Engine thread.
+     * @param fixedLeadMs the w.pacing.lead_ms override, 0 when adaptive
+     */
+    [[nodiscard]] PacingSummary Summarize(float fixedLeadMs) const;
+
 private:
-    /** A catch-up tick first, then the render tick, left by a split wake. */
+    /**
+     * A catch-up tick first, then the render tick, left by a split wake.
+     * @param tick
+     * @returns false when none is pending
+     */
     bool TakePendingTick(TickStart& tick);
 
     /**
      * Lead before the next vsync the frame can make, then a render slot.
+     * @param vsyncGrid
+     * @param inputs
+     * @param tick
      * @returns vsyncs advanced since the last plan
      */
-    uint32_t WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, float fixedLeadMs, TickStart& tick);
+    uint32_t WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, const TickInputs& inputs, TickStart& tick);
 
-    /** Frame limit if any, then a render slot or the next physics step. */
+    /**
+     * Frame limit if any, then a render slot or the next physics step.
+     * @param inputs
+     * @param tick
+     */
     void WaitForUnpacedTick(const TickInputs& inputs, TickStart& tick);
 
-    /** Makes this tick a catch-up and queues the rest of the slots, the render slot kept for the last one. */
+    /**
+     * Makes this tick a catch-up and queues the rest, the render slot kept for the last one.
+     * @param slots vsyncs the wake covers
+     * @param tick
+     */
     void QueuePendingTicks(uint32_t slots, TickStart& tick);
 
-    /** Stamps the tick start and its delta: slots vsync periods, or measured when not vsync paced. */
+    /**
+     * Stamps the tick start and its delta: slots vsync periods, or measured when not vsync paced.
+     * @param tick
+     * @param vsyncGrid
+     * @param slots
+     */
     TickStart FinishTick(TickStart tick, const Render::VsyncGrid& vsyncGrid, uint32_t slots);
 
-    /** Waits until the GPU has finished all but framesInFlight - 1 handed off frames, so a stall can never back frames up into the frame buffers and swapchain. */
+    /**
+     * Waits until the GPU has finished all but framesInFlight - 1 handed off frames, so a stall cannot back frames up into the frame buffers and swapchain.
+     * @param framesInFlight
+     */
     void CapFramesInFlight(uint64_t framesInFlight) const;
 
     const EngineContext* context{};

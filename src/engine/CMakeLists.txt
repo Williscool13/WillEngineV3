@@ -14,6 +14,8 @@ add_library(engine STATIC
         frame_cadence.h
         frame_pacing.cpp
         frame_pacing.h
+        window_host.cpp
+        window_host.h
         engine_lifecycle.cpp
         engine_lifecycle.h
         asset_loader.h

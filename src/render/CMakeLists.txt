@@ -13,13 +13,15 @@ add_library(render STATIC
         vulkan/vk_context.h
         vulkan/vk_swapchain.cpp
         vulkan/vk_swapchain.h
-        vulkan/vk_frame_shown_waiter.cpp
-        vulkan/vk_frame_shown_waiter.h
+        vulkan/vk_frame_present_waiter.cpp
+        vulkan/vk_frame_present_waiter.h
         vulkan/vk_frame_done_waiter.cpp
         vulkan/vk_frame_done_waiter.h
         frame_stamp_ring.h
         vsync_grid.cpp
         vsync_grid.h
+        vblank_thread.cpp
+        vblank_thread.h
         vulkan/vk_synchronization.cpp
         vulkan/vk_synchronization.h
         vulkan/vk_utils.h

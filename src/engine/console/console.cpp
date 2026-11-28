@@ -493,13 +493,65 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, config.bLimitFps ? Core::InlineString<64>::Format("  fpsmax %d", config.frameLimitTarget).c_str() : "  fpsmax uncapped");
     });
 
-    Register(state, Origin::Engine, "w.pacing_lead_ms", "`w.pacing_lead_ms <ms>` fixes how long before its target vsync a vsync-paced tick starts (1-50); 0 adapts it to the measured chain", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+    Register(state, Origin::Engine, "w.pacing.lead_ms", "`w.pacing.lead_ms <ms>` fixes how long before its target vsync a vsync-paced tick starts (1-50); 0 adapts it to the measured chain", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
         if (args.Size() > 1) {
             const float value = std::strtof(args[1], nullptr);
             state->debug.pacingLeadOverrideMs = value > 0.0f ? std::clamp(value, 1.0f, 50.0f) : 0.0f;
         }
         const double leadMs = static_cast<double>(ctx->framePacingOverride->Planner().LeadInUseUs(state->debug.pacingLeadOverrideMs)) / 1000.0;
-        Print(state, Core::InlineString<96>::Format("  pacing_lead_ms %s, in use %.2f", state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", leadMs).c_str());
+        Print(state, Core::InlineString<96>::Format("  pacing.lead_ms %s, in use %.2f", state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", leadMs).c_str());
+    });
+
+    Register(state, Origin::Engine, "w.pacing.stats", "`w.pacing.stats` prints the vsync grid, lead, tick to GPU done / shown and stage percentiles over the last second", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*>) {
+        const Engine::PacingSummary s = ctx->framePacingOverride->Summarize(state->debug.pacingLeadOverrideMs);
+        const char* source = s.grid.source == Render::VsyncGridSource::Vblank ? "vblank" : "present complete";
+        Print(state, Core::InlineString<160>::Format("  grid %.3f ms (%s, %s), lead %.2f ms %s, %u frames", s.grid.periodUs / 1000.0, source, s.grid.bValid ? "locked" : "not locked", s.leadMs,
+                                                     state->debug.pacingLeadOverrideMs > 0.0f ? "fixed" : "adaptive", s.frames).c_str());
+        Print(state, Core::InlineString<160>::Format("  tick -> GPU done  p50 %.2f  p95 %.2f  p99 %.2f ms", s.tickToGpuDoneP50P95P99[0], s.tickToGpuDoneP50P95P99[1], s.tickToGpuDoneP50P95P99[2]).c_str());
+        Print(state, Core::InlineString<160>::Format("  tick -> shown     p50 %.2f  p95 %.2f  p99 %.2f ms; %u shown, %u late, %u dropped", s.tickToShownP50P95P99[0], s.tickToShownP50P95P99[1], s.tickToShownP50P95P99[2], s.shown, s.late, s.dropped).c_str());
+        Core::InlineString<320> stages("  stages p50/p95:");
+        for (uint32_t i = 0; i < Engine::FRAME_STAGE_COUNT; ++i) {
+            stages = Core::InlineString<320>::Format("%s%s %s %.1f/%.1f", stages.c_str(), i == 0 ? "" : ",", Engine::FRAME_STAGE_NAMES[i], s.stageP50[i], s.stageP95[i]);
+        }
+        Print(state, stages.c_str());
+    });
+
+    Register(state, Origin::Engine, "w.pacing.stall", "`w.pacing.stall <ms>` stalls the engine thread once after the next tick starts (1-500), to back frames up", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() < 2) {
+            Print(state, "  usage: w.pacing.stall <ms>");
+            return;
+        }
+        state->debug.pacingStallMs = std::clamp(std::strtof(args[1], nullptr), 1.0f, 500.0f);
+        Print(state, Core::InlineString<64>::Format("  stall of %.0f ms queued", state->debug.pacingStallMs).c_str());
+    });
+
+    Register(state, Origin::Engine, "w.window.mode", "`w.window.mode windowed|borderless` sets the window mode, as Alt+Enter toggles it", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() < 2) {
+            Print(state, "  usage: w.window.mode windowed|borderless");
+            return;
+        }
+        if (std::strcmp(args[1], "windowed") == 0) { state->requests.windowMode = Engine::WindowModeRequest::Windowed; }
+        else if (std::strcmp(args[1], "borderless") == 0) { state->requests.windowMode = Engine::WindowModeRequest::Borderless; }
+        else {
+            Print(state, "  usage: w.window.mode windowed|borderless");
+            return;
+        }
+        Print(state, Core::InlineString<64>::Format("  window mode %s requested", args[1]).c_str());
+    });
+
+    Register(state, Origin::Engine, "w.window.display", "`w.window.display <n>` moves the window to display n, keeping its mode; with no argument logs every display to engine.log", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() < 2) {
+            state->requests.bLogDisplays = true;
+            Print(state, "  displays logged to engine.log");
+            return;
+        }
+        const long display = std::strtol(args[1], nullptr, 10);
+        if (display < 0) {
+            Print(state, "  usage: w.window.display <n>");
+            return;
+        }
+        state->requests.windowDisplay = static_cast<int32_t>(display);
+        Print(state, Core::InlineString<64>::Format("  move to display %ld requested", display).c_str());
     });
 
     Register(state, Origin::Engine, "w.physics_timescale", "`w.physics_timescale <x>` runs physics x times faster (0.1-64, at most 64 steps a frame) to settle a scene; prints the awake body count",

@@ -43,7 +43,7 @@ void FunctionKeyUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, E
         state->requests.bWantsScreenshot |= true;
     }
     if (state->input.GetActionState(Actions::ACTION_TOGGLE_BORDERLESS).pressed && state->input.GetActionState(Actions::ACTION_MODIFIER_ALT).down) {
-        state->requests.bToggleBorderless = true;
+        state->requests.windowMode = WindowModeRequest::Toggle;
     }
     if (state->cameraRecorder.bActive && state->input.GetActionState(Actions::ACTION_ESCAPE).pressed) {
         state->cameraRecorder.Stop(ctx, state, registry);

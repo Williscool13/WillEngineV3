@@ -232,6 +232,8 @@ struct DebugState
     PickPixelState pick{};
     /** Fixed lead for vsync-paced ticks (how long before their target vsync they start); 0 adapts it to the measured chain. */
     float pacingLeadOverrideMs{0.0f};
+    /** One shot: the engine thread sleeps this long after the next tick starts, to back frames up. */
+    float pacingStallMs{0.0f};
     EmissiveDebugState emissive{};
     CSMDebugState csm{};
     LocalShadowDebugState localShadow{};
@@ -271,6 +273,14 @@ struct DDGIConvergeBoost
     uint32_t stashedRadianceCacheAccumCap{0};
 };
 
+enum class WindowModeRequest : uint8_t
+{
+    None,
+    Toggle,
+    Windowed,
+    Borderless,
+};
+
 struct FrameRequests
 {
     static constexpr const char* COMPONENT_NAME = "FrameRequests";
@@ -284,7 +294,11 @@ struct FrameRequests
     Core::InlineString<512> screenshotBurstBase{};
     bool bViewportClickPending{false};
     bool bRequestedQuit{false};
-    bool bToggleBorderless{false};
+
+    WindowModeRequest windowMode{WindowModeRequest::None};
+    int32_t windowDisplay{-1};
+    bool bLogDisplays{false};
+
     bool bLogRDG{false};
     /** One shot: the next dirty pass teleports kinematic bodies instead of sweeping them. */
     bool bTeleportPhysics{false};

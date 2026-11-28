@@ -16,6 +16,7 @@
 #include "engine/editor/game_build.h"
 #include "engine/launch/launch_args.h"
 #include "engine/frame_pacing.h"
+#include "engine/window_host.h"
 #include "engine/systems/system_graph.h"
 #include "render/interface/render_interface.h"
 #include "core/containers/array.h"
@@ -132,55 +133,30 @@ public:
 
     void Cleanup();
 
-private:
+private: // Engine thread
     /** The old Run body: the whole engine frame, on its own thread so the OS can block the main thread (window drags) without stalling it. */
     void EngineThreadMain();
-    /** Wakes the main thread to apply windowRequests; any thread may call it. */
-    void RequestWindowUpdate();
-    /** Main thread only. SDL_MainThreadCallback with the WillEngine as userdata. */
-    static void ApplyWindowRequests(void* userdata);
-    void ApplyWindowSize(uint32_t width, uint32_t height);
 
     /** Frame limit, lead override and physics deadline for this tick's FramePacing::BeginTick. */
     TickInputs CurrentTickInputs() const;
+
+    void ApplyWindowSize(uint32_t width, uint32_t height);
+
+private: // Editor
     void EditorImgui();
 #if WILL_EDITOR && !GAME_STATIC
     void HotReloadGame();
 #endif
 #if WILL_EDITOR
     void GenerateAssets(Core::Span<const char* const> paths, bool bRegenerateTextures);
+
     void ResolveAssetGenerateRecord(const Core::Path& output, bool bSuccess);
 #endif
 
-private: // Windowing
-    struct WindowRequests
-    {
-        std::atomic<bool> bRelativeMouse{false};
-        std::atomic<bool> bTextInput{false};
-        std::atomic<bool> bImeTextInput{false};
-        std::atomic<bool> bImeVisible{false};
-        std::atomic<int32_t> imeX{0};
-        std::atomic<int32_t> imeY{0};
-        std::atomic<int32_t> imeLineHeight{0};
-        /** ImGuiMouseCursor, -1 hides the OS cursor. */
-        std::atomic<int32_t> cursor{0};
-        std::atomic<bool> bBorderless{false};
-    };
+private: // Window
+    WindowHost windowHost{};
 
-    struct WindowEvent
-    {
-        SDL_Event event;
-        char text[64];
-    };
-
-    SDL_Window* window{};
-    Core::ConcurrentQueue<WindowEvent>* windowEvents{};
-    uint32_t engineThreadExitEvent{};
-    WindowRequests windowRequests{};
-    Core::Array<SDL_Cursor*, ImGuiMouseCursor_COUNT> systemCursors{};
-    int32_t appliedCursor{-2};
-    bool bAppliedBorderless{false};
-    Core::Vector<char> imguiClipboardText{};
+    // Engine thread: swapchain and viewport sent to render
     bool bRequireSwapchainRecreate{false};
     bool bViewportChanged{false};
     std::chrono::steady_clock::time_point viewportChangedTime{};
@@ -190,23 +166,29 @@ private: // Windowing
 
 private: // Main Systems
     Core::MemoryManager memoryManager;
-
 #if LOGGING_ENABLED
     Utils::CategoryLogger* engineLogger{};
 #endif
     enki::TaskScheduler* scheduler{};
+
+    // Rendering
     Render::RenderThread* renderThread{};
     Render::GPUDispatcher* gpuDispatcher{};
     Render::FrameSync* engineRenderSynchronization{};
+
     Audio::AudioManager* audioManager{};
 #if WILL_EDITOR
     MCP::MCPServer* mcpServer{};
 #endif
 
+    // Assets
     Assets::AsyncAssetLoadManager* asyncAssetLoadManager{};
     AssetManager* assetManager{};
     MaterialManager* materialManager{};
+
     Physics::PhysicsWorld* physicsWorld{};
+
+    // Editor asset generation, and quitting while it runs
 #if WILL_EDITOR
     Editor::AssetGenerator* assetGenerator{};
     Editor::AssetSourceCatalog* sourceCatalog{};
@@ -229,18 +211,22 @@ private: // Game DLL
     GameBuild gameBuild{};
 #endif
 #endif
+
+private: // Hot reload watchers
     Platform::DirectoryWatcher shaderWatcher{};
 #if WILL_EDITOR
     Platform::DirectoryWatcher sceneWatcher{};
     Platform::DirectoryWatcher materialWatcher{};
     Platform::DirectoryWatcher textMaterialWatcher{};
 #endif
+
+private: // Engine and game state
     Engine::GameAPI gameFunctions{};
     SystemGraph systemGraph{};
     EngineContext* engineContext{};
     EngineState* engineState{};
 
-private:
+private: // Crash handling
     Platform::CrashHandler* crashHandler;
 
 private: // Debugging
@@ -251,7 +237,7 @@ private: // Debugging
 #endif
     bool bLogRDG = false;
 
-    // Cached tag stats, auto-refreshed every second when the Memory panel is open.
+    // Memory panel: tag stats refreshed every second while it is open
     static constexpr size_t kTagCount = static_cast<size_t>(Core::AllocTag::Count);
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedPersistentTags{};
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedGeneralTags{};
@@ -260,9 +246,6 @@ private: // Debugging
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedPhysicsTags{};
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedRenderTags{};
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedVulkanTags{};
-    std::chrono::high_resolution_clock::time_point lastFrameAcquireTime;
-    float lastFrameTimeMs = 0.0f;
-
 };
 }
 

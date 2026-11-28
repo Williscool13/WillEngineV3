@@ -18,7 +18,7 @@ namespace Render
 {
 struct VulkanContext;
 
-/** Counterpart to FrameShownWaiter: a thread waits on a timeline semaphore the present submit signals and reads that frame's GPU timestamps, converted to steady_clock us. */
+/** Counterpart to FramePresentWaiter: a thread waits on a timeline semaphore the present submit signals and reads that frame's GPU timestamps, converted to steady_clock us. */
 class FrameDoneWaiter
 {
 public:

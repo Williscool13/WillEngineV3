@@ -16,7 +16,8 @@
 #include "render/renderer_statistics.h"
 #include "render/render-graph/render_graph_resources.h"
 #include "render/vulkan/vk_pipeline_stats.h"
-#include "render/vulkan/vk_frame_shown_waiter.h"
+#include "render/vblank_thread.h"
+#include "render/vulkan/vk_frame_present_waiter.h"
 #include "render/vulkan/vk_frame_done_waiter.h"
 #include "render/vulkan/vk_resources.h"
 #include "render/vulkan/vk_synchronization.h"
@@ -136,10 +137,10 @@ public:
             .gpuBegin = &frameDoneWaiter.Begun(),
             .gpuRendered = &frameDoneWaiter.Rendered(),
             .gpuDone = &frameDoneWaiter.Done(),
-            .shown = &frameShownWaiter.Shown(),
+            .presentDone = &framePresentWaiter.PresentDone(),
         };
     }
-    const VsyncGridPublisher* GetVsyncGrid() const { return &frameShownWaiter.Grid(); }
+    const VsyncGridPublisher* GetVsyncGrid() const { return &vsyncGridFeed.Grid(); }
 
     /**
      * Any thread.
@@ -148,7 +149,7 @@ public:
      * @return true once the GPU has finished renderFrame, false on timeout
      */
     bool WaitGpuDone(uint64_t renderFrame, uint64_t timeoutNs) const { return frameDoneWaiter.WaitDone(renderFrame, timeoutNs); }
-    void SetRefreshHint(double periodUs) { frameShownWaiter.SetRefreshHint(periodUs); }
+    void SetRefreshHint(double periodUs) { vsyncGridFeed.SetRefreshHint(periodUs); }
     void RequestVRAMReport() { bVRAMReportShouldWrite.store(true, std::memory_order_relaxed); }
 
     /** @returns the latest VRAM snapshot if one is ready, otherwise an empty report. */
@@ -177,6 +178,11 @@ public:
 
 private:
     bool bRenderingDisabled{false};
+
+    /** Feeds the vsync grid from the window's monitor vblank, or from present complete times when that is unavailable. */
+    void StartVsyncSources();
+
+    void StopVsyncSources();
 
     void UploadFrameUniforms(const Render::ViewFamily& viewFamily, Core::Extent2D renderExtent, float renderDeltaTime, SceneResources& scene) const;
 
@@ -250,7 +256,9 @@ private:
     // Owning
     VulkanContext* context{};
     Swapchain* swapchain{};
-    FrameShownWaiter frameShownWaiter;
+    VsyncGridFeed vsyncGridFeed;
+    VblankThread vblankThread;
+    FramePresentWaiter framePresentWaiter;
     FrameDoneWaiter frameDoneWaiter;
     FrameStampRing renderPickupStamps{};
     FrameStampRing renderFenceDoneStamps{};

@@ -10,6 +10,8 @@
 
 #include <tracy/Tracy.hpp>
 
+#include "core/containers/inline_vector.h"
+#include "engine/frame_stage_breakdown.h"
 #include "engine/include/engine_context.h"
 #include "physics/physics_config.h"
 #include "platform/thread_utils.h"
@@ -19,6 +21,9 @@
 
 namespace Engine
 {
+static constexpr double SLACK_MARGIN_US = 1000.0;
+static constexpr double WINDOWED_SLACK_MARGIN_US = 2000.0;
+
 static int64_t SteadyNowUs()
 {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -43,7 +48,7 @@ TickStart FramePacing::BeginTick(const TickInputs& inputs)
 
     // 2. Wait for the next tick
     uint32_t slots = 1;
-    if (bVsyncTicks) { slots = WaitForVsyncTick(vsyncGrid, inputs.fixedLeadMs, tick); }
+    if (bVsyncTicks) { slots = WaitForVsyncTick(vsyncGrid, inputs, tick); }
     else { WaitForUnpacedTick(inputs, tick); }
 
     // 3. A wake that covers several vsyncs is split into catch-up ticks, handed out by the next calls
@@ -73,6 +78,68 @@ void FramePacing::OnHandoff(const TickStart& tick, float contentDtMs, uint64_t f
     monitor.Update(cadence, context->frameStageStamps, context->vsyncGrid->Read(), tick.bVsyncTicks, handoffUs);
 }
 
+template<typename Values>
+static float Percentile(Values& values, double p)
+{
+    if (values.IsEmpty()) { return -1.0f; }
+    const size_t rank = std::min(values.Size() - 1, static_cast<size_t>(p * static_cast<double>(values.Size() - 1) + 0.5));
+    std::nth_element(values.begin(), values.begin() + rank, values.end());
+    return values[rank];
+}
+
+PacingSummary FramePacing::Summarize(float fixedLeadMs) const
+{
+    using Values = Core::InlineVector<float, FrameCadence::CAPACITY>;
+    constexpr int64_t WINDOW_US = 1'000'000;
+
+    PacingSummary summary{};
+    summary.grid = context->vsyncGrid->Read();
+    summary.leadMs = static_cast<double>(planner.LeadInUseUs(fixedLeadMs)) / 1000.0;
+    const size_t count = cadence.samples.GetSize();
+    if (count == 0) { return summary; }
+
+    FrameStageSnapshot snapshot{};
+    snapshot.Capture(context->frameStageStamps, summary.grid);
+    const int64_t newestUs = cadence.samples.GetAt(count - 1).handoffUs;
+    Values tickToGpuDone{};
+    Values tickToShown{};
+    Core::Array<Values, FRAME_STAGE_COUNT> stages{};
+    const Render::FrameStamp* previousShown = nullptr;
+    uint64_t previousShownFrame = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const FrameCadenceSample& sample = cadence.samples.GetAt(i);
+        if (newestUs - sample.handoffUs > WINDOW_US) { continue; }
+        ++summary.frames;
+        const Render::FrameStamp* done = snapshot.GpuDone(sample.renderFrame);
+        const Render::FrameStamp* shown = snapshot.Shown(sample.renderFrame);
+        if (done) { tickToGpuDone.PushBack(static_cast<float>(done->us - sample.tickStartUs) / 1000.0f); }
+        if (shown) {
+            tickToShown.PushBack(static_cast<float>(shown->us - sample.tickStartUs) / 1000.0f);
+            ++summary.shown;
+            if (previousShown && summary.grid.periodUs > 0.0) {
+                const int64_t refreshes = std::llround(static_cast<double>(shown->us - previousShown->us) / summary.grid.periodUs);
+                if (refreshes > static_cast<int64_t>(sample.renderFrame - previousShownFrame)) { ++summary.late; }
+            }
+            previousShown = shown;
+            previousShownFrame = sample.renderFrame;
+        }
+        else if (done && done->us >= summary.grid.generationStartUs && summary.grid.source == Render::VsyncGridSource::Vblank) {
+            ++summary.dropped;
+        }
+        const FrameStageTimes times = snapshot.Times(sample.renderFrame, sample.tickStartUs, sample.handoffUs);
+        for (uint32_t stage = 0; stage < FRAME_STAGE_COUNT; ++stage) {
+            if (times.ms[stage] >= 0.0f) { stages[stage].PushBack(times.ms[stage]); }
+        }
+    }
+    summary.tickToGpuDoneP50P95P99 = {Percentile(tickToGpuDone, 0.5), Percentile(tickToGpuDone, 0.95), Percentile(tickToGpuDone, 0.99)};
+    summary.tickToShownP50P95P99 = {Percentile(tickToShown, 0.5), Percentile(tickToShown, 0.95), Percentile(tickToShown, 0.99)};
+    for (uint32_t stage = 0; stage < FRAME_STAGE_COUNT; ++stage) {
+        summary.stageP50[stage] = Percentile(stages[stage], 0.5);
+        summary.stageP95[stage] = Percentile(stages[stage], 0.95);
+    }
+    return summary;
+}
+
 float FramePacing::TakeGameWaitMs()
 {
     const float waitMs = gameWaitMs;
@@ -95,28 +162,28 @@ bool FramePacing::TakePendingTick(TickStart& tick)
     return false;
 }
 
-uint32_t FramePacing::WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, float fixedLeadMs, TickStart& tick)
+uint32_t FramePacing::WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, const TickInputs& inputs, TickStart& tick)
 {
     ZoneScopedN("FramePacing");
     const auto waitStart = std::chrono::steady_clock::now();
     const int64_t nowUs = std::chrono::duration_cast<std::chrono::microseconds>(waitStart.time_since_epoch()).count();
     {
         FrameMiss miss{};
-        const uint32_t misses = planner.Update(vsyncGrid, context->frameStageStamps, miss);
+        const uint32_t misses = planner.Update(vsyncGrid, context->frameStageStamps, inputs.bWindowed ? WINDOWED_SLACK_MARGIN_US : SLACK_MARGIN_US, miss);
         if (misses > 0) {
             missesSinceLog += misses;
             if (miss.lateUs >= worstMiss.lateUs) { worstMiss = miss; }
         }
     }
     if (missesSinceLog > 0 && nowUs - missLogUs >= 1'000'000) {
-        LOG_INFO(Engine, "Frame pacing: {} frame(s) missed their vsync, worst frame {} by {:.2f} ms; skipped vsyncs to drain the queue, lead now {:.2f} ms", missesSinceLog,
+        LOG_TRACE(Engine, "Frame pacing: {} frame(s) missed their vsync, worst frame {} by {:.2f} ms; skipped vsyncs to drain the queue, lead now {:.2f} ms", missesSinceLog,
                  worstMiss.renderFrame, static_cast<double>(worstMiss.lateUs) / 1000.0, static_cast<double>(planner.LeadUs()) / 1000.0);
         missesSinceLog = 0;
         worstMiss = {};
         missLogUs = nowUs;
     }
 
-    const int64_t leadUs = planner.LeadInUseUs(fixedLeadMs);
+    const int64_t leadUs = planner.LeadInUseUs(inputs.fixedLeadMs);
 
     // What the lead needs plus one
     CapFramesInFlight(static_cast<uint64_t>(std::ceil(static_cast<double>(leadUs) / vsyncGrid.periodUs)) + 1);

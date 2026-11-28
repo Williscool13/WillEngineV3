@@ -2,7 +2,7 @@
 // Created by William on 2026-11-25.
 //
 
-#include "vk_frame_shown_waiter.h"
+#include "vk_frame_present_waiter.h"
 
 #include <cassert>
 #include <chrono>
@@ -15,20 +15,19 @@
 
 namespace Render
 {
-void FrameShownWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _swapchain)
+void FramePresentWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _swapchain, VsyncGridFeed* _gridFeed)
 {
     assert(!thread.joinable());
     context = _context;
     swapchain = _swapchain;
+    gridFeed = _gridFeed;
     pendingHead.store(0, std::memory_order_relaxed);
     pendingTail.store(0, std::memory_order_relaxed);
     bStop.store(false, std::memory_order_relaxed);
-    fitter.Reset("new swapchain");
-    grid.Publish(VsyncGrid{});
     thread = std::jthread([this] { ThreadMain(); });
 }
 
-void FrameShownWaiter::Stop()
+void FramePresentWaiter::Stop()
 {
     if (!thread.joinable()) { return; }
     bStop.store(true, std::memory_order_release);
@@ -37,7 +36,7 @@ void FrameShownWaiter::Stop()
     thread.join();
 }
 
-void FrameShownWaiter::OnPresented(uint64_t presentId)
+void FramePresentWaiter::OnPresented(uint64_t presentId)
 {
     const uint64_t head = pendingHead.load(std::memory_order_relaxed);
     if (head - pendingTail.load(std::memory_order_acquire) >= PENDING_CAPACITY) { return; }
@@ -47,11 +46,11 @@ void FrameShownWaiter::OnPresented(uint64_t presentId)
     wake.notify_one();
 }
 
-void FrameShownWaiter::ThreadMain()
+void FramePresentWaiter::ThreadMain()
 {
-    tracy::SetThreadName("FrameShownWaiter");
+    tracy::SetThreadName("FramePresentWaiter");
     constexpr uint64_t WAIT_TIMEOUT_NS = 10'000'000;
-    int64_t lastShownUs = 0;
+    int64_t lastDoneUs = 0;
 
     while (true) {
         // Before the stop check so a concurrent Stop is not slept through
@@ -75,7 +74,7 @@ void FrameShownWaiter::ThreadMain()
                 result = vkWaitForPresentKHR(context->device, swapchain, presentId, WAIT_TIMEOUT_NS);
             }
         }
-        const int64_t shownUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const int64_t doneUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         pendingTail.store(tail + 1, std::memory_order_release);
 
         if (result == VK_TIMEOUT) { break; }
@@ -84,13 +83,13 @@ void FrameShownWaiter::ThreadMain()
             break;
         }
 
-        shown.Push(presentId - 1, shownUs);
-        grid.Publish(fitter.Add(shownUs, refreshHintUs.load(std::memory_order_relaxed)));
+        presentDone.Push(presentId - 1, doneUs);
+        if (gridFeed) { gridFeed->Add(doneUs); }
 
-        if (lastShownUs != 0) {
-            TracyPlot("Present/Shown interval ms", static_cast<double>(shownUs - lastShownUs) / 1000.0);
+        if (lastDoneUs != 0) {
+            TracyPlot("Present/Complete interval ms", static_cast<double>(doneUs - lastDoneUs) / 1000.0);
         }
-        lastShownUs = shownUs;
+        lastDoneUs = doneUs;
     }
 }
 } // Render

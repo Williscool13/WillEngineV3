@@ -750,7 +750,8 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     Core::Array<int64_t, 4> tickHistogram{};
 
     Engine::FrameStageSnapshot snapshot{};
-    snapshot.Capture(ctx->frameStageStamps);
+    const Render::VsyncGrid grid = ctx->vsyncGrid->Read();
+    snapshot.Capture(ctx->frameStageStamps, grid);
 
     const size_t first = sampleCount - frames;
     if (bSamples) { call.BeginArray("samples"); }
@@ -812,12 +813,12 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     call.SetString("sampleColumns", "handoffIntervalMs, contentDtMs, ticks, gameWaitMs, cameraMoveMm, cameraTurnDeg, shownIntervalMs, tickToShownMs, tickToGpuDoneMs, then the stage ms in stages order (-1 = not reached yet or not recorded)");
     call.SetInt("frames", frames - 1);
     call.SetInt("shownMatched", static_cast<int64_t>(tickToShown.Size()));
-    const Render::VsyncGrid grid = ctx->vsyncGrid->Read();
     const int32_t frameLimit = state->playtest.frameLimit > 0 ? state->playtest.frameLimit : (state->projectConfig.bLimitFps ? state->projectConfig.frameLimitTarget : 0);
     call.BeginObject("vsyncGrid");
     call.SetBool("valid", grid.bValid);
     call.SetFloat("periodMs", grid.periodUs / 1000.0);
     call.SetInt("generation", grid.generation);
+    call.SetString("source", grid.source == Render::VsyncGridSource::Vblank ? "vblank" : "presentComplete");
     call.SetInt("frameLimit", frameLimit);
     call.SetBool("vsyncTicks", grid.bValid && frameLimit == 0);
     call.SetFloat("leadMs", static_cast<double>(ctx->framePacingOverride->Planner().LeadInUseUs(state->debug.pacingLeadOverrideMs)) / 1000.0);

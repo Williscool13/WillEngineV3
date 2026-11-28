@@ -12,14 +12,31 @@
 
 namespace Render
 {
+enum class VsyncGridSource : uint8_t
+{
+    /** Present wait completions; on some drivers late, or on another monitor's clock. */
+    PresentComplete,
+    /** The window's monitor vblan, which we can use to compute a frame's display time. Platform specific. */
+    Vblank,
+};
+
 /** Vsync k happens at anchorUs + (k - anchorIndex) * periodUs (steady_clock us); indices restart when generation changes. */
 struct VsyncGrid
 {
+    // Where the vsyncs are
     int64_t anchorIndex{0};
     int64_t anchorUs{0};
     double periodUs{0.0};
+
+    // Vsync generation incremented every time we Reset.
     uint32_t generation{0};
+    int64_t generationStartUs{0};
+
     bool bValid{false};
+    VsyncGridSource source{VsyncGridSource::PresentComplete};
+
+    /** FIFO latest ready shows the newest finished image at each vblank and drops older ones. */
+    bool bDropsStaleFrames{false};
 
     [[nodiscard]] double SlotAt(int64_t us) const { return static_cast<double>(anchorIndex) + static_cast<double>(us - anchorUs) / periodUs; }
 
@@ -36,11 +53,18 @@ public:
 
 private:
     std::atomic<uint32_t> sequence{0};
+
     std::atomic<int64_t> anchorIndex{0};
     std::atomic<int64_t> anchorUs{0};
     std::atomic<double> periodUs{0.0};
+
     std::atomic<uint32_t> generation{0};
+    std::atomic<int64_t> sinceUs{0};
+
     std::atomic<bool> bValid{false};
+    std::atomic<VsyncGridSource> source{VsyncGridSource::PresentComplete};
+
+    std::atomic<bool> bDropsStaleFrames{false};
 };
 
 /**
@@ -73,7 +97,9 @@ private:
     /** Collects gaps between shown times to pick the starting period. */
     struct GridBootstrap
     {
-        /** @returns true when BOOTSTRAP_GAPS gaps are collected; collection then starts over */
+        /**
+         * @returns true when BOOTSTRAP_GAPS gaps are collected; collection then starts over
+         */
         bool Add(int64_t shownUs);
 
         /**
@@ -91,13 +117,18 @@ private:
     /** Nudges phase and period toward each shown time near the grid. */
     struct GridTracker
     {
-        /** Anchors the grid on shownUs. */
+        /**
+         * Anchors the grid on shownUs.
+         * @param seedUs starting period
+         * @param shownUs
+         */
         void Begin(double seedUs, int64_t shownUs);
 
         FitResult Fit(int64_t shownUs);
 
         [[nodiscard]] bool IsLocked() const;
 
+        int64_t beginUs{0};
         int64_t anchorIndex{0};
         double anchorUs{0.0};
         double periodUs{0.0};
@@ -105,6 +136,8 @@ private:
         double errorUs{0.0};
         uint32_t lockedStamps{0};
         uint32_t rejectRun{0};
+        /** Once locked, only a reset unlocks: noisy stamps around a right period are no reason to stop pacing. */
+        bool bLocked{false};
     };
 
     [[nodiscard]] VsyncGrid Current() const;
@@ -116,6 +149,60 @@ private:
     bool bSeededFromHint{false};
     bool bLockLogged{false};
     uint32_t generation{0};
+};
+
+/** The fitter and the grid it publishes. One source thread at a time adds vblank times. */
+class VsyncGridFeed
+{
+public:
+    /**
+     * Only while no source thread runs.
+     * @param reason logged with the reset
+     */
+    void Reset(const char* reason)
+    {
+        fitter.Reset(reason);
+        grid.Publish(VsyncGrid{});
+    }
+
+    /**
+     * Only while no source thread runs.
+     * @param _source what the next source thread feeds
+     */
+    void SetSource(VsyncGridSource _source) { source = _source; }
+
+    /**
+     * Only while no source thread runs.
+     * @param bDrops the swapchain's present mode drops stale frames
+     */
+    void SetDropsStaleFrames(bool bDrops) { bDropsStaleFrames = bDrops; }
+
+    /**
+     * @param vblankUs steady_clock us of a vblank, in order
+     */
+    void Add(int64_t vblankUs)
+    {
+        VsyncGrid fit = fitter.Add(vblankUs, refreshHintUs.load(std::memory_order_relaxed));
+        fit.source = source;
+        fit.bDropsStaleFrames = bDropsStaleFrames;
+        grid.Publish(fit);
+    }
+
+    /**
+     * Any thread, from the window's display mode.
+     * @param periodUs
+     */
+    void SetRefreshHint(double periodUs) { refreshHintUs.store(periodUs, std::memory_order_relaxed); }
+
+    /** Invalid until enough vblank times agree, and again after each Reset. */
+    [[nodiscard]] const VsyncGridPublisher& Grid() const { return grid; }
+
+private:
+    VsyncGridFitter fitter{};
+    VsyncGridPublisher grid{};
+    std::atomic<double> refreshHintUs{0.0};
+    VsyncGridSource source{VsyncGridSource::PresentComplete};
+    bool bDropsStaleFrames{false};
 };
 } // Render
 
