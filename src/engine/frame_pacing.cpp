@@ -24,10 +24,83 @@ namespace Engine
 static constexpr double SLACK_MARGIN_US = 1000.0;
 /** FPS cap when vblank source is down. */
 static constexpr int32_t SOURCE_DOWN_FRAME_LIMIT = 15;
+static constexpr uint32_t FRAMES_IN_FLIGHT_MIN_SAMPLES = 32;
+static constexpr double DEEPEN_SPACINGS = 2.0;
+static constexpr double SHALLOW_SPACINGS = 1.8;
 
 static int64_t SteadyNowUs()
 {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+template<size_t Capacity>
+static int64_t RingPercentile(const Core::RingBuffer<int64_t, Capacity>& values, uint32_t percent)
+{
+    const size_t count = values.GetSize();
+    Core::Array<int64_t, Capacity> sorted{};
+    for (size_t i = 0; i < count; ++i) { sorted[i] = values.GetAt(i); }
+    const size_t rank = (count - 1) * percent / 100;
+    std::nth_element(sorted.begin(), sorted.begin() + rank, sorted.begin() + count);
+    return sorted[rank];
+}
+
+template<typename Stamps>
+static const Render::FrameStamp* FindFrameStamp(const Stamps& stamps, uint32_t count, uint64_t id)
+{
+    for (uint32_t i = 0; i < count; ++i) {
+        if (stamps[i].id == id) { return &stamps[i]; }
+    }
+    return nullptr;
+}
+
+uint64_t FramesInFlightController::Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, double targetSpacingUs)
+{
+    constexpr uint32_t RECENT = 16;
+    Core::Array<Render::FrameStamp, RECENT> fenceDone{};
+    Core::Array<Render::FrameStamp, RECENT> submit{};
+    Core::Array<Render::FrameStamp, RECENT> gpuBegin{};
+    Core::Array<Render::FrameStamp, RECENT> gpuRendered{};
+    const uint32_t fenceDoneCount = stamps.renderFenceDone->CopyRecent(fenceDone);
+    const uint32_t submitCount = stamps.renderSubmit->CopyRecent(submit);
+    const uint32_t gpuBeginCount = stamps.gpuBegin->CopyRecent(gpuBegin);
+    const uint32_t renderedCount = stamps.gpuRendered->CopyRecent(gpuRendered);
+
+    for (uint32_t i = 0; i < renderedCount; ++i) {
+        const Render::FrameStamp& rendered = gpuRendered[i];
+        if (rendered.id < nextCheckFrame) { continue; }
+        nextCheckFrame = rendered.id + 1;
+
+        const Render::FrameStamp* frameFenceDone = FindFrameStamp(fenceDone, fenceDoneCount, rendered.id);
+        const Render::FrameStamp* frameSubmit = FindFrameStamp(submit, submitCount, rendered.id);
+        const Render::FrameStamp* frameGpuBegin = FindFrameStamp(gpuBegin, gpuBeginCount, rendered.id);
+        const FrameCadenceSample* handoff = nullptr;
+        for (size_t s = cadence.samples.GetSize(); s > 0 && cadence.samples.GetSize() - s < RECENT; --s) {
+            const FrameCadenceSample& sample = cadence.samples.GetAt(s - 1);
+            if (sample.renderFrame == rendered.id) {
+                handoff = &sample;
+                break;
+            }
+        }
+        if (!frameFenceDone || !frameSubmit || !frameGpuBegin || !handoff) { continue; }
+
+        const int64_t frameGpuUs = rendered.us - frameGpuBegin->us;
+        gpuUs.Push(frameGpuUs);
+        stageSumUs.Push(handoff->handoffUs - handoff->tickStartUs + frameSubmit->us - frameFenceDone->us + frameGpuUs);
+    }
+    if (stageSumUs.GetSize() < FRAMES_IN_FLIGHT_MIN_SAMPLES) { return framesInFlight; }
+
+    // Ticks cannot come faster than the GPU finishes them
+    const double spacingUs = std::max(targetSpacingUs, static_cast<double>(RingPercentile(gpuUs, 50)));
+    const auto sumUs = static_cast<double>(RingPercentile(stageSumUs, 95));
+    if (framesInFlight == 2 && sumUs > DEEPEN_SPACINGS * spacingUs) {
+        framesInFlight = 3;
+        LOG_DEBUG(Engine, "Frame pacing: 3 frames in flight (game + render CPU + GPU p95 {:.2f} ms, spacing {:.2f} ms)", sumUs / 1000.0, spacingUs / 1000.0);
+    }
+    else if (framesInFlight == 3 && sumUs < SHALLOW_SPACINGS * spacingUs) {
+        framesInFlight = 2;
+        LOG_DEBUG(Engine, "Frame pacing: 2 frames in flight (game + render CPU + GPU p95 {:.2f} ms, spacing {:.2f} ms)", sumUs / 1000.0, spacingUs / 1000.0);
+    }
+    return framesInFlight;
 }
 
 void FramePacing::Init(const EngineContext* context_, Render::RenderThread* renderThread_, Render::FrameSync* frameSync_)
@@ -201,8 +274,7 @@ uint32_t FramePacing::WaitForVsyncTick(const Render::VsyncGrid& vsyncGrid, const
 
     const int64_t leadUs = planner.LeadInUseUs(inputs.fixedLeadMs);
 
-    // What the lead needs plus one
-    CapFramesInFlight(static_cast<uint64_t>(std::ceil(static_cast<double>(leadUs) / (vsyncGrid.periodUs * planner.Interval()))) + 1);
+    CapFramesInFlight(vsyncGrid.periodUs * planner.Interval());
     const FramePlan plan = planner.Plan(vsyncGrid, SteadyNowUs(), leadUs);
     Platform::PreciseSleepUntil(std::chrono::steady_clock::time_point{std::chrono::microseconds(plan.wakeUs)});
     tick.bHaveRenderSlot = frameSync->gameFrames.AcquireFor(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(Physics::PHYSICS_TIMESTEP)));
@@ -214,8 +286,7 @@ void FramePacing::WaitForUnpacedTick(const TickInputs& inputs, TickStart& tick)
 {
     ZoneScopedN("FramePacing");
     const auto waitStart = std::chrono::steady_clock::now();
-    constexpr uint64_t UNPACED_FRAMES_IN_FLIGHT = 2;
-    CapFramesInFlight(UNPACED_FRAMES_IN_FLIGHT);
+    CapFramesInFlight(inputs.frameLimit > 0 ? 1e6 / static_cast<double>(inputs.frameLimit) : 0.0);
     if (inputs.frameLimit > 0) {
         const auto interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / static_cast<double>(inputs.frameLimit)));
         nextFrameTime += interval;
@@ -260,12 +331,13 @@ TickStart FramePacing::FinishTick(TickStart tick, const Render::VsyncGrid& vsync
     return tick;
 }
 
-void FramePacing::CapFramesInFlight(uint64_t framesInFlight) const
+void FramePacing::CapFramesInFlight(double targetSpacingUs)
 {
+    const uint64_t maxInFlight = framesInFlight.Update(cadence, context->frameStageStamps, targetSpacingUs);
     const uint64_t nextFrame = context->currentRenderFrame;
-    if (nextFrame < framesInFlight) { return; }
+    if (nextFrame < maxInFlight) { return; }
     ZoneScopedN("FramesInFlightCap");
     constexpr uint64_t CAP_TIMEOUT_NS = 100'000'000;
-    renderThread->WaitGpuDone(nextFrame - framesInFlight, CAP_TIMEOUT_NS);
+    renderThread->WaitGpuDone(nextFrame - maxInFlight, CAP_TIMEOUT_NS);
 }
 } // Engine

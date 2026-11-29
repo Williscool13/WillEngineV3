@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 
+#include "core/containers/ring_buffer.h"
 #include "engine/frame_cadence.h"
 #include "engine/frame_pacing_monitor.h"
 #include "engine/vsync_frame_planner.h"
@@ -59,6 +60,31 @@ struct TickInputs
     bool bVsync{true};
     /** Until the next fixed physics step, the physics timestep when physics is not stepping. */
     float untilPhysicsStepS{0.0f};
+};
+
+/**
+ * 2 frames in flight overlap the game with either render CPU or GPU, not both.
+ * 3 when a frame's game, render CPU, and GPU stages together outlast two tick spacings. As long as game + render CPU > render GPU
+ */
+class FramesInFlightController
+{
+public:
+    /**
+     * Feeds frames the GPU rendered since the last call.
+     * @param cadence handoffs, for each frame's game stage
+     * @param stamps
+     * @param targetSpacingUs time between ticks the pacing aims for, 0 when unlimited
+     * @returns frames in flight to allow
+     */
+    uint64_t Update(const FrameCadence& cadence, const Render::FrameStageStamps& stamps, double targetSpacingUs);
+
+private:
+    static constexpr uint32_t HISTORY = 128;
+
+    Core::RingBuffer<int64_t, HISTORY> stageSumUs{};
+    Core::RingBuffer<int64_t, HISTORY> gpuUs{};
+    uint64_t nextCheckFrame{0};
+    uint64_t framesInFlight{2};
 };
 
 /** Decides when each game tick starts and with what delta, and records each handoff for the pacing logs and get_frame_cadence. Engine thread only. */
@@ -150,9 +176,9 @@ private:
 
     /**
      * Waits until the GPU has finished all but framesInFlight - 1 handed off frames, so a stall cannot back frames up into the frame buffers and swapchain.
-     * @param framesInFlight
+     * @param targetSpacingUs time between ticks the pacing aims for, 0 when unlimited
      */
-    void CapFramesInFlight(uint64_t framesInFlight) const;
+    void CapFramesInFlight(double targetSpacingUs);
 
     const EngineContext* context{};
     Render::RenderThread* renderThread{};
@@ -161,6 +187,7 @@ private:
     FrameCadence cadence{};
     VsyncFramePlanner planner{};
     FramePacingMonitor monitor{};
+    FramesInFlightController framesInFlight{};
 
     std::chrono::steady_clock::time_point nextFrameTime{};
     float gameWaitMs{0.0f};
