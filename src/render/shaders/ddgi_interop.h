@@ -42,7 +42,7 @@ using float4x4 = glm::mat4;
 
 SHADER_PUBLIC SHADER_CONST uint DDGI_MAX_RAYS_PER_PROBE = 256u;
 /** Ray budget for probes classified inactive (no nearby geometry) */
-SHADER_PUBLIC SHADER_CONST uint DDGI_SENTINEL_RAYS = 16u;
+SHADER_PUBLIC SHADER_CONST uint DDGI_SENTINEL_RAYS = 32u;
 // Camera
 SHADER_PUBLIC SHADER_CONST uint DDGI_MAX_CAMERA_CASCADES = 6u;
 // World Volume

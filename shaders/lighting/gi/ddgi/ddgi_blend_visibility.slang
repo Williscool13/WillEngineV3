@@ -23,10 +23,7 @@ void ComputeDDGIBlendVisibility(uint3 groupId: SV_GroupID, uint3 gtid: SV_GroupT
     previousVolume.baseCell = pc.previousBaseCell;
     bool bSameCellPrev = all(DDGICellFromSlot(slot, previousVolume) == DDGICellFromSlot(slot, pc.volume));
     bool bInactive = pc.bActiveValid != 0 && bSameCellPrev && pc.probeActive[probeIndex] == 0;
-    if (bInactive && pc.bHistoryValid != 0) {
-        rdgStorageFloat2[pc.atlasOutIndex][uint2(tileOrigin + int2(gtid.xy))] = rdgStorageFloat2[pc.atlasInIndex][uint2(tileOrigin + int2(gtid.xy))];
-        return;
-    }
+    // Inactive probes still blend their sentinel rays: probes far from any surface are what fog samples
     uint rayBudget = bInactive ? min(DDGI_SENTINEL_RAYS, pc.raysPerProbe) : pc.raysPerProbe;
 
     // abs() folds the negative backface marker back into a distance; the clamp bounds what Chebyshev ever compares against.
