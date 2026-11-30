@@ -21,11 +21,11 @@ class VblankThread
 public:
     /**
      * Resets the feed only when the monitor differs from the one it fed last.
-     * @param nativeWindow HWND of the presenting window
+     * @param monitor HMONITOR
      * @param feed fed until Stop
-     * @returns false when the window's monitor cannot be waited on; the feed is then the caller's
+     * @returns false when the monitor cannot be waited on; the feed is then the caller's
      */
-    bool Start(void* nativeWindow, VsyncGridFeed* feed);
+    bool Start(void* monitor, VsyncGridFeed* feed);
 
     void Stop();
 
@@ -33,7 +33,7 @@ private:
     void ThreadMain();
 
     Platform::VblankWaiter waiter{};
-    void* window{};
+    void* monitor{};
     VsyncGridFeed* feed{};
     std::jthread thread;
     std::atomic<bool> bStop{false};

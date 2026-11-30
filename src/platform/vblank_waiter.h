@@ -24,10 +24,10 @@ public:
     ~VblankWaiter();
 
     /**
-     * @param nativeWindow HWND; the monitor holding most of it is used
+     * @param monitor HMONITOR
      * @returns false when that monitor's vblank cannot be waited on
      */
-    bool Open(void* nativeWindow);
+    bool Open(void* monitor);
 
     void Close();
 

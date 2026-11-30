@@ -1488,6 +1488,7 @@ static void TickQuietFrames(EngineContext* ctx, EngineState* state)
 
 void WillEngine::Run()
 {
+    windowHost.PublishWindowDisplay(renderThread);
     std::jthread engineThread([this] { EngineThreadMain(); });
     windowHost.RunEventLoop(renderThread);
 }

@@ -54,7 +54,13 @@ public:
     void Destroy();
 
     /**
-     * Main thread. Queues every SDL event for the engine thread until it posts its exit, and keeps the render thread's refresh hint on the window's display.
+     * Main thread, before the render thread starts.
+     * @param renderThread
+     */
+    void PublishWindowDisplay(Render::RenderThread* renderThread);
+
+    /**
+     * Main thread. Queues every SDL event for the engine thread until it posts its exit, and keeps the render thread on the window's display.
      * @param renderThread
      */
     void RunEventLoop(Render::RenderThread* renderThread);
@@ -160,6 +166,7 @@ private:
     Requests requests{};
 
     // Main thread: what the requests last applied
+    SDL_DisplayID publishedDisplay{0};
     Core::Array<SDL_Cursor*, ImGuiMouseCursor_COUNT> systemCursors{};
     int32_t appliedCursor{-2};
     bool bAppliedBorderless{false};

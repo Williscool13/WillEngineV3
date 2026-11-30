@@ -15,14 +15,12 @@ VblankWaiter::~VblankWaiter()
     Close();
 }
 
-bool VblankWaiter::Open(void* nativeWindow)
+bool VblankWaiter::Open(void* monitor)
 {
     Close();
-    if (!nativeWindow) { return false; }
-    const HMONITOR monitor = MonitorFromWindow(static_cast<HWND>(nativeWindow), MONITOR_DEFAULTTONEAREST);
     MONITORINFOEXW info{};
     info.cbSize = sizeof(info);
-    if (!monitor || !GetMonitorInfoW(monitor, &info)) { return false; }
+    if (!monitor || !GetMonitorInfoW(static_cast<HMONITOR>(monitor), &info)) { return false; }
 
     D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME openInfo{};
     static_assert(sizeof(openInfo.DeviceName) == sizeof(info.szDevice));

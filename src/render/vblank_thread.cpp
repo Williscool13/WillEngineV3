@@ -15,12 +15,12 @@
 
 namespace Render
 {
-bool VblankThread::Start(void* nativeWindow, VsyncGridFeed* _feed)
+bool VblankThread::Start(void* _monitor, VsyncGridFeed* _feed)
 {
     assert(!thread.joinable());
     feed = _feed;
-    window = nativeWindow;
-    if (!waiter.Open(nativeWindow)) {
+    monitor = _monitor;
+    if (!waiter.Open(monitor)) {
         if (!bFallbackLogged) {
             LOG_INFO(Renderer, "Vsync grid source: present complete, the window's monitor vblank cannot be waited on");
             bFallbackLogged = true;
@@ -66,7 +66,7 @@ void VblankThread::ThreadMain()
             }
             if (++failedWaits == FAST_RETRIES) { feed->MarkSourceDown("vblank waits keep failing"); }
             std::this_thread::sleep_for(failedWaits < FAST_RETRIES ? FAST_RETRY_DELAY : SLOW_RETRY_DELAY);
-            if (waiter.Open(window) && strcmp(fedMonitor.c_str(), waiter.MonitorName()) != 0) {
+            if (waiter.Open(monitor) && strcmp(fedMonitor.c_str(), waiter.MonitorName()) != 0) {
                 LOG_INFO(Renderer, "Vsync grid source: {} vblank", waiter.MonitorName());
                 feed->Reset("new vblank monitor");
                 fedMonitor = Core::InlineString<32>(waiter.MonitorName());

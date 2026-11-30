@@ -14,9 +14,9 @@
 
 namespace Engine
 {
-static double DisplayRefreshPeriodUs(SDL_Window* window)
+static double DisplayRefreshPeriodUs(SDL_DisplayID display)
 {
-    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(display);
     if (!mode) { return 0.0; }
     if (mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0) {
         return 1e6 * static_cast<double>(mode->refresh_rate_denominator) / static_cast<double>(mode->refresh_rate_numerator);
@@ -144,15 +144,30 @@ void WindowHost::Destroy()
     window = nullptr;
 }
 
+static void SetRenderDisplay(Render::RenderThread* renderThread, SDL_DisplayID display)
+{
+    void* monitor = SDL_GetPointerProperty(SDL_GetDisplayProperties(display), SDL_PROP_DISPLAY_WINDOWS_HMONITOR_POINTER, nullptr);
+    renderThread->SetWindowDisplay(monitor, DisplayRefreshPeriodUs(display));
+}
+
+void WindowHost::PublishWindowDisplay(Render::RenderThread* renderThread)
+{
+    publishedDisplay = SDL_GetDisplayForWindow(window);
+    SetRenderDisplay(renderThread, publishedDisplay);
+}
+
 void WindowHost::RunEventLoop(Render::RenderThread* renderThread)
 {
-    renderThread->SetRefreshHint(DisplayRefreshPeriodUs(window));
     WindowEvent windowEvent{};
     SDL_Event& e = windowEvent.event;
     while (SDL_WaitEvent(&e)) {
         if (e.type == engineThreadExitEvent) { break; }
-        if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) {
-            renderThread->SetRefreshHint(DisplayRefreshPeriodUs(window));
+        if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
+            publishedDisplay = static_cast<SDL_DisplayID>(e.window.data1);
+            SetRenderDisplay(renderThread, publishedDisplay);
+        }
+        else if (e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED || e.type == SDL_EVENT_DISPLAY_REMOVED || e.type == SDL_EVENT_DISPLAY_ADDED) {
+            SetRenderDisplay(renderThread, publishedDisplay);
         }
         windowEvent.text[0] = '\0';
         if (e.type == SDL_EVENT_TEXT_INPUT && e.text.text) { SDL_strlcpy(windowEvent.text, e.text.text, sizeof(windowEvent.text)); }

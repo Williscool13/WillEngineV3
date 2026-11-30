@@ -149,7 +149,16 @@ public:
      * @return true once the GPU has finished renderFrame, false on timeout
      */
     bool WaitGpuDone(uint64_t renderFrame, uint64_t timeoutNs) const { return frameDoneWaiter.WaitDone(renderFrame, timeoutNs); }
-    void SetRefreshHint(double periodUs) { vsyncGridFeed.SetRefreshHint(periodUs); }
+    /**
+     * Window thread.
+     * @param monitor HMONITOR
+     * @param refreshPeriodUs 0 if unknown
+     */
+    void SetWindowDisplay(void* monitor, double refreshPeriodUs)
+    {
+        vsyncGridFeed.SetRefreshHint(refreshPeriodUs);
+        windowMonitor.store(monitor, std::memory_order_relaxed);
+    }
     void RequestVRAMReport() { bVRAMReportShouldWrite.store(true, std::memory_order_relaxed); }
 
     /** @returns the latest VRAM snapshot if one is ready, otherwise an empty report. */
@@ -251,6 +260,8 @@ private:
     // Threading
     std::atomic<bool> bShouldExit{false};
     std::atomic<bool> bRenderRequestsShutdown{false};
+    std::atomic<void*> windowMonitor{nullptr};
+    void* vblankMonitor{nullptr};
     std::jthread thisThread;
 
     // Owning

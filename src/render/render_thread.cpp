@@ -231,6 +231,11 @@ void RenderThread::ThreadMain()
                     frameBuffer.swapchainRecreateCommand.bEngineCommandsRecreate = false;
                 }
 
+                if (!bRenderingDisabled && windowMonitor.load(std::memory_order_relaxed) != vblankMonitor) {
+                    StopVsyncSources();
+                    StartVsyncSources();
+                }
+
                 if (frameBuffer.viewportResizeCommand.bEngineCommandsResize) {
                     vkQueueWaitIdle(context->graphicsQueue);
                     gpuDispatcher->WaitAsyncComputeIdle();
@@ -285,8 +290,8 @@ void RenderThread::ThreadMain()
 void RenderThread::StartVsyncSources()
 {
     vsyncGridFeed.SetDropsStaleFrames(swapchain->presentMode == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR);
-    void* nativeWindow = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
-    if (vblankThread.Start(nativeWindow, &vsyncGridFeed)) {
+    vblankMonitor = windowMonitor.load(std::memory_order_relaxed);
+    if (vblankThread.Start(vblankMonitor, &vsyncGridFeed)) {
         framePresentWaiter.Start(context, swapchain->handle, nullptr);
         return;
     }
