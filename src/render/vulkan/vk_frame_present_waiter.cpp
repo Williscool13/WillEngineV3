@@ -21,6 +21,7 @@ void FramePresentWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _sw
     context = _context;
     swapchain = _swapchain;
     gridFeed = _gridFeed;
+    if (context->presentWaitMode == PresentWaitMode::None) { return; }
     pendingHead.store(0, std::memory_order_relaxed);
     pendingTail.store(0, std::memory_order_relaxed);
     bStop.store(false, std::memory_order_relaxed);
@@ -38,6 +39,7 @@ void FramePresentWaiter::Stop()
 
 void FramePresentWaiter::OnPresented(uint64_t presentId)
 {
+    if (!thread.joinable()) { return; }
     const uint64_t head = pendingHead.load(std::memory_order_relaxed);
     if (head - pendingTail.load(std::memory_order_acquire) >= PENDING_CAPACITY) { return; }
     pending[head % PENDING_CAPACITY] = presentId;

@@ -26,6 +26,7 @@ namespace Render
 {
 DeviceInfo VulkanContext::deviceInfo{};
 bool VulkanContext::bForceNoREBAR{false};
+bool VulkanContext::bForceNoPresentWait{false};
 bool VulkanContext::bEnableSyncValidation{false};
 bool VulkanContext::bEnableGpuMarkers{false};
 
@@ -456,7 +457,7 @@ static bool SurfaceSupportsPresentWait2(VkPhysicalDevice physicalDevice, VkSurfa
     return vkGetPhysicalDeviceSurfaceCapabilities2KHR(physicalDevice, &surfaceInfo, &caps) == VK_SUCCESS && id2Caps.presentId2Supported && wait2Caps.presentWait2Supported;
 }
 
-static bool SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, bool bSurfaceCapabilities2, PresentWaitMode& outMode)
+static PresentWaitMode SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, bool bSurfaceCapabilities2)
 {
     uint32_t extCount = 0;
     vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, nullptr);
@@ -491,15 +492,9 @@ static bool SelectPresentWaitMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR 
     }
     vkGetPhysicalDeviceFeatures2(physicalDevice, &query);
 
-    if (bSurfaceCapabilities2 && id2Features.presentId2 && wait2Features.presentWait2 && SurfaceSupportsPresentWait2(physicalDevice, surface)) {
-        outMode = PresentWaitMode::V2;
-        return true;
-    }
-    if (idFeatures.presentId && waitFeatures.presentWait) {
-        outMode = PresentWaitMode::V1;
-        return true;
-    }
-    return false;
+    if (bSurfaceCapabilities2 && id2Features.presentId2 && wait2Features.presentWait2 && SurfaceSupportsPresentWait2(physicalDevice, surface)) { return PresentWaitMode::V2; }
+    if (idFeatures.presentId && waitFeatures.presentWait) { return PresentWaitMode::V1; }
+    return PresentWaitMode::None;
 }
 
 static const char* FindFifoLatestReadyExtension(VkPhysicalDevice physicalDevice)
@@ -904,10 +899,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
                 continue;
             }
 
-            PresentWaitMode presentWait = PresentWaitMode::V2;
-            if (!SelectPresentWaitMode(pd, surface, bSurfaceCapabilities2, presentWait)) {
-                continue;
-            }
+            const PresentWaitMode presentWait = bForceNoPresentWait ? PresentWaitMode::None : SelectPresentWaitMode(pd, surface, bSurfaceCapabilities2);
 
             bool hasMaintenance9 = false;
             for (uint32_t j = 0; j < extCount; j++) {
@@ -954,7 +946,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         }
 
         if (selected == VK_NULL_HANDLE) {
-            LOG_ERROR(Engine, "No suitable GPU found; requires Vulkan 1.3, mesh shaders, descriptor buffers, ray query and present wait");
+            LOG_ERROR(Engine, "No suitable GPU found; requires Vulkan 1.3, mesh shaders, descriptor buffers and ray query");
             std::abort();
         }
 
@@ -1069,7 +1061,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             presentWait2Features.pNext = features11.pNext;
             features11.pNext = &presentId2Features;
         }
-        else {
+        else if (presentWaitMode == PresentWaitMode::V1) {
             presentIdFeatures.presentId = VK_TRUE;
             presentWaitFeatures.presentWait = VK_TRUE;
             presentIdFeatures.pNext = &presentWaitFeatures;
@@ -1081,7 +1073,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             fifoLatestReadyFeatures.pNext = features11.pNext;
             features11.pNext = &fifoLatestReadyFeatures;
         }
-        LOG_INFO(Engine, "Present wait: {}", presentWaitMode == PresentWaitMode::V2 ? "KHR_present_wait2" : "KHR_present_wait");
+        LOG_INFO(Engine, "Present wait: {}", presentWaitMode == PresentWaitMode::V2 ? "KHR_present_wait2" : presentWaitMode == PresentWaitMode::V1 ? "KHR_present_wait" : "not supported");
         LOG_INFO(Engine, "FIFO latest ready: {}", bFifoLatestReadyEnabled ? fifoLatestReadyExtension : "not supported");
 #ifdef WDEBUG
         uint32_t addressBindingExtCount = 0;
@@ -1123,7 +1115,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             deviceExts.PushBack(VK_KHR_PRESENT_ID_2_EXTENSION_NAME);
             deviceExts.PushBack(VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME);
         }
-        else {
+        else if (presentWaitMode == PresentWaitMode::V1) {
             deviceExts.PushBack(VK_KHR_PRESENT_ID_EXTENSION_NAME);
             deviceExts.PushBack(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
         }

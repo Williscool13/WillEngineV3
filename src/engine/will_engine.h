@@ -90,6 +90,7 @@ class RenderThread;
 namespace Engine
 {
 inline constexpr Args::ArgDesc ARG_NO_REBAR = Args::BoolArg("no-rebar", "report no resizable BAR, forcing per frame data through the staged upload path");
+inline constexpr Args::ArgDesc ARG_NO_PRESENT_WAIT = Args::BoolArg("no-present-wait", "run without KHR_present_wait, as on GPUs that lack it");
 inline constexpr Args::ArgDesc ARG_SYNCVAL = Args::BoolArg("syncval", "run synchronization validation in validation builds");
 inline constexpr Args::ArgDesc ARG_GPU_MARKERS = Args::BoolArg("gpu-markers", "write AMD buffer markers per pass and per lighting dispatch, logged on device lost (WDEBUG builds)");
 inline constexpr Args::ArgDesc ARG_UNATTENDED = Args::BoolArg("unattended", "open on a secondary monitor without taking focus, as --play does");

@@ -566,7 +566,8 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 const uint64_t presentId = frameBuffer.renderFrame + 1;
                 const VkPresentId2KHR presentId2{.sType = VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR, .swapchainCount = 1, .pPresentIds = &presentId};
                 const VkPresentIdKHR presentId1{.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &presentId};
-                presentInfo.pNext = context->presentWaitMode == PresentWaitMode::V2 ? static_cast<const void*>(&presentId2) : &presentId1;
+                if (context->presentWaitMode == PresentWaitMode::V2) { presentInfo.pNext = &presentId2; }
+                else if (context->presentWaitMode == PresentWaitMode::V1) { presentInfo.pNext = &presentId1; }
                 const auto waitStart = std::chrono::steady_clock::now();
                 const VkResult presentResult = vkQueuePresentKHR(context->graphicsQueue, &presentInfo);
                 framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();

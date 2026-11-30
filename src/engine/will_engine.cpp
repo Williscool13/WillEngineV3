@@ -388,6 +388,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     {
         ZoneScopedN("CreateRenderThread");
         Render::VulkanContext::bForceNoREBAR = Args::GetBool(*launchArgs, ARG_NO_REBAR);
+        Render::VulkanContext::bForceNoPresentWait = Args::GetBool(*launchArgs, ARG_NO_PRESENT_WAIT);
         Render::VulkanContext::bEnableSyncValidation = Args::GetBool(*launchArgs, ARG_SYNCVAL);
         Render::VulkanContext::bEnableGpuMarkers = Args::GetBool(*launchArgs, ARG_GPU_MARKERS);
         ImGui::SetAllocatorFunctions(ImGuiAlloc, ImGuiFree, &memoryManager);

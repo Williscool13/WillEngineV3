@@ -19,6 +19,7 @@ static constexpr const ArgDesc* ENGINE_ARGS[] = {
     &ARG_OUT,
     &ARG_EXIT,
     &ARG_NO_REBAR,
+    &ARG_NO_PRESENT_WAIT,
     &ARG_SYNCVAL,
     &ARG_GPU_MARKERS,
     &ARG_UNATTENDED,
