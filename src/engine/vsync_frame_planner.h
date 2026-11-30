@@ -65,7 +65,13 @@ public:
 
     [[nodiscard]] int64_t LeadUs() const { return static_cast<int64_t>(lead.leadUs); }
 
-    [[nodiscard]] uint32_t Interval() const { return intervalOverride > 0 ? intervalOverride : tickInterval.interval; }
+    [[nodiscard]] uint32_t Interval() const { return intervalOverride > 0 ? intervalOverride : std::max(tickInterval.interval, tickInterval.minInterval); }
+
+    /**
+     *
+     * @param interval vsyncs per tick, 1 for no floor
+     */
+    void SetMinInterval(uint32_t interval) { tickInterval.minInterval = interval; }
 
     /**
      *
@@ -154,6 +160,8 @@ private:
         Core::RingBuffer<int64_t, SLACK_HISTORY> slowestStage{};
         Core::RingBuffer<bool, MISS_WINDOW> missRuns{};
         uint32_t interval{1};
+        uint32_t minInterval{1};
+        uint32_t appliedMinInterval{1};
         int64_t changedUs{0};
         int64_t triedLowerUs{0};
         int64_t lowerAfterUs{0};

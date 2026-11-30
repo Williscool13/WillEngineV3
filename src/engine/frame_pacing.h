@@ -58,6 +58,7 @@ struct TickInputs
     /** 0 = adaptive. Any value = override by debug or VSyncMode::Full. */
     uint32_t fixedInterval{0};
     bool bVsync{true};
+    bool bSnapFrameLimit{false};
     /** Until the next fixed physics step, the physics timestep when physics is not stepping. */
     float untilPhysicsStepS{0.0f};
 };
@@ -100,11 +101,12 @@ public:
     TickStart BeginTick(const TickInputs& inputs);
 
     /**
-     * 
+     *
      * @param grid
      * @param frameLimit
+     * @param bSnapFrameLimit
      */
-    [[nodiscard]] static bool UsesVsyncTicks(const Render::VsyncGrid& grid, int32_t frameLimit);
+    [[nodiscard]] static bool UsesVsyncTicks(const Render::VsyncGrid& grid, int32_t frameLimit, bool bSnapFrameLimit);
 
     /**
      * After PrepareFrame of a tick that renders.

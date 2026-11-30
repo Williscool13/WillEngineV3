@@ -128,7 +128,11 @@ void VsyncFramePlanner::IntervalController::Add(int64_t slowestStageUs, bool bRe
         lowerAfterUs = INTERVAL_LOWER_AFTER_US;
         triedLowerUs = 0;
         failedLowerP50Us = 0;
-        Change(1, nowUs);
+        Change(minInterval, nowUs);
+    }
+    if (minInterval != appliedMinInterval) {
+        appliedMinInterval = minInterval;
+        Change(minInterval, nowUs);
     }
     slowestStage.Push(slowestStageUs);
 
@@ -156,7 +160,7 @@ void VsyncFramePlanner::IntervalController::Add(int64_t slowestStageUs, bool bRe
         lowerAfterUs = INTERVAL_LOWER_AFTER_US;
         failedLowerP50Us = 0;
     }
-    if (interval == 1 || slowestStage.GetSize() < MIN_SAMPLES) { return; }
+    if (interval <= minInterval || slowestStage.GetSize() < MIN_SAMPLES) { return; }
     const int64_t p50 = Percentile(slowestStage, 50);
     if (static_cast<double>(p50) > (interval - 1) * periodUs) { return; }
     const int64_t sinceChangeUs = nowUs - changedUs;

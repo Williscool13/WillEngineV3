@@ -111,16 +111,25 @@ void FramePacing::Init(const EngineContext* context_, Render::RenderThread* rend
     nextFrameTime = std::chrono::steady_clock::now();
 }
 
-bool FramePacing::UsesVsyncTicks(const Render::VsyncGrid& grid, int32_t frameLimit)
+bool FramePacing::UsesVsyncTicks(const Render::VsyncGrid& grid, int32_t frameLimit, bool bSnapFrameLimit)
 {
-    return grid.bValid && (frameLimit <= 0 || static_cast<double>(frameLimit) * grid.periodUs >= 1e6);
+    return grid.bValid && (frameLimit <= 0 || bSnapFrameLimit || static_cast<double>(frameLimit) * grid.periodUs >= 1e6);
+}
+
+static uint32_t FrameLimitInterval(const Render::VsyncGrid& grid, int32_t frameLimit)
+{
+    if (frameLimit <= 0 || grid.periodUs <= 0.0) { return 1; }
+    // A measured period a hair under nominal must not turn 60 on 180 Hz into every 4 vsyncs
+    const double refreshesPerFrame = 1e6 / (static_cast<double>(frameLimit) * grid.periodUs);
+    return std::max(1u, static_cast<uint32_t>(std::ceil(refreshesPerFrame - 0.01)));
 }
 
 TickStart FramePacing::BeginTick(const TickInputs& inputs)
 {
     const Render::VsyncGrid vsyncGrid = context->vsyncGrid->Read();
-    const bool bVsyncTicks = inputs.bVsync && UsesVsyncTicks(vsyncGrid, inputs.frameLimit);
+    const bool bVsyncTicks = inputs.bVsync && UsesVsyncTicks(vsyncGrid, inputs.frameLimit, inputs.bSnapFrameLimit);
     planner.SetIntervalOverride(inputs.fixedInterval);
+    planner.SetMinInterval(bVsyncTicks && inputs.bSnapFrameLimit ? FrameLimitInterval(vsyncGrid, inputs.frameLimit) : 1);
     TickStart tick{.bVsyncTicks = bVsyncTicks};
 
     // 1. Hand out ticks an earlier call already decided
@@ -292,7 +301,7 @@ void FramePacing::WaitForUnpacedTick(const TickInputs& inputs, TickStart& tick)
         nextFrameTime += interval;
         const auto now = std::chrono::steady_clock::now();
         if (now < nextFrameTime) {
-            std::this_thread::sleep_until(nextFrameTime);
+            Platform::PreciseSleepUntil(nextFrameTime);
         }
         else {
             nextFrameTime = now;

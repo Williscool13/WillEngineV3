@@ -820,7 +820,8 @@ static ToolResult GetFrameCadence(EngineContext* ctx, EngineState* state, Call& 
     call.SetInt("generation", grid.generation);
     call.SetString("source", grid.source == Render::VsyncGridSource::Vblank ? "vblank" : "presentComplete");
     call.SetInt("frameLimit", frameLimit);
-    call.SetBool("vsyncTicks", state->projectConfig.vsyncMode != VSyncMode::Off && FramePacing::UsesVsyncTicks(grid, frameLimit));
+    const bool bSnapFrameLimit = state->projectConfig.vsyncMode == VSyncMode::Auto && state->debug.pacingIntervalOverride == 0;
+    call.SetBool("vsyncTicks", state->projectConfig.vsyncMode != VSyncMode::Off && FramePacing::UsesVsyncTicks(grid, frameLimit, bSnapFrameLimit));
     call.SetBool("sourceDown", grid.bSourceDown);
     call.SetInt("interval", ctx->framePacingOverride->Planner().Interval());
     call.SetFloat("leadMs", static_cast<double>(ctx->framePacingOverride->Planner().LeadInUseUs(state->debug.pacingLeadOverrideMs)) / 1000.0);
