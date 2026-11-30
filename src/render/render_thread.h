@@ -159,6 +159,8 @@ public:
         vsyncGridFeed.SetRefreshHint(refreshPeriodUs);
         windowMonitor.store(monitor, std::memory_order_relaxed);
     }
+
+    [[nodiscard]] double DisplayRefreshPeriodUs() const { return vsyncGridFeed.RefreshHintUs(); }
     void RequestVRAMReport() { bVRAMReportShouldWrite.store(true, std::memory_order_relaxed); }
 
     /** @returns the latest VRAM snapshot if one is ready, otherwise an empty report. */

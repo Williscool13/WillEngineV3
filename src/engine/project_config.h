@@ -77,6 +77,7 @@ enum class VSyncMode : uint8_t
     Full,
     /** Drops to every few vsyncs while frames keep missing their vblanks. */
     Auto,
+    Vrr,
 };
 
 struct ProjectConfig

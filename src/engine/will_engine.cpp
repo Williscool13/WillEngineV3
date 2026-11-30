@@ -1519,6 +1519,7 @@ TickInputs WillEngine::CurrentTickInputs() const
     inputs.fixedInterval = engineState->debug.pacingIntervalOverride > 0 ? engineState->debug.pacingIntervalOverride : (vsyncMode == VSyncMode::Full ? 1u : 0u);
     inputs.bVsync = vsyncMode != VSyncMode::Off;
     inputs.bSnapFrameLimit = vsyncMode == VSyncMode::Auto && engineState->debug.pacingIntervalOverride == 0;
+    inputs.bVrr = vsyncMode == VSyncMode::Vrr;
     inputs.untilPhysicsStepS = Physics::PHYSICS_TIMESTEP;
     if (IsPhysicsStepping(engineState) && engineState->physics.bEnabled) {
         const float untilStep = Physics::PHYSICS_TIMESTEP - engineState->physics.deltaTimeAccumulator;

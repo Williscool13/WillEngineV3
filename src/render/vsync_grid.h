@@ -207,6 +207,9 @@ public:
      */
     void SetRefreshHint(double periodUs) { refreshHintUs.store(periodUs, std::memory_order_relaxed); }
 
+    /** The window's display mode refresh period, 0 if unknown. */
+    [[nodiscard]] double RefreshHintUs() const { return refreshHintUs.load(std::memory_order_relaxed); }
+
     /** Invalid until enough vblank times agree, and again after each Reset. */
     [[nodiscard]] const VsyncGridPublisher& Grid() const { return grid; }
 

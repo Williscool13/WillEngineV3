@@ -27,6 +27,7 @@ static constexpr int32_t SOURCE_DOWN_FRAME_LIMIT = 15;
 static constexpr uint32_t FRAMES_IN_FLIGHT_MIN_SAMPLES = 32;
 static constexpr double DEEPEN_SPACINGS = 2.0;
 static constexpr double SHALLOW_SPACINGS = 1.8;
+static constexpr double VRR_CAP_FRACTION = 0.97;
 
 static int64_t SteadyNowUs()
 {
@@ -124,10 +125,17 @@ static uint32_t FrameLimitInterval(const Render::VsyncGrid& grid, int32_t frameL
     return std::max(1u, static_cast<uint32_t>(std::ceil(refreshesPerFrame - 0.01)));
 }
 
+static int32_t VrrFrameLimit(double refreshPeriodUs, int32_t frameLimit)
+{
+    if (refreshPeriodUs <= 0.0) { return frameLimit; }
+    const auto cap = static_cast<int32_t>(1e6 / refreshPeriodUs * VRR_CAP_FRACTION);
+    return frameLimit > 0 ? std::min(frameLimit, cap) : cap;
+}
+
 TickStart FramePacing::BeginTick(const TickInputs& inputs)
 {
     const Render::VsyncGrid vsyncGrid = context->vsyncGrid->Read();
-    const bool bVsyncTicks = inputs.bVsync && UsesVsyncTicks(vsyncGrid, inputs.frameLimit, inputs.bSnapFrameLimit);
+    const bool bVsyncTicks = inputs.bVsync && !inputs.bVrr && UsesVsyncTicks(vsyncGrid, inputs.frameLimit, inputs.bSnapFrameLimit);
     planner.SetIntervalOverride(inputs.fixedInterval);
     planner.SetMinInterval(bVsyncTicks && inputs.bSnapFrameLimit ? FrameLimitInterval(vsyncGrid, inputs.frameLimit) : 1);
     TickStart tick{.bVsyncTicks = bVsyncTicks};
@@ -142,6 +150,11 @@ TickStart FramePacing::BeginTick(const TickInputs& inputs)
         TickInputs downInputs = inputs;
         downInputs.frameLimit = inputs.frameLimit > 0 ? std::min(inputs.frameLimit, SOURCE_DOWN_FRAME_LIMIT) : SOURCE_DOWN_FRAME_LIMIT;
         WaitForUnpacedTick(downInputs, tick);
+    }
+    else if (inputs.bVrr) {
+        TickInputs vrrInputs = inputs;
+        vrrInputs.frameLimit = VrrFrameLimit(renderThread->DisplayRefreshPeriodUs(), inputs.frameLimit);
+        WaitForUnpacedTick(vrrInputs, tick);
     }
     else { WaitForUnpacedTick(inputs, tick); }
 

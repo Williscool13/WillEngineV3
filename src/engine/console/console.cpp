@@ -493,6 +493,17 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, config.bLimitFps ? Core::InlineString<64>::Format("  fpsmax %d", config.frameLimitTarget).c_str() : "  fpsmax uncapped");
     });
 
+    Register(state, Origin::Engine, "w.vsync", "`w.vsync off|full|auto|vrr` sets the VSync mode", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        constexpr Core::Array<const char*, 4> MODE_NAMES{"off", "full", "auto", "vrr"};
+        Engine::ProjectConfig& config = state->projectConfig;
+        if (args.Size() > 1) {
+            for (uint32_t i = 0; i < MODE_NAMES.Size(); ++i) {
+                if (strcmp(args[1], MODE_NAMES[i]) == 0) { config.vsyncMode = static_cast<Engine::VSyncMode>(i); }
+            }
+        }
+        Print(state, Core::InlineString<64>::Format("  vsync %s", MODE_NAMES[static_cast<uint32_t>(config.vsyncMode)]).c_str());
+    });
+
     Register(state, Origin::Engine, "w.pacing.lead_ms", "`w.pacing.lead_ms <ms>` fixes how long before its target vsync a vsync-paced tick starts (1-50); 0 adapts it to the measured chain", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
         if (args.Size() > 1) {
             const float value = std::strtof(args[1], nullptr);

@@ -59,6 +59,7 @@ struct TickInputs
     uint32_t fixedInterval{0};
     bool bVsync{true};
     bool bSnapFrameLimit{false};
+    bool bVrr{false};
     /** Until the next fixed physics step, the physics timestep when physics is not stepping. */
     float untilPhysicsStepS{0.0f};
 };

@@ -38,7 +38,7 @@ ProjectConfig ReadProjectConfig()
     config.bLimitFps = r.Bool("bLimitFps", config.bLimitFps);
     config.bVolumetrics = r.Bool("bVolumetrics", config.bVolumetrics);
     config.frameLimitTarget = r.Int("frameLimitTarget", config.frameLimitTarget);
-    config.vsyncMode = static_cast<VSyncMode>(std::clamp(r.Int("vsyncMode", static_cast<int32_t>(config.vsyncMode)), 0, static_cast<int32_t>(VSyncMode::Auto)));
+    config.vsyncMode = static_cast<VSyncMode>(std::clamp(r.Int("vsyncMode", static_cast<int32_t>(config.vsyncMode)), 0, static_cast<int32_t>(VSyncMode::Vrr)));
 
     config.bAutoSaveProjectConfig = r.Bool("bAutoSaveProjectConfig", config.bAutoSaveProjectConfig);
     config.bAutoSaveLighting = r.Bool("bAutoSaveLighting", config.bAutoSaveLighting);
