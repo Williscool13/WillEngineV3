@@ -24,12 +24,14 @@ static constexpr double MAX_LEAD_REFRESHES = 3.0;
 static constexpr uint32_t MIN_SAMPLES = 32;
 static constexpr uint32_t MAX_SKIP_SLOTS = 4;
 static constexpr uint32_t MAX_INTERVAL = 4;
-static constexpr double INTERVAL_LOWER_MARGIN = 1.2;
 static constexpr int64_t INTERVAL_LOWER_AFTER_US = 2'000'000;
-static constexpr int64_t MAX_INTERVAL_LOWER_AFTER_US = 60'000'000;
+static constexpr int64_t MAX_INTERVAL_LOWER_AFTER_US = 15'000'000;
 static constexpr int64_t INTERVAL_TRY_US = 5'000'000;
 static constexpr uint32_t INTERVAL_RAISE_MISS_RUNS = 6;
 static constexpr int64_t INTERVAL_SETTLE_US = 1'000'000;
+static constexpr int64_t INTERVAL_PROBE_US = 2'000'000;
+static constexpr int64_t INTERVAL_RETRY_SETTLE_US = 2'000'000;
+static constexpr double INTERVAL_RETRY_DROP = 0.9;
 static constexpr double NEW_PERIOD_FRACTION = 0.01;
 static constexpr double SETTLE_BAND_US = 250.0;
 static constexpr int64_t SETTLE_US = 2'000'000;
@@ -125,6 +127,7 @@ void VsyncFramePlanner::IntervalController::Add(int64_t slowestStageUs, bool bRe
         lastPeriodUs = periodUs;
         lowerAfterUs = INTERVAL_LOWER_AFTER_US;
         triedLowerUs = 0;
+        failedLowerP50Us = 0;
         Change(1, nowUs);
     }
     slowestStage.Push(slowestStageUs);
@@ -135,23 +138,35 @@ void VsyncFramePlanner::IntervalController::Add(int64_t slowestStageUs, bool bRe
 
     uint32_t runCount = 0;
     missRuns.ForEach([&runCount](bool bRun) { runCount += bRun ? 1 : 0; });
-    if (bLeadAtCap && runCount >= INTERVAL_RAISE_MISS_RUNS && interval < MAX_INTERVAL) {
-        if (triedLowerUs != 0 && nowUs - triedLowerUs < INTERVAL_TRY_US) { lowerAfterUs = std::min(lowerAfterUs * 2, MAX_INTERVAL_LOWER_AFTER_US); }
+    const bool bTrying = triedLowerUs != 0 && nowUs - triedLowerUs < INTERVAL_TRY_US;
+    const bool bProbeFailed = bTrying && bCounted && nowUs - triedLowerUs < INTERVAL_SETTLE_US + INTERVAL_PROBE_US;
+    if (interval < MAX_INTERVAL && (bProbeFailed || (bLeadAtCap && runCount >= INTERVAL_RAISE_MISS_RUNS))) {
+        if (bTrying) {
+            lowerAfterUs = std::min(lowerAfterUs * 2, MAX_INTERVAL_LOWER_AFTER_US);
+            failedLowerP50Us = triedLowerP50Us;
+        }
         triedLowerUs = 0;
         Change(interval + 1, nowUs);
-        LOG_DEBUG(Engine, "Frame pacing interval raised to {} vsyncs ({} runs of misses in the last {} frames)", interval, runCount, MISS_WINDOW);
+        if (bProbeFailed) { LOG_DEBUG(Engine, "Frame pacing interval back to {} vsyncs (missed a vsync trying {})", interval, interval - 1); }
+        else { LOG_DEBUG(Engine, "Frame pacing interval raised to {} vsyncs ({} runs of misses in the last {} frames)", interval, runCount, MISS_WINDOW); }
         return;
     }
-    if (triedLowerUs != 0 && nowUs - triedLowerUs >= INTERVAL_TRY_US) {
+    if (triedLowerUs != 0 && !bTrying) {
         triedLowerUs = 0;
         lowerAfterUs = INTERVAL_LOWER_AFTER_US;
+        failedLowerP50Us = 0;
     }
-    if (interval == 1 || nowUs - changedUs < lowerAfterUs || slowestStage.GetSize() < MIN_SAMPLES) { return; }
-    const auto p95 = static_cast<double>(Percentile(slowestStage, 95));
-    if (p95 * INTERVAL_LOWER_MARGIN > (interval - 1) * periodUs) { return; }
+    if (interval == 1 || slowestStage.GetSize() < MIN_SAMPLES) { return; }
+    const int64_t p50 = Percentile(slowestStage, 50);
+    if (static_cast<double>(p50) > (interval - 1) * periodUs) { return; }
+    const int64_t sinceChangeUs = nowUs - changedUs;
+    const bool bCheaper = failedLowerP50Us > 0 && sinceChangeUs >= INTERVAL_RETRY_SETTLE_US && static_cast<double>(p50) < INTERVAL_RETRY_DROP * static_cast<double>(failedLowerP50Us);
+    if (sinceChangeUs < lowerAfterUs && !bCheaper) { return; }
+    if (bCheaper) { lowerAfterUs = INTERVAL_LOWER_AFTER_US; }
     triedLowerUs = nowUs;
+    triedLowerP50Us = p50;
     Change(interval - 1, nowUs);
-    LOG_DEBUG(Engine, "Frame pacing interval lowered to {} vsyncs (slowest stage p95 {:.2f} ms)", interval, p95 / 1000.0);
+    LOG_DEBUG(Engine, "Frame pacing interval lowered to {} vsyncs (slowest stage p50 {:.2f} ms)", interval, static_cast<double>(p50) / 1000.0);
 }
 
 void VsyncFramePlanner::SettleLog::Add(int64_t tickToGpuDoneUs, const LeadController& lead, int64_t nowUs)

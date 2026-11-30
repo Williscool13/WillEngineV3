@@ -157,6 +157,8 @@ private:
         int64_t changedUs{0};
         int64_t triedLowerUs{0};
         int64_t lowerAfterUs{0};
+        int64_t triedLowerP50Us{0};
+        int64_t failedLowerP50Us{0};
         double lastPeriodUs{0.0};
         bool bLastMissed{false};
 
