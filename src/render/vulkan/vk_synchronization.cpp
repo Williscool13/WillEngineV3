@@ -33,6 +33,7 @@ RenderSynchronization::RenderSynchronization(RenderSynchronization&& other) noex
     preCutCommandBuffer = other.preCutCommandBuffer;
     commandBuffer = other.commandBuffer;
     asyncComputeCommandBuffer = other.asyncComputeCommandBuffer;
+    uniformUploadCommandBuffer = other.uniformUploadCommandBuffer;
     presentCommandBuffer = other.presentCommandBuffer;
     renderFence = other.renderFence;
     swapchainSemaphore = other.swapchainSemaphore;
@@ -43,6 +44,7 @@ RenderSynchronization::RenderSynchronization(RenderSynchronization&& other) noex
     other.preCutCommandBuffer = VK_NULL_HANDLE;
     other.commandBuffer = VK_NULL_HANDLE;
     other.asyncComputeCommandBuffer = VK_NULL_HANDLE;
+    other.uniformUploadCommandBuffer = VK_NULL_HANDLE;
     other.presentCommandBuffer = VK_NULL_HANDLE;
     other.renderFence = VK_NULL_HANDLE;
     other.swapchainSemaphore = VK_NULL_HANDLE;
@@ -64,6 +66,7 @@ RenderSynchronization& RenderSynchronization::operator=(RenderSynchronization&& 
         preCutCommandBuffer = other.preCutCommandBuffer;
         commandBuffer = other.commandBuffer;
         asyncComputeCommandBuffer = other.asyncComputeCommandBuffer;
+        uniformUploadCommandBuffer = other.uniformUploadCommandBuffer;
         presentCommandBuffer = other.presentCommandBuffer;
         renderFence = other.renderFence;
         swapchainSemaphore = other.swapchainSemaphore;
@@ -74,6 +77,7 @@ RenderSynchronization& RenderSynchronization::operator=(RenderSynchronization&& 
         other.preCutCommandBuffer = VK_NULL_HANDLE;
         other.commandBuffer = VK_NULL_HANDLE;
         other.asyncComputeCommandBuffer = VK_NULL_HANDLE;
+        other.uniformUploadCommandBuffer = VK_NULL_HANDLE;
         other.presentCommandBuffer = VK_NULL_HANDLE;
         other.renderFence = VK_NULL_HANDLE;
         other.swapchainSemaphore = VK_NULL_HANDLE;
@@ -96,17 +100,21 @@ void RenderSynchronization::Initialize()
         commandBuffer = commandBuffers[0];
         presentCommandBuffer = commandBuffers[1];
         preCutCommandBuffer = commandBuffers[2];
-        VkCommandBufferAllocateInfo asyncAllocateInfo = VkHelpers::CommandBufferAllocateInfo(1, asyncComputeCommandPool);
-        VK_CHECK(vkAllocateCommandBuffers(context->device, &asyncAllocateInfo, &asyncComputeCommandBuffer));
+        VkCommandBufferAllocateInfo asyncAllocateInfo = VkHelpers::CommandBufferAllocateInfo(2, asyncComputeCommandPool);
+        VkCommandBuffer asyncCommandBuffers[2]{};
+        VK_CHECK(vkAllocateCommandBuffers(context->device, &asyncAllocateInfo, asyncCommandBuffers));
+        asyncComputeCommandBuffer = asyncCommandBuffers[0];
+        uniformUploadCommandBuffer = asyncCommandBuffers[1];
     }
     else {
-        VkCommandBufferAllocateInfo commandBufferAllocateInfo = VkHelpers::CommandBufferAllocateInfo(4, commandPool);
-        VkCommandBuffer commandBuffers[4]{};
+        VkCommandBufferAllocateInfo commandBufferAllocateInfo = VkHelpers::CommandBufferAllocateInfo(5, commandPool);
+        VkCommandBuffer commandBuffers[5]{};
         VK_CHECK(vkAllocateCommandBuffers(context->device, &commandBufferAllocateInfo, commandBuffers));
         commandBuffer = commandBuffers[0];
         asyncComputeCommandBuffer = commandBuffers[1];
         presentCommandBuffer = commandBuffers[2];
         preCutCommandBuffer = commandBuffers[3];
+        uniformUploadCommandBuffer = commandBuffers[4];
     }
 
     const VkFenceCreateInfo fenceCreateInfo = VkHelpers::FenceCreateInfo();

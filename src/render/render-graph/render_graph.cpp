@@ -405,6 +405,14 @@ void RenderGraph::BuildDependencyEdges()
 
 void RenderGraph::PropagateAsyncPasses()
 {
+    bHasUniformUploads = false;
+    for (const auto& pass : passes) {
+        if (pass->category != RenderCategory::Upload || !pass->inEdges.IsEmpty()) { continue; }
+        pass->bAsyncCompute = true;
+        pass->bUniformUpload = true;
+        bHasUniformUploads = true;
+    }
+
     bool bChanged = true;
     while (bChanged) {
         bChanged = false;
@@ -446,7 +454,9 @@ void RenderGraph::PropagateAsyncPasses()
     if (bForceGraphicsQueue) {
         for (const auto& pass : passes) {
             pass->bAsyncCompute = false;
+            pass->bUniformUpload = false;
         }
+        bHasUniformUploads = false;
     }
 }
 
@@ -1061,6 +1071,7 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
         VkPipelineStageFlags2 stages{0};
         VkAccessFlags2 access{0};
         bool wasWritten{false};
+        bool bUniformUploadWrite{false};
     };
     auto waveState = Core::ArenaArray<WaveLocalState>(arena, physicalResources.Size());
 
@@ -1504,9 +1515,9 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
                 stampRead(textures[i].physicalIndex, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             }
 
-            for (const uint32_t b : pass->bufferWrites) { waveState[buffers[b].physicalIndex] = {pass->stages, VK_ACCESS_2_SHADER_WRITE_BIT, true}; }
+            for (const uint32_t b : pass->bufferWrites) { waveState[buffers[b].physicalIndex] = {pass->stages, VK_ACCESS_2_SHADER_WRITE_BIT, true, pass->bUniformUpload}; }
             for (const uint32_t b : pass->bufferReadWrite) { waveState[buffers[b].physicalIndex] = {pass->stages, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT, true}; }
-            for (const uint32_t b : pass->bufferTransferWrites) { waveState[buffers[b].physicalIndex] = {pass->stages, VK_ACCESS_2_TRANSFER_WRITE_BIT, true}; }
+            for (const uint32_t b : pass->bufferTransferWrites) { waveState[buffers[b].physicalIndex] = {pass->stages, VK_ACCESS_2_TRANSFER_WRITE_BIT, true, pass->bUniformUpload}; }
             for (const uint32_t b : pass->bufferReads) { stampRead(buffers[b].physicalIndex, pass->stages, VK_ACCESS_2_SHADER_READ_BIT); }
             for (const uint32_t b : pass->bufferTransferReads) { stampRead(buffers[b].physicalIndex, pass->stages, VK_ACCESS_2_TRANSFER_READ_BIT); }
             for (const uint32_t b : pass->bufferIndexRead) { stampRead(buffers[b].physicalIndex, VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT, VK_ACCESS_2_INDEX_READ_BIT); }
@@ -1525,7 +1536,7 @@ void RenderGraph::PrecomputeBarriers(uint64_t currentFrame)
                 physicalResources[physIdx].event.stages = s.stages;
                 physicalResources[physIdx].event.access = s.access;
                 physicalResources[physIdx].bAsyncEvent = waveIdx < asyncWaveCount;
-                if (waveIdx < asyncWaveCount) { asyncAccess[physIdx] |= s.wasWritten ? ASYNC_READ | ASYNC_WRITE : ASYNC_READ; }
+                if (waveIdx < asyncWaveCount && !s.bUniformUploadWrite) { asyncAccess[physIdx] |= s.wasWritten ? ASYNC_READ | ASYNC_WRITE : ASYNC_READ; }
                 if (waveIdx >= asyncWaveCount) {
                     physicalResources[physIdx].lastGraphicsFrame = currentFrame;
                     if (s.wasWritten) {
@@ -1634,7 +1645,7 @@ void RenderGraph::DumpTraceHistory() const
 }
 #endif
 
-void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, VkCommandBuffer cmd)
+void RenderGraph::Execute(VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, VkCommandBuffer cmd)
 {
     ZoneScoped;
 
@@ -1642,7 +1653,7 @@ void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, V
 
     if (bDebugLogging) {
         LOG_INFO(Renderer, "=== RenderGraph Execution ===");
-        LOG_INFO(Renderer, "[RDG] First graphics wave depending on the async cut: {}", firstAsyncConsumerWave);
+        LOG_INFO(Renderer, "[RDG] First graphics wave depending on the async cut: {}, uniform uploads: {}", firstAsyncConsumerWave, bHasUniformUploads);
     }
 
     gpuTimestampQuery.BeginFrame(preCutCmd, currentFrameIndex);
@@ -1709,30 +1720,31 @@ void RenderGraph::Execute(VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, V
         for (uint32_t pi = waveStart; pi < waveEnd; pi++) {
             RenderPass* pass = sortedPasses[pi];
             if (bDebugLogging) {
-                LOG_INFO(Renderer, "  [PASS] {}", pass->renderPassId.ToString());
+                LOG_INFO(Renderer, "  [PASS] {}{}", pass->renderPassId.ToString(), pass->bUniformUpload ? " (uniform upload)" : "");
             }
             if (pass->executeFunc) {
                 ZoneScopedN("Execute");
                 ZoneText(pass->renderPassId.ToString(), strlen(pass->renderPassId.ToString()));
+                VkCommandBuffer passCmd = pass->bUniformUpload ? uniformUploadCmd : waveCmd;
 #ifdef WDEBUG
                 VkDebugUtilsLabelEXT label = {};
                 label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
                 label.pLabelName = pass->renderPassId.ToString();
-                allocFns.cmdBeginDebugUtilsLabel(waveCmd, &label);
-                WriteGpuPassMarker(waveCmd, bAsyncWave, false, pi, pass->renderPassId.ToString());
+                allocFns.cmdBeginDebugUtilsLabel(passCmd, &label);
+                WriteGpuPassMarker(passCmd, bAsyncWave, false, pi, pass->renderPassId.ToString());
 #endif
                 if (!bAsyncWave) {
-                    gpuTimestampQuery.BeginPass(waveCmd, currentFrameIndex, pass->category);
+                    gpuTimestampQuery.BeginPass(passCmd, currentFrameIndex, pass->category);
                 }
                 currentRecordingPass = pass;
-                pass->executeFunc(waveCmd, context, *this);
+                pass->executeFunc(passCmd, context, *this);
                 currentRecordingPass = nullptr;
                 if (!bAsyncWave) {
-                    gpuTimestampQuery.EndPass(waveCmd, currentFrameIndex);
+                    gpuTimestampQuery.EndPass(passCmd, currentFrameIndex);
                 }
 #ifdef WDEBUG
-                WriteGpuPassMarker(waveCmd, bAsyncWave, true, pi, pass->renderPassId.ToString());
-                allocFns.cmdEndDebugUtilsLabel(waveCmd);
+                WriteGpuPassMarker(passCmd, bAsyncWave, true, pi, pass->renderPassId.ToString());
+                allocFns.cmdEndDebugUtilsLabel(passCmd);
 #endif
             }
         }

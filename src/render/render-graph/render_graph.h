@@ -247,11 +247,14 @@ public:
     void Compile(uint64_t currentFrame);
 
     /**
+     * @param uniformUploadCmd staged uploads, submitted before everything else
      * @param asyncCmd the async cut
      * @param preCutCmd graphics waves before the first one that depends on the async cut; submitted without waiting for it
      * @param cmd the remaining graphics waves, submitted waiting on the async cut
      */
-    void Execute(VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, VkCommandBuffer cmd);
+    void Execute(VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyncCmd, VkCommandBuffer preCutCmd, VkCommandBuffer cmd);
+
+    [[nodiscard]] bool HasUniformUploads() const { return bHasUniformUploads; }
 
     /** Accumulated dst stages of the graphics accesses that depend on the async cut. */
     [[nodiscard]] VkPipelineStageFlags2 GetCrossCutWaitStageMask() const { return crossCutWaitStageMask; }
@@ -381,6 +384,7 @@ private:
     uint32_t asyncWaveCount{0};
     VkPipelineStageFlags2 crossCutWaitStageMask{0};
     uint32_t firstAsyncConsumerWave{UINT32_MAX};
+    bool bHasUniformUploads{false};
 
     struct WaveBarrierRange
     {

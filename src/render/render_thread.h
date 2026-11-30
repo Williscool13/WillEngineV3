@@ -112,7 +112,7 @@ public:
 
     void RenderFrame(uint32_t currentFrameIndex, RenderSynchronization& renderSync, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
 
-    RenderResponseCode RecordFrame(uint32_t frameIndex, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer asyncCmd, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
+    RenderResponseCode RecordFrame(uint32_t frameIndex, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyncCmd, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
 
     void RecordPresent(VkCommandBuffer cmd, uint32_t swapchainImageIndex, const Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot);
 
@@ -201,7 +201,7 @@ private:
 
     FrameContext BeginFrame(uint32_t frameIndex, Render::FrameBuffer& frameBuffer);
 
-    void RecordFrameSetup(FrameContext& ctx, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer asyncCmd);
+    void RecordFrameSetup(FrameContext& ctx, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyncCmd);
 
     void RecordSceneServices(FrameContext& ctx);
 
@@ -279,6 +279,8 @@ private:
     Core::Array<RenderSynchronization, Render::FRAME_BUFFER_COUNT> frameSynchronization;
     VkSemaphore asyncComputeTimelineSemaphore{};
     uint64_t asyncComputeTimelineValue{0};
+    VkSemaphore uniformUploadTimelineSemaphore{};
+    uint64_t uniformUploadTimelineValue{0};
 
     PipelineStatsQueryPool pipelineStatsQuery{};
     RendererStatisticsManager statisticsManager{};

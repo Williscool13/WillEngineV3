@@ -21,6 +21,7 @@ struct RenderSynchronization
     VkCommandBuffer preCutCommandBuffer{};
     VkCommandBuffer commandBuffer{};
     VkCommandBuffer asyncComputeCommandBuffer{};
+    VkCommandBuffer uniformUploadCommandBuffer{}; // non-rebar only
     VkCommandBuffer presentCommandBuffer{};
     VkFence renderFence{};
     VkSemaphore swapchainSemaphore{};

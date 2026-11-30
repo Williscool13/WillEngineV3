@@ -96,6 +96,7 @@ RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync
         timelineTypeInfo.initialValue = 0;
         VkSemaphoreCreateInfo semaphoreCreateInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &timelineTypeInfo};
         VK_CHECK(vkCreateSemaphore(context->device, &semaphoreCreateInfo, context->HostAllocCallbacks(), &asyncComputeTimelineSemaphore));
+        VK_CHECK(vkCreateSemaphore(context->device, &semaphoreCreateInfo, context->HostAllocCallbacks(), &uniformUploadTimelineSemaphore));
     }
 
     renderArena = Core::VirtualArena(memoryManager.Virtual(), 16ull * 1024 * 1024, Core::AllocTag::Render, "render");
@@ -126,6 +127,7 @@ RenderThread::~RenderThread()
     }
 
     vkDestroySemaphore(context->device, asyncComputeTimelineSemaphore, context->HostAllocCallbacks());
+    vkDestroySemaphore(context->device, uniformUploadTimelineSemaphore, context->HostAllocCallbacks());
 
     shadowBakeReadback.buffer = {};
     deformBlas.Destroy();
@@ -369,10 +371,12 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     VK_CHECK(vkResetCommandBuffer(renderSync.preCutCommandBuffer, 0));
     VK_CHECK(vkResetCommandBuffer(renderSync.commandBuffer, 0));
     VK_CHECK(vkResetCommandBuffer(renderSync.asyncComputeCommandBuffer, 0));
+    VK_CHECK(vkResetCommandBuffer(renderSync.uniformUploadCommandBuffer, 0));
     VkCommandBufferBeginInfo beginInfo = VkHelpers::CommandBufferBeginInfo();
     VK_CHECK(vkBeginCommandBuffer(renderSync.preCutCommandBuffer, &beginInfo));
     VK_CHECK(vkBeginCommandBuffer(renderSync.commandBuffer, &beginInfo));
     VK_CHECK(vkBeginCommandBuffer(renderSync.asyncComputeCommandBuffer, &beginInfo));
+    VK_CHECK(vkBeginCommandBuffer(renderSync.uniformUploadCommandBuffer, &beginInfo));
     frameDoneWaiter.RecordBeginTimestamp(renderSync.preCutCommandBuffer, frameBuffer.renderFrame);
 
     //
@@ -419,7 +423,7 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     {
         TracyVkZone(context->tracyContext, renderSync.commandBuffer, "Frame");
         ProcessAcquisitions(renderSync.preCutCommandBuffer, frameBuffer.imageAcquireOperations);
-        res = RecordFrame(currentFrameIndex, renderSync.preCutCommandBuffer, renderSync.commandBuffer, renderSync.asyncComputeCommandBuffer, frameBuffer, imguiSnapshot);
+        res = RecordFrame(currentFrameIndex, renderSync.preCutCommandBuffer, renderSync.commandBuffer, renderSync.uniformUploadCommandBuffer, renderSync.asyncComputeCommandBuffer, frameBuffer, imguiSnapshot);
     }
     // ends if not already ended
     pipelineStatsQuery.End(renderSync.preCutCommandBuffer, currentFrameIndex, 0);
@@ -435,6 +439,17 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     VK_CHECK(vkEndCommandBuffer(renderSync.preCutCommandBuffer));
     VK_CHECK(vkEndCommandBuffer(renderSync.commandBuffer));
     VK_CHECK(vkEndCommandBuffer(renderSync.asyncComputeCommandBuffer));
+    VK_CHECK(vkEndCommandBuffer(renderSync.uniformUploadCommandBuffer));
+
+    const bool bUniformUploads = renderGraph->HasUniformUploads();
+    if (bUniformUploads) {
+        ZoneScopedN("UniformUploadSubmit");
+        ++uniformUploadTimelineValue;
+        VkCommandBufferSubmitInfo uniformUploadCmdSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.uniformUploadCommandBuffer);
+        VkSemaphoreSubmitInfo uniformUploadSignalInfo = VkHelpers::TimelineSemaphoreSubmitInfo(uniformUploadTimelineSemaphore, uniformUploadTimelineValue, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+        VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&uniformUploadCmdSubmitInfo, nullptr, &uniformUploadSignalInfo);
+        gpuDispatcher->SubmitAsyncCompute(submitInfo);
+    }
 
     //
     {
@@ -449,10 +464,11 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
     const VkPipelineStageFlags2 crossCutMask = renderGraph->GetCrossCutWaitStageMask();
     const VkPipelineStageFlags2 timelineWaitStageMask = crossCutMask != 0 ? crossCutMask : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     int64_t submitUs = 0;
-    auto submitPreCut = [this, &renderSync, &submitUs] {
+    auto submitPreCut = [this, &renderSync, &submitUs, bUniformUploads] {
         ZoneScopedN("PreCutSubmit");
         VkCommandBufferSubmitInfo commandBufferSubmitInfo = VkHelpers::CommandBufferSubmitInfo(renderSync.preCutCommandBuffer);
-        VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, nullptr, nullptr);
+        VkSemaphoreSubmitInfo uniformUploadWaitInfo = VkHelpers::TimelineSemaphoreSubmitInfo(uniformUploadTimelineSemaphore, uniformUploadTimelineValue, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+        VkSubmitInfo2 submitInfo = VkHelpers::SubmitInfo(&commandBufferSubmitInfo, bUniformUploads ? &uniformUploadWaitInfo : nullptr, nullptr);
         submitUs = SteadyUs(std::chrono::steady_clock::now());
         VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, VK_NULL_HANDLE));
     };

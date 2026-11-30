@@ -81,6 +81,7 @@ public:
     VkPipelineStageFlags2 stages;
     RenderCategory category{RenderCategory::Untagged};
     bool bAsyncCompute{false};
+    bool bUniformUpload{false};
 
 public: // DAG compile-time fields
     uint32_t passIndex{UINT_MAX};

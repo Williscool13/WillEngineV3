@@ -135,7 +135,7 @@ static FrameNeeds ComputeFrameNeeds(const Render::FrameBuffer& frameBuffer, cons
     return n;
 }
 
-RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer asyncCmd, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
+RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyncCmd, Render::FrameBuffer& frameBuffer, ImDrawDataSnapshot& imguiSnapshot)
 {
     ZoneScoped;
 
@@ -145,7 +145,7 @@ RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, 
     if (const PipelineEntry* copyRegions = pipelineManager->GetPipelineEntry("copy_regions"_sid)) { renderGraph->SetCopyRegionsKernel(copyRegions->pipeline, copyRegions->layout); }
 
     FrameContext ctx = BeginFrame(frameIndex, frameBuffer);
-    RecordFrameSetup(ctx, preCutCmd, cmd, asyncCmd);
+    RecordFrameSetup(ctx, preCutCmd, cmd, uniformUploadCmd, asyncCmd);
 
     if (ctx.bCanRender) {
         ZoneScopedN("SetupRenderGraph");
@@ -184,7 +184,7 @@ RenderThread::RenderResponseCode RenderThread::RecordFrame(uint32_t frameIndex, 
         }
     } {
         ZoneScopedN("RenderGraphExecute");
-        renderGraph->Execute(asyncCmd, preCutCmd, cmd);
+        renderGraph->Execute(uniformUploadCmd, asyncCmd, preCutCmd, cmd);
     }
 
 #if WILL_EDITOR
@@ -295,7 +295,7 @@ FrameContext RenderThread::BeginFrame(uint32_t frameIndex, Render::FrameBuffer& 
     return ctx;
 }
 
-void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer asyncCmd)
+void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer preCutCmd, VkCommandBuffer cmd, VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyncCmd)
 {
     Render::ViewFamily& viewFamily = ctx.viewFamily;
     const Core::Extent2D renderExtent = ctx.renderExtent;
@@ -315,8 +315,10 @@ void RenderThread::RecordFrameSetup(FrameContext& ctx, VkCommandBuffer preCutCmd
             vkCmdSetDescriptorBufferOffsetsEXT(graphicsCmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineManager->GetGlobalPipelineLayout(), 0, bindings.Size(), indices.Data(), offsets.Data());
             vkCmdSetDescriptorBufferOffsetsEXT(graphicsCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineManager->GetGlobalPipelineLayout(), 0, bindings.Size(), indices.Data(), offsets.Data());
         }
-        vkCmdBindDescriptorBuffersEXT(asyncCmd, bindings.Size(), bindings.Data());
-        vkCmdSetDescriptorBufferOffsetsEXT(asyncCmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineManager->GetGlobalPipelineLayout(), 0, bindings.Size(), indices.Data(), offsets.Data());
+        for (VkCommandBuffer computeCmd : Core::Array<VkCommandBuffer, 2>{uniformUploadCmd, asyncCmd}) {
+            vkCmdBindDescriptorBuffersEXT(computeCmd, bindings.Size(), bindings.Data());
+            vkCmdSetDescriptorBufferOffsetsEXT(computeCmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineManager->GetGlobalPipelineLayout(), 0, bindings.Size(), indices.Data(), offsets.Data());
+        }
     }
     //
     {
