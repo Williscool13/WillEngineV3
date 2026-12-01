@@ -2859,14 +2859,15 @@ bool RenderGraph::EnsureHostBufferCapacity(StringID name, VkDeviceSize requiredS
 
         HostBuffer& slot = entry.slots[entry.SlotIndex(currentFrameIndex)];
         if (requiredSize <= slot.capacity) { return false; }
+        const VkDeviceSize capacity = std::max<VkDeviceSize>(HOST_BUFFER_MIN_CAPACITY, NextPowerOfTwo(requiredSize));
 
         // The only BAR read, once per mirrored buffer at first growth while the old capacity is tiny.
         if (entry.bMirrored && entry.mirror.IsEmpty() && slot.mappedData != nullptr) {
             entry.mirror = Core::HeapArray<uint8_t>(alloc, Core::AllocTag::Render, slot.capacity);
             memcpy(entry.mirror.Data(), slot.mappedData, slot.capacity);
         }
-        if (!entry.mirror.IsEmpty() && entry.mirror.Size() < requiredSize) {
-            Core::HeapArray<uint8_t> grown(alloc, Core::AllocTag::Render, requiredSize);
+        if (!entry.mirror.IsEmpty() && entry.mirror.Size() < capacity) {
+            Core::HeapArray<uint8_t> grown(alloc, Core::AllocTag::Render, capacity);
             memcpy(grown.Data(), entry.mirror.Data(), entry.mirror.Size());
             entry.mirror = std::move(grown);
         }
@@ -2877,7 +2878,7 @@ bool RenderGraph::EnsureHostBufferCapacity(StringID name, VkDeviceSize requiredS
         }
 
         VkBufferCreateInfo bufferInfo{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        bufferInfo.size = requiredSize;
+        bufferInfo.size = capacity;
         bufferInfo.usage = entry.usage;
         VmaAllocationCreateInfo vmaInfo{};
         vmaInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
@@ -2888,7 +2889,7 @@ bool RenderGraph::EnsureHostBufferCapacity(StringID name, VkDeviceSize requiredS
         auto _alloc = allocFns.createBuffer(context, bufferInfo, vmaInfo);
         slot.buffer = _alloc.buffer;
         slot.allocation = _alloc.allocation;
-        slot.capacity = requiredSize;
+        slot.capacity = capacity;
 
         VkBufferDeviceAddressInfo addrInfo{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = slot.buffer};
         slot.address = vkGetBufferDeviceAddress(context->device, &addrInfo);
@@ -2896,14 +2897,14 @@ bool RenderGraph::EnsureHostBufferCapacity(StringID name, VkDeviceSize requiredS
         slot.bREBAR = IsREBAR(context->allocator, slot.allocation);
         slot.mappedData = slot.bREBAR ? _alloc.mappedData : nullptr;
         if (slot.mappedData == nullptr && entry.mirror.IsEmpty()) {
-            entry.mirror = Core::HeapArray<uint8_t>(alloc, Core::AllocTag::Render, requiredSize);
+            entry.mirror = Core::HeapArray<uint8_t>(alloc, Core::AllocTag::Render, capacity);
         }
         slot.bContentsValid = !entry.mirror.IsEmpty();
         if (slot.mappedData != nullptr && slot.bContentsValid) {
-            const size_t seedSize = entry.mirror.Size() < requiredSize ? entry.mirror.Size() : requiredSize;
+            const size_t seedSize = entry.mirror.Size() < capacity ? entry.mirror.Size() : capacity;
             memcpy(slot.mappedData, entry.mirror.Data(), seedSize);
         }
-        LOG_INFO(Renderer, "Host buffer '{}' slot {}: {}, {} KiB", name.ToString(), entry.SlotIndex(currentFrameIndex), slot.bREBAR ? "REBAR" : "staged upload", requiredSize / 1024);
+        LOG_INFO(Renderer, "Host buffer '{}' slot {}: {}, {} KiB", name.ToString(), entry.SlotIndex(currentFrameIndex), slot.bREBAR ? "REBAR" : "staged upload", capacity / 1024);
         return true;
     }
     ENGINE_ASSERT(Renderer, false, "EnsureHostBufferCapacity: buffer '{}' not registered", name.ToString());
