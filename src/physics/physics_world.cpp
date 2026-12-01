@@ -570,11 +570,55 @@ static void DestroyLinks(JoltWorld& jolt, Core::Span<BodyHandle> links, size_t c
     }
 }
 
+static constexpr uint32_t ROPE_VELOCITY_STEPS = 16;
+static constexpr uint32_t ROPE_POSITION_STEPS = 6;
+static constexpr float ROPE_MAX_TWIST = 0.1f;
+static constexpr float ROPE_END_CONE = 0.03f;
+
+static Vec3 PlaneAxis(const Vec3& axis)
+{
+    return glm::normalize(glm::cross(axis, std::abs(axis.y) < 0.9f ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f)));
+}
+
+static JPH::SwingTwistConstraintSettings* RopeSwing(const Vec3& point1, const Vec3& point2, const Vec3& in, const Vec3& out, float cone)
+{
+    const Vec3 plane = PlaneAxis(in);
+    auto* swing = new JPH::SwingTwistConstraintSettings();
+    swing->mPosition1 = ToJoltR(point1);
+    swing->mPosition2 = ToJoltR(point2);
+    swing->mTwistAxis1 = ToJolt(out);
+    swing->mPlaneAxis1 = ToJolt(glm::rotation(in, out) * plane);
+    swing->mTwistAxis2 = ToJolt(in);
+    swing->mPlaneAxis2 = ToJolt(plane);
+    swing->mNormalHalfConeAngle = swing->mPlaneHalfConeAngle = cone;
+    swing->mTwistMinAngle = -ROPE_MAX_TWIST;
+    swing->mTwistMaxAngle = ROPE_MAX_TWIST;
+    return swing;
+}
+
+static JPH::Ref<JPH::TwoBodyConstraintSettings> RopeEnd(const Vec3& linkPoint, const Vec3& anchor, const Vec3& axis, bool bClamp)
+{
+    JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
+    if (bClamp) { settings = RopeSwing(linkPoint, anchor, axis, axis, ROPE_END_CONE); }
+    else {
+        auto* point = new JPH::PointConstraintSettings();
+        point->mPoint1 = ToJoltR(linkPoint);
+        point->mPoint2 = ToJoltR(anchor);
+        settings = point;
+    }
+    settings->mNumVelocityStepsOverride = ROPE_VELOCITY_STEPS;
+    settings->mNumPositionStepsOverride = ROPE_POSITION_STEPS;
+    return settings;
+}
+
+ConstraintHandle PhysicsWorld::PinRopeEnd(BodyHandle link, BodyHandle body, const Vec3& point, const Vec3& axis, bool bClamp)
+{
+    JPH::TwoBodyConstraint* constraint = jolt->GetBodyInterface().CreateConstraint(RopeEnd(point, point, axis, bClamp), ToJolt(link), body.IsValid() ? ToJolt(body) : JPH::BodyID{});
+    return constraint ? jolt->AddConstraint(constraint, false, true) : ConstraintHandle::INVALID;
+}
+
 bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links, Core::Span<ConstraintHandle> joints)
 {
-    constexpr uint32_t VELOCITY_STEPS = 16;
-    constexpr uint32_t POSITION_STEPS = 6;
-    constexpr float MAX_TWIST = 0.1f;
     if (desc.points.Size() < 2) { return false; }
     const size_t count = desc.points.Size() - 1;
     if (links.Size() < count || joints.Size() < count + 1) { return false; }
@@ -593,8 +637,8 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
         JPH::BodyCreationSettings settings(shape, ToJoltR(desc.points[i] + 0.5f * span), ToJolt(glm::normalize(glm::rotation(Vec3(0.0f, 1.0f, 0.0f), axis(i)))), JPH::EMotionType::Dynamic, desc.layer);
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         settings.mMassPropertiesOverride.mMass = linkMass;
-        settings.mLinearDamping = 0.1f;
-        settings.mAngularDamping = 0.5f;
+        settings.mLinearDamping = desc.damping;
+        settings.mAngularDamping = 5.0f * desc.damping;
         settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
         const JPH::BodyID body = bodies.CreateAndAddBody(settings, desc.bAwake ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         if (body.IsInvalid()) {
@@ -605,37 +649,23 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
     }
 
     for (size_t i = 0; i <= count; ++i) {
-        const bool bInner = i > 0 && i < count;
-        if ((bInner && (desc.cutJoints >> (i - 1) & 1)) || (i == 0 && !desc.bPinA) || (i == count && !desc.bPinB)) {
+        const bool bClosing = i == count && desc.bLoop && count > 1;
+        const bool bInner = (i > 0 && i < count) || bClosing;
+        if ((i > 0 && i < count && (desc.cutJoints >> (i - 1) & 1)) || (i == 0 && !desc.bPinA) || (i == count && !desc.bPinB && !bClosing)) {
             joints[i] = ConstraintHandle::INVALID;
             continue;
         }
+        const float cone = desc.maxBend > 0.0f ? std::min(desc.maxBend, JPH::JPH_PI) : JPH::JPH_PI;
         JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
         if (bInner) {
-            const Vec3 in = axis(i - 1);
-            const Vec3 out = axis(i);
-            const Vec3 plane = glm::normalize(glm::cross(in, std::abs(in.y) < 0.9f ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f)));
-            auto* swing = new JPH::SwingTwistConstraintSettings();
-            swing->mPosition1 = swing->mPosition2 = ToJoltR(desc.points[i]);
-            swing->mTwistAxis1 = ToJolt(out);
-            swing->mPlaneAxis1 = ToJolt(glm::rotation(in, out) * plane);
-            swing->mTwistAxis2 = ToJolt(in);
-            swing->mPlaneAxis2 = ToJolt(plane);
-            swing->mNormalHalfConeAngle = swing->mPlaneHalfConeAngle = desc.maxBend > 0.0f ? std::min(desc.maxBend, JPH::JPH_PI) : JPH::JPH_PI;
-            swing->mTwistMinAngle = -MAX_TWIST;
-            swing->mTwistMaxAngle = MAX_TWIST;
-            settings = swing;
+            settings = RopeSwing(desc.points[bClosing ? 0 : i], desc.points[i], axis(i - 1), axis(bClosing ? 0 : i), bClosing ? ROPE_END_CONE : cone);
+            settings->mNumVelocityStepsOverride = ROPE_VELOCITY_STEPS;
+            settings->mNumPositionStepsOverride = ROPE_POSITION_STEPS;
         }
-        else {
-            auto* point = new JPH::PointConstraintSettings();
-            point->mPoint1 = ToJoltR(desc.points[i]);
-            point->mPoint2 = ToJoltR(i == 0 ? desc.anchorA : desc.anchorB);
-            settings = point;
-        }
-        settings->mNumVelocityStepsOverride = VELOCITY_STEPS;
-        settings->mNumPositionStepsOverride = POSITION_STEPS;
-        const JPH::BodyID link = ToJolt(links[std::min(i, count - 1)]);
-        const BodyHandle other = i == 0 ? desc.bodyA : i == count ? desc.bodyB : links[i - 1];
+        else if (i == 0) { settings = RopeEnd(desc.points[0], desc.anchorA, axis(0), desc.bClampA); }
+        else { settings = RopeEnd(desc.points[count], desc.anchorB, axis(count - 1), desc.bClampB); }
+        const JPH::BodyID link = ToJolt(links[bClosing ? 0 : std::min(i, count - 1)]);
+        const BodyHandle other = bClosing ? links[count - 1] : i == 0 ? desc.bodyA : i == count ? desc.bodyB : links[i - 1];
         JPH::TwoBodyConstraint* constraint = bodies.CreateConstraint(settings, link, other.IsValid() ? ToJolt(other) : JPH::BodyID{});
         joints[i] = constraint ? jolt->AddConstraint(constraint, false, desc.bAwake) : ConstraintHandle::INVALID;
         if (!joints[i].IsValid()) {

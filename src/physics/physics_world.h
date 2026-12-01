@@ -119,8 +119,12 @@ struct RopeDesc
     Vec3 anchorB{0.0f};
     BodyHandle bodyA;
     BodyHandle bodyB;
+    bool bClampA{false};
+    bool bClampB{false};
+    bool bLoop{false};
     float radius{0.05f};
     float mass{1.0f};
+    float damping{0.1f};
     float maxBend{0.0f};
     uint16_t layer{Layers::MOVING};
     bool bAwake{true};
@@ -180,6 +184,7 @@ public:
     void DestroyConstraintsOnBody(BodyHandle body);
 
     bool CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links, Core::Span<ConstraintHandle> joints);
+    ConstraintHandle PinRopeEnd(BodyHandle link, BodyHandle body, const Vec3& point, const Vec3& axis, bool bClamp);
 
     /**
      * Replaces the object layers' collision rules; layers past the end of `layers` collide with everything. Bodies already added keep the

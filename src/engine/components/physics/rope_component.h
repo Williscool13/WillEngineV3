@@ -36,10 +36,14 @@ struct RopeComponent
     int32_t ringsPerLink{8};
     float segmentLength{0.5f};
     float mass{1.0f};
+    float damping{0.1f};
     float bendRadius{0.25f};
     float cutAt{0.5f};
     uint16_t layer{Physics::Layers::MOVING};
     bool bFreeEnd{false};
+    bool bJoinEnds{false};
+    glm::vec3 exitA{0.0f};
+    glm::vec3 exitB{0.0f};
     /** While this constraint holds, every link is welded to bodyA. */
     EntityRef hold;
     Core::InlineVector<glm::vec3, MAX_INITIAL_PATH> initialPath;
@@ -51,14 +55,31 @@ struct RopeComponent
         WILL_FIELD(ringsPerLink, .min = 2, .max = 8),
         WILL_FIELD(segmentLength, .min = 0.05f, .speed = 0.01f),
         WILL_FIELD(mass, .min = 0.01f, .speed = 0.05f),
+        WILL_FIELD(damping, .min = 0.0f, .speed = 0.01f),
         WILL_FIELD(bendRadius, .min = 0.0f, .speed = 0.01f),
         WILL_FIELD(cutAt, .min = 0.0f, .max = 1.0f, .speed = 0.01f),
         WILL_FIELD(layer),
         WILL_FIELD(bFreeEnd),
+        WILL_FIELD(bJoinEnds),
+        WILL_FIELD(exitA, WILL_SHOW_IF(!self.bJoinEnds)),
+        WILL_FIELD(exitB, WILL_SHOW_IF(!self.bFreeEnd && !self.bJoinEnds)),
         WILL_FIELD(hold),
         WILL_FIELD(initialPath, WILL_SHOW_IF(false)))
 
     static ComponentEditorResult DrawEditor(EngineContext* ctx, EngineState* state, SystemRegistry& registry, EditContext& edit, const char* name);
+};
+
+struct RopeEndFollowComponent
+{
+    static constexpr const char* COMPONENT_NAME = "RopeEndFollowComponent";
+    static constexpr bool MOVES_ENTITY = true;
+
+    EntityRef rope;
+    bool bEndB{false};
+
+    WILL_REFLECT(RopeEndFollowComponent,
+        WILL_FIELD(rope),
+        WILL_FIELD(bEndB))
 };
 
 struct RopeRuntime
@@ -71,11 +92,16 @@ struct RopeRuntime
     Core::InlineVector<float, RopeComponent::MAX_LINKS> linkLengths;
     Physics::BodyHandle pinnedA;
     Physics::BodyHandle pinnedB;
+    Physics::ConstraintHandle tether;
+    float tetherLength{0.0f};
     /** Pinned body's centre-of-mass frame; world space when pinned to the world. */
     Vec3 pinPointA{0.0f};
     Vec3 pinPointB{0.0f};
     bool bPinA{false};
     bool bPinB{false};
+    bool bClampA{false};
+    bool bClampB{false};
+    bool bLoop{false};
     Assets::StaticModelHandle templates[3]{};
     Assets::StaticModelHandle pendingTemplate{};
     uint32_t deformSlots[3]{~0u, ~0u, ~0u};

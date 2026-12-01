@@ -127,15 +127,76 @@ static RopePoints SagPoints(const Vec3& a, const Vec3& b, float length, uint32_t
     return SampleSag(a, b, high, count);
 }
 
+using PathPoints = Core::InlineVector<Vec3, 192>;
+
+static bool IsClamped(const Vec3& exit)
+{
+    return glm::dot(exit, exit) > 1e-6f;
+}
+
+static bool ClampsA(const Component::RopeComponent& rope)
+{
+    return !rope.bJoinEnds && IsClamped(rope.exitA);
+}
+
+static bool ClampsB(const Component::RopeComponent& rope)
+{
+    return !rope.bFreeEnd && !rope.bJoinEnds && IsClamped(rope.exitB);
+}
+
+static PathPoints Fillet(const PathPoints& corners, float radius, float keepA, float keepB)
+{
+    constexpr float ARC_STEP = 0.2f;
+    PathPoints path;
+    path.PushBack(corners[0]);
+    const uint32_t last = corners.Size() - 1;
+    for (uint32_t i = 1; i < last; ++i) {
+        const Vec3 corner = corners[i];
+        const Vec3 toPrevious = corners[i - 1] - corner;
+        const Vec3 toNext = corners[i + 1] - corner;
+        const float legPrevious = glm::length(toPrevious);
+        const float legNext = glm::length(toNext);
+        if (radius <= 0.0f || legPrevious < 1e-4f || legNext < 1e-4f) {
+            path.PushBack(corner);
+            continue;
+        }
+        const Vec3 u = toPrevious / legPrevious;
+        const Vec3 v = toNext / legNext;
+        const float half = 0.5f * std::acos(glm::clamp(glm::dot(u, v), -1.0f, 1.0f));
+        const float maxPrevious = i == 1 ? legPrevious - keepA : 0.5f * legPrevious;
+        const float maxNext = i + 1 == last ? legNext - keepB : 0.5f * legNext;
+        const float trim = half < 1e-3f || half > 0.5f * glm::pi<float>() - 1e-3f ? 0.0f : glm::min(radius / std::tan(half), glm::min(maxPrevious, maxNext));
+        if (trim < 1e-4f) {
+            path.PushBack(corner);
+            continue;
+        }
+        const Vec3 centre = corner + glm::normalize(u + v) * (trim / std::cos(half));
+        const Vec3 from = corner + u * trim - centre;
+        const Vec3 axis = glm::normalize(glm::cross(from, corner + v * trim - centre));
+        const float turn = glm::pi<float>() - 2.0f * half;
+        const uint32_t steps = glm::max(2u, static_cast<uint32_t>(std::ceil(turn / ARC_STEP)));
+        for (uint32_t k = 0; k <= steps && !path.IsFull(); ++k) { path.PushBack(centre + glm::angleAxis(turn * static_cast<float>(k) / static_cast<float>(steps), axis) * from); }
+    }
+    if (!path.IsFull()) { path.PushBack(corners[last]); }
+    return path;
+}
+
 static RopePoints LayPoints(const Component::RopeComponent& rope, const Transform& frame, const Vec3& a, const Vec3& b, float length, uint32_t count)
 {
-    if (rope.initialPath.IsEmpty() || count < 2) { return SagPoints(a, b, length, count); }
-    RopePoints path;
-    path.PushBack(a);
-    for (const Vec3& point : rope.initialPath) { path.PushBack(frame.translation + frame.rotation * point); }
-    path.PushBack(b);
+    const bool bClampA = ClampsA(rope);
+    const bool bClampB = ClampsB(rope);
+    if ((rope.initialPath.IsEmpty() && !bClampA && !bClampB) || count < 2) { return SagPoints(a, b, length, count); }
+    const float lead = rope.segmentLength + rope.bendRadius;
+    PathPoints corners;
+    corners.PushBack(a);
+    if (bClampA) { corners.PushBack(a + frame.rotation * glm::normalize(rope.exitA) * lead); }
+    for (const Vec3& point : rope.initialPath) { corners.PushBack(frame.translation + frame.rotation * point); }
+    if (bClampB) { corners.PushBack(b + frame.rotation * glm::normalize(rope.exitB) * lead); }
+    corners.PushBack(b);
+    const PathPoints path = Fillet(corners, rope.bendRadius, bClampA ? rope.segmentLength : 0.0f, bClampB ? rope.segmentLength : 0.0f);
 
-    const float total = PolylineLength(path);
+    float total = 0.0f;
+    for (uint32_t i = 1; i < path.Size(); ++i) { total += glm::length(path[i] - path[i - 1]); }
     RopePoints points;
     points.PushBack(a);
     uint32_t segment = 1;
@@ -457,6 +518,25 @@ static bool PinPoint(const Physics::PhysicsWorld& physics, Physics::BodyHandle b
     return true;
 }
 
+static void Retether(Physics::PhysicsWorld& physics, Component::RopeRuntime& run)
+{
+    physics.DestroyConstraint(run.tether);
+    run.tether = Physics::ConstraintHandle::INVALID;
+    Vec3 a;
+    Vec3 b;
+    if (!run.bPinA || !run.bPinB || run.bLoop || run.cutJoints != 0 || !run.pinnedA.IsValid()) { return; }
+    if (!PinPoint(physics, run.pinnedA, run.pinPointA, a) || !PinPoint(physics, run.pinnedB, run.pinPointB, b)) { return; }
+    run.tether = physics.CreateConstraint(Physics::ConstraintDesc{
+        .type = Physics::ConstraintType::Distance,
+        .bodyA = run.pinnedA,
+        .bodyB = run.pinnedB,
+        .point = a,
+        .distancePointB = b,
+        .distanceMax = glm::max(run.tetherLength, glm::length(b - a)),
+        .bDebugDraw = false,
+    });
+}
+
 static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run,
                        const Component::ConstraintRuntime& joint, const Transform& frame, const Vec3& a, const Vec3& b, const Vec3& authoredB,
                        const Component::RopePoseRequest* saved)
@@ -473,14 +553,18 @@ static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& ph
         .points = Core::Span<const Vec3>(points.Data(), points.Size()),
         .poses = bSaved ? Core::Span<const Physics::BodyPose>(saved->links.Data(), count) : Core::Span<const Physics::BodyPose>(),
         .cutJoints = bSaved ? saved->cutJoints : 0,
-        .bPinA = !bGoneA,
-        .bPinB = !bGoneB && !rope.bFreeEnd,
+        .bPinA = !bGoneA && !rope.bJoinEnds,
+        .bPinB = !bGoneB && !rope.bFreeEnd && !rope.bJoinEnds,
         .anchorA = a,
         .anchorB = b,
-        .bodyA = bGoneA ? Physics::BodyHandle{} : joint.bodyA,
-        .bodyB = bGoneB || rope.bFreeEnd ? Physics::BodyHandle{} : joint.bodyB,
+        .bodyA = bGoneA || rope.bJoinEnds ? Physics::BodyHandle{} : joint.bodyA,
+        .bodyB = bGoneB || rope.bFreeEnd || rope.bJoinEnds ? Physics::BodyHandle{} : joint.bodyB,
+        .bClampA = ClampsA(rope),
+        .bClampB = ClampsB(rope),
+        .bLoop = rope.bJoinEnds && count > 1,
         .radius = rope.radius,
         .mass = rope.mass,
+        .damping = rope.damping,
         .maxBend = rope.bendRadius > 0.0f ? 2.0f * std::atan(length / static_cast<float>(count) / (2.0f * rope.bendRadius)) : 0.0f,
         .layer = rope.layer,
         .bAwake = !bSaved,
@@ -496,11 +580,17 @@ static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& ph
     run.pinnedB = desc.bodyB;
     run.bPinA = desc.bPinA;
     run.bPinB = desc.bPinB;
+    run.bClampA = desc.bClampA;
+    run.bClampB = desc.bClampB;
+    run.bLoop = desc.bLoop;
     run.pinPointA = ToPinFrame(physics, desc.bodyA, desc.anchorA);
     run.pinPointB = ToPinFrame(physics, desc.bodyB, desc.anchorB);
     run.lastLength = -1.0f;
     run.bMoved = bSaved;
     run.cutJoints = desc.cutJoints;
+    run.tetherLength = 0.0f;
+    for (const float linkLength : run.linkLengths) { run.tetherLength += linkLength; }
+    Retether(physics, run);
     return true;
 }
 
@@ -522,10 +612,13 @@ static void Repin(Physics::PhysicsWorld& physics, Component::RopeRuntime& run, b
     LinkEnds(physics, run, link, start, end, rotation);
     Physics::ConstraintHandle& pin = bEndB ? run.joints.Back() : run.joints[0];
     physics.DestroyConstraint(pin);
-    pin = physics.CreateConstraint(Physics::ConstraintDesc{.type = Physics::ConstraintType::Point, .bodyA = run.links[link], .bodyB = body, .point = bEndB ? end : start, .bDebugDraw = false});
+    pin = physics.PinRopeEnd(run.links[link], body, bEndB ? end : start, glm::normalize(end - start), bEndB ? run.bClampB : run.bClampA);
     (bEndB ? run.pinnedB : run.pinnedA) = body;
     (bEndB ? run.pinPointB : run.pinPointA) = ToPinFrame(physics, body, bEndB ? end : start);
+    Retether(physics, run);
 }
+
+static constexpr float TAUT_FROM = 0.97f;
 
 static void PushChainPose(SystemRegistry& registry, const Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, const Component::RopeRuntime& run, bool bStill)
 {
@@ -535,6 +628,14 @@ static void PushChainPose(SystemRegistry& registry, const Physics::PhysicsWorld&
     RopePoints points;
     Quat frame{1.0f, 0.0f, 0.0f, 0.0f};
     const uint32_t cut = count > 1 ? CutJoint(rope, count) : 0;
+    Vec3 first{0.0f};
+    Vec3 tautA{0.0f};
+    Vec3 tautB{0.0f};
+    float taut = 0.0f;
+    if (run.tether.IsValid() && run.tetherLength > 0.0f && PinPoint(physics, run.pinnedA, run.pinPointA, tautA) && PinPoint(physics, run.pinnedB, run.pinPointB, tautB)) {
+        taut = glm::clamp((glm::length(tautB - tautA) / run.tetherLength - TAUT_FROM) / (1.0f - TAUT_FROM), 0.0f, 1.0f);
+    }
+    float arc = 0.0f;
     const auto flush = [&] {
         const uint32_t slot = bSplit ? 1 + glm::min(piece, 1u) : 0;
         const uint32_t links = slot == 0 ? count : (slot == 1 ? cut : count - cut);
@@ -548,6 +649,13 @@ static void PushChainPose(SystemRegistry& registry, const Physics::PhysicsWorld&
         LinkEnds(physics, run, i, start, end, rotation);
         if (i == 0 && run.bPinA) { PinPoint(physics, run.pinnedA, run.pinPointA, start); }
         if (i + 1 == count && run.bPinB) { PinPoint(physics, run.pinnedB, run.pinPointB, end); }
+        if (i == 0) { first = start; }
+        if (i + 1 == count && run.bLoop) { end = first; }
+        if (taut > 0.0f) {
+            start = glm::mix(start, glm::mix(tautA, tautB, arc / run.tetherLength), taut);
+            arc += run.linkLengths[i];
+            end = glm::mix(end, glm::mix(tautA, tautB, arc / run.tetherLength), taut);
+        }
         if (i == 0 || (run.cutJoints & JointBit(i)) != 0) {
             if (i > 0) { flush(); }
             points.Clear();
@@ -592,11 +700,15 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     bool bMoved = UpdateWelds(physics, run, joint, bHeld);
     for (const Physics::BodyHandle link : run.links) { bMoved |= physics.IsAwake(link); }
     if (!joint.bReleased) {
-        if (joint.bodyA.IsValid() && joint.bodyA != run.pinnedA) { Repin(physics, run, false, joint.bodyA); }
-        if (joint.bodyB.IsValid() && joint.bodyB != run.pinnedB) { Repin(physics, run, true, joint.bodyB); }
+        if (run.bPinA && joint.bodyA.IsValid() && joint.bodyA != run.pinnedA) { Repin(physics, run, false, joint.bodyA); }
+        if (run.bPinB && joint.bodyB.IsValid() && joint.bodyB != run.pinnedB) { Repin(physics, run, true, joint.bodyB); }
     }
-    else if (run.cutJoints == 0 && count > 1 && !Component::IsEndGone(registry, joint.endA, joint.entityA) &&
-             !Component::IsEndGone(registry, joint.endB, joint.entityB)) {
+    else if (run.tether.IsValid()) {
+        physics.DestroyConstraint(run.tether);
+        run.tether = Physics::ConstraintHandle::INVALID;
+    }
+    if (joint.bReleased && run.cutJoints == 0 && count > 1 && !Component::IsEndGone(registry, joint.endA, joint.entityA) &&
+        !Component::IsEndGone(registry, joint.endB, joint.entityB)) {
         const uint32_t cut = CutJoint(rope, count);
         physics.DestroyConstraint(run.joints[cut]);
         run.joints[cut] = Physics::ConstraintHandle::INVALID;
@@ -609,6 +721,22 @@ static void UpdateChain(SystemRegistry& registry, entt::entity entity, Physics::
     bMoved |= AllocateSections(registry, entity, rope, run);
     if (!bMoved && !NeedsPose(registry, run)) { return; }
     PushChainPose(registry, physics, rope, run, !bMoved);
+}
+
+static void UpdateEndFollowers(const EngineState* state, SystemRegistry& registry, const Physics::PhysicsWorld& physics)
+{
+    for (auto [entity, follow, transform] : registry.View<Component::RopeEndFollowComponent, Engine::Mut<Component::TransformComponent>>().each()) {
+        const entt::entity ropeEntity = follow.rope.Get(state, registry);
+        const auto* run = ropeEntity != entt::null ? registry.TryGet<Component::RopeRuntime>(ropeEntity) : nullptr;
+        if (!run || run->links.IsEmpty()) { continue; }
+        const Physics::BodyHandle link = follow.bEndB ? run->links.Back() : run->links[0];
+        if (!physics.IsAwake(link)) { continue; }
+        Quat rotation = glm::normalize(glm::quat_cast(Mat3(physics.GetCenterOfMassTransform(link))));
+        if (follow.bEndB) { rotation = rotation * glm::angleAxis(glm::pi<float>(), Vec3(1.0f, 0.0f, 0.0f)); }
+        const Quat parent = Component::ComputeWorldTransform(registry, entity).rotation * glm::inverse(transform.rotation);
+        transform.rotation = glm::normalize(glm::inverse(parent) * rotation);
+        registry.Set<Component::DirtyTransformRequest>(entity);
+    }
 }
 
 void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
@@ -672,5 +800,6 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
         }
         UpdatePreview(registry, entity, rope, run, frame, a, b, glm::max(length, glm::length(b - a)));
     }
+    UpdateEndFollowers(state, registry, physics);
 }
 } // Engine

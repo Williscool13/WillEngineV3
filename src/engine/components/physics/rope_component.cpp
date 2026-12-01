@@ -66,6 +66,7 @@ void RopeRuntime::OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* sta
     for (const Physics::BodyHandle link : run.links) {
         registry.PushCommand({.type = CommandType::BodyDestroy, .payload = {.bodyId = link.value}});
     }
+    if (run.tether.IsValid()) { registry.PushCommand({.type = CommandType::ConstraintDestroy, .payload = {.constraint = run.tether}}); }
     for (uint32_t i = 0; i < 3; ++i) {
         const Core::RangeAllocator::Range model = i == 0 ? run.modelRange : Core::RangeAllocator::Range{};
         if (!run.templates[i].IsValid() && !run.instances[i].IsValid() && !model.IsValid()) { continue; }
