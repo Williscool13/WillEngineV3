@@ -5,8 +5,10 @@
 #ifndef WILL_ENGINE_RENDER_PASS_H
 #define WILL_ENGINE_RENDER_PASS_H
 #include "render_graph.h"
+#include <new>
+#include <type_traits>
+
 #include "core/containers/arena_vector.h"
-#include "core/containers/inline_function.h"
 
 namespace Render
 {
@@ -64,10 +66,28 @@ public:
         return *this;
     }
 
+    ~RenderPass()
+    {
+        if (executeDestroy) { executeDestroy(executeObj); }
+    }
+
+    RenderPass(const RenderPass&) = delete;
+
+    RenderPass& operator=(const RenderPass&) = delete;
+
     template<typename F>
     RenderPass& Execute(F&& func)
     {
-        executeFunc = Core::InlineFunction<void(VkCommandBuffer, VulkanContext*, RenderGraph&), 256>(std::forward<F>(func));
+        using FD = std::decay_t<F>;
+        if (executeDestroy) { executeDestroy(executeObj); }
+        executeObj = new(graph.arena->AllocRaw(sizeof(FD), alignof(FD))) FD(std::forward<F>(func));
+        executeInvoke = [](void* obj, VkCommandBuffer cmd, VulkanContext* context, RenderGraph& renderGraph) { (*static_cast<FD*>(obj))(cmd, context, renderGraph); };
+        if constexpr (std::is_trivially_destructible_v<FD>) {
+            executeDestroy = nullptr;
+        }
+        else {
+            executeDestroy = [](void* obj) { static_cast<FD*>(obj)->~FD(); };
+        }
         return *this;
     }
 
@@ -125,7 +145,9 @@ private:
     Core::ArenaVector<ResourceReference> textureReferences;
     Core::ArenaVector<ResourceReference> bufferReferences;
 
-    Core::InlineFunction<void(VkCommandBuffer, VulkanContext*, RenderGraph&), 256> executeFunc;
+    void* executeObj{nullptr};
+    void (*executeInvoke)(void*, VkCommandBuffer, VulkanContext*, RenderGraph&){nullptr};
+    void (*executeDestroy)(void*){nullptr};
 
     friend class RenderGraph;
     friend class RenderGraphInspector;

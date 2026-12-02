@@ -31,7 +31,11 @@ public:
         invoker_ = [](const char* s, Args... a) -> R { return (*reinterpret_cast<const FD*>(s))(std::forward<Args>(a)...); };
         destructor_ = [](char* s) { reinterpret_cast<FD*>(s)->~FD(); };
         copier_ = [](const char* src, char* dst) { new(dst) FD(*reinterpret_cast<const FD*>(src)); };
-        mover_ = [](char* src, char* dst) { new(dst) FD(std::move(*reinterpret_cast<FD*>(src))); };
+        mover_ = [](char* src, char* dst) {
+            FD* s = reinterpret_cast<FD*>(src);
+            new(dst) FD(std::move(*s));
+            s->~FD();
+        };
     }
 
     ~InlineFunction() { if (destructor_) { destructor_(storage_); } }

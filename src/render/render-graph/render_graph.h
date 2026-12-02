@@ -46,23 +46,22 @@ struct RenderGraphAllocFns
     static void DefaultCmdBeginDebugUtilsLabel(VkCommandBuffer, const VkDebugUtilsLabelEXT*);
     static void DefaultCmdEndDebugUtilsLabel(VkCommandBuffer);
 
-    Core::InlineFunction<ImageAlloc(const VulkanContext*, const VkImageCreateInfo&), 64> createImage{DefaultCreateImage};
-    Core::InlineFunction<VkImageView(const VulkanContext*, const VkImageViewCreateInfo&), 64> createImageView{DefaultCreateImageView};
-    Core::InlineFunction<void(const VulkanContext*, VkImage, VmaAllocation), 64> destroyImage{DefaultDestroyImage};
-    Core::InlineFunction<void(const VulkanContext*, VkImageView), 64> destroyImageView{DefaultDestroyImageView};
-    Core::InlineFunction<BufferAlloc(const VulkanContext*, const VkBufferCreateInfo&, const VmaAllocationCreateInfo&), 64> createBuffer{DefaultCreateBuffer};
-    Core::InlineFunction<BufferAlloc(const VulkanContext*, const VkBufferCreateInfo&, const VmaAllocationCreateInfo&, VkDeviceSize), 64> createBufferAligned{DefaultCreateBufferAligned};
-    Core::InlineFunction<void(const VulkanContext*, VkBuffer, VmaAllocation), 64> destroyBuffer{DefaultDestroyBuffer};
-    Core::InlineFunction<void(const VulkanContext*, VkAccelerationStructureKHR), 64> destroyAccelerationStructure{DefaultDestroyAccelerationStructure};
-    Core::InlineFunction<VkDeviceAddress(const VulkanContext*, VkBuffer), 64> getBufferDeviceAddress{DefaultGetBufferDeviceAddress};
-    Core::InlineFunction<void(const VulkanContext*, VkObjectType, uint64_t, const char*), 64> setDebugName{DefaultSetDebugName};
-    Core::InlineFunction<void(VkCommandBuffer, const VkDependencyInfo*), 64> cmdPipelineBarrier2{DefaultCmdPipelineBarrier2};
-    Core::InlineFunction<void(VkCommandBuffer, VkImage, VkImageLayout, const VkClearColorValue*, uint32_t, const VkImageSubresourceRange*), 64> cmdClearColorImage{DefaultCmdClearColorImage};
-    Core::InlineFunction<void(VkCommandBuffer, VkImage, VkImageLayout, const VkClearDepthStencilValue*, uint32_t, const VkImageSubresourceRange*), 64> cmdClearDepthStencilImage{DefaultCmdClearDepthStencilImage};
-    Core::InlineFunction<void(VkCommandBuffer, const VkDebugUtilsLabelEXT*), 64> cmdBeginDebugUtilsLabel{DefaultCmdBeginDebugUtilsLabel};
-    Core::InlineFunction<void(VkCommandBuffer), 64> cmdEndDebugUtilsLabel{DefaultCmdEndDebugUtilsLabel};
-    // When set, replaces the NeedsDescriptorWrite block for a physical; tests set it to a no-op
-    Core::InlineFunction<void(PhysicalResource&), 64> writeDescriptors;
+    ImageAlloc (*createImage)(const VulkanContext*, const VkImageCreateInfo&){DefaultCreateImage};
+    VkImageView (*createImageView)(const VulkanContext*, const VkImageViewCreateInfo&){DefaultCreateImageView};
+    void (*destroyImage)(const VulkanContext*, VkImage, VmaAllocation){DefaultDestroyImage};
+    void (*destroyImageView)(const VulkanContext*, VkImageView){DefaultDestroyImageView};
+    BufferAlloc (*createBuffer)(const VulkanContext*, const VkBufferCreateInfo&, const VmaAllocationCreateInfo&){DefaultCreateBuffer};
+    BufferAlloc (*createBufferAligned)(const VulkanContext*, const VkBufferCreateInfo&, const VmaAllocationCreateInfo&, VkDeviceSize){DefaultCreateBufferAligned};
+    void (*destroyBuffer)(const VulkanContext*, VkBuffer, VmaAllocation){DefaultDestroyBuffer};
+    void (*destroyAccelerationStructure)(const VulkanContext*, VkAccelerationStructureKHR){DefaultDestroyAccelerationStructure};
+    VkDeviceAddress (*getBufferDeviceAddress)(const VulkanContext*, VkBuffer){DefaultGetBufferDeviceAddress};
+    void (*setDebugName)(const VulkanContext*, VkObjectType, uint64_t, const char*){DefaultSetDebugName};
+    void (*cmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*){DefaultCmdPipelineBarrier2};
+    void (*cmdClearColorImage)(VkCommandBuffer, VkImage, VkImageLayout, const VkClearColorValue*, uint32_t, const VkImageSubresourceRange*){DefaultCmdClearColorImage};
+    void (*cmdClearDepthStencilImage)(VkCommandBuffer, VkImage, VkImageLayout, const VkClearDepthStencilValue*, uint32_t, const VkImageSubresourceRange*){DefaultCmdClearDepthStencilImage};
+    void (*cmdBeginDebugUtilsLabel)(VkCommandBuffer, const VkDebugUtilsLabelEXT*){DefaultCmdBeginDebugUtilsLabel};
+    void (*cmdEndDebugUtilsLabel)(VkCommandBuffer){DefaultCmdEndDebugUtilsLabel};
+    void (*writeDescriptors)(PhysicalResource&){};
 };
 
 class RenderGraph

@@ -1722,7 +1722,7 @@ void RenderGraph::Execute(VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyn
             if (bDebugLogging) {
                 LOG_INFO(Renderer, "  [PASS] {}{}", pass->renderPassId.ToString(), pass->bUniformUpload ? " (uniform upload)" : "");
             }
-            if (pass->executeFunc) {
+            if (pass->executeInvoke) {
                 ZoneScopedN("Execute");
                 ZoneText(pass->renderPassId.ToString(), strlen(pass->renderPassId.ToString()));
                 VkCommandBuffer passCmd = pass->bUniformUpload ? uniformUploadCmd : waveCmd;
@@ -1737,7 +1737,7 @@ void RenderGraph::Execute(VkCommandBuffer uniformUploadCmd, VkCommandBuffer asyn
                     gpuTimestampQuery.BeginPass(passCmd, currentFrameIndex, pass->category);
                 }
                 currentRecordingPass = pass;
-                pass->executeFunc(passCmd, context, *this);
+                pass->executeInvoke(pass->executeObj, passCmd, context, *this);
                 currentRecordingPass = nullptr;
                 if (!bAsyncWave) {
                     gpuTimestampQuery.EndPass(passCmd, currentFrameIndex);
