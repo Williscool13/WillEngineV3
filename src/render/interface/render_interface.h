@@ -593,6 +593,7 @@ struct ViewFamilySettings
     SunShadowMode sunShadowMode{SunShadowMode::RayTraced};
     CSMParams csm{};
     glm::vec3 csmAnchor{0.0f};
+    ViewData cullFreezeView{};
     LocalShadowParams localShadows{};
     float iblIntensity{1.0f};
     float indirectIntensity{1.0f};

@@ -383,6 +383,10 @@ static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemR
         state->debug.csm.frozenAnchor = mainView.currentViewData.cameraPos;
     }
     settings.csmAnchor = state->debug.csm.frozenAnchor;
+    if (!state->debug.render.bOcclusionFreeze) {
+        state->debug.cullFreezeView = mainView.currentViewData;
+    }
+    settings.cullFreezeView = state->debug.cullFreezeView;
     settings.iblIntensity = state->lighting.iblIntensity;
     settings.indirectIntensity = state->lighting.indirectIntensity;
     settings.resolutionScale = state->projectConfig.resolutionScale;
@@ -537,6 +541,11 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
         &GatherLocalShadowDebugDraws,
         Access<
             Reads<LocalShadowSelection>,
+            Writes<Render::ViewFamilyDebugDraws>>());
+    graph.Add("GatherCullFreezeDebugDraws",
+        &GatherCullFreezeDebugDraws,
+        Access<
+            Reads<Render::ViewFamilySettings>,
             Writes<Render::ViewFamilyDebugDraws>>());
 #endif
 

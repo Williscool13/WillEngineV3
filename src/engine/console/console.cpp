@@ -219,6 +219,13 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, state->lighting.gtaoConfig.bEnabled ? "  gtao on" : "  gtao off");
     });
 
+    Register(state, Origin::Engine, "r.cull_freeze", "`r.cull_freeze 0|1` freezes culling at the current camera (the Freeze checkbox); fly out to see what it kept", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() > 1) {
+            state->debug.render.bOcclusionFreeze = args[1][0] != '0';
+        }
+        Print(state, state->debug.render.bOcclusionFreeze ? "  cull freeze on" : "  cull freeze off");
+    });
+
     Register(state, Origin::Engine, "r.gi_deconstruct", "`r.gi_deconstruct <0-7>` GI deconstruct mode (1 cache cell id, 2 cache radiance, 3 ddgi cheb, 4 ddgi margin, 5 ddgi coverage, 6 ddgi irradiance, 7 volume coverage, 8 ddgi cascade); pair with `r.view gi_deconstruct_target`",
              [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
                  if (args.Size() > 1) {

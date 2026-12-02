@@ -1010,7 +1010,9 @@ void RenderThread::UploadFrameUniforms(const Render::ViewFamily& viewFamily, con
     sceneData[0].preExposure = preExposure;
     sceneData[0].prevPreExposure = prevPreExposure;
     sceneData[0].framerateScale = framerateScale;
-    for (uint32_t view = 0; view < VIEW_COUNT; ++view) { sceneData[view].modelCopy = renderGraph->GetCurrentFrameIndex(); }
+    const Render::RenderView cullFreezeView{viewFamily.settings.cullFreezeView, viewFamily.settings.cullFreezeView};
+    sceneData[CULL_FREEZE_SCENE_DATA_INDEX] = GenerateSceneData(cullFreezeView, viewFamily.settings.aaConfig, renderExtent, frameNumber, renderDeltaTime, viewFamily.settings.resolutionScale);
+    for (uint32_t view = 0; view <= CULL_FREEZE_SCENE_DATA_INDEX; ++view) { sceneData[view].modelCopy = renderGraph->GetCurrentFrameIndex(); }
 
     const uint32_t analyticLightCount = viewFamily.lights.analyticLightCount;
     const uint32_t triLightCount = viewFamily.lights.triLightCount;

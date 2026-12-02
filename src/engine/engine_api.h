@@ -229,6 +229,7 @@ struct DebugState
     EmissiveDebugState emissive{};
     CSMDebugState csm{};
     LocalShadowDebugState localShadow{};
+    Render::ViewData cullFreezeView{};
     bool bProbePreview{false};
     bool bProbePreviewIrradiance{false};
     float probePreviewRoughness{0.0f};

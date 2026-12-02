@@ -127,7 +127,8 @@ inline constexpr int32_t MEGA_PRIMITIVE_BUFFER_COUNT = 65536; // Important for i
 inline constexpr int32_t MEGA_PRIMITIVE_BUFFER_SIZE = sizeof(Primitive) * MEGA_PRIMITIVE_BUFFER_COUNT;
 
 inline constexpr int32_t VIEW_COUNT = 1;
-inline constexpr int32_t SCENE_DATA_BUFFER_SIZE = sizeof(SceneData) * VIEW_COUNT;
+inline constexpr uint32_t CULL_FREEZE_SCENE_DATA_INDEX = VIEW_COUNT;
+inline constexpr int32_t SCENE_DATA_BUFFER_SIZE = sizeof(SceneData) * (VIEW_COUNT + 1);
 inline constexpr int32_t LIGHT_DATA_BUFFER_SIZE = sizeof(LightData) * VIEW_COUNT;
 inline constexpr int32_t REFLECTION_PROBE_BUFFER_SIZE = sizeof(ReflectionProbeGPU) * MAX_REFLECTION_PROBES;
 

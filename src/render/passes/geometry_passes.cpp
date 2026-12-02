@@ -7,6 +7,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "render/passes/occlusion_passes.h"
+#include "render/render_config.h"
 #include "render/render_utils.h"
 #include "render/shaders/constants_interop.h"
 #include "core/containers/inline_string.h"
@@ -457,6 +458,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
     const StringID visBitsId = "instance_vis_bits"_sid;
     const bool bOcclusion = sceneIndex == 0 && debug.bOcclusionCulling;
     const bool bOcclusionFreeze = bOcclusion && debug.bOcclusionFreeze;
+    const uint32_t cullSceneIndex = sceneIndex == 0 && debug.bOcclusionFreeze ? CULL_FREEZE_SCENE_DATA_INDEX : sceneIndex;
     const uint32_t cullFlags = (debug.bCullInstanceFrustum ? CULL_FLAG_INSTANCE_FRUSTUM : 0u) |
                                (debug.bCullInstanceContribution ? CULL_FLAG_INSTANCE_CONTRIBUTION : 0u) |
                                (debug.bCullMeshletFrustum ? CULL_FLAG_MESHLET_FRUSTUM : 0u) |
@@ -498,7 +500,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
             if (GPU_STATS_ENABLED) {
                 instanceLODPass.ReadWriteBuffer(readback);
             }
-            instanceLODPass.Execute([&scene, instanceMeshletOffsets, visBits, hizPyramid, readback, instanceCount, lodBias, cullFlags, pipelineManager, sceneIndex](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+            instanceLODPass.Execute([&scene, instanceMeshletOffsets, visBits, hizPyramid, readback, instanceCount, lodBias, cullFlags, pipelineManager, cullSceneIndex](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
                 const ResourceDimensions& dims = graph.GetImageDimensions(hizPyramid);
                 InstanceLODOcclusionPushConstant pc{
                     .sceneData = graph.GetBufferAddress(scene.sceneData),
@@ -511,7 +513,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                     .deformTable = graph.GetBufferAddress(scene.deformTable),
                     .hizExtent = {dims.width, dims.height},
                     .instanceCount = instanceCount,
-                    .sceneDataIndex = sceneIndex,
+                    .sceneDataIndex = cullSceneIndex,
                     .lodBias = lodBias,
                     .hizIndex = graph.GetSampledImageViewDescriptorIndex(hizPyramid),
                     .hizMipCount = dims.levels,
@@ -550,7 +552,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                     lodBias,
                     cullFlags,
                     pipelineManager,
-                    sceneIndex](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+                    cullSceneIndex](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
                     InstanceLODPushConstant pc{
                         .sceneData = graph.GetBufferAddress(scene.sceneData),
                         .primitiveBuffer = graph.GetBufferAddress(scene.primitives),
@@ -561,7 +563,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                         .cullStats = GPU_STATS_ENABLED ? graph.GetBufferAddress(readback) + offsetof(ReadbackStruct, culledInstanceFrustum) : 0,
                         .deformTable = graph.GetBufferAddress(scene.deformTable),
                         .instanceCount = instanceCount,
-                        .sceneDataIndex = sceneIndex,
+                        .sceneDataIndex = cullSceneIndex,
                         .lodBias = lodBias,
                         .cullFlags = cullFlags,
                     };
@@ -598,7 +600,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                 expandInstancesToMeshlets.ReadWriteBuffer(readback);
             }
             expandInstancesToMeshlets.Execute([&scene, instanceMeshletOffsets, meshletCountDispatchArgs, intermediateMeshlets, hizPyramid, readback,
-                    pipelineManager, instanceCount, highestMeshletCount, sceneIndex, bPhase2, cullFlags](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+                    pipelineManager, instanceCount, highestMeshletCount, cullSceneIndex, bPhase2, cullFlags](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
                     uint2 hizExtent{0u, 0u};
                     uint32_t hizIndex = 0;
                     uint32_t hizMipCount = 1;
@@ -620,7 +622,7 @@ RDGTexture SetupGeometryPass(RenderGraph& graph,
                         .sceneData = graph.GetBufferAddress(scene.sceneData),
                         .cullStats = GPU_STATS_ENABLED ? graph.GetBufferAddress(readback) + offsetof(ReadbackStruct, culledMeshletFrustum) : 0,
                         .hizExtent = hizExtent,
-                        .sceneDataIndex = sceneIndex,
+                        .sceneDataIndex = cullSceneIndex,
                         .instanceCount = instanceCount,
                         .currentFrameBufferMeshletLimit = highestMeshletCount,
                         .hizIndex = hizIndex,

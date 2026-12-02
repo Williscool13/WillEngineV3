@@ -1190,7 +1190,7 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
                               "Two-phase Hi-Z occlusion culling of the visibility-buffer geometry pass. Phase 1 draws what was visible last frame, phase 2 re-tests everything against the fresh depth pyramid and late-draws disocclusions, so the final image is identical to no culling. Off = frustum-only.");
             Widgets::SameLine();
             Widgets::Checkbox("Freeze##HiZ", &render.bOcclusionFreeze,
-                              "Locks the visibility bits and stops phase 2, so only the frozen visible set draws. Move the camera or flip wireframe to see the culled geometry as holes. Debug only; the image is intentionally wrong while frozen.");
+                              "Culls from the camera where Freeze was turned on, drawn in orange: its frustum, cone and LOD tests, plus its visibility bits with phase 2 stopped. Fly away to see what it kept and dropped. Debug only; the image is intentionally wrong while frozen.");
             if (Widgets::PassFilter("Hi-Z Mip")) {
                 Widgets::SameLine();
                 int hizMip = render.hizDebugMip;

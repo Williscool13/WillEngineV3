@@ -1603,6 +1603,29 @@ void GatherCSMDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* state,
     }
 }
 
+void GatherCullFreezeDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    if (!state->debug.render.bOcclusionFreeze) { return; }
+
+    static constexpr float DRAW_DISTANCE = 100.0f;
+    static constexpr glm::vec4 COLOR{1.0f, 0.6f, 0.1f, 1.0f};
+    static constexpr int32_t EDGES[12][2] = {{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    const Render::ViewData& view = registry.Frame<Render::ViewFamilySettings>().cullFreezeView;
+    const glm::mat4 invViewProj = glm::inverse(view.proj * view.view);
+    const float farDepth = view.nearPlane / DRAW_DISTANCE;
+    glm::vec3 corners[8];
+    for (int32_t c = 0; c < 8; ++c) {
+        const glm::vec4 ndc((c & 1) ? 1.0f : -1.0f, (c & 2) ? 1.0f : -1.0f, (c & 4) ? farDepth : 1.0f, 1.0f);
+        const glm::vec4 world = invViewProj * ndc;
+        corners[c] = glm::vec3(world) / world.w;
+    }
+    Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
+    for (const auto& edge : EDGES) {
+        DEBUG_ADD_LINE(debugDraws.debugLines, {corners[edge[0]], corners[edge[1]], COLOR, 0.03f});
+    }
+}
+
 void GatherLocalShadowDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
