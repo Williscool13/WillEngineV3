@@ -113,23 +113,45 @@ void UpdateEditorCamera(Engine::EngineContext* ctx, Engine::EngineState* state, 
     }
 }
 
+bool UsesEditorCamera(const Engine::EngineState* state)
+{
+#if WILL_EDITOR
+    return state->inputContext != Engine::InputContext::Gameplay || state->debug.bDebugCamera;
+#else
+    return state->debug.bDebugCamera;
+#endif
+}
+
+void EnableDebugCamera(Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    if (!UsesEditorCamera(state)) {
+        auto gameView = registry.View<Component::GameCameraTag, Component::TransformComponent>();
+        auto editorView = registry.View<Component::EditorCameraTag, Engine::Mut<Component::TransformComponent>>();
+        const entt::entity gameCamera = gameView.front();
+        const entt::entity editorCamera = editorView.front();
+        if (gameCamera != entt::null && editorCamera != entt::null) {
+            const Component::TransformComponent& gameTransform = gameView.get<Component::TransformComponent>(gameCamera);
+            auto& editorTransform = editorView.get<Component::TransformComponent>(editorCamera);
+            editorTransform.translation = gameTransform.translation;
+            editorTransform.rotation = gameTransform.rotation;
+        }
+    }
+    state->debug.bDebugCamera = true;
+}
+
 void BuildViewFamily(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     Render::RenderView& mainView = registry.FrameMut<Render::RenderView>();
     ZoneScoped;
     entt::entity mainCamera;
-#if WILL_EDITOR
-    if (state->inputContext == Engine::InputContext::Gameplay) {
-        auto cameraView = registry.View<Component::CameraRuntime, Component::GameCameraTag, Component::TransformComponent>();
-        mainCamera = cameraView.front();
-    } else {
+    const bool bEditorCamera = UsesEditorCamera(state);
+    if (bEditorCamera) {
         auto cameraView = registry.View<Component::CameraRuntime, Component::EditorCameraTag, Component::TransformComponent>();
         mainCamera = cameraView.front();
+    } else {
+        auto cameraView = registry.View<Component::CameraRuntime, Component::GameCameraTag, Component::TransformComponent>();
+        mainCamera = cameraView.front();
     }
-#else
-    auto cameraView = registry.View<Component::CameraRuntime, Component::GameCameraTag, Component::TransformComponent>();
-    mainCamera = cameraView.front();
-#endif
 
     auto& cam = registry.GetMut<Component::CameraRuntime>(mainCamera);
 
@@ -149,12 +171,7 @@ void BuildViewFamily(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
 
 #ifdef WDEBUG
     const int32_t profileSlot = state->debug.profileCameraSlot;
-#if WILL_EDITOR
-    const bool bGameView = state->inputContext == Engine::InputContext::Gameplay;
-#else
-    const bool bGameView = true;
-#endif
-    if (bGameView && profileSlot >= 0 && state->projectConfig.cameraPresets[profileSlot].bSet) {
+    if (!bEditorCamera && profileSlot >= 0 && state->projectConfig.cameraPresets[profileSlot].bSet) {
         const CameraPreset& preset = state->projectConfig.cameraPresets[profileSlot];
         const float aspect = state->projectConfig.ResolvedGameAspect(static_cast<float>(ctx->windowContext.viewportWidth) / static_cast<float>(ctx->windowContext.viewportHeight));
         mainView.currentViewData = BuildPerspectiveView(preset.translation, preset.rotation * WORLD_FORWARD, WORLD_UP, aspect,

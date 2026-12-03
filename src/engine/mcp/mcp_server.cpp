@@ -2,7 +2,7 @@
 // Created by William on 2026-09-04.
 //
 
-#if WILL_EDITOR
+#if WILL_MCP
 
 #include "mcp_server.h"
 #include "mcp_call_internal.h"
@@ -705,4 +705,4 @@ void MCPServer::ThreadMain(const int32_t port)
 }
 } // Engine::MCP
 
-#endif // WILL_EDITOR
+#endif // WILL_MCP

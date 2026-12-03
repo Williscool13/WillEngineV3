@@ -132,6 +132,7 @@ struct PlaytestSystem
     Engine::InputContext stashedInputContext{};
     glm::vec3 stashedCameraTranslation{0.0f};
     glm::quat stashedCameraRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    bool bStashedDebugCamera{false};
 
     /** Queues a run; it starts on the next tick once no probe bake or other run is active. */
     void Arm(const char* path) { pendingPath = Core::InlineString<512>(std::string_view(path)); }

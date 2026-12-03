@@ -31,6 +31,7 @@
 #include "render/pipelines/pipeline_manager.h"
 #include "utils/logging/category_logger.h"
 #include "utils/logging/log_category.h"
+#include "engine/systems/camera_system.h"
 #include "engine/systems/scene_system.h"
 #include "physics/physics_world.h"
 #include "platform/paths.h"
@@ -534,6 +535,9 @@ static ToolResult SetCamera(EngineContext*, EngineState* state, Call& call)
         call.SetError("No editor camera in the registry");
         return ToolResult::Error;
     }
+#if !WILL_EDITOR
+    EnableDebugCamera(state, registry);
+#endif
     auto& transform = camView.get<Component::TransformComponent>(camEntity);
 
     const glm::vec3 translation{static_cast<float>(call.GetFloat("x", transform.translation.x)), static_cast<float>(call.GetFloat("y", transform.translation.y)),
@@ -1412,6 +1416,7 @@ void RegisterEngineTools(EngineState* state)
         .bNeedsDrain = true,
     });
 
+#if WILL_EDITOR
     RegisterTool(state, {
         .id = "generate_assets"_sid,
         .name = "generate_assets",
@@ -1423,6 +1428,7 @@ void RegisterEngineTools(EngineState* state)
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
+#endif
 
     RegisterTool(state, {
         .id = "run_play"_sid,
@@ -1435,6 +1441,7 @@ void RegisterEngineTools(EngineState* state)
         .bNeedsDrain = true,
     });
 
+#if WILL_EDITOR
     RegisterTool(state, {
         .id = "set_run_mode"_sid,
         .name = "set_run_mode",
@@ -1446,6 +1453,7 @@ void RegisterEngineTools(EngineState* state)
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
+#endif
 
     RegisterTool(state, {
         .id = "get_camera"_sid,
@@ -1471,6 +1479,7 @@ void RegisterEngineTools(EngineState* state)
         .bNeedsDrain = true,
     });
 
+#if WILL_EDITOR
     RegisterTool(state, {
         .id = "select_entities"_sid,
         .name = "select_entities",
@@ -1483,6 +1492,7 @@ void RegisterEngineTools(EngineState* state)
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
+#endif
 
     RegisterTool(state, {
         .id = "delete_entities"_sid,
@@ -1517,6 +1527,7 @@ void RegisterEngineTools(EngineState* state)
         .bNeedsDrain = true,
     });
 
+#if WILL_EDITOR
     RegisterTool(state, {
         .id = "save_scene"_sid,
         .name = "save_scene",
@@ -1527,6 +1538,7 @@ void RegisterEngineTools(EngineState* state)
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
+#endif
 
     RegisterTool(state, {
         .id = "get_frame_timings"_sid,
@@ -1613,6 +1625,7 @@ void RegisterEngineTools(EngineState* state)
         .bNeedsDrain = true,
     });
 
+#if WILL_EDITOR
     RegisterTool(state, {
         .id = "pick_pixel"_sid,
         .name = "pick_pixel",
@@ -1624,6 +1637,7 @@ void RegisterEngineTools(EngineState* state)
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });
+#endif
 
     RegisterTool(state, {
         .id = "capture_screenshot"_sid,

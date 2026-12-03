@@ -5,7 +5,7 @@
 #ifndef WILL_ENGINE_MCP_SERVER_H
 #define WILL_ENGINE_MCP_SERVER_H
 
-#if WILL_EDITOR
+#if WILL_MCP
 
 #include <atomic>
 #include <cstdint>
@@ -27,7 +27,7 @@ struct EngineState;
 namespace Engine::MCP
 {
 inline constexpr int32_t DEFAULT_PORT = 8787;
-inline constexpr Args::ArgDesc ARG_MCP_PORT = Args::IntArg("mcp-port", DEFAULT_PORT, "MCP listen port; editor builds only");
+inline constexpr Args::ArgDesc ARG_MCP_PORT = Args::IntArg("mcp-port", DEFAULT_PORT, "MCP listen port; the editor always listens, other builds only when this is given");
 
 struct ServerImpl;
 
@@ -72,6 +72,6 @@ private:
 };
 } // Engine::MCP
 
-#endif // WILL_EDITOR
+#endif // WILL_MCP
 
 #endif //WILL_ENGINE_MCP_SERVER_H

@@ -30,6 +30,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 else()
     option(WILL_ENGINE_DEBUG "Enable WDEBUG developer code paths" OFF)
 endif()
+if(WILL_ENGINE_PACKAGED_BUILD AND NOT WILL_ENGINE_DEBUG)
+    option(WILL_ENGINE_ENABLE_MCP "MCP server for live engine access" OFF)
+else()
+    option(WILL_ENGINE_ENABLE_MCP "MCP server for live engine access" ON)
+endif()
 
 # Configuration ==============================
 if (NOT WILL_ENGINE_ENABLE_LOGGING)
@@ -50,6 +55,10 @@ endif ()
 
 if (WILL_ENGINE_BUILD_EDITOR)
     add_compile_definitions(WILL_EDITOR)
+endif ()
+
+if (WILL_ENGINE_ENABLE_MCP)
+    add_compile_definitions(WILL_MCP)
 endif ()
 
 if (WILL_ENGINE_GAME_STATIC)

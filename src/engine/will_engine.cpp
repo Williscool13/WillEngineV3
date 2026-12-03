@@ -427,7 +427,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         audioManager = new(memoryManager.PersistentAllocRaw(sizeof(Audio::AudioManager), Core::AllocTag::AudioManager)) Audio::AudioManager(asyncAssetLoadManager);
     }
 
-#if WILL_EDITOR
+#if WILL_MCP
     //
     {
         ZoneScopedN("CreateMCPServer");
@@ -1536,8 +1536,15 @@ void WillEngine::EngineThreadMain()
 
     renderThread->Start();
 
+#if WILL_MCP
 #if WILL_EDITOR
-    mcpServer->Start(Args::GetInt(*engineState->launchArgs, MCP::ARG_MCP_PORT), engineContext, engineState);
+    constexpr bool bAlwaysListen = true;
+#else
+    constexpr bool bAlwaysListen = false;
+#endif
+    if (bAlwaysListen || Args::Has(*engineState->launchArgs, MCP::ARG_MCP_PORT)) {
+        mcpServer->Start(Args::GetInt(*engineState->launchArgs, MCP::ARG_MCP_PORT), engineContext, engineState);
+    }
 #endif
 
     timeManager->Reset();
@@ -1834,6 +1841,8 @@ void WillEngine::EngineThreadMain()
             assetGenerator->Wake();
             bGenPipelineWakeSent = true;
         }
+#endif
+#if WILL_MCP
         mcpServer->Drain(engineContext, engineState);
 #endif
 
@@ -2104,7 +2113,7 @@ void WillEngine::PrepareImgui(ImDrawDataSnapshot* imguiSnapshot)
 void WillEngine::Cleanup()
 {
     ZoneScopedN("Cleanup");
-#if WILL_EDITOR
+#if WILL_MCP
     if (mcpServer) {
         ZoneScopedN("MCPServerShutdown");
         mcpServer->RequestShutdown();

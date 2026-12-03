@@ -23,6 +23,7 @@
 #include "engine/material_manager.h"
 #include "render/shaders/lights_interop.h"
 #include "engine/input/engine_actions.h"
+#include "engine/systems/camera_system.h"
 #include "engine/systems/runtime_save.h"
 #include "engine/systems/scene_system.h"
 #include "engine/systems/system_graph.h"
@@ -308,11 +309,28 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
             Print(state, "  no editor camera");
             return;
         }
+#if !WILL_EDITOR
+        Engine::EnableDebugCamera(state, registry);
+#endif
         auto& transform = camView.get<Component::TransformComponent>(camEntity);
         transform.translation = preset.translation;
         transform.rotation = preset.rotation;
         state->requests.RequestRenderReset(Render::RenderReset::Cut);
         Print(state, Core::InlineString<64>::Format("  cam %d", slot + 1).c_str());
+    });
+
+    Register(state, Origin::Engine, "w.debug_camera", "`w.debug_camera 0|1` renders the editor camera in place of the game camera, starting from the game camera's pose; w.cam and MCP set_camera turn it on outside the editor", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        if (args.Size() > 1) {
+            if (args[1][0] != '0') {
+                Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Console/w.debug_camera"};
+                Engine::EnableDebugCamera(state, registry);
+            }
+            else {
+                state->debug.bDebugCamera = false;
+            }
+            state->requests.RequestRenderReset(Render::RenderReset::Cut);
+        }
+        Print(state, state->debug.bDebugCamera ? "  debug camera on" : "  debug camera off");
     });
 
     Register(state, Origin::Engine, "w.scene", "`w.scene <1-9>` unloads everything and loads a saved scene slot (shift-click a scene slot to bind)", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {

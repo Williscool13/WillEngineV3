@@ -253,6 +253,10 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
         if (state->projectConfig.probeBake.bAutoConverge && !bHasPlay) {
             DDGIConvergeBoostTrigger(state->ddgiConvergeBoost, state->lighting.ddgi);
         }
+        bStashedDebugCamera = state->debug.bDebugCamera;
+#if !WILL_EDITOR
+        if (!bHasPlay) { state->debug.bDebugCamera = true; }
+#endif
 
         bActive = true;
         cursor = 0;
@@ -265,9 +269,11 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
     }
 
     auto finish = [&](const char* outcome) {
+#if WILL_EDITOR
         if (IsPlaying(state)) {
             PlayStop(ctx, state, registry);
         }
+#endif
         state->input.scripted.Clear();
         cameraOverride = {};
         frameLimit = 0;
@@ -277,6 +283,7 @@ void PlaytestSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* state
             bProfileStashed = false;
         }
         state->inputContext = stashedInputContext;
+        state->debug.bDebugCamera = bStashedDebugCamera;
         TeleportEditorCamera(ctx, state, registry, stashedCameraTranslation, stashedCameraRotation);
         LOG_INFO(Engine, "Run '{}' {}: {} capture(s) -> {}", runName.c_str(), outcome, captureCount, outputDir.c_str());
         bActive = false;

@@ -26,7 +26,7 @@ static constexpr const ArgDesc* ENGINE_ARGS[] = {
     &ARG_HEADLESS,
     &ARG_ALWAYS_PARALLEL,
     &ARG_LOG_LEVEL,
-#if WILL_EDITOR
+#if WILL_MCP
     &MCP::ARG_MCP_PORT,
 #endif
 };

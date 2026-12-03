@@ -179,7 +179,7 @@ private: // Main Systems
     Render::FrameSync* engineRenderSynchronization{};
 
     Audio::AudioManager* audioManager{};
-#if WILL_EDITOR
+#if WILL_MCP
     MCP::MCPServer* mcpServer{};
 #endif
 

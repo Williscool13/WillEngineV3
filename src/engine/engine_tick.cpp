@@ -147,10 +147,15 @@ void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& grap
             Writes<Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>>());
     graph.Add("UpdateEditorCamera",
         [](EngineContext* ctx, EngineState* state, SystemRegistry& registry) {
-            if (state->inputContext != InputContext::Gameplay) { UpdateEditorCamera(ctx, state, registry); }
+            if (UsesEditorCamera(state)) { UpdateEditorCamera(ctx, state, registry); }
         },
         AccessSet::EXCLUSIVE);
 #else
+    graph.Add("UpdateEditorCamera",
+        [](EngineContext* ctx, EngineState* state, SystemRegistry& registry) {
+            if (UsesEditorCamera(state)) { UpdateEditorCamera(ctx, state, registry); }
+        },
+        AccessSet::EXCLUSIVE);
     graph.Add("PlayStart",
         [](EngineContext* ctx, EngineState* state, SystemRegistry& registry) {
             if (state->runMode == RunMode::Edit && ctx->bGameLoaded) { PlayStart(ctx, state, registry, false); }

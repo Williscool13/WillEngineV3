@@ -241,6 +241,7 @@ struct DebugState
     DiagnosticsState diagnostics{};
     PickPixelState pick{};
     int32_t profileCameraSlot{-1};
+    bool bDebugCamera{false};
 
     // Frame pacing
     float pacingLeadOverrideMs{0.0f};
