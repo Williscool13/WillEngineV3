@@ -289,19 +289,13 @@ float3 FogShadeLight(LightInfo light, uint tlasIndex, float3 p, float3 viewDir, 
         * PhaseHG(dot(L, viewDir), g) * light.volumetricScale;
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, uint3 dtid : SV_DispatchThreadID)
+/** One jittered sample of the froxel: in-scatter scaled by pre-exposure, extinction in alpha. */
+float4 FogScatterSample(VolumetricFogScatterPushConstant pc, SceneData scene, uint3 dtid, uint frameIndex)
 {
-    if (any(dtid.xy >= pc.gridSize) || dtid.z >= VOLUMETRIC_FOG_SLICES) {
-        return;
-    }
-
-    SceneData scene = pc.sceneData[pc.sceneDataIndex];
-    uint rng = SeedRng(dtid.xy, pc.frameIndex, dtid.z * 0x9E3779B9u);
+    uint rng = SeedRng(dtid.xy, frameIndex, dtid.z * 0x9E3779B9u);
 
     // Shade a jittered point inside the froxel; the history converges to the froxel's average.
-    float3 jitter = float3(SpatioTemporalBlueNoise2D(dtid.xy, pc.frameIndex, dtid.z), SpatioTemporalBlueNoise2D(dtid.xy, pc.frameIndex, dtid.z + 64u).x);
+    float3 jitter = float3(SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z), SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z + 64u).x);
     float2 sampleUV = (float2(dtid.xy) + jitter.xy) * float(VOLUMETRIC_FOG_TILE_SIZE) / float2(pc.renderExtent);
     float3 viewPos = CheapReconstructViewSpacePosition(scene.ndcToViewMul, scene.ndcToViewAdd, sampleUV, FogSliceDepth(float(dtid.z) + jitter.z, pc.maxDistance));
     float3 worldPos = mul(scene.invView, float4(viewPos, 1.0)).xyz;
@@ -328,24 +322,15 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
         localWeight += scatter * v.scales.w;
     }
     if (!(extinction > 0.0)) {
-        rdgStorage3DFloat4[pc.scatterOutIndex][dtid] = float4(0.0);
-        return;
+        return float4(0.0);
     }
 
-    // No pixel in the tile sees past its farthest surface; the margin covers Apply's depth jitter and trilinear lookup.
-    bool bCulled = false;
-    float tileDepth = rdgTexturesFloat[pc.tileDepthIndex].Load(int3(dtid.xy, 0)).r;
-    if (tileDepth > 0.0) {
-        float farthest = ScreenToViewSpaceDepth(tileDepth, scene.depthLinearizeMult, scene.depthLinearizeAdd);
-        bCulled = float(dtid.z) > FogDepthToSlice(farthest, pc.maxDistance) + 1.5;
-    }
-
-    float3 ambient = bCulled ? float3(0.0) : FogAmbientRadiance(pc.skyboxIndex, pc.iblIntensity, 1.0);
+    float3 ambient = FogAmbientRadiance(pc.skyboxIndex, pc.iblIntensity, 1.0);
     float3 ddgi = float3(0.0);
     float ddgiCoverage = 0.0;
-    if (!bCulled && pc.ddgiCascades != nullptr) {
+    if (pc.ddgiCascades != nullptr) {
         // One random direction per frame; the history averages it over the sphere, which is what an isotropic phase sees.
-        float2 u = SpatioTemporalBlueNoise2D(dtid.xy, pc.frameIndex, dtid.z + 32u);
+        float2 u = SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z + 32u);
         float z = 1.0 - 2.0 * u.x;
         float r = sqrt(max(1.0 - z * z, 0.0));
         float3 direction = float3(r * cos(2.0 * PI * u.y), r * sin(2.0 * PI * u.y), z);
@@ -358,13 +343,13 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
 
     DirectionalLightData sun = pc.lightData->directionalLight;
     float3 sunRadiance = FogSunRadiance(sun, viewDir, pc.anisotropy);
-    if (!(!bCulled && any(sunRadiance > 0.0) && FogVisible(pc.tlasIndex, INSTANCE_MASK_SUN_OCCLUDER, worldPos, normalize(-sun.directionIntensity.xyz), 10000.0))) {
+    if (!(any(sunRadiance > 0.0) && FogVisible(pc.tlasIndex, INSTANCE_MASK_SUN_OCCLUDER, worldPos, normalize(-sun.directionIntensity.xyz), 10000.0))) {
         sunRadiance = float3(0.0);
     }
 
     float3 localRadiance = float3(0.0);
 
-    if (!bCulled && pc.worldGridBuffer != nullptr) {
+    if (pc.worldGridBuffer != nullptr) {
         WorldGridKey key = WorldGridResolveCell(worldPos, scene.cameraWorldPos.xyz);
         uint2 cell = key.bValid ? pc.worldGridBuffer[key.cellIndex] : uint2(0u);
         // Crowded cells visit an evenly spaced subset from a random start; every light is visited with probability visitCount / count.
@@ -387,7 +372,7 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
             }
         }
         if (selectedWeight > 0.0) {
-            localRadiance = FogShadeLight(pc.lightData->lights[selectedLight], pc.tlasIndex, worldPos, viewDir, pc.anisotropy, SpatioTemporalBlueNoise2D(dtid.xy, pc.frameIndex, dtid.z + 96u))
+            localRadiance = FogShadeLight(pc.lightData->lights[selectedLight], pc.tlasIndex, worldPos, viewDir, pc.anisotropy, SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z + 96u))
                 * (wSum / selectedWeight * float(cell.y) / float(visitCount));
         }
     }
@@ -404,7 +389,71 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
     if (pc.debugMode == FOG_DEBUG_DDGI_COVERAGE) {
         result.rgb = extinction * float3(1.0, ddgiCoverage, ddgiCoverage);
     }
+    return result;
+}
 
+/** Trilinear history lookup over the froxels that hold history; false when none of the 8 does. */
+bool FogLoadHistory(uint historyIndex, uint2 gridSize, float3 uvw, out float4 history)
+{
+    int3 dims = int3(int2(gridSize), int(VOLUMETRIC_FOG_SLICES));
+    float3 texel = uvw * float3(dims) - 0.5;
+    int3 base = int3(floor(texel));
+    float3 f = texel - float3(base);
+    history = float4(0.0);
+    float weightSum = 0.0;
+    for (uint corner = 0u; corner < 8u; ++corner) {
+        int3 offset = int3(corner & 1u, (corner >> 1u) & 1u, corner >> 2u);
+        float3 w3 = lerp(1.0 - f, f, float3(offset));
+        float weight = w3.x * w3.y * w3.z;
+        if (!(weight > 0.0)) {
+            continue;
+        }
+        float4 froxel = rdgTextures3DFloat4[historyIndex].Load(int4(clamp(base + offset, int3(0), dims - 1), 0));
+        if (froxel.a < 0.0) {
+            continue;
+        }
+        history += froxel * weight;
+        weightSum += weight;
+    }
+    if (!(weightSum > 0.0)) {
+        return false;
+    }
+    history /= weightSum;
+    return true;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, uint3 dtid : SV_DispatchThreadID)
+{
+    if (any(dtid.xy >= pc.gridSize) || dtid.z >= VOLUMETRIC_FOG_SLICES) {
+        return;
+    }
+
+    SceneData scene = pc.sceneData[pc.sceneDataIndex];
+
+    // Apply's lookup reaches the neighbouring tiles, so cull only past the farthest surface of the 3x3 around this one; the slice margin covers its depth jitter.
+    float tileDepth = 1.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            int2 p = int2(dtid.xy) + int2(x, y);
+            if (any(p < 0) || any(p >= int2(pc.gridSize))) {
+                continue;
+            }
+            tileDepth = min(tileDepth, rdgTexturesFloat[pc.tileDepthIndex].Load(int3(p, 0)).r);
+        }
+    }
+    if (tileDepth > 0.0) {
+        float farthest = ScreenToViewSpaceDepth(tileDepth, scene.depthLinearizeMult, scene.depthLinearizeAdd);
+        if (float(dtid.z) > FogDepthToSlice(farthest, pc.maxDistance) + 1.5) {
+            // Negative extinction marks no history: lighting may change while hidden, so a revealed froxel starts over.
+            rdgStorage3DFloat4[pc.scatterOutIndex][dtid] = float4(0.0, 0.0, 0.0, -1.0);
+            return;
+        }
+    }
+
+    bool bHistory = false;
+    float4 history = float4(0.0);
     if (pc.historyIndex != ~0u) {
         float3 centreView = CheapReconstructViewSpacePosition(scene.ndcToViewMul, scene.ndcToViewAdd, FogFroxelUV(dtid.xy, pc.renderExtent), FogSliceDepth(float(dtid.z) + 0.5, pc.maxDistance));
         float3 centreWorld = mul(scene.invView, float4(centreView, 1.0)).xyz;
@@ -415,11 +464,21 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
             float2 prevUV = float2((prevView.x / prevDepth - scene.ndcToViewAdd.x) / scene.ndcToViewMul.x, (-prevView.y / prevDepth - scene.ndcToViewAdd.y) / scene.ndcToViewMul.y);
             float3 uvw = float3(prevUV * float2(pc.renderExtent) / (float2(pc.gridSize) * float(VOLUMETRIC_FOG_TILE_SIZE)), FogDepthToSlice(prevDepth, pc.maxDistance) / float(VOLUMETRIC_FOG_SLICES));
             if (all(uvw >= 0.0) && all(uvw <= 1.0)) {
-                float4 history = rdgTextures3DFloat4[pc.historyIndex].SampleLevel(rdgSamplers[RDG_LINEAR_SAMPLER_INDEX], uvw, 0.0);
+                bHistory = FogLoadHistory(pc.historyIndex, pc.gridSize, uvw, history);
                 history.rgb *= scene.preExposure / max(scene.prevPreExposure, 1e-8);
-                result = lerp(history, result, bCulled ? 0.0 : VOLUMETRIC_FOG_HISTORY_ALPHA);
             }
         }
+    }
+
+    // A history miss averages several frames' worth of samples so the froxel starts near converged instead of noisy.
+    uint sampleCount = bHistory ? 1u : VOLUMETRIC_FOG_HISTORY_MISS_SAMPLES;
+    float4 result = float4(0.0);
+    for (uint s = 0u; s < sampleCount; ++s) {
+        result += FogScatterSample(pc, scene, dtid, pc.frameIndex + s);
+    }
+    result /= float(sampleCount);
+    if (bHistory) {
+        result = lerp(history, result, VOLUMETRIC_FOG_HISTORY_ALPHA);
     }
 
     rdgStorage3DFloat4[pc.scatterOutIndex][dtid] = result;
@@ -448,7 +507,7 @@ void ComputeVolumetricFogTileDepth(uniform VolumetricFogTileDepthPushConstant pc
     rdgStorageFloat[pc.tileDepthOutIndex][dtid.xy] = farthest;
 }
 
-/** 3x3 tent within each slice; runs after the history blend so the history itself never compounds the blur. */
+/** 3x3 tent within each slice over froxels that hold a value; runs after the history blend so the history itself never compounds the blur. */
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void ComputeVolumetricFogFilter(uniform VolumetricFogFilterPushConstant pc, uint3 dtid : SV_DispatchThreadID)
@@ -465,12 +524,16 @@ void ComputeVolumetricFogFilter(uniform VolumetricFogFilterPushConstant pc, uint
             if (any(p < 0) || any(p >= int2(pc.gridSize))) {
                 continue;
             }
+            float4 froxel = rdgTextures3DFloat4[pc.scatterIndex].Load(int4(p, dtid.z, 0));
+            if (froxel.a < 0.0) {
+                continue;
+            }
             float weight = float((2 - abs(x)) * (2 - abs(y)));
-            sum += rdgTextures3DFloat4[pc.scatterIndex].Load(int4(p, dtid.z, 0)) * weight;
+            sum += froxel * weight;
             weightSum += weight;
         }
     }
-    rdgStorage3DFloat4[pc.filteredOutIndex][dtid] = sum / weightSum;
+    rdgStorage3DFloat4[pc.filteredOutIndex][dtid] = weightSum > 0.0 ? sum / weightSum : float4(0.0);
 }
 
 [shader("compute")]

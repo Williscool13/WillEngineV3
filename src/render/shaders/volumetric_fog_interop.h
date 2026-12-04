@@ -47,6 +47,8 @@ SHADER_PUBLIC SHADER_CONST float VOLUMETRIC_FOG_SKY_DISTANCE = 10000.0;
 SHADER_PUBLIC SHADER_CONST uint VOLUMETRIC_FOG_MAX_LIGHT_CANDIDATES = 8u;
 // Weight of the new jittered sample against the reprojected history.
 SHADER_PUBLIC SHADER_CONST float VOLUMETRIC_FOG_HISTORY_ALPHA = 0.05;
+// Jittered samples averaged into a froxel with no usable history, so it starts near converged.
+SHADER_PUBLIC SHADER_CONST uint VOLUMETRIC_FOG_HISTORY_MISS_SAMPLES = 4u;
 SHADER_PUBLIC SHADER_CONST uint VOLUMETRIC_FOG_MAX_VOLUMES = 32u;
 // Midpoint samples per pixel through each absorbing volume; exact when no edge fade is in play.
 SHADER_PUBLIC SHADER_CONST uint VOLUMETRIC_FOG_ABSORPTION_SAMPLES = 12u;
