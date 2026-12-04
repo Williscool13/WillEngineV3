@@ -175,7 +175,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &UpdateLooseShatter,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::LooseShatterComponent, Component::ConstraintRuntime, Component::BreakableComponent, Component::BreakableRuntime>,
+            Engine::Reads<Component::LooseShatterComponent, Component::ConstraintRuntime, Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld>,
             Engine::Writes<Component::LooseShatterRuntime>>());
     graph.Add("Ballance/BallImpactBreaks",
         &BallImpactBreaks,

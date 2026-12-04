@@ -7,7 +7,7 @@ vsyncMode|2
 bAutoSaveProjectConfig|0
 bAutoSaveLighting|0
 bAutoSavePostProcess|0
-activeLightingProfile|ReSTIR
+activeLightingProfile|Analytic
 activePostProcessProfile|main_post_process
 activeInputProfile|
 aa

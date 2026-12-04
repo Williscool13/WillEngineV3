@@ -202,12 +202,17 @@ void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, 
         registry.Set<Component::LooseShatterRuntime>(entity, Component::LooseShatterRuntime{.looseTime = (run ? run->looseTime : 0.0f) + dt});
     }
 
+    const Physics::PhysicsWorld& physicsWorld = registry.Service<Physics::PhysicsWorld>();
+    auto isStatic = [&](entt::entity entity) {
+        const auto* body = entity != entt::null ? Component::FindBody(registry, entity) : nullptr;
+        return !body || physicsWorld.GetBodyState(body->bodyID).motionType == Physics::MotionType::Static;
+    };
     for (const auto& event : state->physics.resolvedAddedEvents) {
-        for (const entt::entity entity : {event.e1, event.e2}) {
+        for (const auto& [entity, other] : {std::pair{event.e1, event.e2}, std::pair{event.e2, event.e1}}) {
             if (entity == entt::null) { continue; }
             const auto* loose = registry.TryGet<Component::LooseShatterComponent>(entity);
             const auto* run = loose ? registry.TryGet<Component::LooseShatterRuntime>(entity) : nullptr;
-            if (run && run->looseTime >= loose->grace) { Break(ctx, entity, registry); }
+            if (run && run->looseTime >= loose->grace && isStatic(other)) { Break(ctx, entity, registry); }
         }
     }
 }
