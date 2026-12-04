@@ -24,20 +24,6 @@
 
 namespace Engine
 {
-enum class ScenesPopup : uint8_t { None, NewScene, NewFolder, RenameScene, RenameFolder, DeleteScene, ConfirmUnload };
-
-struct ScenesPanelState
-{
-    char search[64]{};
-    ScenesPopup request{ScenesPopup::None};
-    StringID scene{};
-    Core::Path folder{};
-    char name[128]{};
-    Core::InlineVector<StringID, MAX_LOADED_SCENES> unloadIds{};
-};
-
-static ScenesPanelState gScenesPanel{};
-
 static const char* PopupTitle(ScenesPopup popup)
 {
     switch (popup) {
@@ -109,14 +95,14 @@ static bool IsFolderEmpty(EngineContext* ctx, EngineState* state, SystemRegistry
     return true;
 }
 
-static void Request(ScenesPopup popup, StringID scene, const Core::Path& folder, std::string_view name)
+static void Request(ScenesPanelState& panel, ScenesPopup popup, StringID scene, const Core::Path& folder, std::string_view name)
 {
-    gScenesPanel.request = popup;
-    gScenesPanel.scene = scene;
-    gScenesPanel.folder = folder;
-    const size_t len = std::min(name.size(), sizeof(gScenesPanel.name) - 1);
-    memcpy(gScenesPanel.name, name.data(), len);
-    gScenesPanel.name[len] = '\0';
+    panel.request = popup;
+    panel.scene = scene;
+    panel.folder = folder;
+    const size_t len = std::min(name.size(), sizeof(panel.name) - 1);
+    memcpy(panel.name, name.data(), len);
+    panel.name[len] = '\0';
 }
 
 static void LoadAndActivate(EngineContext* ctx, EngineState* state, SystemRegistry& registry, StringID sceneId)
@@ -129,18 +115,18 @@ static void LoadAndActivate(EngineContext* ctx, EngineState* state, SystemRegist
 
 static void RequestUnload(EngineContext* ctx, EngineState* state, SystemRegistry& registry, Core::Span<const StringID> sceneIds)
 {
-    gScenesPanel.unloadIds.Clear();
+    state->editor.scenesPanel.unloadIds.Clear();
     bool bAnyModified = false;
     for (StringID id : sceneIds) {
-        gScenesPanel.unloadIds.PushBack(id);
+        state->editor.scenesPanel.unloadIds.PushBack(id);
         bAnyModified |= state->editor.modifiedScenes.Contains(id);
     }
     if (bAnyModified) {
-        gScenesPanel.request = ScenesPopup::ConfirmUnload;
+        state->editor.scenesPanel.request = ScenesPopup::ConfirmUnload;
         return;
     }
-    UnloadScenes(ctx, state, registry, gScenesPanel.unloadIds);
-    gScenesPanel.unloadIds.Clear();
+    UnloadScenes(ctx, state, registry, state->editor.scenesPanel.unloadIds);
+    state->editor.scenesPanel.unloadIds.Clear();
 }
 
 void SyncActiveScene(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
@@ -278,7 +264,7 @@ static void DrawSceneRow(EngineContext* ctx, EngineState* state, SystemRegistry&
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Rename...")) {
-            Request(ScenesPopup::RenameScene, sceneId, meta.source.Parent(), meta.sceneName.View());
+            Request(state->editor.scenesPanel, ScenesPopup::RenameScene, sceneId, meta.source.Parent(), meta.sceneName.View());
         }
         if (ImGui::MenuItem("Set as Default Scene", nullptr, state->projectConfig.defaultScene == sceneId)) {
             state->projectConfig.defaultScene = sceneId;
@@ -286,7 +272,7 @@ static void DrawSceneRow(EngineContext* ctx, EngineState* state, SystemRegistry&
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Delete...", nullptr, false, !bLoaded)) {
-            Request(ScenesPopup::DeleteScene, sceneId, meta.source.Parent(), meta.sceneName.View());
+            Request(state->editor.scenesPanel, ScenesPopup::DeleteScene, sceneId, meta.source.Parent(), meta.sceneName.View());
         }
         if (bLoaded && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("Unload the scene before deleting it");
@@ -337,11 +323,11 @@ static void DrawFolder(EngineContext* ctx, EngineState* state, SystemRegistry& r
     AcceptSceneDrop(ctx, state, registry, folder);
 
     if (ImGui::BeginPopupContextItem()) {
-        if (ImGui::MenuItem("New Scene...")) { Request(ScenesPopup::NewScene, {}, folder, "new_scene"); }
-        if (ImGui::MenuItem("New Folder...")) { Request(ScenesPopup::NewFolder, {}, folder, "new_folder"); }
+        if (ImGui::MenuItem("New Scene...")) { Request(state->editor.scenesPanel, ScenesPopup::NewScene, {}, folder, "new_scene"); }
+        if (ImGui::MenuItem("New Folder...")) { Request(state->editor.scenesPanel, ScenesPopup::NewFolder, {}, folder, "new_folder"); }
         if (!bRoot) {
             ImGui::Separator();
-            if (ImGui::MenuItem("Rename...")) { Request(ScenesPopup::RenameFolder, {}, folder, name); }
+            if (ImGui::MenuItem("Rename...")) { Request(state->editor.scenesPanel, ScenesPopup::RenameFolder, {}, folder, name); }
             const bool bEmpty = IsFolderEmpty(ctx, state, registry, folder);
             if (ImGui::MenuItem("Delete", nullptr, false, bEmpty)) {
                 if (!Platform::RemoveEmptyDirectory(folder)) {
@@ -381,7 +367,7 @@ static void DrawSearchResults(EngineContext* ctx, EngineState* state, SystemRegi
     const auto& sceneCache = registry.Assets().GetSceneCache();
     Core::ArenaFixedVector<SceneEntry> scenes(&ctx->editorArena.Get(), sceneCache.Size() + 1);
     for (const auto& [id, meta] : sceneCache) {
-        if (meta.sceneName.Contains(gScenesPanel.search, Core::CaseSensitivity::Insensitive)) { scenes.PushBack({id, &meta}); }
+        if (meta.sceneName.Contains(state->editor.scenesPanel.search, Core::CaseSensitivity::Insensitive)) { scenes.PushBack({id, &meta}); }
     }
     std::ranges::sort(scenes, [](const SceneEntry& a, const SceneEntry& b) { return a.meta->sceneName.View() < b.meta->sceneName.View(); });
     for (const SceneEntry& scene : scenes) {
@@ -392,11 +378,11 @@ static void DrawSearchResults(EngineContext* ctx, EngineState* state, SystemRegi
     }
 }
 
-static bool NameInput(bool bAppearing)
+static bool NameInput(ScenesPanelState& panel, bool bAppearing)
 {
     if (bAppearing) { ImGui::SetKeyboardFocusHere(); }
     ImGui::SetNextItemWidth(260.0f);
-    return ImGui::InputText("##name", gScenesPanel.name, sizeof(gScenesPanel.name),
+    return ImGui::InputText("##name", panel.name, sizeof(panel.name),
                             ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll, SnakeCaseFilter);
 }
 
@@ -417,24 +403,24 @@ static bool ConfirmButtons(const char* confirmLabel, bool bValid, bool bEnter)
 
 static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
-    if (gScenesPanel.request != ScenesPopup::None) {
-        ImGui::OpenPopup(PopupTitle(gScenesPanel.request));
-        gScenesPanel.request = ScenesPopup::None;
+    if (state->editor.scenesPanel.request != ScenesPopup::None) {
+        ImGui::OpenPopup(PopupTitle(state->editor.scenesPanel.request));
+        state->editor.scenesPanel.request = ScenesPopup::None;
     }
 
-    const char* name = gScenesPanel.name;
+    const char* name = state->editor.scenesPanel.name;
     const bool bNameEmpty = name[0] == '\0';
 
     if (ImGui::BeginPopupModal(PopupTitle(ScenesPopup::NewScene), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        FolderText(gScenesPanel.folder);
-        const bool bEnter = NameInput(ImGui::IsWindowAppearing());
+        FolderText(state->editor.scenesPanel.folder);
+        const bool bEnter = NameInput(state->editor.scenesPanel, ImGui::IsWindowAppearing());
         const bool bInUse = !bNameEmpty && IsNameInUse(ctx, state, registry, name);
         const bool bFull = state->editor.loadedScenes.Size() >= MAX_LOADED_SCENES;
         if (bInUse) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "A scene with this name already exists"); }
         if (bFull) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%u scenes are loaded; unload one first", MAX_LOADED_SCENES); }
         if (ConfirmButtons("Create", !bNameEmpty && !bInUse && !bFull, bEnter)) {
             const StringID newId{Random::NextU64()};
-            registry.ServiceMut<Engine::AssetManager>().RegisterScene(newId, gScenesPanel.folder / Core::InlineString<160>::Format("%s.wscene", name).c_str());
+            registry.ServiceMut<Engine::AssetManager>().RegisterScene(newId, state->editor.scenesPanel.folder / Core::InlineString<160>::Format("%s.wscene", name).c_str());
             state->editor.loadedScenes.PushBack({newId});
             state->editor.modifiedScenes.PushBack(newId);
             ++state->editor.sceneEditGeneration;
@@ -445,9 +431,9 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
     }
 
     if (ImGui::BeginPopupModal(PopupTitle(ScenesPopup::NewFolder), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        FolderText(gScenesPanel.folder);
-        const bool bEnter = NameInput(ImGui::IsWindowAppearing());
-        const Core::Path target = gScenesPanel.folder / name;
+        FolderText(state->editor.scenesPanel.folder);
+        const bool bEnter = NameInput(state->editor.scenesPanel, ImGui::IsWindowAppearing());
+        const Core::Path target = state->editor.scenesPanel.folder / name;
         const bool bExists = !bNameEmpty && Platform::FileExists(target);
         if (bExists) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Already exists"); }
         if (ConfirmButtons("Create", !bNameEmpty && !bExists, bEnter)) {
@@ -458,14 +444,14 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
     }
 
     if (ImGui::BeginPopupModal(PopupTitle(ScenesPopup::RenameScene), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        const auto* meta = registry.Assets().GetSceneMetadata(gScenesPanel.scene);
-        const bool bEnter = NameInput(ImGui::IsWindowAppearing());
+        const auto* meta = registry.Assets().GetSceneMetadata(state->editor.scenesPanel.scene);
+        const bool bEnter = NameInput(state->editor.scenesPanel, ImGui::IsWindowAppearing());
         const bool bSame = meta && meta->sceneName == name;
         const bool bInUse = !bNameEmpty && !bSame && IsNameInUse(ctx, state, registry, name);
         if (bInUse) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "A scene with this name already exists"); }
         if (ConfirmButtons("Rename", meta && !bNameEmpty && !bSame && !bInUse, bEnter)) {
             const Core::Path target = meta->source.Parent() / Core::InlineString<160>::Format("%s.wscene", name).c_str();
-            if (registry.ServiceMut<Engine::AssetManager>().MoveScene(gScenesPanel.scene, target)) {
+            if (registry.ServiceMut<Engine::AssetManager>().MoveScene(state->editor.scenesPanel.scene, target)) {
                 SyncActiveScene(ctx, state, registry);
             }
         }
@@ -473,14 +459,14 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
     }
 
     if (ImGui::BeginPopupModal(PopupTitle(ScenesPopup::RenameFolder), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        const bool bEnter = NameInput(ImGui::IsWindowAppearing());
-        const Core::Path target = gScenesPanel.folder.Parent() / name;
-        const bool bSame = target == gScenesPanel.folder;
+        const bool bEnter = NameInput(state->editor.scenesPanel, ImGui::IsWindowAppearing());
+        const Core::Path target = state->editor.scenesPanel.folder.Parent() / name;
+        const bool bSame = target == state->editor.scenesPanel.folder;
         const bool bExists = !bNameEmpty && !bSame && Platform::FileExists(target);
         if (bExists) { ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Already exists"); }
         if (ConfirmButtons("Rename", !bNameEmpty && !bSame && !bExists, bEnter)) {
-            if (!Platform::RenameFile(gScenesPanel.folder, target)) {
-                LOG_ERROR(Engine, "Failed to rename folder '{}' to '{}'", gScenesPanel.folder.c_str(), target.c_str());
+            if (!Platform::RenameFile(state->editor.scenesPanel.folder, target)) {
+                LOG_ERROR(Engine, "Failed to rename folder '{}' to '{}'", state->editor.scenesPanel.folder.c_str(), target.c_str());
             }
             ctx->rescan.bScenes = true;
         }
@@ -490,18 +476,18 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
     if (ImGui::BeginPopupModal(PopupTitle(ScenesPopup::DeleteScene), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         uint32_t runCount = 0;
         for (const auto& [id, run] : registry.Assets().GetPlayCache()) {
-            if (run.sceneId == gScenesPanel.scene) { ++runCount; }
+            if (run.sceneId == state->editor.scenesPanel.scene) { ++runCount; }
         }
         ImGui::Text("Move '%s' and its %u runs to the recycle bin?", name, runCount);
-        if (ConfirmButtons("Delete", !IsLoaded(state, gScenesPanel.scene), false)) {
-            registry.ServiceMut<Engine::AssetManager>().DeleteScene(gScenesPanel.scene);
+        if (ConfirmButtons("Delete", !IsLoaded(state, state->editor.scenesPanel.scene), false)) {
+            registry.ServiceMut<Engine::AssetManager>().DeleteScene(state->editor.scenesPanel.scene);
         }
         ImGui::EndPopup();
     }
 
     if (ImGui::BeginPopupModal(PopupTitle(ScenesPopup::ConfirmUnload), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("These scenes have unsaved changes:");
-        for (StringID id : gScenesPanel.unloadIds) {
+        for (StringID id : state->editor.scenesPanel.unloadIds) {
             if (!state->editor.modifiedScenes.Contains(id)) { continue; }
             const auto* meta = registry.Assets().GetSceneMetadata(id);
             ImGui::BulletText("%s", meta ? meta->sceneName.c_str() : "(unregistered)");
@@ -509,7 +495,7 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
         bool bUnload = false;
         ImGui::BeginDisabled(!ctx->bGameLoaded);
         if (ImGui::Button("Save and Unload")) {
-            for (StringID id : gScenesPanel.unloadIds) {
+            for (StringID id : state->editor.scenesPanel.unloadIds) {
                 if (state->editor.modifiedScenes.Contains(id)) { SaveEditorScene(ctx, state, registry, id); }
             }
             bUnload = true;
@@ -519,12 +505,12 @@ static void DrawPopups(EngineContext* ctx, EngineState* state, SystemRegistry& r
         if (ImGui::Button("Discard and Unload")) { bUnload = true; }
         ImGui::SameLine();
         if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-            gScenesPanel.unloadIds.Clear();
+            state->editor.scenesPanel.unloadIds.Clear();
             ImGui::CloseCurrentPopup();
         }
         if (bUnload) {
-            UnloadScenes(ctx, state, registry, gScenesPanel.unloadIds);
-            gScenesPanel.unloadIds.Clear();
+            UnloadScenes(ctx, state, registry, state->editor.scenesPanel.unloadIds);
+            state->editor.scenesPanel.unloadIds.Clear();
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -538,9 +524,9 @@ void DrawScenesPanel(EngineContext* ctx, EngineState* state, SystemRegistry& reg
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_SCENES].title, &bOpen)) {
         const Core::Path& root = Platform::GetScenePath();
 
-        if (ImGui::Button("New Scene")) { Request(ScenesPopup::NewScene, {}, root, "new_scene"); }
+        if (ImGui::Button("New Scene")) { Request(state->editor.scenesPanel, ScenesPopup::NewScene, {}, root, "new_scene"); }
         ImGui::SameLine();
-        if (ImGui::Button("New Folder")) { Request(ScenesPopup::NewFolder, {}, root, "new_folder"); }
+        if (ImGui::Button("New Folder")) { Request(state->editor.scenesPanel, ScenesPopup::NewFolder, {}, root, "new_folder"); }
         ImGui::SameLine();
 
         Core::InlineVector<StringID, MAX_LOADED_SCENES> loaded;
@@ -571,10 +557,10 @@ void DrawScenesPanel(EngineContext* ctx, EngineState* state, SystemRegistry& reg
         }
 
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##scene_search", "Search", gScenesPanel.search, sizeof(gScenesPanel.search));
+        ImGui::InputTextWithHint("##scene_search", "Search", state->editor.scenesPanel.search, sizeof(state->editor.scenesPanel.search));
 
         ImGui::BeginChild("##scene_tree");
-        if (gScenesPanel.search[0] != '\0') {
+        if (state->editor.scenesPanel.search[0] != '\0') {
             DrawSearchResults(ctx, state, registry);
         }
         else {

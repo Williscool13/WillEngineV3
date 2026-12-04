@@ -162,8 +162,8 @@ public:
     void BeginFrame()
     {
         if (bDumpActive && dotSink != nullptr) {
-            Dot().Append("}\n");
-            dotSink("all", Dot().c_str(), Dot().Size());
+            dotAll.Append("}\n");
+            dotSink("all", dotAll.c_str(), dotAll.Size());
         }
         nodes.Clear();
         cursor = 0;
@@ -171,10 +171,10 @@ public:
         bDumpActive = bDumpPending && dumpSink != nullptr;
         bDumpPending = false;
         if (bDumpActive) {
-            Dot().Clear();
-            Dot().Append("digraph SystemGraph {\n    rankdir=TB;\n    nodesep=0.4;\n    ranksep=0.5;\n    node [shape=box fontname=\"Consolas\" style=filled];\n");
-            Dot().Append("    legend_exclusive [label=\"Exclusive\" fillcolor=\"#eeeeee\"];\n    legend_parallel [label=\"Declared access\" fillcolor=\"#d5e8d4\"];\n");
-            Dot().Append("    legend_exclusive -> legend_parallel [style=invis];\n");
+            dotAll.Clear();
+            dotAll.Append("digraph SystemGraph {\n    rankdir=TB;\n    nodesep=0.4;\n    ranksep=0.5;\n    node [shape=box fontname=\"Consolas\" style=filled];\n");
+            dotAll.Append("    legend_exclusive [label=\"Exclusive\" fillcolor=\"#eeeeee\"];\n    legend_parallel [label=\"Declared access\" fillcolor=\"#d5e8d4\"];\n");
+            dotAll.Append("    legend_exclusive -> legend_parallel [style=invis];\n");
             dotPreviousTail = ~0u;
         }
     }
@@ -520,18 +520,6 @@ private:
         }
     }
 
-    static Core::InlineString<65536>& Dot()
-    {
-        static Core::InlineString<65536> dot;
-        return dot;
-    }
-
-    static Core::InlineString<32768>& PhaseDot()
-    {
-        static Core::InlineString<32768> dot;
-        return dot;
-    }
-
     template<size_t N>
     void AppendAfterNames(Core::InlineString<N>& line, const char* prefix, const AccessSet& access) const
     {
@@ -561,7 +549,7 @@ private:
     /** Edges are the transitive reduction of the conflict predecessors. */
     void DotPhase(uint32_t begin, uint32_t count, const uint64_t* predMasks, const uint64_t* afterMasks, const uint32_t* waveOfNode, uint32_t waveCount)
     {
-        Core::InlineString<32768>& dot = PhaseDot();
+        Core::InlineString<32768>& dot = dotPhase;
         const uint32_t phase = static_cast<uint32_t>(nodes[begin].phase);
         dot.Clear();
         dot.Append(Core::InlineString<256>::Format("digraph %s {\n    rankdir=TB;\n    nodesep=0.4;\n    ranksep=0.5;\n    node [shape=box fontname=\"Consolas\" style=filled];\n", PhaseName(nodes[begin].phase)));
@@ -608,7 +596,7 @@ private:
             if (waveOfNode[i] + 1 == waveCount) { tail = i; }
         }
 
-        Core::InlineString<65536>& all = Dot();
+        Core::InlineString<65536>& all = dotAll;
         all.Append(Core::InlineString<128>::Format("    subgraph cluster_%u {\n        label=\"%s\"; fontname=\"Consolas\";\n", phase, PhaseName(nodes[begin].phase)));
         all.Append(std::string_view{dot.c_str() + bodyStart, dot.Size() - bodyStart});
         all.Append("    }\n");
@@ -627,6 +615,8 @@ private:
 
     void (*dotSink)(const char*, const char*, size_t){};
 
+    Core::InlineString<65536> dotAll{};
+    Core::InlineString<32768> dotPhase{};
     uint32_t dotPreviousTail{~0u};
     bool bDumpPending{};
     bool bDumpActive{};

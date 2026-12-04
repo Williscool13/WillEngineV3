@@ -11,23 +11,23 @@
 
 namespace Platform
 {
-void SetClipboardOwner(void* nativeWindow);
-
 /**
  *
+ * @param owner native window that owns the clipboard while it is open
  * @param text
  * @param privateFormat
  * @return
  */
-bool SetClipboardText(std::string_view text, const char* privateFormat = nullptr);
+bool SetClipboardText(void* owner, std::string_view text, const char* privateFormat = nullptr);
 
 /**
  *
+ * @param owner
  * @param out appended w/ contents of clipboard
  * @param privateFormat
  * @return
  */
-bool GetClipboardText(Core::Vector<char>& out, const char* privateFormat = nullptr);
+bool GetClipboardText(void* owner, Core::Vector<char>& out, const char* privateFormat = nullptr);
 
 /**
  *

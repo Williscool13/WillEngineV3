@@ -10,6 +10,7 @@
 #include <ImGuizmo.h>
 
 #include "core/containers/arena_fixed_map.h"
+#include "core/containers/inline_map.h"
 #include "core/containers/inline_vector.h"
 #include "core/containers/vector.h"
 #include "core/string_id.h"
@@ -18,9 +19,14 @@
 #include "assets/ids/material_id.h"
 #include "assets/ids/text_material_id.h"
 #include "assets/ids/texture_id.h"
+#include "assets/resources/sampler/sampler.h"
+#include "core/containers/inline_string.h"
 #include "engine/editor_texture_residency.h"
+#include "engine/editor/editor_widgets.h"
 #include "engine/editor/editor_windows.h"
+#include "engine/editor/settings/graphics_settings_state.h"
 #include "engine/editor/undo_stack.h"
+#include "engine/systems/runtime_save.h"
 #include "platform/file_utils.h"
 #include "resources/scene/scene.h"
 
@@ -74,6 +80,62 @@ struct MaterialBrowserState
     bool bFilterWasActive{false};
 };
 
+enum class ScenesPopup : uint8_t { None, NewScene, NewFolder, RenameScene, RenameFolder, DeleteScene, ConfirmUnload };
+
+struct ScenesPanelState
+{
+    char search[64]{};
+    ScenesPopup request{ScenesPopup::None};
+    StringID scene{};
+    Core::Path folder{};
+    char name[128]{};
+    Core::InlineVector<StringID, MAX_LOADED_SCENES> unloadIds{};
+};
+
+struct SpawnPanelState
+{
+    int32_t selectedModel{0};
+    char prefabName[128]{"New Prefab"};
+    int32_t selectedPrefab{0};
+};
+
+struct OutlinerState
+{
+    float rowAdvance[2]{};
+    int32_t pendingExpandAll{-1};
+    StringID pendingExpandFolder{};
+    entt::entity lastRevealed{entt::null};
+    char folderNameBuffer[64]{};
+};
+
+struct TransformExpressionState
+{
+    uint32_t field{0};
+    entt::entity entity{entt::null};
+    bool bFocus{false};
+    char buffer[64]{};
+};
+
+struct MaterialsPanelState
+{
+    bool bIncludeModelTextures{false};
+    bool bIncludeBuiltinTextures{false};
+    bool bIncludeProceduralTextures{true};
+    Core::InlineString<128> selectedGroup{};
+    char newMaterialName[128]{"new_material"};
+    char newMaterialFolder[128]{};
+    Assets::MaterialID deleteCandidate{Assets::MaterialID::INVALID};
+    bool bDeleteRequested{false};
+    Assets::TextureID pendingTexture{Assets::TextureID::INVALID};
+    Assets::SamplerDesc pendingSampler{};
+    Assets::TextureID pickerPreview{Assets::TextureID::INVALID};
+    char pickerSearch[64]{};
+    char textMaterialSearch[64]{};
+    char newTextMaterialName[128]{"new_text_material"};
+    Assets::TextureID texturesWindowPreview{Assets::TextureID::INVALID};
+    char texturesWindowSearch[64]{};
+};
+
 struct EditorState
 {
     EditorState() = default;
@@ -92,11 +154,15 @@ struct EditorState
     bool bExclusiveGizmoActive{false};
     bool bExclusiveGizmoActivePrev{false};
     int32_t activeDotHandleId{-1};
+    bool bTranslateGizmoDragging{false};
+    bool bMultiGizmoDragging{false};
+    Vec3 multiGizmoPrevTranslation{0.0f};
 
     /** Last Euler angles typed into an entity's rotation, shown while its rotation still matches so the fields never remap. */
     entt::entity rotationHintEntity{entt::null};
     Quat rotationHint{1.0f, 0.0f, 0.0f, 0.0f};
     Vec3 rotationHintDegrees{0.0f};
+    TransformExpressionState transformExpression{};
 
     /** Bookmark bar row: 0 cam presets, 1 scene slots, 2 recordings. */
     int32_t bookmarkMode{0};
@@ -105,11 +171,13 @@ struct EditorState
     Core::InlineVector<RuntimeSceneMetadata, 8> loadedScenes{};
     Core::InlineVector<StringID, 8> modifiedScenes{};
     uint32_t sceneEditGeneration{0};
+    Core::InlineMap<StringID, CachedRuntimeSceneStatus, 16> runtimeSceneStatus{};
     Core::Vector<OpenAsset> openAssets{};
     float openAssetPollTimer{0.0f};
     bool bAutoSave{false};
     float autoSaveInterval{60.0f};
     float autoSaveTimer{0.0f};
+    ScenesPanelState scenesPanel{};
 
     // PIE
     Core::InlineVector<Scene, 8> pieSnapshot{};
@@ -138,12 +206,18 @@ struct EditorState
     StringID sceneBrowserComponentFilter{};
     entt::entity sceneBrowserSelectionAnchor{entt::null};
     bool sceneBrowserFilterWasActive{false};
+    OutlinerState outliner{};
+    SpawnPanelState spawnPanel{};
 
     // Inline hierarchy rename (F2)
     entt::entity renamingEntity{entt::null};
     char renameBuffer[128]{};
     bool renameRequestFocus{false};
     bool bExposeAllComponents{false};
+    char addComponentSearch[64]{};
+
+    entt::entity stuckBodies[16]{};
+    uint32_t stuckBodyCount{0};
 
     // Folder selection
     Core::Vector<entt::entity> selectedFolders{};
@@ -158,6 +232,11 @@ struct EditorState
     char materialRenameBuffer[128]{};
     bool bMaterialRenameRequestFocus{false};
     bool bMaterialListFocused{false};
+    MaterialsPanelState materialsPanel{};
+    GraphicsSettingsState graphicsSettings{};
+    Widgets::WidgetState widgets{};
+    bool bPhysicsLayersDirty{false};
+    char inputProfileNewName[64]{};
 
     // ImGui textures
     EditorTextureResidency texResidency{};

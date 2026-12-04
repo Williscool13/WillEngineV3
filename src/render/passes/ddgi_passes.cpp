@@ -14,20 +14,13 @@
 #include "render/pipelines/pipeline_data.h"
 #include "render/pipelines/pipeline_manager.h"
 #include "render/render-graph/render_pass.h"
+#include "core/containers/array.h"
 
 namespace Render
 {
-static StringID DDGI_IRRADIANCE[DDGI_MAX_VOLUME_SLOTS];
-static StringID DDGI_VISIBILITY[DDGI_MAX_VOLUME_SLOTS];
-static StringID DDGI_RAY_DATA[DDGI_MAX_VOLUME_SLOTS];
 static const StringID DDGI_PROBE_OFFSETS_BUFFER = "ddgi_probe_offsets"_sid;
 static const StringID DDGI_PROBE_RESTART_BUFFER = "ddgi_probe_restart"_sid;
 static const StringID DDGI_PROBE_ACTIVE_BUFFER = "ddgi_probe_active"_sid;
-static StringID DDGI_TRACE_PASS[DDGI_MAX_VOLUME_SLOTS];
-static StringID DDGI_BLEND_IRRADIANCE_PASS[DDGI_MAX_VOLUME_SLOTS];
-static StringID DDGI_BLEND_VISIBILITY_PASS[DDGI_MAX_VOLUME_SLOTS];
-static StringID DDGI_RELOCATE_PASS[DDGI_MAX_VOLUME_SLOTS];
-static StringID DDGI_DEBUG_PASS[DDGI_MAX_VOLUME_SLOTS];
 
 static StringID DDGISlotName(const char* format, uint32_t slot)
 {
@@ -35,22 +28,23 @@ static StringID DDGISlotName(const char* format, uint32_t slot)
     return StringID(name.c_str(), name.Size());
 }
 
-static bool InitDDGISlotNames()
+static Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGISlotNames(const char* format)
 {
+    Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> names{};
     for (uint32_t k = 0; k < DDGI_MAX_VOLUME_SLOTS; ++k) {
-        DDGI_IRRADIANCE[k] = DDGISlotName("ddgi_irradiance_%u", k);
-        DDGI_VISIBILITY[k] = DDGISlotName("ddgi_visibility_%u", k);
-        DDGI_RAY_DATA[k] = DDGISlotName("ddgi_ray_data_%u", k);
-        DDGI_TRACE_PASS[k] = DDGISlotName("DDGI Probe Trace %u", k);
-        DDGI_BLEND_IRRADIANCE_PASS[k] = DDGISlotName("DDGI Blend Irradiance %u", k);
-        DDGI_BLEND_VISIBILITY_PASS[k] = DDGISlotName("DDGI Blend Visibility %u", k);
-        DDGI_RELOCATE_PASS[k] = DDGISlotName("DDGI Probe Relocate %u", k);
-        DDGI_DEBUG_PASS[k] = DDGISlotName("DDGI Probe Debug %u", k);
+        names[k] = DDGISlotName(format, k);
     }
-    return true;
+    return names;
 }
 
-static const bool DDGI_SLOT_NAMES_INIT = InitDDGISlotNames();
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_IRRADIANCE = DDGISlotNames("ddgi_irradiance_%u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_VISIBILITY = DDGISlotNames("ddgi_visibility_%u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_RAY_DATA = DDGISlotNames("ddgi_ray_data_%u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_TRACE_PASS = DDGISlotNames("DDGI Probe Trace %u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_BLEND_IRRADIANCE_PASS = DDGISlotNames("DDGI Blend Irradiance %u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_BLEND_VISIBILITY_PASS = DDGISlotNames("DDGI Blend Visibility %u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_RELOCATE_PASS = DDGISlotNames("DDGI Probe Relocate %u");
+static const Core::Array<StringID, DDGI_MAX_VOLUME_SLOTS> DDGI_DEBUG_PASS = DDGISlotNames("DDGI Probe Debug %u");
 
 DDGICascades ComputeDDGICascades(const Render::DDGIParams& params, const glm::vec3& cameraPosition, const Render::LocalDDGIVolume* localVolumes, uint32_t localVolumeCount, const DDGICascades& previous, uint64_t frameNumber, bool bFreeze)
 {

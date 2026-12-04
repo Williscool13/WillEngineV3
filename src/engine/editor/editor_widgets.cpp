@@ -46,28 +46,20 @@ static float ClampF(float v, float lo, float hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-struct FilterSection
+static WidgetState& State()
 {
-    const char* title;
-    SectionHeader* header;
-    bool bEmitted;
-    bool bShowAll;
-    bool bSubHeaderShowAll;
-};
-
-constexpr int32_t MAX_FILTER_SECTION_DEPTH = 8;
-static const ImGuiTextFilter* activeFilter = nullptr;
-static FilterSection filterSections[MAX_FILTER_SECTION_DEPTH];
-static int32_t filterSectionDepth = 0;
+    return *static_cast<WidgetState*>(ImGui::GetIO().UserData);
+}
 
 static bool IsFiltering()
 {
-    return activeFilter != nullptr && activeFilter->IsActive();
+    WidgetState& widgets = State();
+    return widgets.activeFilter != nullptr && widgets.activeFilter->IsActive();
 }
 
 static bool LabelPasses(const char* label)
 {
-    return activeFilter->PassFilter(label, std::strstr(label, "##"));
+    return State().activeFilter->PassFilter(label, std::strstr(label, "##"));
 }
 
 static void DrawSectionEnabled(const char* title, SectionHeader* header)
@@ -92,10 +84,11 @@ static void SectionTitleText(const char* title, SectionHeader* header)
 
 static void EmitPendingTitles()
 {
-    for (int32_t i = 0; i < filterSectionDepth; ++i) {
-        if (!filterSections[i].bEmitted) {
-            SectionTitleText(filterSections[i].title, filterSections[i].header);
-            filterSections[i].bEmitted = true;
+    WidgetState& widgets = State();
+    for (int32_t i = 0; i < widgets.filterSectionDepth; ++i) {
+        if (!widgets.filterSections[i].bEmitted) {
+            SectionTitleText(widgets.filterSections[i].title, widgets.filterSections[i].header);
+            widgets.filterSections[i].bEmitted = true;
         }
     }
 }
@@ -121,21 +114,24 @@ static void DrawSectionButtons(SectionHeader& header, float rightEdge)
 
 void BeginFilter(const ImGuiTextFilter* filter)
 {
-    activeFilter = filter;
-    filterSectionDepth = 0;
+    WidgetState& widgets = State();
+    widgets.activeFilter = filter;
+    widgets.filterSectionDepth = 0;
 }
 
 void EndFilter()
 {
-    activeFilter = nullptr;
-    filterSectionDepth = 0;
+    WidgetState& widgets = State();
+    widgets.activeFilter = nullptr;
+    widgets.filterSectionDepth = 0;
 }
 
 bool IsShowingAll()
 {
+    WidgetState& widgets = State();
     if (!IsFiltering()) { return true; }
-    if (filterSectionDepth == 0) { return false; }
-    const FilterSection& section = filterSections[filterSectionDepth - 1];
+    if (widgets.filterSectionDepth == 0) { return false; }
+    const FilterSection& section = widgets.filterSections[widgets.filterSectionDepth - 1];
     return section.bShowAll || section.bSubHeaderShowAll;
 }
 
@@ -149,7 +145,8 @@ bool PassFilter(const char* label)
 
 bool BeginSection(const char* title, SectionHeader* header)
 {
-    if (filterSectionDepth >= MAX_FILTER_SECTION_DEPTH) { return false; }
+    WidgetState& widgets = State();
+    if (widgets.filterSectionDepth >= MAX_FILTER_SECTION_DEPTH) { return false; }
 
     const bool bDirty = header != nullptr && header->bDirty;
     bool bShowAll = true;
@@ -176,7 +173,7 @@ bool BeginSection(const char* title, SectionHeader* header)
         bEmitted = false;
     }
 
-    filterSections[filterSectionDepth++] = {title, header, bEmitted, bShowAll, false};
+    widgets.filterSections[widgets.filterSectionDepth++] = {title, header, bEmitted, bShowAll, false};
     ImGui::PushID(title);
     return true;
 }
@@ -184,17 +181,18 @@ bool BeginSection(const char* title, SectionHeader* header)
 void EndSection()
 {
     ImGui::PopID();
-    --filterSectionDepth;
+    --State().filterSectionDepth;
 }
 
 void SubHeader(const char* title)
 {
-    if (!IsFiltering() || filterSectionDepth == 0) {
+    WidgetState& widgets = State();
+    if (!IsFiltering() || widgets.filterSectionDepth == 0) {
         if (!IsFiltering()) { ImGui::SeparatorText(title); }
         return;
     }
 
-    FilterSection& section = filterSections[filterSectionDepth - 1];
+    FilterSection& section = widgets.filterSections[widgets.filterSectionDepth - 1];
     if (section.bShowAll) {
         ImGui::SeparatorText(title);
         return;
@@ -354,8 +352,6 @@ constexpr float LUMEN_MAX = 1.0e7f;
 constexpr float NITS_MAX = 1.0e9f;
 constexpr float LUX_MAX = 1.0e6f;
 
-static LightUnitDisplay lightUnitPreference = LightUnitDisplay::Lumens;
-
 struct IntensityReference
 {
     const char* label;
@@ -461,13 +457,14 @@ static void DrawIntensityReferenceTooltip(LightUnitDisplay unit, bool bIlluminan
 
 bool DragLightIntensity(const char* name, float* value, const LightIntensityOpts& opts)
 {
+    WidgetState& widgets = State();
     const bool bLumensAvailable = opts.lumensPerNit > 0.0f && !opts.bIlluminance;
     const float evRef = opts.bIlluminance ? EV_ILLUMINANCE_REF : EV_LUMINANCE_REF;
     const float simpleRef = opts.bIlluminance ? SIMPLE_ILLUMINANCE_REF : SIMPLE_LUMINANCE_REF;
     const char* nativeLabel = opts.bIlluminance ? "lux" : "nits";
     const char* simpleLabel = opts.bIlluminance ? "x131k" : "x65k";
 
-    LightUnitDisplay unit = lightUnitPreference;
+    LightUnitDisplay unit = widgets.lightUnitPreference;
     if (unit == LightUnitDisplay::Lumens && !bLumensAvailable) { unit = LightUnitDisplay::Native; }
 
     float display = *value;
@@ -518,10 +515,10 @@ bool DragLightIntensity(const char* name, float* value, const LightIntensityOpts
     ImGui::SameLine(0.0f, spacing);
     ImGui::SetNextItemWidth(comboWidth);
     if (ImGui::BeginCombo("##unit", unitLabel, ImGuiComboFlags_HeightSmall)) {
-        if (ImGui::Selectable(nativeLabel, unit == LightUnitDisplay::Native)) { lightUnitPreference = LightUnitDisplay::Native; }
-        if (bLumensAvailable && ImGui::Selectable("lm", unit == LightUnitDisplay::Lumens)) { lightUnitPreference = LightUnitDisplay::Lumens; }
-        if (ImGui::Selectable(simpleLabel, unit == LightUnitDisplay::Simple)) { lightUnitPreference = LightUnitDisplay::Simple; }
-        if (ImGui::Selectable("EV", unit == LightUnitDisplay::EV100)) { lightUnitPreference = LightUnitDisplay::EV100; }
+        if (ImGui::Selectable(nativeLabel, unit == LightUnitDisplay::Native)) { widgets.lightUnitPreference = LightUnitDisplay::Native; }
+        if (bLumensAvailable && ImGui::Selectable("lm", unit == LightUnitDisplay::Lumens)) { widgets.lightUnitPreference = LightUnitDisplay::Lumens; }
+        if (ImGui::Selectable(simpleLabel, unit == LightUnitDisplay::Simple)) { widgets.lightUnitPreference = LightUnitDisplay::Simple; }
+        if (ImGui::Selectable("EV", unit == LightUnitDisplay::EV100)) { widgets.lightUnitPreference = LightUnitDisplay::EV100; }
         ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Display unit for every light intensity field"); }

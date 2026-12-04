@@ -59,16 +59,12 @@ void Engine::Component::TransformComponent::OnEditCommit(Engine::EngineContext* 
 
 namespace Engine
 {
-static ImGuiID gTransformExprField = 0;
-static entt::entity gTransformExprEntity = entt::null;
-static bool gTransformExprFocus = false;
-static char gTransformExprBuf[64]{};
-
 Engine::ComponentEditorResult Component::TransformComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
+    Engine::TransformExpressionState& expr = state->editor.transformExpression;
     TransformComponent component = edit.Get<TransformComponent>();
-    if (gTransformExprField != 0 && (edit.IsMulti() || gTransformExprEntity != edit.Primary())) {
-        gTransformExprField = 0;
+    if (expr.field != 0 && (edit.IsMulti() || expr.entity != edit.Primary())) {
+        expr.field = 0;
     }
     bool open = ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
     const float headerAvail = ImGui::GetContentRegionAvail().x;
@@ -110,34 +106,34 @@ Engine::ComponentEditorResult Component::TransformComponent::DrawEditor(Engine::
             ImGui::SetNextItemWidth(fieldW);
             const ImGuiID fieldId = ImGui::GetID(id);
             bool changed = false;
-            if (gTransformExprField == fieldId) {
-                if (gTransformExprFocus) {
+            if (expr.field == fieldId) {
+                if (expr.bFocus) {
                     ImGui::SetKeyboardFocusHere();
-                    gTransformExprFocus = false;
+                    expr.bFocus = false;
                 }
                 ImGui::PushID(id);
-                const bool bEnter = ImGui::InputText("##expr", gTransformExprBuf, sizeof(gTransformExprBuf), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+                const bool bEnter = ImGui::InputText("##expr", expr.buffer, sizeof(expr.buffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
                 const bool bDone = bEnter || ImGui::IsItemDeactivated();
                 ImGui::PopID();
                 if (bDone) {
                     float v;
-                    if (!ImGui::IsKeyPressed(ImGuiKey_Escape) && MultiEdit::EvaluateFloatField(gTransformExprBuf, *val, 0, v) && v != *val) {
+                    if (!ImGui::IsKeyPressed(ImGuiKey_Escape) && MultiEdit::EvaluateFloatField(expr.buffer, *val, 0, v) && v != *val) {
                         *val = v;
                         changed = true;
                         bReleased = true;
                     }
-                    gTransformExprField = 0;
+                    expr.field = 0;
                 }
             }
             else {
                 changed = ImGui::DragFloat(id, val, speed, 0, 0, "%.2f", ImGuiSliderFlags_NoInput);
                 bReleased |= ImGui::IsItemDeactivatedAfterEdit();
                 if (ImGui::IsItemHovered() && (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || (ImGui::GetIO().KeyCtrl && ImGui::IsItemClicked(ImGuiMouseButton_Left)))) {
-                    gTransformExprField = fieldId;
-                    gTransformExprEntity = edit.Primary();
-                    gTransformExprFocus = true;
+                    expr.field = fieldId;
+                    expr.entity = edit.Primary();
+                    expr.bFocus = true;
                     const auto text = Core::InlineString<64>::Format("%g", *val);
-                    memcpy(gTransformExprBuf, text.c_str(), text.Size() + 1);
+                    memcpy(expr.buffer, text.c_str(), text.Size() + 1);
                 }
             }
             ImVec2 p = ImGui::GetItemRectMin();

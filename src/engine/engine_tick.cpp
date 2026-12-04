@@ -361,14 +361,12 @@ static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemR
         if (rv.currentViewData.view != rv.previousViewData.view) {
             settings.bResetGroundTruth = true;
         }
-        static float prevGtAperture = -1.0f;
-        static float prevGtFocus = -1.0f;
         const float gtFocus = state->lighting.postProcess.dofFocusDistance;
-        if (state->lighting.groundTruthDofAperture != prevGtAperture || (state->lighting.groundTruthDofAperture > 0.0f && gtFocus != prevGtFocus)) {
+        if (state->lighting.groundTruthDofAperture != state->lighting.prevGroundTruthAperture || (state->lighting.groundTruthDofAperture > 0.0f && gtFocus != state->lighting.prevGroundTruthFocus)) {
             settings.bResetGroundTruth = true;
         }
-        prevGtAperture = state->lighting.groundTruthDofAperture;
-        prevGtFocus = gtFocus;
+        state->lighting.prevGroundTruthAperture = state->lighting.groundTruthDofAperture;
+        state->lighting.prevGroundTruthFocus = gtFocus;
     }
 
     state->lighting.bResetGroundTruth = false;

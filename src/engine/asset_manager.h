@@ -5,6 +5,8 @@
 #ifndef WILL_ENGINE_ASSET_MANAGER_H
 #define WILL_ENGINE_ASSET_MANAGER_H
 
+#include <atomic>
+
 #include "asset_loader.h"
 #include "asset_manager_config.h"
 #include "asset_pool.h"
@@ -278,6 +280,15 @@ private:
     IdleLogCounter modelUnloadLog{};
     IdleLogCounter textureUnloadLog{};
     IdleLogCounter samplerUnloadLog{};
+
+    std::atomic<int32_t> proceduralCounter{0};
+    std::atomic<int32_t> splineCounter{0};
+    std::atomic<int32_t> moduleCounter{0};
+    std::atomic<int32_t> text3DCounter{0};
+    std::atomic<int32_t> splineColliderCounter{0};
+    std::atomic<int32_t> proceduralColliderCounter{0};
+    std::atomic<int32_t> modelColliderCounter{0};
+    std::atomic<int32_t> text3DColliderCounter{0};
 
 private: // Asset Registry
     template<typename Id, typename Entry>

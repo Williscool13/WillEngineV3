@@ -387,13 +387,15 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     //
     {
         ZoneScopedN("CreateRenderThread");
-        Render::VulkanContext::bForceNoREBAR = Args::GetBool(*launchArgs, ARG_NO_REBAR);
-        Render::VulkanContext::bForceNoPresentWait = Args::GetBool(*launchArgs, ARG_NO_PRESENT_WAIT);
-        Render::VulkanContext::bEnableSyncValidation = Args::GetBool(*launchArgs, ARG_SYNCVAL);
-        Render::VulkanContext::bEnableGpuMarkers = Args::GetBool(*launchArgs, ARG_GPU_MARKERS);
+        const Render::VulkanContextDesc contextDesc{
+            .bForceNoREBAR = Args::GetBool(*launchArgs, ARG_NO_REBAR),
+            .bForceNoPresentWait = Args::GetBool(*launchArgs, ARG_NO_PRESENT_WAIT),
+            .bEnableSyncValidation = Args::GetBool(*launchArgs, ARG_SYNCVAL),
+            .bEnableGpuMarkers = Args::GetBool(*launchArgs, ARG_GPU_MARKERS),
+        };
         ImGui::SetAllocatorFunctions(ImGuiAlloc, ImGuiFree, &memoryManager);
         engineRenderSynchronization = new(memoryManager.PersistentAllocRaw(sizeof(Render::FrameSync), Core::AllocTag::FrameSync)) Render::FrameSync(memoryManager);
-        renderThread = new(memoryManager.PersistentAllocRaw(sizeof(Render::RenderThread), Core::AllocTag::RenderThread)) Render::RenderThread(memoryManager, engineRenderSynchronization, scheduler, windowHost.Window(), w, h);
+        renderThread = new(memoryManager.PersistentAllocRaw(sizeof(Render::RenderThread), Core::AllocTag::RenderThread)) Render::RenderThread(memoryManager, engineRenderSynchronization, scheduler, windowHost.Window(), w, h, contextDesc);
         if (Args::GetBool(*launchArgs, ARG_HEADLESS)) {
             renderThread->DisableRendering();
             engineContext->frameStatus.bRenderingDisabled = true;
@@ -590,17 +592,20 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->setTextInputActiveFn = [this](bool active) {
             windowHost.SetTextInput(active);
         };
-        engineContext->setClipboardTextFn = [](std::string_view text, const char* privateFormat) {
-            return Platform::SetClipboardText(text, privateFormat);
+        engineContext->setClipboardTextFn = [this](std::string_view text, const char* privateFormat) {
+            return Platform::SetClipboardText(windowHost.ClipboardOwner(), text, privateFormat);
         };
-        engineContext->getClipboardTextFn = [](Core::Vector<char>& out, const char* privateFormat) {
-            return Platform::GetClipboardText(out, privateFormat);
+        engineContext->getClipboardTextFn = [this](Core::Vector<char>& out, const char* privateFormat) {
+            return Platform::GetClipboardText(windowHost.ClipboardOwner(), out, privateFormat);
         };
         engineContext->hasClipboardTextFn = [](const char* privateFormat) { return Platform::HasClipboardText(privateFormat); };
 
+        ImGui::GetIO().UserData = &engineState->editor.widgets;
         ImGuiPlatformIO& platformIo = ImGui::GetPlatformIO();
         platformIo.Platform_ClipboardUserData = &windowHost;
-        platformIo.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { Platform::SetClipboardText(text); };
+        platformIo.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) {
+            Platform::SetClipboardText(static_cast<WindowHost*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->ClipboardOwner(), text);
+        };
         platformIo.Platform_GetClipboardTextFn = [](ImGuiContext*) -> const char* {
             return static_cast<WindowHost*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->ClipboardTextForImgui();
         };
@@ -941,15 +946,12 @@ void WillEngine::EditorImgui()
         //
         {
             if (ImGui::CollapsingHeader("Memory")) {
-                static float refreshTimer = 1.0f; // triggers immediately on first open
-                static int selectedPool = 0;
-
                 if (ImGui::SmallButton("Dump To Log")) {
                     DumpMemoryBreakdown(memoryManager);
                 }
 
-                refreshTimer += ImGui::GetIO().DeltaTime;
-                if (refreshTimer >= 1.0f) {
+                memoryPanelRefreshTimer += ImGui::GetIO().DeltaTime;
+                if (memoryPanelRefreshTimer >= 1.0f) {
                     memoryManager.Persistent().GetTagStats(cachedPersistentTags.Data());
                     memoryManager.General().GetTagStats(cachedGeneralTags.Data());
                     memoryManager.AssetsScratch().GetTagStats(cachedAssetsScratchTags.Data());
@@ -957,7 +959,7 @@ void WillEngine::EditorImgui()
                     memoryManager.Physics().GetTagStats(cachedPhysicsTags.Data());
                     memoryManager.Render().GetTagStats(cachedRenderTags.Data());
                     memoryManager.Vulkan().GetTagStats(cachedVulkanTags.Data());
-                    refreshTimer = 0.0f;
+                    memoryPanelRefreshTimer = 0.0f;
                 }
 
                 const Core::MemoryManager::Stats ms = memoryManager.GetStats();
@@ -1062,9 +1064,9 @@ void WillEngine::EditorImgui()
 
                     for (int i = 0; i < kPoolCount; ++i) {
                         if (i > 0) { ImGui::SameLine(); }
-                        const bool sel = (selectedPool == i);
+                        const bool sel = (memoryPanelSelectedPool == i);
                         if (sel) { ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive)); }
-                        if (ImGui::SmallButton(pools[i].name)) { selectedPool = i; }
+                        if (ImGui::SmallButton(pools[i].name)) { memoryPanelSelectedPool = i; }
                         if (sel) { ImGui::PopStyleColor(); }
                     }
 
@@ -1075,7 +1077,7 @@ void WillEngine::EditorImgui()
                         ImGui::TableSetupColumn("Used (KB)");
                         ImGui::TableHeadersRow();
 
-                        const Core::TlsfAllocator::TagStats* tags = pools[selectedPool].tags;
+                        const Core::TlsfAllocator::TagStats* tags = pools[memoryPanelSelectedPool].tags;
                         for (size_t i = 0; i < kTagCount; ++i) {
                             const Core::TlsfAllocator::TagStats& t = tags[i];
                             if (t.count == 0) { continue; }
@@ -1192,8 +1194,6 @@ void WillEngine::EditorImgui()
                             static_cast<float>(ms.deviceMemory.totalBytes) * kToMB);
 
                 ImGui::SeparatorText("VRAM Attribution"); {
-                    static Render::VRAMReport vramSnapshot{};
-
                     if (ImGui::SmallButton("Refresh##vram")) {
                         renderThread->RequestVRAMReport();
                     } {
@@ -1238,9 +1238,6 @@ void WillEngine::EditorImgui()
                 }
 
                 ImGui::SeparatorText("GPU Pass Timing"); {
-                    static bool bFreezeGPUProfile = false;
-                    static Render::GPUProfileSnapshot frozenGpuProfile{};
-
                     ImGui::Checkbox("Freeze##gpu_profile", &bFreezeGPUProfile);
                     if (!bFreezeGPUProfile) {
                         frozenGpuProfile = renderThread->GetRendererStatistics().gpuProfile;
@@ -1313,13 +1310,10 @@ void WillEngine::EditorImgui()
         assetGenerator->SetFastMode(fastMode);
     }
     if (ImGui::CollapsingHeader("Asset Generation")) {
-        static bool bSourceCatalogScanned = false;
         if (!bSourceCatalogScanned) {
             sourceCatalog->Scan(memoryManager);
             bSourceCatalogScanned = true;
         }
-
-        static bool bSkipModelTextures = true;
 
         auto requestGenerate = [this](const Editor::AssetSourceEntry& entry) { assetGenerator->RequestSourceGenerate(entry, bSkipModelTextures); };
 
@@ -1685,17 +1679,15 @@ void WillEngine::EngineThreadMain()
         shaderWatcher.Poll();
         if (Render::PipelineManager* pipelineManager = renderThread->GetPipelineManager()) {
             constexpr uint32_t RELOAD_TOAST_QUIET_FRAMES = 30;
-            static uint32_t reloadedSinceToast = 0;
-            static uint32_t reloadQuietFrames = 0;
             StringID failedPipeline{};
             while (pipelineManager->TryDequeueFailedPipeline(failedPipeline)) {
                 Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("Pipeline '%s' failed to load; the previous version stays active", failedPipeline.ToString()).c_str(), 0.0f);
             }
             StringID reloadedPipeline{};
-            ++reloadQuietFrames;
+            ++pipelineReloadQuietFrames;
             while (pipelineManager->TryDequeueReloadedPipeline(reloadedPipeline)) {
-                ++reloadedSinceToast;
-                reloadQuietFrames = 0;
+                ++pipelineReloadsSinceToast;
+                pipelineReloadQuietFrames = 0;
                 if (reloadedPipeline == "emissive_tri_lights"_sid) {
                     engineState->triLightStore.MarkAllDirty();
                     continue;
@@ -1704,43 +1696,38 @@ void WillEngine::EngineThreadMain()
                 if (!assetManager->IsTextureLoaded(reloadedTextureId) || engineState->assetLoad.pendingHotReloadTextureIds.IsFull()) { continue; }
                 engineState->assetLoad.pendingHotReloadTextureIds.PushBack(reloadedTextureId);
             }
-            if (reloadedSinceToast > 0 && reloadQuietFrames >= RELOAD_TOAST_QUIET_FRAMES) {
-                Toast(engineContext, ToastLevel::Info, Core::InlineString<256>::Format("Reloaded %u pipeline%s", reloadedSinceToast, reloadedSinceToast == 1 ? "" : "s").c_str(), 3.0f);
-                reloadedSinceToast = 0;
+            if (pipelineReloadsSinceToast > 0 && pipelineReloadQuietFrames >= RELOAD_TOAST_QUIET_FRAMES) {
+                Toast(engineContext, ToastLevel::Info, Core::InlineString<256>::Format("Reloaded %u pipeline%s", pipelineReloadsSinceToast, pipelineReloadsSinceToast == 1 ? "" : "s").c_str(), 3.0f);
+                pipelineReloadsSinceToast = 0;
             }
         } {
             constexpr uint32_t SCREENSHOT_TOAST_QUIET_FRAMES = 15;
-            static uint32_t savedSinceToast = 0;
-            static uint32_t screenshotQuietFrames = 0;
-            static Core::Path lastScreenshot{};
             ++screenshotQuietFrames;
-            static uint32_t failedSinceToast = 0;
-            static Core::Path lastFailed{};
             Render::RenderScreenCapture::ScreenshotResult screenshot{};
             while (renderThread->TryDequeueScreenshotResult(screenshot)) {
                 screenshotQuietFrames = 0;
                 if (!screenshot.bSuccess) {
-                    ++failedSinceToast;
-                    lastFailed = screenshot.path;
+                    ++screenshotsFailedSinceToast;
+                    lastFailedScreenshot = screenshot.path;
                     continue;
                 }
-                ++savedSinceToast;
+                ++screenshotsSavedSinceToast;
                 lastScreenshot = screenshot.path;
             }
-            if (failedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
-                Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("%u screenshot%s failed to write, last: %s", failedSinceToast, failedSinceToast == 1 ? "" : "s", lastFailed.c_str()).c_str(), 0.0f);
-                failedSinceToast = 0;
+            if (screenshotsFailedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
+                Toast(engineContext, ToastLevel::Error, Core::InlineString<256>::Format("%u screenshot%s failed to write, last: %s", screenshotsFailedSinceToast, screenshotsFailedSinceToast == 1 ? "" : "s", lastFailedScreenshot.c_str()).c_str(), 0.0f);
+                screenshotsFailedSinceToast = 0;
             }
-            if (savedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
+            if (screenshotsSavedSinceToast > 0 && screenshotQuietFrames >= SCREENSHOT_TOAST_QUIET_FRAMES) {
                 const Core::Path reveal = lastScreenshot;
                 Toast(engineContext, Origin::Engine, ToastDesc{
                           .level = ToastLevel::Info,
-                          .text = savedSinceToast == 1 ? Core::InlineString<256>::Format("Screenshot saved: %s", reveal.c_str()) : Core::InlineString<256>::Format("%u screenshots saved, last: %s", savedSinceToast, reveal.c_str()),
+                          .text = screenshotsSavedSinceToast == 1 ? Core::InlineString<256>::Format("Screenshot saved: %s", reveal.c_str()) : Core::InlineString<256>::Format("%u screenshots saved, last: %s", screenshotsSavedSinceToast, reveal.c_str()),
                           .seconds = 6.0f,
                           .actionLabel = Core::InlineString<32>("Show in folder"),
                           .action = [reveal](EngineContext*, EngineState*, SystemRegistry&) { Platform::RevealInFileExplorer(reveal); },
                       });
-                savedSinceToast = 0;
+                screenshotsSavedSinceToast = 0;
             }
         }
 
@@ -1755,7 +1742,6 @@ void WillEngine::EngineThreadMain()
             const uint32_t activeScratchLoads = asyncAssetLoadManager->GetActiveModelLoadCount() + asyncAssetLoadManager->GetActiveProceduralModelLoadCount()
                                                 + asyncAssetLoadManager->GetActiveTextureLoadCount() + asyncAssetLoadManager->GetActiveCubemapLoadCount()
                                                 + asyncAssetLoadManager->GetActiveTextureArrayLoadCount() + asyncAssetLoadManager->GetActivePhysicsColliderLoadCount();
-            static uint32_t scratchQuietFrames = 0;
             if (activeScratchLoads > 0) {
                 scratchQuietFrames = 0;
             }

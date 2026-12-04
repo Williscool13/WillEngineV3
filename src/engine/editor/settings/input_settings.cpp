@@ -59,15 +59,14 @@ static void DrawInputProfiles(Engine::EngineState* state)
     }
     ImGui::EndDisabled();
 
-    static char inputNewName[64] = "";
     ImGui::SetNextItemWidth(180.0f);
-    ImGui::InputText("##inputnewname", inputNewName, sizeof(inputNewName));
+    ImGui::InputText("##inputnewname", state->editor.inputProfileNewName, sizeof(state->editor.inputProfileNewName));
     ImGui::SameLine();
-    if (ImGui::Button("Save As##inputprofile") && inputNewName[0] != '\0') {
-        Engine::Profiles::SaveInputProfile(inputNewName, Engine::BuildInputConfigFromState(state->input), state->allocator);
-        cfg.activeInputProfile = Core::InlineString<64>(inputNewName);
+    if (ImGui::Button("Save As##inputprofile") && state->editor.inputProfileNewName[0] != '\0') {
+        Engine::Profiles::SaveInputProfile(state->editor.inputProfileNewName, Engine::BuildInputConfigFromState(state->input), state->allocator);
+        cfg.activeInputProfile = Core::InlineString<64>(state->editor.inputProfileNewName);
         Engine::WriteProjectConfig(cfg, state->allocator);
-        inputNewName[0] = '\0';
+        state->editor.inputProfileNewName[0] = '\0';
     }
 }
 

@@ -30,6 +30,7 @@ static void SelectOnly(Engine::EngineState* state, entt::entity entity)
 
 void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    Engine::SpawnPanelState& panel = state->editor.spawnPanel;
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_SPAWN];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_SPAWN].title, &bOpen)) {
@@ -51,7 +52,6 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
         ImGui::SeparatorText("Model");
 
         const auto& modelCache = registry.Assets().GetModelCache();
-        static int selectedModel = 0;
 
         struct ModelPair
         {
@@ -67,16 +67,16 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
 
         if (!modelList.IsEmpty()) {
             std::ranges::sort(modelList, {}, &ModelPair::name);
-            selectedModel = std::clamp(selectedModel, 0, static_cast<int>(modelList.Size()) - 1);
+            panel.selectedModel = std::clamp(panel.selectedModel, 0, static_cast<int>(modelList.Size()) - 1);
         }
 
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(modelList.IsEmpty());
-        if (ImGui::BeginCombo("##model_list", modelList.IsEmpty() ? "No models" : modelList[selectedModel].name.c_str())) {
+        if (ImGui::BeginCombo("##model_list", modelList.IsEmpty() ? "No models" : modelList[panel.selectedModel].name.c_str())) {
             for (int i = 0; i < static_cast<int>(modelList.Size()); ++i) {
-                bool sel = (i == selectedModel);
+                bool sel = (i == panel.selectedModel);
                 if (ImGui::Selectable(modelList[i].name.c_str(), sel)) {
-                    selectedModel = i;
+                    panel.selectedModel = i;
                 }
             }
             ImGui::EndCombo();
@@ -85,7 +85,7 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
 
         ImGui::BeginDisabled(modelList.IsEmpty());
         if (ImGui::Button("Spawn Model")) {
-            auto spawned = SpawnModel(ctx, state, registry, modelList[selectedModel].id, spawnPos);
+            auto spawned = SpawnModel(ctx, state, registry, modelList[panel.selectedModel].id, spawnPos);
             if (!spawned.IsEmpty()) {
                 state->editor.selectedFolders.Clear();
                 state->editor.selectedEntities.Clear();
@@ -113,18 +113,16 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
         const bool hasOneSelected = state->editor.selectedEntities.Size() == 1;
         const entt::entity selected = hasOneSelected ? state->editor.selectedEntities[0] : entt::null;
         const bool bCanSaveAsPrefab = hasOneSelected && !registry.Has<Component::PrefabInstanceComponent>(selected) && selected != state->editor.editingPrefabEntity;
-        static char prefabName[128] = "New Prefab";
 
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(!bCanSaveAsPrefab || !ctx->bGameLoaded);
-        ImGui::InputText("##prefab_name", prefabName, sizeof(prefabName));
+        ImGui::InputText("##prefab_name", panel.prefabName, sizeof(panel.prefabName));
         if (ImGui::Button("Save as Prefab")) {
-            SaveEntityAsPrefab(ctx, state, registry, selected, prefabName);
+            SaveEntityAsPrefab(ctx, state, registry, selected, panel.prefabName);
         }
         ImGui::EndDisabled();
 
         const auto& prefabCache = registry.Assets().GetPrefabCache();
-        static int selectedPrefab = 0;
         struct PrefabPair
         {
             Core::InlineString<128> name;
@@ -138,23 +136,23 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
 
         if (!prefabList.IsEmpty()) {
             std::ranges::sort(prefabList, {}, &PrefabPair::name);
-            selectedPrefab = std::clamp(selectedPrefab, 0, static_cast<int>(prefabList.Size()) - 1);
+            panel.selectedPrefab = std::clamp(panel.selectedPrefab, 0, static_cast<int>(prefabList.Size()) - 1);
         }
 
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(prefabList.IsEmpty());
-        if (ImGui::BeginCombo("##prefab_list", prefabList.IsEmpty() ? "No prefabs" : prefabList[selectedPrefab].name.c_str())) {
+        if (ImGui::BeginCombo("##prefab_list", prefabList.IsEmpty() ? "No prefabs" : prefabList[panel.selectedPrefab].name.c_str())) {
             for (int i = 0; i < static_cast<int>(prefabList.Size()); ++i) {
-                bool sel = (i == selectedPrefab);
+                bool sel = (i == panel.selectedPrefab);
                 if (ImGui::Selectable(prefabList[i].name.c_str(), sel)) {
-                    selectedPrefab = i;
+                    panel.selectedPrefab = i;
                 }
             }
             ImGui::EndCombo();
         }
 
         if (ImGui::Button("Spawn Prefab")) {
-            entt::entity spawned = SpawnPrefab(ctx, state, registry, prefabList[selectedPrefab].id, spawnPos);
+            entt::entity spawned = SpawnPrefab(ctx, state, registry, prefabList[panel.selectedPrefab].id, spawnPos);
             if (spawned != entt::null) {
                 SelectOnly(state, spawned);
                 MarkSceneModified(state, state->scene.currentSceneId);
@@ -163,12 +161,12 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
         ImGui::SameLine();
         ImGui::BeginDisabled(bEditingPrefab || IsRunning(state) || !ctx->bGameLoaded);
         if (ImGui::Button("Edit Prefab")) {
-            const entt::entity copy = BeginPrefabEdit(ctx, state, registry, prefabList[selectedPrefab].id, spawnPos);
+            const entt::entity copy = BeginPrefabEdit(ctx, state, registry, prefabList[panel.selectedPrefab].id, spawnPos);
             if (copy != entt::null) { SelectOnly(state, copy); }
         }
         ImGui::EndDisabled();
         ImGui::SameLine(); {
-            const StringID selectedPrefabId = prefabList.IsEmpty() ? StringID{} : prefabList[selectedPrefab].id;
+            const StringID selectedPrefabId = prefabList.IsEmpty() ? StringID{} : prefabList[panel.selectedPrefab].id;
             bool prefabInUse = false;
             if (!prefabList.IsEmpty()) {
                 auto prefabView = registry.View<Component::PrefabInstanceComponent>();
@@ -182,7 +180,7 @@ void DrawSpawnPanel(Engine::EngineContext* ctx, Engine::EngineState* state, Engi
             ImGui::BeginDisabled(prefabList.IsEmpty() || prefabInUse);
             if (ImGui::Button("Delete Prefab")) {
                 registry.ServiceMut<Engine::AssetManager>().DeletePrefab(selectedPrefabId);
-                selectedPrefab = 0;
+                panel.selectedPrefab = 0;
             }
             ImGui::EndDisabled();
             if (prefabInUse && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {

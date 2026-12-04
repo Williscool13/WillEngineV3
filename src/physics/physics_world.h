@@ -122,6 +122,7 @@ struct RopeDesc
     bool bClampA{false};
     bool bClampB{false};
     bool bLoop{false};
+    uint32_t collisionGroup{0};
     float radius{0.05f};
     float mass{1.0f};
     float damping{0.1f};

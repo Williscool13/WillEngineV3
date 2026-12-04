@@ -28,15 +28,6 @@ namespace Engine
 {
 static constexpr uint32_t RUNTIME_SCENE_VERSION = 1;
 
-struct CachedRuntimeSceneStatus
-{
-    RuntimeSceneStatus status;
-    uint32_t editGeneration;
-    bool bRunning;
-};
-
-static Core::InlineMap<StringID, CachedRuntimeSceneStatus, 16> gRuntimeSceneStatus;
-
 static void WriteClock(const EngineState* state, Core::TextWriter& w)
 {
     w.Key("runSeconds", state->timeFrame->totalTime - state->runStartTime);
@@ -213,7 +204,7 @@ bool SaveRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegi
     WriteClock(state, w);
     WriteRuntimeScene(ctx, state, registry, sceneId, w);
 
-    gRuntimeSceneStatus.Remove(sceneId);
+    state->editor.runtimeSceneStatus.Remove(sceneId);
     if (!Platform::WriteFile(path, out.Data(), out.Size())) {
         LOG_ERROR(Engine, "Failed to write runtime scene '{}'", path.c_str());
         return false;
@@ -225,7 +216,7 @@ bool SaveRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegi
 bool DeleteRuntimeScene(EngineContext* ctx, EngineState* state, Engine::SystemRegistry& registry, StringID sceneId)
 {
     const Core::Path path = RuntimeSceneFile(ctx, state, registry, sceneId);
-    gRuntimeSceneStatus.Remove(sceneId);
+    state->editor.runtimeSceneStatus.Remove(sceneId);
     if (path.IsEmpty() || !Platform::FileExists(path) || !Platform::MoveToRecycleBin(path)) {
         LOG_ERROR(Engine, "Failed to delete runtime scene '{}'", path.c_str());
         return false;
@@ -238,18 +229,18 @@ const RuntimeSceneStatus& GetRuntimeSceneStatus(EngineContext* ctx, EngineState*
 {
     const uint32_t editGeneration = state->editor.sceneEditGeneration;
     const bool bRunning = IsRunning(state);
-    if (const CachedRuntimeSceneStatus* cached = gRuntimeSceneStatus.Find(sceneId); cached && cached->editGeneration == editGeneration && cached->bRunning == bRunning) {
+    if (const CachedRuntimeSceneStatus* cached = state->editor.runtimeSceneStatus.Find(sceneId); cached && cached->editGeneration == editGeneration && cached->bRunning == bRunning) {
         return cached->status;
     }
-    if (gRuntimeSceneStatus.Size() == gRuntimeSceneStatus.GetCapacity()) {
-        gRuntimeSceneStatus.Clear();
+    if (state->editor.runtimeSceneStatus.Size() == state->editor.runtimeSceneStatus.GetCapacity()) {
+        state->editor.runtimeSceneStatus.Clear();
     }
     ZoneScopedN("RefreshRuntimeSceneStatus");
     RuntimeSceneStatus status{};
     if (const Core::Path path = RuntimeSceneFile(ctx, state, registry, sceneId); !path.IsEmpty() && Platform::FileExists(path)) {
         status = ComputeRuntimeSceneStatus(ctx, state, registry, sceneId, Platform::ScopedFileMapping(path));
     }
-    CachedRuntimeSceneStatus& cached = gRuntimeSceneStatus[sceneId];
+    CachedRuntimeSceneStatus& cached = state->editor.runtimeSceneStatus[sceneId];
     cached = CachedRuntimeSceneStatus{status, editGeneration, bRunning};
     return cached.status;
 }

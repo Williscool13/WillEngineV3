@@ -5,6 +5,7 @@
 #ifndef WILL_ENGINE_CONSOLE_H
 #define WILL_ENGINE_CONSOLE_H
 
+#include "assets/asset_manager_types.h"
 #include "core/containers/inline_function.h"
 #include "core/containers/inline_map.h"
 #include "core/containers/inline_string.h"
@@ -78,6 +79,7 @@ struct ConsoleState
     UI::Context uiFocus{};
 
     Core::InlineVector<Core::InlineString<256>, MAX_LINES> lines{};
+    Core::InlineVector<Assets::SkinnedModelHandle, 16> skinnedModelRefs{};
     Core::InlineVector<Core::InlineString<256>, MAX_HISTORY> history{};
     uint64_t totalPrinted{0};
 

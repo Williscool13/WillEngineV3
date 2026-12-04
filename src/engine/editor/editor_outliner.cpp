@@ -29,10 +29,10 @@
 namespace Engine
 {
 /** Vertical advance of the last fully drawn leaf row [0] and parent row [1]; off-screen rows reserve this much instead of drawing. */
-static float gOutlinerRowAdvance[2] = {0.0f, 0.0f};
 
 void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    Engine::OutlinerState& outliner = state->editor.outliner;
     if (state->editor.renamingEntity != entt::null && !registry.Valid(state->editor.renamingEntity)) {
         state->editor.renamingEntity = entt::null;
     }
@@ -188,24 +188,21 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
         enum class EntityMenuAction { None, Group, CreateChild, Rename, Copy, Paste, Duplicate, Delete };
         EntityMenuAction entityAction = EntityMenuAction::None;
         // Applied next frame to the picked folder, or with no folder to the selection.
-        static int32_t pendingExpandAll = -1;
-        static StringID pendingExpandFolder{};
-        const int32_t expandAll = pendingExpandAll;
-        const StringID expandFolder = pendingExpandFolder;
-        pendingExpandAll = -1;
+        const int32_t expandAll = outliner.pendingExpandAll;
+        const StringID expandFolder = outliner.pendingExpandFolder;
+        outliner.pendingExpandAll = -1;
         auto entityOpenId = [](entt::entity e) { return ImHashData(&e, sizeof(e), ImHashStr("hierarchy_open")); };
         auto drawExpandAllItems = [&](StringID folder) {
             const bool bExpand = ImGui::MenuItem("Expand All");
             const bool bCollapse = ImGui::MenuItem("Collapse All Children");
             if (bExpand || bCollapse) {
-                pendingExpandAll = bExpand ? 1 : 0;
-                pendingExpandFolder = folder;
+                outliner.pendingExpandAll = bExpand ? 1 : 0;
+                outliner.pendingExpandFolder = folder;
             }
         };
-        static entt::entity lastRevealed = entt::null;
         const entt::entity newestSelected = state->editor.selectedEntities.IsEmpty() ? entt::null : state->editor.selectedEntities[state->editor.selectedEntities.Size() - 1];
-        const entt::entity revealEntity = newestSelected != lastRevealed ? newestSelected : entt::null;
-        lastRevealed = newestSelected;
+        const entt::entity revealEntity = newestSelected != outliner.lastRevealed ? newestSelected : entt::null;
+        outliner.lastRevealed = newestSelected;
         StringID revealFolder{};
         StringID revealFolderParent{};
         Core::ArenaVector<entt::entity> visibleRows{&ctx->editorArena.Get(), entries.Size() + 1};
@@ -265,7 +262,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             visibleRows.PushBack(e.entity);
             const int rowKind = hasChildren ? 1 : 0;
             const float rowStartY = ImGui::GetCursorPosY();
-            const float knownAdvance = gOutlinerRowAdvance[rowKind];
+            const float knownAdvance = outliner.rowAdvance[rowKind];
             const bool bMustDraw = e.entity == revealEntity || e.entity == state->editor.renamingEntity;
             if (knownAdvance > 0.0f && !bMustDraw && !ImGui::IsRectVisible(ImVec2(1.0f, knownAdvance))) {
                 ImGui::Dummy(ImVec2(0.0f, knownAdvance - ImGui::GetStyle().ItemSpacing.y));
@@ -428,7 +425,7 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                 ImGui::EndPopup();
             }
             ImGui::PopID();
-            if (bRowSelectable) { gOutlinerRowAdvance[rowKind] = ImGui::GetCursorPosY() - rowStartY; }
+            if (bRowSelectable) { outliner.rowAdvance[rowKind] = ImGui::GetCursorPosY() - rowStartY; }
             return hasChildren && open;
         };
 
@@ -603,11 +600,10 @@ void DrawOutliner(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
                 ImGui::EndDragDropTarget();
             }
             if (ImGui::BeginPopupContextItem(Core::InlineString<64>::Format("folderctx##%llu", static_cast<unsigned long long>(a.id.id)).c_str())) {
-                static char nameBuf[64];
-                if (ImGui::IsWindowAppearing()) { strncpy_s(nameBuf, a.name, sizeof(nameBuf) - 1); }
+                if (ImGui::IsWindowAppearing()) { strncpy_s(outliner.folderNameBuffer, a.name, sizeof(outliner.folderNameBuffer) - 1); }
                 ImGui::SetNextItemWidth(160.0f);
-                if (ImGui::InputText("##foldername", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    registry.GetMut<Component::SceneFolderComponent>(a.entity).name = Core::ShortString(nameBuf);
+                if (ImGui::InputText("##foldername", outliner.folderNameBuffer, sizeof(outliner.folderNameBuffer), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    registry.GetMut<Component::SceneFolderComponent>(a.entity).name = Core::ShortString(outliner.folderNameBuffer);
                     MarkSceneModified(state, state->scene.currentSceneId);
                     ImGui::CloseCurrentPopup();
                 }

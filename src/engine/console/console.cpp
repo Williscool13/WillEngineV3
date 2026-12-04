@@ -36,8 +36,6 @@ namespace Engine::Console
 {
 constexpr size_t HELP_LIST_LIMIT = 40;
 
-static Core::InlineVector<Assets::SkinnedModelHandle, 16> gSkinnedModelRefs;
-
 static StringID CommandId(const char* name)
 {
     return StringID(Hash(name, strlen(name)));
@@ -387,7 +385,7 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
             return;
         }
         if (strcmp(args[1], "load") == 0) {
-            if (gSkinnedModelRefs.IsFull()) {
+            if (state->console.skinnedModelRefs.IsFull()) {
                 Print(state, "  too many refs held");
                 return;
             }
@@ -396,25 +394,25 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
                 Print(state, "  load failed");
                 return;
             }
-            gSkinnedModelRefs.PushBack(handle);
-            Print(state, Core::InlineString<64>::Format("  refs held: %zu", gSkinnedModelRefs.Size()).c_str());
+            state->console.skinnedModelRefs.PushBack(handle);
+            Print(state, Core::InlineString<64>::Format("  refs held: %zu", state->console.skinnedModelRefs.Size()).c_str());
             return;
         }
 
-        size_t refIndex = gSkinnedModelRefs.Size();
-        for (size_t i = 0; i < gSkinnedModelRefs.Size(); ++i) {
-            const Assets::SkinnedModel* model = assets.GetSkinnedModel(gSkinnedModelRefs[i]);
+        size_t refIndex = state->console.skinnedModelRefs.Size();
+        for (size_t i = 0; i < state->console.skinnedModelRefs.Size(); ++i) {
+            const Assets::SkinnedModel* model = assets.GetSkinnedModel(state->console.skinnedModelRefs[i]);
             if (model && model->modelId == id) { refIndex = i; }
         }
-        if (refIndex == gSkinnedModelRefs.Size()) {
+        if (refIndex == state->console.skinnedModelRefs.Size()) {
             Print(state, "  no ref held on that model; `w.skinned_model load` it first");
             return;
         }
-        const Assets::SkinnedModelHandle handle = gSkinnedModelRefs[refIndex];
+        const Assets::SkinnedModelHandle handle = state->console.skinnedModelRefs[refIndex];
         if (strcmp(args[1], "unload") == 0) {
             assets.UnloadSkinnedModel(handle);
-            gSkinnedModelRefs.RemoveAt(refIndex);
-            Print(state, Core::InlineString<64>::Format("  refs held: %zu", gSkinnedModelRefs.Size()).c_str());
+            state->console.skinnedModelRefs.RemoveAt(refIndex);
+            Print(state, Core::InlineString<64>::Format("  refs held: %zu", state->console.skinnedModelRefs.Size()).c_str());
             return;
         }
 

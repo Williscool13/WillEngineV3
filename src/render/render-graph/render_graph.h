@@ -406,6 +406,8 @@ private:
     Core::Array<TransientUploadArena, Render::FRAME_BUFFER_COUNT> uploadArenas{};
     Core::Array<TransientReadback, Render::FRAME_BUFFER_COUNT> meshletCountReadbacks{};
     Core::InlineVector<HostBufferSlots, 32> hostBuffers{};
+    HostBufferSlots missingHostBufferSlots{};
+    HostBuffer missingHostBuffer{};
     Core::InlineVector<RetiredBuffer, 32> retiredBuffers{};
     GPUTimestampQueryPool gpuTimestampQuery{};
     GPUProfileSnapshot lastGpuProfile{};

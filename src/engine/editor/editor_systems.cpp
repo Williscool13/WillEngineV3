@@ -1388,8 +1388,6 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
             }
         }
         else {
-            static entt::entity stuckBodies[16];
-            static uint32_t stuckCount = 0;
             bool bAnyRuntime = false;
             bool bAnyOutdated = false;
             for (const RuntimeSceneMetadata& scene : state->editor.loadedScenes) {
@@ -1401,8 +1399,8 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
             ImGui::BeginDisabled(!ctx->bGameLoaded);
             if (ImGui::Button("Play")) {
-                stuckCount = FindStaticBodiesUnderMovers(state, stuckBodies, registry);
-                if (stuckCount == 0) { PlayStart(ctx, state, registry, bUseRuntimeScenes); }
+                state->editor.stuckBodyCount = FindStaticBodiesUnderMovers(state, state->editor.stuckBodies, registry);
+                if (state->editor.stuckBodyCount == 0) { PlayStart(ctx, state, registry, bUseRuntimeScenes); }
                 else { ImGui::OpenPopup("Hierarchy Problems"); }
             }
             ImGui::SameLine();
@@ -1425,20 +1423,20 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
                                         : "Start from saved runtime state");
             }
             if (ImGui::BeginPopupModal("Hierarchy Problems", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-                ImGui::Text("%u static bodies are children of kinematic or dynamic bodies.", stuckCount);
+                ImGui::Text("%u static bodies are children of kinematic or dynamic bodies.", state->editor.stuckBodyCount);
                 ImGui::TextDisabled("They cannot follow their parent during play. Make them kinematic.");
-                const uint32_t shown = std::min(stuckCount, static_cast<uint32_t>(std::size(stuckBodies)));
+                const uint32_t shown = std::min(state->editor.stuckBodyCount, static_cast<uint32_t>(std::size(state->editor.stuckBodies)));
                 for (uint32_t i = 0; i < shown; ++i) {
-                    if (!registry.Valid(stuckBodies[i])) { continue; }
-                    const auto* name = registry.TryGet<Component::NameComponent>(stuckBodies[i]);
+                    if (!registry.Valid(state->editor.stuckBodies[i])) { continue; }
+                    const auto* name = registry.TryGet<Component::NameComponent>(state->editor.stuckBodies[i]);
                     const auto label = Core::InlineString<160>::Format("%s##stuck%u", name ? name->name.c_str() : "Unnamed", i);
                     if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_NoAutoClosePopups)) {
                         state->editor.selectedFolders.Clear();
                         state->editor.selectedEntities.Clear();
-                        state->editor.selectedEntities.PushBack(stuckBodies[i]);
+                        state->editor.selectedEntities.PushBack(state->editor.stuckBodies[i]);
                     }
                 }
-                if (stuckCount > shown) { ImGui::TextDisabled("and %u more", stuckCount - shown); }
+                if (state->editor.stuckBodyCount > shown) { ImGui::TextDisabled("and %u more", state->editor.stuckBodyCount - shown); }
                 if (ImGui::Button("Play Anyway")) {
                     ImGui::CloseCurrentPopup();
                     PlayStart(ctx, state, registry, bUseRuntimeScenes);
@@ -1617,13 +1615,12 @@ static void DrawDetailsPanel(Engine::EngineContext* ctx, Engine::EngineState* st
                 ImGui::OpenPopup("add_component_popup");
 
             if (ImGui::BeginPopup("add_component_popup")) {
-                static char compSearch[64] = {};
                 ImGui::SetNextItemWidth(-1);
-                ImGui::InputText("##compsearch", compSearch, sizeof(compSearch));
+                ImGui::InputText("##compsearch", state->editor.addComponentSearch, sizeof(state->editor.addComponentSearch));
 
                 for (auto& entry : state->componentRegistry.registry) {
                     if (entry.hidden) { continue; }
-                    if (compSearch[0] && !strstr(entry.name, compSearch)) { continue; }
+                    if (state->editor.addComponentSearch[0] && !strstr(entry.name, state->editor.addComponentSearch)) { continue; }
                     bool disabled = entry.has(ctx, state, registry, entity) || !entry.canAdd(ctx, state, registry, entity);
                     if (disabled) {
                         ImGui::BeginDisabled(true);
@@ -1763,8 +1760,6 @@ static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState*
             }
         }
         else if (state->editor.currentGizmoOperation == ImGuizmo::TRANSLATE) {
-            static bool bWasDragging = false;
-
             // With one shared parent the gizmo and the grid follow the parent's axes, and the first selected entity is the one that lands on the grid.
             entt::entity reference = entt::null;
             entt::entity commonParent = entt::null;
@@ -1802,8 +1797,8 @@ static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState*
             if (bUsing) {
                 state->editor.undo.Begin(ctx, state, registry, Engine::TypeSID<Component::TransformComponent>(),
                                          Core::Span<const entt::entity>(state->editor.selectedEntities.Data(), state->editor.selectedEntities.Size()));
-                if (!bWasDragging) {
-                    bWasDragging = true;
+                if (!state->editor.bTranslateGizmoDragging) {
+                    state->editor.bTranslateGizmoDragging = true;
                     for (auto e : state->editor.selectedEntities) {
                         if (auto* sc = registry.TryGet<Component::SceneRuntime>(e)) {
                             MarkSceneModified(state, sc->sceneId);
@@ -1849,13 +1844,10 @@ static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState*
                 }
             }
             else {
-                bWasDragging = false;
+                state->editor.bTranslateGizmoDragging = false;
             }
         }
         else if (state->editor.currentGizmoOperation != ImGuizmo::SCALE) {
-            static glm::vec3 s_prevTranslation{};
-            static bool s_wasDragging = false;
-
             float snapArr[3] = {};
             float* snap = nullptr;
             if (state->editor.bSnapEnabled) {
@@ -1884,9 +1876,9 @@ static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState*
             if (bUsing) {
                 state->editor.undo.Begin(ctx, state, registry, Engine::TypeSID<Component::TransformComponent>(),
                                          Core::Span<const entt::entity>(state->editor.selectedEntities.Data(), state->editor.selectedEntities.Size()));
-                if (!s_wasDragging) {
-                    s_prevTranslation = multiGizmoCentroid;
-                    s_wasDragging = true;
+                if (!state->editor.bMultiGizmoDragging) {
+                    state->editor.multiGizmoPrevTranslation = multiGizmoCentroid;
+                    state->editor.bMultiGizmoDragging = true;
                     for (auto e : state->editor.selectedEntities) {
                         if (auto* sc = registry.TryGet<Component::SceneRuntime>(e)) {
                             MarkSceneModified(state, sc->sceneId);
@@ -1902,16 +1894,16 @@ static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState*
                     if (state->editor.bSnapEnabled && state->editor.bSnapWorldGrid) {
                         const float g = state->editor.snapTranslation;
                         for (int axis = 0; axis < 3; ++axis) {
-                            if (glm::abs(newT[axis] - s_prevTranslation[axis]) > POSITION_EPSILON) {
+                            if (glm::abs(newT[axis] - state->editor.multiGizmoPrevTranslation[axis]) > POSITION_EPSILON) {
                                 newT[axis] = glm::round(newT[axis] / g) * g;
                             }
                             else {
-                                newT[axis] = s_prevTranslation[axis];
+                                newT[axis] = state->editor.multiGizmoPrevTranslation[axis];
                             }
                         }
                     }
-                    deltaTranslation = newT - s_prevTranslation;
-                    s_prevTranslation = newT;
+                    deltaTranslation = newT - state->editor.multiGizmoPrevTranslation;
+                    state->editor.multiGizmoPrevTranslation = newT;
                 }
 
                 const glm::quat deltaRotation = glm::normalize(glm::quat_cast(glm::mat3(deltaMatrix)));
@@ -1941,8 +1933,8 @@ static void DrawSelectionGizmos(Engine::EngineContext* ctx, Engine::EngineState*
                 }
             }
             else {
-                s_wasDragging = false;
-                s_prevTranslation = {};
+                state->editor.bMultiGizmoDragging = false;
+                state->editor.multiGizmoPrevTranslation = {};
             }
         }
     }

@@ -117,7 +117,7 @@ void WindowHost::Create(Core::MemoryManager& memoryManager, bool bUnattended, bo
     outWidth = rect.w;
     outHeight = rect.h;
 #ifdef _WIN32
-    Platform::SetClipboardOwner(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    clipboardOwner = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 #endif
     events = new(memoryManager.PersistentAllocRaw(sizeof(Core::ConcurrentQueue<WindowEvent>), Core::AllocTag::InputManager)) Core::ConcurrentQueue<WindowEvent>();
     engineThreadExitEvent = SDL_RegisterEvents(1);
@@ -239,7 +239,7 @@ void WindowHost::LogDisplays()
 const char* WindowHost::ClipboardTextForImgui()
 {
     imguiClipboardText.Clear();
-    if (!Platform::GetClipboardText(imguiClipboardText)) { return nullptr; }
+    if (!Platform::GetClipboardText(clipboardOwner, imguiClipboardText)) { return nullptr; }
     imguiClipboardText.PushBack('\0');
     return imguiClipboardText.Data();
 }

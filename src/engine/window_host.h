@@ -126,6 +126,8 @@ public:
      */
     const char* ClipboardTextForImgui();
 
+    void* ClipboardOwner() const { return clipboardOwner; }
+
 private:
     struct Requests
     {
@@ -173,6 +175,7 @@ private:
     /** Where a moved borderless window goes when it leaves fullscreen; 0 for none. */
     SDL_DisplayID windowedDisplayAfterFullscreen{0};
     Core::Vector<char> imguiClipboardText{};
+    void* clipboardOwner{nullptr};
 };
 } // Engine
 

@@ -16,8 +16,6 @@
 
 namespace Engine
 {
-static bool gPhysicsLayersDirty = false;
-
 static bool DrawLayerList(PhysicsLayerConfig& config)
 {
     bool bChanged = false;
@@ -127,18 +125,18 @@ void DrawPhysicsLayersWindow(Engine::EngineState* state, Engine::SystemRegistry&
         PhysicsLayerConfig& config = state->physics.layers;
         bool bChanged = false;
 
-        ImGui::BeginDisabled(!gPhysicsLayersDirty);
+        ImGui::BeginDisabled(!state->editor.bPhysicsLayersDirty);
         if (ImGui::Button("Save")) {
-            gPhysicsLayersDirty = !WritePhysicsLayerConfig(config, state->allocator);
+            state->editor.bPhysicsLayersDirty = !WritePhysicsLayerConfig(config, state->allocator);
         }
         ImGui::SameLine();
         if (ImGui::Button("Revert")) {
             config = ReadPhysicsLayerConfig();
             bChanged = true;
-            gPhysicsLayersDirty = false;
+            state->editor.bPhysicsLayersDirty = false;
         }
         ImGui::EndDisabled();
-        if (gPhysicsLayersDirty) {
+        if (state->editor.bPhysicsLayersDirty) {
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Unsaved changes");
         }
@@ -146,12 +144,12 @@ void DrawPhysicsLayersWindow(Engine::EngineState* state, Engine::SystemRegistry&
         ImGui::SeparatorText("Layers");
         if (DrawLayerList(config)) {
             bChanged = true;
-            gPhysicsLayersDirty = true;
+            state->editor.bPhysicsLayersDirty = true;
         }
         ImGui::SeparatorText("Collisions");
         if (DrawCollisionMatrix(config)) {
             bChanged = true;
-            gPhysicsLayersDirty = true;
+            state->editor.bPhysicsLayersDirty = true;
         }
 
         if (bChanged) {

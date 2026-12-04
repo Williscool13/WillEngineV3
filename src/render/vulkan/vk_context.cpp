@@ -25,10 +25,6 @@
 namespace Render
 {
 DeviceInfo VulkanContext::deviceInfo{};
-bool VulkanContext::bForceNoREBAR{false};
-bool VulkanContext::bForceNoPresentWait{false};
-bool VulkanContext::bEnableSyncValidation{false};
-bool VulkanContext::bEnableGpuMarkers{false};
 
 static VkDevice gFaultReportDevice{VK_NULL_HANDLE};
 
@@ -517,7 +513,7 @@ static const char* FindFifoLatestReadyExtension(VkPhysicalDevice physicalDevice)
     return latestReadyFeatures.presentModeFifoLatestReady ? found : nullptr;
 }
 
-VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryManager)
+VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryManager, const VulkanContextDesc& desc)
 {
     hostAllocationCallbacks.pUserData = &memoryManager;
     hostAllocationCallbacks.pfnAllocation = VkHostAlloc;
@@ -591,7 +587,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
         };
         VkValidationFeaturesEXT validationFeatures{};
         validationFeatures.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
-            validationFeatures.enabledValidationFeatureCount = static_cast<uint32_t>(validationEnables.Size()) - (bEnableSyncValidation ? 0u : 1u);
+            validationFeatures.enabledValidationFeatureCount = static_cast<uint32_t>(validationEnables.Size()) - (desc.bEnableSyncValidation ? 0u : 1u);
         validationFeatures.pEnabledValidationFeatures = validationEnables.Data();
 
         const char* mutedMessageIds[] = {
@@ -899,7 +895,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
                 continue;
             }
 
-            const PresentWaitMode presentWait = bForceNoPresentWait ? PresentWaitMode::None : SelectPresentWaitMode(pd, surface, bSurfaceCapabilities2);
+            const PresentWaitMode presentWait = desc.bForceNoPresentWait ? PresentWaitMode::None : SelectPresentWaitMode(pd, surface, bSurfaceCapabilities2);
 
             bool hasMaintenance9 = false;
             for (uint32_t j = 0; j < extCount; j++) {
@@ -1085,7 +1081,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
             if (strcmp(addressBindingExts[i].extensionName, VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME) == 0) {
                 bAddressBindingEnabled = addressBindingMessenger != VK_NULL_HANDLE;
             }
-            if (bEnableGpuMarkers && strcmp(addressBindingExts[i].extensionName, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) == 0) {
+            if (desc.bEnableGpuMarkers && strcmp(addressBindingExts[i].extensionName, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) == 0) {
                 bGpuMarkersEnabled = true;
             }
         }
@@ -1256,7 +1252,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
     vkGetPhysicalDeviceProperties2(physicalDevice, &deviceInfo.properties);
 
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &deviceInfo.memoryProperties);
-    deviceInfo.bREBAR = !bForceNoREBAR && DetectREBAR(deviceInfo.memoryProperties);
+    deviceInfo.bREBAR = !desc.bForceNoREBAR && DetectREBAR(deviceInfo.memoryProperties);
 
 #if PROFILER_ENABLED
     tracyContext = TracyVkContextHostCalibrated(
@@ -1284,7 +1280,7 @@ VulkanContext::VulkanContext(SDL_Window* window, Core::MemoryManager& memoryMana
     else {
         LOG_INFO(Engine, "Queue Families - Graphics: {} | Transfer: {} | Compute: none, aliased to graphics", graphicsQueueFamily, transferQueueFamily);
     }
-    LOG_INFO(Engine, "Resizable BAR: {}", deviceInfo.bREBAR ? "yes" : (bForceNoREBAR ? "no (forced off)" : "no"));
+    LOG_INFO(Engine, "Resizable BAR: {}", deviceInfo.bREBAR ? "yes" : (desc.bForceNoREBAR ? "no (forced off)" : "no"));
     LOG_INFO(Engine, "Max Push Constant Size: {}", deviceInfo.properties.properties.limits.maxPushConstantsSize);
     LOG_INFO(Engine, "Max Descriptor Buffer Bindings: {}", deviceInfo.descriptorBufferProps.maxDescriptorBufferBindings);
     LOG_INFO(Engine, "Mesh Shader Support - Max Task Workgroups: {}", deviceInfo.meshShaderProps.maxTaskWorkGroupCount[0]);

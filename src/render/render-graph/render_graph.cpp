@@ -3069,8 +3069,7 @@ HostBufferSlots& RenderGraph::GetHostBufferSlots(StringID name)
         if (entry.name == name) { return entry; }
     }
     ENGINE_ASSERT(Renderer, false, "GetHostBufferSlots: buffer '{}' not registered", name.ToString());
-    static HostBufferSlots dummy{};
-    return dummy;
+    return missingHostBufferSlots;
 }
 
 HostBuffer& RenderGraph::GetHostBuffer(StringID name)
@@ -3079,8 +3078,7 @@ HostBuffer& RenderGraph::GetHostBuffer(StringID name)
         if (entry.name == name) { return entry.slots[entry.SlotIndex(currentFrameIndex)]; }
     }
     ENGINE_ASSERT(Renderer, false, "GetHostBuffer: buffer '{}' not registered", name.ToString());
-    static HostBuffer dummy{};
-    return dummy;
+    return missingHostBuffer;
 }
 
 void RenderGraph::ImportHostBuffer(StringID name)

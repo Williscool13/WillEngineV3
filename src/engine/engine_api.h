@@ -74,6 +74,7 @@ struct PhysicsState
     Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedPersistedEvents;
     Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedRemovedEvents;
     PhysicsLayerConfig layers{};
+    bool bWarnedConveyorCap{false};
 };
 
 /** This frame's shadowed local lights and their views  */
@@ -103,6 +104,8 @@ struct LightingState
     bool bResetGroundTruth{false};
     int32_t groundTruthSpp{1};
     float groundTruthDofAperture{0.0f};
+    float prevGroundTruthAperture{-1.0f};
+    float prevGroundTruthFocus{-1.0f};
 
     Render::GTAOConfiguration gtaoConfig{};
     Render::AntiAliasingConfiguration aaConfig{};
@@ -230,6 +233,8 @@ struct DebugState
     CSMDebugState csm{};
     LocalShadowDebugState localShadow{};
     Render::ViewData cullFreezeView{};
+    Core::InlineString<80> hudMemoryText{"Mem: ..."};
+    float hudMemoryRefreshTimer{1.0f};
     bool bProbePreview{false};
     bool bProbePreviewIrradiance{false};
     float probePreviewRoughness{0.0f};
@@ -339,6 +344,7 @@ struct SceneState
     Core::InlineString<128> currentSceneName{};
     StringID currentCheckpointId{};
     int32_t currentCheckpointPriority{INT32_MIN};
+    int32_t newEntityNameTally{0};
 };
 
 enum class RunMode : uint8_t { Edit, Simulate, Play };
@@ -381,6 +387,7 @@ struct EngineState
     Clay_Arena clayArena{};
     // todo: remove
     Assets::FontHandle uiFont{Assets::FontHandle::INVALID};
+    const IAssetLoader* uiFontLoader{nullptr};
 
 private:
     InstanceStore instanceStore{};

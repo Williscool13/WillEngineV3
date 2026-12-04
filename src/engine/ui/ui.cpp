@@ -507,11 +507,9 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
         appendPPTag(pp.bDitherEnabled, "Dither");
         if (!bAnyPPActive) { ppSummary.Append(" None"); }
 
-        static Core::InlineString<80> memText("Mem: ...");
-        static float memRefreshTimer = 1.0f;
-        memRefreshTimer += tf.deltaTime;
-        if (memRefreshTimer >= 1.0f) {
-            memRefreshTimer = 0.0f;
+        state->debug.hudMemoryRefreshTimer += tf.deltaTime;
+        if (state->debug.hudMemoryRefreshTimer >= 1.0f) {
+            state->debug.hudMemoryRefreshTimer = 0.0f;
             const Core::MemoryManager::Stats ms = ctx->memoryManager->GetStats();
             const Core::TlsfAllocator::Stats* pools[] = {&ms.persistent, &ms.general, &ms.assetsScratch, &ms.assets, &ms.physics, &ms.render, &ms.vulkan};
             size_t usedBytes = ms.virtualMemory.committedBytes;
@@ -523,9 +521,9 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
                 budgetBytes += pool->budgetBytes > 0 ? pool->budgetBytes : pool->totalBytes;
             }
             constexpr float kToMB = 1.0f / (1024.0f * 1024.0f);
-            memText = Core::InlineString<80>::Format("Mem: %.0f / %.0f cmt / %.0f MB", static_cast<float>(usedBytes) * kToMB, static_cast<float>(committedBytes) * kToMB, static_cast<float>(budgetBytes) * kToMB);
+            state->debug.hudMemoryText = Core::InlineString<80>::Format("Mem: %.0f / %.0f cmt / %.0f MB", static_cast<float>(usedBytes) * kToMB, static_cast<float>(committedBytes) * kToMB, static_cast<float>(budgetBytes) * kToMB);
         }
-        const Clay_String memString{.isStaticallyAllocated = false, .length = static_cast<int32_t>(memText.Size()), .chars = memText.c_str()};
+        const Clay_String memString{.isStaticallyAllocated = false, .length = static_cast<int32_t>(state->debug.hudMemoryText.Size()), .chars = state->debug.hudMemoryText.c_str()};
 
         const Clay_String profileString{.isStaticallyAllocated = false, .length = static_cast<int32_t>(profileText.Size()), .chars = profileText.c_str()};
         const Clay_String aaString{.isStaticallyAllocated = false, .length = static_cast<int32_t>(aaText.Size()), .chars = aaText.c_str()};

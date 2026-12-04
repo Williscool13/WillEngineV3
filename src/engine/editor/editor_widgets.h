@@ -112,6 +112,26 @@ bool SaveBar(const char* id, bool* autoSave);
  * leafValues is indexed by RenderCategory bit, groupValues by RenderCategoryGroup.
  */
 void DrawCategoryGroupTree(const char* tableId, const double* leafValues, const double* groupValues, double total, const char* fmt);
+
+struct FilterSection
+{
+    const char* title;
+    SectionHeader* header;
+    bool bEmitted;
+    bool bShowAll;
+    bool bSubHeaderShowAll;
+};
+
+constexpr int32_t MAX_FILTER_SECTION_DEPTH = 8;
+
+/** Owned by EditorState and reached through ImGuiIO::UserData. */
+struct WidgetState
+{
+    const ImGuiTextFilter* activeFilter{nullptr};
+    FilterSection filterSections[MAX_FILTER_SECTION_DEPTH]{};
+    int32_t filterSectionDepth{0};
+    LightUnitDisplay lightUnitPreference{LightUnitDisplay::Lumens};
+};
 }
 
 #endif //WILL_ENGINE_EDITOR_WIDGETS_H

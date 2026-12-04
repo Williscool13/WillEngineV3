@@ -698,8 +698,7 @@ entt::entity CreateSceneEntity(Engine::EngineState* state, Engine::SystemRegistr
     registry.Add<Component::StableIdComponent>(newEntity);
     registry.GetMut<Component::StableIdComponent>(newEntity).sortOrder = HighestSortOrderInScene(registry, state->scene.currentSceneId) + 1;
     registry.Add<Component::EntityFolderComponent>(newEntity);
-    static int32_t runningNameTally = 0;
-    auto newName = fmt::format("New Entity {}", runningNameTally++);
+    auto newName = fmt::format("New Entity {}", state->scene.newEntityNameTally++);
     registry.Add<Component::NameComponent>(newEntity, Core::InlineString<128>(newName.c_str()));
     LOG_TRACE(Engine, "Created new entity {}", entt::to_integral(newEntity));
     return newEntity;

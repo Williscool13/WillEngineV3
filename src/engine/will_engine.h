@@ -19,6 +19,7 @@
 #include "engine/window_host.h"
 #include "engine/systems/system_graph.h"
 #include "render/interface/render_interface.h"
+#include "render/render-graph/render_graph_resources.h"
 #include "core/containers/array.h"
 #include "core/containers/inline_path.h"
 #include "core/containers/span.h"
@@ -197,6 +198,8 @@ private: // Main Systems
     bool bQuitPendingGeneration{false};
     bool bForceQuitRequested{false};
     bool bGenPipelineWakeSent{false};
+    bool bSourceCatalogScanned{false};
+    bool bSkipModelTextures{true};
 #endif
 
 private: // Subsystems
@@ -248,6 +251,20 @@ private: // Debugging
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedPhysicsTags{};
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedRenderTags{};
     Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedVulkanTags{};
+    float memoryPanelRefreshTimer{1.0f};
+    int32_t memoryPanelSelectedPool{0};
+    Render::VRAMReport vramSnapshot{};
+    bool bFreezeGPUProfile{false};
+    Render::GPUProfileSnapshot frozenGpuProfile{};
+
+    uint32_t pipelineReloadsSinceToast{0};
+    uint32_t pipelineReloadQuietFrames{0};
+    uint32_t screenshotsSavedSinceToast{0};
+    uint32_t screenshotsFailedSinceToast{0};
+    uint32_t screenshotQuietFrames{0};
+    Core::Path lastScreenshot{};
+    Core::Path lastFailedScreenshot{};
+    uint32_t scratchQuietFrames{0};
 };
 }
 

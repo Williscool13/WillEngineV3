@@ -54,25 +54,16 @@ static void SaveProjectConfigTab(Engine::EngineState* state)
 using LightingBundle = Engine::Profiles::LightingProfileBundle;
 using LightingSectionCopy = void(*)(const LightingBundle& from, LightingBundle& to);
 
-struct LightingBaseline
-{
-    LightingBundle bundle{};
-    Core::InlineString<> name{};
-    bool bValid{false};
-};
-
-/** Active profile as on disk. */
-static LightingBaseline lightingBaseline{};
-
 static void RefreshLightingBaseline(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     const Core::InlineString<>& name = state->projectConfig.activeLightingProfile;
-    if (lightingBaseline.bValid && lightingBaseline.name == name) { return; }
-    lightingBaseline.name = name;
-    lightingBaseline.bValid = false;
+    if (panel.lightingBaseline.bValid && panel.lightingBaseline.name == name) { return; }
+    panel.lightingBaseline.name = name;
+    panel.lightingBaseline.bValid = false;
     if (name.IsEmpty()) { return; }
-    lightingBaseline.bundle = Engine::Profiles::CaptureLightingProfile(*state);
-    lightingBaseline.bValid = Engine::Profiles::LoadLightingProfile(name.c_str(), lightingBaseline.bundle);
+    panel.lightingBaseline.bundle = Engine::Profiles::CaptureLightingProfile(*state);
+    panel.lightingBaseline.bValid = Engine::Profiles::LoadLightingProfile(name.c_str(), panel.lightingBaseline.bundle);
 }
 
 static void CopyEnvironmentSection(const LightingBundle& from, LightingBundle& to)
@@ -170,42 +161,45 @@ static Widgets::SectionHeader MakeProfileSectionHeader(const T* baseline, const 
     return header;
 }
 
-static Widgets::SectionHeader MakeLightingSectionHeader(const LightingBundle& live, LightingSectionCopy copy)
+static Widgets::SectionHeader MakeLightingSectionHeader(const Engine::EngineState* state, const LightingBundle& live, LightingSectionCopy copy)
 {
-    return MakeProfileSectionHeader(lightingBaseline.bValid ? &lightingBaseline.bundle : nullptr, live, copy);
+    const Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
+    return MakeProfileSectionHeader(panel.lightingBaseline.bValid ? &panel.lightingBaseline.bundle : nullptr, live, copy);
 }
 
 static void HandleLightingSectionAction(Engine::EngineState* state, const Widgets::SectionHeader& header, LightingSectionCopy copy)
 {
-    if (copy == nullptr || !lightingBaseline.bValid) { return; }
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
+    if (copy == nullptr || !panel.lightingBaseline.bValid) { return; }
 
     if (header.action == Widgets::SectionAction::Save) {
         const char* name = state->projectConfig.activeLightingProfile.c_str();
-        LightingBundle bundle = lightingBaseline.bundle;
+        LightingBundle bundle = panel.lightingBaseline.bundle;
         Engine::Profiles::LoadLightingProfile(name, bundle);
         copy(Engine::Profiles::CaptureLightingProfile(*state), bundle);
         Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
         if (Engine::Profiles::SaveLightingProfile(name, bundle, state->allocator)) {
-            lightingBaseline.bundle = bundle;
+            panel.lightingBaseline.bundle = bundle;
         }
     }
     else if (header.action == Widgets::SectionAction::Revert) {
         LightingBundle live = Engine::Profiles::CaptureLightingProfile(*state);
-        copy(lightingBaseline.bundle, live);
+        copy(panel.lightingBaseline.bundle, live);
         Engine::Profiles::ApplyLightingProfile(*state, live);
     }
 }
 
 static void SaveLightingTab(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     Engine::ProjectConfig& cfg = state->projectConfig;
     if (!cfg.activeLightingProfile.IsEmpty()) {
         const LightingBundle bundle = Engine::Profiles::CaptureLightingProfile(*state);
         Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
         if (Engine::Profiles::SaveLightingProfile(cfg.activeLightingProfile.c_str(), bundle, state->allocator)) {
-            lightingBaseline.bundle = bundle;
-            lightingBaseline.name = cfg.activeLightingProfile;
-            lightingBaseline.bValid = true;
+            panel.lightingBaseline.bundle = bundle;
+            panel.lightingBaseline.name = cfg.activeLightingProfile;
+            panel.lightingBaseline.bValid = true;
         }
     }
     Engine::WriteProjectConfig(cfg, state->allocator);
@@ -213,63 +207,58 @@ static void SaveLightingTab(Engine::EngineState* state)
 
 using PostProcessSectionCopy = void(*)(const Render::PostProcessConfiguration& from, Render::PostProcessConfiguration& to);
 
-struct PostProcessBaseline
-{
-    Render::PostProcessConfiguration config{};
-    Core::InlineString<> name{};
-    bool bValid{false};
-};
-
-/** Active profile as on disk. */
-static PostProcessBaseline postProcessBaseline{};
-
 static void RefreshPostProcessBaseline(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     const Core::InlineString<>& name = state->projectConfig.activePostProcessProfile;
-    if (postProcessBaseline.bValid && postProcessBaseline.name == name) { return; }
-    postProcessBaseline.name = name;
-    postProcessBaseline.bValid = false;
+    if (panel.postProcessBaseline.bValid && panel.postProcessBaseline.name == name) { return; }
+    panel.postProcessBaseline.name = name;
+    panel.postProcessBaseline.bValid = false;
     if (name.IsEmpty()) { return; }
-    postProcessBaseline.config = state->lighting.postProcess;
-    postProcessBaseline.bValid = Engine::Profiles::LoadPostProcessProfile(name.c_str(), postProcessBaseline.config);
+    panel.postProcessBaseline.config = state->lighting.postProcess;
+    panel.postProcessBaseline.bValid = Engine::Profiles::LoadPostProcessProfile(name.c_str(), panel.postProcessBaseline.config);
 }
 
 bool IsLightingProfileUnsaved(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     RefreshLightingBaseline(state);
-    return lightingBaseline.bValid && !(Engine::Profiles::CaptureLightingProfile(*state) == lightingBaseline.bundle);
+    return panel.lightingBaseline.bValid && !(Engine::Profiles::CaptureLightingProfile(*state) == panel.lightingBaseline.bundle);
 }
 
 bool IsPostProcessProfileUnsaved(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     RefreshPostProcessBaseline(state);
-    return postProcessBaseline.bValid && !(state->lighting.postProcess == postProcessBaseline.config);
+    return panel.postProcessBaseline.bValid && !(state->lighting.postProcess == panel.postProcessBaseline.config);
 }
 
 ProfileDiskSync SyncLightingProfileFromDisk(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     RefreshLightingBaseline(state);
-    if (!lightingBaseline.bValid) { return ProfileDiskSync::Unreadable; }
-    LightingBundle disk = lightingBaseline.bundle;
-    if (!Engine::Profiles::LoadLightingProfile(lightingBaseline.name.c_str(), disk)) { return ProfileDiskSync::Unreadable; }
-    if (disk == lightingBaseline.bundle) { return ProfileDiskSync::Unchanged; }
+    if (!panel.lightingBaseline.bValid) { return ProfileDiskSync::Unreadable; }
+    LightingBundle disk = panel.lightingBaseline.bundle;
+    if (!Engine::Profiles::LoadLightingProfile(panel.lightingBaseline.name.c_str(), disk)) { return ProfileDiskSync::Unreadable; }
+    if (disk == panel.lightingBaseline.bundle) { return ProfileDiskSync::Unchanged; }
     if (IsLightingProfileUnsaved(state)) { return ProfileDiskSync::Conflict; }
     Engine::Profiles::ApplyLightingProfile(*state, disk);
-    lightingBaseline.bundle = disk;
+    panel.lightingBaseline.bundle = disk;
     state->requests.RequestRenderReset(Render::RenderReset::Flush);
     return ProfileDiskSync::Applied;
 }
 
 ProfileDiskSync SyncPostProcessProfileFromDisk(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     RefreshPostProcessBaseline(state);
-    if (!postProcessBaseline.bValid) { return ProfileDiskSync::Unreadable; }
-    Render::PostProcessConfiguration disk = postProcessBaseline.config;
-    if (!Engine::Profiles::LoadPostProcessProfile(postProcessBaseline.name.c_str(), disk)) { return ProfileDiskSync::Unreadable; }
-    if (disk == postProcessBaseline.config) { return ProfileDiskSync::Unchanged; }
+    if (!panel.postProcessBaseline.bValid) { return ProfileDiskSync::Unreadable; }
+    Render::PostProcessConfiguration disk = panel.postProcessBaseline.config;
+    if (!Engine::Profiles::LoadPostProcessProfile(panel.postProcessBaseline.name.c_str(), disk)) { return ProfileDiskSync::Unreadable; }
+    if (disk == panel.postProcessBaseline.config) { return ProfileDiskSync::Unchanged; }
     if (IsPostProcessProfileUnsaved(state)) { return ProfileDiskSync::Conflict; }
     state->lighting.postProcess = disk;
-    postProcessBaseline.config = disk;
+    panel.postProcessBaseline.config = disk;
     return ProfileDiskSync::Applied;
 }
 
@@ -387,32 +376,34 @@ static void CopyDitherSection(const Render::PostProcessConfiguration& from, Rend
 
 static void HandlePostProcessSectionAction(Engine::EngineState* state, const Widgets::SectionHeader& header, PostProcessSectionCopy copy)
 {
-    if (copy == nullptr || !postProcessBaseline.bValid) { return; }
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
+    if (copy == nullptr || !panel.postProcessBaseline.bValid) { return; }
 
     if (header.action == Widgets::SectionAction::Save) {
         const char* name = state->projectConfig.activePostProcessProfile.c_str();
-        Render::PostProcessConfiguration config = postProcessBaseline.config;
+        Render::PostProcessConfiguration config = panel.postProcessBaseline.config;
         Engine::Profiles::LoadPostProcessProfile(name, config);
         copy(state->lighting.postProcess, config);
         Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
         if (Engine::Profiles::SavePostProcessProfile(name, config, state->allocator)) {
-            postProcessBaseline.config = config;
+            panel.postProcessBaseline.config = config;
         }
     }
     else if (header.action == Widgets::SectionAction::Revert) {
-        copy(postProcessBaseline.config, state->lighting.postProcess);
+        copy(panel.postProcessBaseline.config, state->lighting.postProcess);
     }
 }
 
 static void SavePostProcessTab(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     Engine::ProjectConfig& cfg = state->projectConfig;
     if (!cfg.activePostProcessProfile.IsEmpty()) {
         Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
         if (Engine::Profiles::SavePostProcessProfile(cfg.activePostProcessProfile.c_str(), state->lighting.postProcess, state->allocator)) {
-            postProcessBaseline.config = state->lighting.postProcess;
-            postProcessBaseline.name = cfg.activePostProcessProfile;
-            postProcessBaseline.bValid = true;
+            panel.postProcessBaseline.config = state->lighting.postProcess;
+            panel.postProcessBaseline.name = cfg.activePostProcessProfile;
+            panel.postProcessBaseline.bValid = true;
         }
     }
     Engine::WriteProjectConfig(cfg, state->allocator);
@@ -420,6 +411,7 @@ static void SavePostProcessTab(Engine::EngineState* state)
 
 static void DrawLightingProfiles(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     Engine::ProjectConfig& cfg = state->projectConfig;
     ImGui::SetNextItemWidth(180.0f);
     if (ImGui::BeginCombo("Profile##lightingprofile", cfg.activeLightingProfile.IsEmpty() ? "(none)" : cfg.activeLightingProfile.c_str())) {
@@ -428,7 +420,7 @@ static void DrawLightingProfiles(Engine::EngineState* state)
         for (uint32_t i = 0; i < count; ++i) {
             if (ImGui::Selectable(names[i].c_str(), cfg.activeLightingProfile == names[i])) {
                 cfg.activeLightingProfile = names[i];
-                lightingBaseline.bValid = false;
+                panel.lightingBaseline.bValid = false;
                 Engine::Profiles::LightingProfileBundle bundle = Engine::Profiles::CaptureLightingProfile(*state);
                 if (Engine::Profiles::LoadLightingProfile(names[i].c_str(), bundle)) {
                     Engine::Profiles::ApplyLightingProfile(*state, bundle);
@@ -449,22 +441,22 @@ static void DrawLightingProfiles(Engine::EngineState* state)
     }
     ImGui::EndDisabled();
 
-    static char lightingNewName[64] = "";
     ImGui::SetNextItemWidth(180.0f);
-    ImGui::InputText("##lightingnewname", lightingNewName, sizeof(lightingNewName));
+    ImGui::InputText("##lightingnewname", panel.lightingNewName, sizeof(panel.lightingNewName));
     ImGui::SameLine();
-    if (ImGui::Button("Save As##lightingprofile") && lightingNewName[0] != '\0') {
+    if (ImGui::Button("Save As##lightingprofile") && panel.lightingNewName[0] != '\0') {
         Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::LightingProfile, 0);
-        Engine::Profiles::SaveLightingProfile(lightingNewName, Engine::Profiles::CaptureLightingProfile(*state), state->allocator);
-        cfg.activeLightingProfile = Core::InlineString<64>(lightingNewName);
-        lightingBaseline.bValid = false;
+        Engine::Profiles::SaveLightingProfile(panel.lightingNewName, Engine::Profiles::CaptureLightingProfile(*state), state->allocator);
+        cfg.activeLightingProfile = Core::InlineString<64>(panel.lightingNewName);
+        panel.lightingBaseline.bValid = false;
         Engine::WriteProjectConfig(cfg, state->allocator);
-        lightingNewName[0] = '\0';
+        panel.lightingNewName[0] = '\0';
     }
 }
 
 static void DrawPostProcessProfiles(Engine::EngineState* state)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     Engine::ProjectConfig& cfg = state->projectConfig;
     ImGui::SetNextItemWidth(180.0f);
     if (ImGui::BeginCombo("Profile##ppprofile", cfg.activePostProcessProfile.IsEmpty() ? "(none)" : cfg.activePostProcessProfile.c_str())) {
@@ -473,7 +465,7 @@ static void DrawPostProcessProfiles(Engine::EngineState* state)
         for (uint32_t i = 0; i < count; ++i) {
             if (ImGui::Selectable(names[i].c_str(), cfg.activePostProcessProfile == names[i])) {
                 cfg.activePostProcessProfile = names[i];
-                postProcessBaseline.bValid = false;
+                panel.postProcessBaseline.bValid = false;
                 Engine::Profiles::LoadPostProcessProfile(names[i].c_str(), state->lighting.postProcess);
                 Engine::WriteProjectConfig(cfg, state->allocator);
             }
@@ -490,17 +482,16 @@ static void DrawPostProcessProfiles(Engine::EngineState* state)
     }
     ImGui::EndDisabled();
 
-    static char ppNewName[64] = "";
     ImGui::SetNextItemWidth(180.0f);
-    ImGui::InputText("##ppnewname", ppNewName, sizeof(ppNewName));
+    ImGui::InputText("##ppnewname", panel.postProcessNewName, sizeof(panel.postProcessNewName));
     ImGui::SameLine();
-    if (ImGui::Button("Save As##ppprofile") && ppNewName[0] != '\0') {
+    if (ImGui::Button("Save As##ppprofile") && panel.postProcessNewName[0] != '\0') {
         Engine::ReleaseOpenAssetLock(state, Engine::OpenAssetKind::PostProcessProfile, 0);
-        Engine::Profiles::SavePostProcessProfile(ppNewName, state->lighting.postProcess, state->allocator);
-        cfg.activePostProcessProfile = Core::InlineString<64>(ppNewName);
-        postProcessBaseline.bValid = false;
+        Engine::Profiles::SavePostProcessProfile(panel.postProcessNewName, state->lighting.postProcess, state->allocator);
+        cfg.activePostProcessProfile = Core::InlineString<64>(panel.postProcessNewName);
+        panel.postProcessBaseline.bValid = false;
         Engine::WriteProjectConfig(cfg, state->allocator);
-        ppNewName[0] = '\0';
+        panel.postProcessNewName[0] = '\0';
     }
 }
 
@@ -646,6 +637,7 @@ static const char* EmissiveDispatchStateName(Engine::EmissiveDispatchState dispa
 
 static void DrawEmissiveTriLightSection(Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     Engine::EmissiveDebugState& emissive = state->debug.emissive;
     const uint32_t triLightCapacity = static_cast<uint32_t>(MAX_LIGHTS - MAX_ANALYTIC_LIGHTS);
 
@@ -675,8 +667,7 @@ static void DrawEmissiveTriLightSection(Engine::EngineState* state, Engine::Syst
     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Every instance holding a reservation, lit or not, with the values the build pass reads."); }
     if (!emissive.bCapture) { return; }
 
-    static bool bOnlyProblems = false;
-    ImGui::Checkbox("Only Non-Live", &bOnlyProblems);
+    ImGui::Checkbox("Only Non-Live", &panel.bEmissiveOnlyProblems);
     if (emissive.bEntriesTruncated) {
         ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "list truncated at %u entries", Engine::EmissiveDebugState::MAX_ENTRIES);
     }
@@ -695,7 +686,7 @@ static void DrawEmissiveTriLightSection(Engine::EngineState* state, Engine::Syst
 
         for (const Engine::EmissiveDebugEntry& entry : emissive.entries) {
             const bool bLive = entry.dispatchState == Engine::EmissiveDispatchState::Live;
-            if (bOnlyProblems && bLive) { continue; }
+            if (panel.bEmissiveOnlyProblems && bLive) { continue; }
 
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -766,6 +757,7 @@ static void DebugViewButton(Engine::EngineState* state, const char* label, const
 
 void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_DEBUG_VIEW];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_DEBUG_VIEW].title, &bOpen)) {
@@ -811,11 +803,10 @@ void DrawDebugViewWindow(Engine::EngineContext* ctx, Engine::EngineState* state,
         }
         ImGui::EndDisabled();
 
-        static ImGuiTextFilter debugViewFilter;
-        DrawSearchBar(debugViewFilter, "debugviewfilter");
+        DrawSearchBar(panel.debugViewFilter, "debugviewfilter");
         ImGui::Separator();
 
-        Widgets::BeginFilter(&debugViewFilter);
+        Widgets::BeginFilter(&panel.debugViewFilter);
 
         if (Widgets::BeginSection("Overlays")) {
             Widgets::Checkbox("Enable GPU Debug Draw", &render.bEnableGPUDebug);
@@ -1319,9 +1310,7 @@ static void DrawLatchedMarker(bool bLatched)
 
 void DrawDiagnosticsWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    static Engine::ReGIRCursorCell latchedReGIRCursor{};
-    static Engine::WorldGridCursorCell latchedWorldGridCursor{};
-
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_DIAGNOSTICS];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_DIAGNOSTICS].title, &bOpen)) {
@@ -1352,11 +1341,11 @@ void DrawDiagnosticsWindow(Engine::EngineContext* ctx, Engine::EngineState* stat
             EndDiagnosticZone();
         }
 
-        if (!diagnostics.bReGIRCursor) { latchedReGIRCursor = Engine::ReGIRCursorCell{}; }
+        if (!diagnostics.bReGIRCursor) { panel.latchedReGIRCursor = Engine::ReGIRCursorCell{}; }
         if (BeginDiagnosticZone("ReGIR Cursor Cell", &diagnostics.bReGIRCursor, bReGIR, "needs ReSTIR + Light Proposal = ReGIR", 9.0f)) {
             const Engine::ReGIRCursorCell& live = ctx->regirStats.cursor;
-            if (live.valid != 0u) { latchedReGIRCursor = live; }
-            const Engine::ReGIRCursorCell& cursor = latchedReGIRCursor;
+            if (live.valid != 0u) { panel.latchedReGIRCursor = live; }
+            const Engine::ReGIRCursorCell& cursor = panel.latchedReGIRCursor;
             if (cursor.valid == 0u) {
                 ImGui::TextDisabled("move the cursor over the viewport");
             }
@@ -1375,11 +1364,11 @@ void DrawDiagnosticsWindow(Engine::EngineContext* ctx, Engine::EngineState* stat
             EndDiagnosticZone();
         }
 
-        if (!diagnostics.bWorldGridCursor) { latchedWorldGridCursor = Engine::WorldGridCursorCell{}; }
+        if (!diagnostics.bWorldGridCursor) { panel.latchedWorldGridCursor = Engine::WorldGridCursorCell{}; }
         if (BeginDiagnosticZone("World Grid Cursor Cell", &diagnostics.bWorldGridCursor, bWorldGridBin, "needs ReSTIR + Light Proposal = WorldGridBin", 12.0f)) {
             const Engine::WorldGridCursorCell& live = ctx->worldGridCursor;
-            if (live.valid != 0u) { latchedWorldGridCursor = live; }
-            const Engine::WorldGridCursorCell& cursor = latchedWorldGridCursor;
+            if (live.valid != 0u) { panel.latchedWorldGridCursor = live; }
+            const Engine::WorldGridCursorCell& cursor = panel.latchedWorldGridCursor;
             if (cursor.valid == 0u) {
                 ImGui::TextDisabled("move the cursor over the viewport");
             }
@@ -1595,9 +1584,6 @@ static void DrawReBLURParamsUI(bool& changed, Render::ReBLURParams& reblur, bool
     }
 }
 
-static MobilityAssignResult gLastMobilityAssign{};
-static bool gbMobilityAssigned = false;
-
 static void DrawShadowBakeSection(Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ShadowBakeSystem& bake = state->shadowBake;
@@ -1688,6 +1674,7 @@ static void DrawProbeBakeSection(Engine::EngineContext* ctx, Engine::EngineState
 
 void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_LIGHTING];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_LIGHTING].title, &bOpen)) {
@@ -1723,19 +1710,19 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
             }
             ImGui::BeginDisabled(IsRunning(state));
             if (Widgets::Button("Assign Mobility##assignmobility")) {
-                gLastMobilityAssign = AssignMobility(ctx, state, registry);
-                gbMobilityAssigned = true;
+                panel.lastMobilityAssign = AssignMobility(ctx, state, registry);
+                panel.bMobilityAssigned = true;
             }
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("Movable when the object or a parent has a moving physics body or a component that moves it (path mover, rotator); Static otherwise. Objects with a hand-picked (green) mobility are left alone.");
             }
-            if (gbMobilityAssigned) {
+            if (panel.bMobilityAssigned) {
                 ImGui::SameLine();
-                ImGui::Text("%u Static, %u Movable, %u overridden, %u changed", gLastMobilityAssign.staticCount, gLastMobilityAssign.movableCount, gLastMobilityAssign.lockedCount,
-                            gLastMobilityAssign.changedCount);
-                if (gLastMobilityAssign.bakedLightsOnMovers > 0) {
-                    ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%u baked-shadow lights move (see log)", gLastMobilityAssign.bakedLightsOnMovers);
+                ImGui::Text("%u Static, %u Movable, %u overridden, %u changed", panel.lastMobilityAssign.staticCount, panel.lastMobilityAssign.movableCount, panel.lastMobilityAssign.lockedCount,
+                            panel.lastMobilityAssign.changedCount);
+                if (panel.lastMobilityAssign.bakedLightsOnMovers > 0) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%u baked-shadow lights move (see log)", panel.lastMobilityAssign.bakedLightsOnMovers);
                 }
             }
             if (Widgets::Button("Bake All Lighting##bakealllighting")) {
@@ -1790,8 +1777,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
 
         ImGui::Separator();
 
-        static ImGuiTextFilter lightingFilter;
-        DrawSearchBar(lightingFilter, "lightingfilter");
+        DrawSearchBar(panel.lightingFilter, "lightingfilter");
 
         ImGui::Separator();
 
@@ -1802,9 +1788,9 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         RefreshLightingBaseline(state);
         const LightingBundle liveLighting = Engine::Profiles::CaptureLightingProfile(*state);
 
-        Widgets::BeginFilter(&lightingFilter);
+        Widgets::BeginFilter(&panel.lightingFilter);
 
-        Widgets::SectionHeader environmentHeader = MakeLightingSectionHeader(liveLighting, CopyEnvironmentSection);
+        Widgets::SectionHeader environmentHeader = MakeLightingSectionHeader(state, liveLighting, CopyEnvironmentSection);
         if (Widgets::BeginSection("Environment", &environmentHeader)) {
             if (Widgets::SliderFloat("IBL Intensity##env", &state->lighting.iblIntensity, 0.0f, 2.0f)) {
                 changed = true;
@@ -1816,7 +1802,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         HandleLightingSectionAction(state, environmentHeader, CopyEnvironmentSection);
 
-        Widgets::SectionHeader directHeader = MakeLightingSectionHeader(liveLighting, CopyDirectLightingSection);
+        Widgets::SectionHeader directHeader = MakeLightingSectionHeader(state, liveLighting, CopyDirectLightingSection);
         if (bReSTIRMode && Widgets::BeginSection("Direct Lighting (ReSTIR)", &directHeader)) {
             Render::ReSTIRParams& restir = state->debug.restir;
 
@@ -1911,7 +1897,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         HandleLightingSectionAction(state, directHeader, CopyDirectLightingSection);
 
         const bool bSunShadowSlot = bAnalyticMode || (bReSTIRMode && !state->debug.restir.bSunLight);
-        Widgets::SectionHeader shadowHeader = MakeLightingSectionHeader(liveLighting, nullptr);
+        Widgets::SectionHeader shadowHeader = MakeLightingSectionHeader(state, liveLighting, nullptr);
         if ((bSunShadowSlot || bAnalyticMode) && Widgets::BeginSection("Shadows", &shadowHeader)) {
             if (bSunShadowSlot) {
                 Widgets::SubHeader("Sun");
@@ -2016,7 +2002,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
             Widgets::EndSection();
         }
 
-        Widgets::SectionHeader denoiserHeader = MakeLightingSectionHeader(liveLighting, CopyReSTIRDenoiserSection);
+        Widgets::SectionHeader denoiserHeader = MakeLightingSectionHeader(state, liveLighting, CopyReSTIRDenoiserSection);
         if (bReSTIRMode && Widgets::BeginSection("ReSTIR Denoiser", &denoiserHeader)) {
             Render::ReSTIRParams& restir = state->debug.restir;
 
@@ -2085,7 +2071,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         HandleLightingSectionAction(state, denoiserHeader, CopyReSTIRDenoiserSection);
 
-        Widgets::SectionHeader gtaoHeader = MakeLightingSectionHeader(liveLighting, CopyGTAOSection);
+        Widgets::SectionHeader gtaoHeader = MakeLightingSectionHeader(state, liveLighting, CopyGTAOSection);
         if (Widgets::BeginSection("Ambient Occlusion (GTAO)", &gtaoHeader)) {
             Render::GTAOConfiguration& gtao = state->lighting.gtaoConfig;
             static const Render::GTAOConfiguration gtaoDefaults{};
@@ -2119,7 +2105,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         HandleLightingSectionAction(state, gtaoHeader, CopyGTAOSection);
 
-        Widgets::SectionHeader ddgiHeader = MakeLightingSectionHeader(liveLighting, CopyDDGISection);
+        Widgets::SectionHeader ddgiHeader = MakeLightingSectionHeader(state, liveLighting, CopyDDGISection);
         if (Widgets::BeginSection("Diffuse GI (DDGI)", &ddgiHeader)) {
             Render::DDGIParams& ddgi = state->lighting.ddgi;
             static const Render::DDGIParams ddgiDefaults{};
@@ -2255,7 +2241,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         HandleLightingSectionAction(state, ddgiHeader, CopyDDGISection);
 
-        Widgets::SectionHeader reflectionsHeader = MakeLightingSectionHeader(liveLighting, CopyReflectionsSection);
+        Widgets::SectionHeader reflectionsHeader = MakeLightingSectionHeader(state, liveLighting, CopyReflectionsSection);
         if (Widgets::BeginSection("Reflections", &reflectionsHeader)) {
             Render::ReflectionConfiguration& reflection = state->lighting.reflection;
             static const Render::ReflectionConfiguration reflectionDefaults{};
@@ -2307,7 +2293,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         HandleLightingSectionAction(state, reflectionsHeader, CopyReflectionsSection);
 
-        Widgets::SectionHeader probesHeader = MakeLightingSectionHeader(liveLighting, CopyReflectionProbesSection);
+        Widgets::SectionHeader probesHeader = MakeLightingSectionHeader(state, liveLighting, CopyReflectionProbesSection);
         if (Widgets::BeginSection("Reflection Probes", &probesHeader)) {
             Render::ReflectionProbeConfiguration& reflectionProbe = state->lighting.reflectionProbe;
 
@@ -2323,7 +2309,7 @@ void DrawLightingWindow(Engine::EngineContext* ctx, Engine::EngineState* state, 
         }
         HandleLightingSectionAction(state, probesHeader, CopyReflectionProbesSection);
 
-        Widgets::SectionHeader diagnosticsHeader = MakeLightingSectionHeader(liveLighting, CopyDiagnosticsSection);
+        Widgets::SectionHeader diagnosticsHeader = MakeLightingSectionHeader(state, liveLighting, CopyDiagnosticsSection);
         if (Widgets::BeginSection("Diagnostics", &diagnosticsHeader)) {
             Widgets::SubHeader("Pipeline Overrides");
             ImGui::BeginDisabled(bIsGroundTruth);
@@ -2428,7 +2414,8 @@ bool DrawPostProcessConfig(Render::PostProcessConfiguration& pp, Engine::EngineS
         RefreshPostProcessBaseline(profileState);
     }
     const Render::PostProcessConfiguration live = pp;
-    const Render::PostProcessConfiguration* baseline = postProcessBaseline.bValid ? &postProcessBaseline.config : nullptr;
+    const Engine::PostProcessBaseline* ppBaseline = profileState != nullptr ? &profileState->editor.graphicsSettings.postProcessBaseline : nullptr;
+    const Render::PostProcessConfiguration* baseline = ppBaseline != nullptr && ppBaseline->bValid ? &ppBaseline->config : nullptr;
 
     auto section = [&](const char* title, bool* enabled, PostProcessSectionCopy copy, auto&& body) {
         Widgets::SectionHeader header = profileState != nullptr ? MakeProfileSectionHeader(baseline, live, copy) : Widgets::SectionHeader{};
@@ -2594,6 +2581,7 @@ static void DrawActivePostProcessVolumes(Engine::EngineState* state, Engine::Sys
 
 void DrawPostProcessingWindow(Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    Engine::GraphicsSettingsState& panel = state->editor.graphicsSettings;
     bool& bOpen = state->editor.windowOpen[EDITOR_WINDOW_POST_PROCESSING];
     if (!bOpen) { return; }
     if (ImGui::Begin(EDITOR_WINDOWS[EDITOR_WINDOW_POST_PROCESSING].title, &bOpen)) {
@@ -2628,11 +2616,10 @@ void DrawPostProcessingWindow(Engine::EngineState* state, Engine::SystemRegistry
             changed = true;
         }
 
-        static ImGuiTextFilter postProcessFilter;
-        DrawSearchBar(postProcessFilter, "postprocessfilter");
+        DrawSearchBar(panel.postProcessFilter, "postprocessfilter");
         ImGui::Separator();
 
-        Widgets::BeginFilter(&postProcessFilter);
+        Widgets::BeginFilter(&panel.postProcessFilter);
         changed |= DrawPostProcessConfig(state->lighting.postProcess, state);
         Widgets::EndFilter();
 

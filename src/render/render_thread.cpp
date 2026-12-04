@@ -62,13 +62,13 @@ static int64_t SteadyUs(std::chrono::steady_clock::time_point time)
 RenderThread::RenderThread() = default;
 
 RenderThread::RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler,
-                           SDL_Window* window, uint32_t width, uint32_t height)
+                           SDL_Window* window, uint32_t width, uint32_t height, const VulkanContextDesc& contextDesc)
     : memoryManager(&memoryManager), window(window), engineRenderSynchronization(engineRenderSynchronization), scheduler(scheduler)
 {
     Core::TlsfAllocator& renderAlloc = memoryManager.Render();
     Core::TlsfAllocator& assetScratchAlloc = memoryManager.AssetsScratch();
 
-    context = new(memoryManager.RenderAllocRaw(sizeof(VulkanContext))) VulkanContext(window, memoryManager);
+    context = new(memoryManager.RenderAllocRaw(sizeof(VulkanContext))) VulkanContext(window, memoryManager, contextDesc);
     swapchain = new(memoryManager.RenderAllocRaw(sizeof(Swapchain))) Swapchain(context, width, height);
     renderExtents = new(memoryManager.RenderAllocRaw(sizeof(RenderExtents))) RenderExtents(width, height, 1.0f);
     resourceManager = new(memoryManager.RenderAllocRaw(sizeof(ResourceManager))) ResourceManager(context);

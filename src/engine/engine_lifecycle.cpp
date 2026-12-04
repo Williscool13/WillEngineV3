@@ -48,14 +48,6 @@ void CreateDefaultCameras(EngineState* state)
     CreateCameras(state, DEFAULT_CAMERA_POS, rot, registry);
 }
 
-struct UIFontContext
-{
-    const IAssetLoader* assetLoader{nullptr};
-    Assets::FontHandle handle{Assets::FontHandle::INVALID};
-};
-
-static UIFontContext gUI_FONT_CONTEXT{};
-
 void LoadUIFont(EngineContext* ctx, EngineState* state)
 {
     Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Lifecycle/LoadUIFont"};
@@ -64,15 +56,14 @@ void LoadUIFont(EngineContext* ctx, EngineState* state)
         state->uiFont = registry.Assets().LoadFont(robotoId);
     }
 
-    gUI_FONT_CONTEXT.assetLoader = &registry.Assets();
-    gUI_FONT_CONTEXT.handle = state->uiFont;
+    state->uiFontLoader = &registry.Assets();
 
     Clay_SetMeasureTextFunction([](Clay_StringSlice text, Clay_TextElementConfig* config, void* userData) -> Clay_Dimensions {
-        auto* fc = static_cast<UIFontContext*>(userData);
-        const float width = MeasureText(fc->assetLoader, fc->handle, text.chars, text.length, config->fontSize, config->letterSpacing);
+        const auto* fontState = static_cast<const EngineState*>(userData);
+        const float width = MeasureText(fontState->uiFontLoader, fontState->uiFont, text.chars, text.length, config->fontSize, config->letterSpacing);
         const float height = config->lineHeight > 0 ? static_cast<float>(config->lineHeight) : static_cast<float>(config->fontSize);
         return {width, height};
-    }, &gUI_FONT_CONTEXT);
+    }, state);
 }
 
 void LoadStartupScene(EngineContext* ctx, EngineState* state)

@@ -537,7 +537,7 @@ static void Retether(Physics::PhysicsWorld& physics, Component::RopeRuntime& run
     });
 }
 
-static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& physics, const Component::RopeComponent& rope, Component::RopeRuntime& run,
+static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& physics, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run,
                        const Component::ConstraintRuntime& joint, const Transform& frame, const Vec3& a, const Vec3& b, const Vec3& authoredB,
                        const Component::RopePoseRequest* saved)
 {
@@ -562,6 +562,7 @@ static bool BuildChain(const SystemRegistry& registry, Physics::PhysicsWorld& ph
         .bClampA = ClampsA(rope),
         .bClampB = ClampsB(rope),
         .bLoop = rope.bJoinEnds && count > 1,
+        .collisionGroup = static_cast<uint32_t>(entt::to_integral(entity)),
         .radius = rope.radius,
         .mass = rope.mass,
         .damping = rope.damping,
@@ -781,7 +782,7 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
             if (bRunning && !run.bChainFailed && bBound) {
                 const auto* saved = registry.TryGet<Component::RopePoseRequest>(entity);
                 const bool bRestored = saved != nullptr;
-                const bool bBuilt = BuildChain(registry, physics, rope, run, *joint, frame, a, b, authoredB, saved);
+                const bool bBuilt = BuildChain(registry, physics, entity, rope, run, *joint, frame, a, b, authoredB, saved);
                 registry.Remove<Component::RopePoseRequest>(entity);
                 if (bBuilt) {
                     RequestTemplates(registry, rope, run, run.links.Size());

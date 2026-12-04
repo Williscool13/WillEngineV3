@@ -98,10 +98,9 @@ static void UpdateConveyors(Engine::EngineContext* ctx, Engine::EngineState* sta
     for (const auto& [entity, conveyor, physicsBody, world] : registry.View<Component::ConveyorComponent, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime>(entt::exclude<Component::ConveyorHaltedFlag>).each()) {
         if (!conveyor.bEnabled || !physicsBody.bodyID.IsValid()) { continue; }
         if (count >= Physics::MAX_CONVEYORS) {
-            static bool bWarned = false;
-            if (!bWarned) {
+            if (!state->physics.bWarnedConveyorCap) {
                 LOG_WARN(Physics, "More than {} conveyors; the rest stand still", Physics::MAX_CONVEYORS);
-                bWarned = true;
+                state->physics.bWarnedConveyorCap = true;
             }
             break;
         }

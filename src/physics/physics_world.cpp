@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
@@ -574,6 +575,7 @@ static constexpr uint32_t ROPE_VELOCITY_STEPS = 16;
 static constexpr uint32_t ROPE_POSITION_STEPS = 6;
 static constexpr float ROPE_MAX_TWIST = 0.1f;
 static constexpr float ROPE_END_CONE = 0.03f;
+static constexpr uint32_t ROPE_NEIGHBOUR_SKIP = 2;
 
 static Vec3 PlaneAxis(const Vec3& axis)
 {
@@ -631,6 +633,14 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
 
     JPH::BodyInterface& bodies = jolt->GetBodyInterface();
     const float linkMass = std::max(desc.mass / static_cast<float>(count), 0.001f);
+    const auto subGroups = static_cast<JPH::CollisionGroup::SubGroupID>(count);
+    JPH::Ref<JPH::GroupFilterTable> neighbours = new JPH::GroupFilterTable(subGroups);
+    for (JPH::CollisionGroup::SubGroupID a = 0; a < subGroups; ++a) {
+        for (uint32_t step = 1; step <= ROPE_NEIGHBOUR_SKIP; ++step) {
+            if (a + step < subGroups) { neighbours->DisableCollision(a, a + step); }
+            else if (desc.bLoop && (a + step) % subGroups != a) { neighbours->DisableCollision(a, (a + step) % subGroups); }
+        }
+    }
     for (size_t i = 0; i < count; ++i) {
         const Vec3 span = desc.points[i + 1] - desc.points[i];
         const auto* shape = new JPH::CapsuleShape(std::max(0.5f * glm::length(span) - desc.radius, 0.001f), desc.radius);
@@ -640,6 +650,7 @@ bool PhysicsWorld::CreateRope(const RopeDesc& desc, Core::Span<BodyHandle> links
         settings.mLinearDamping = desc.damping;
         settings.mAngularDamping = 5.0f * desc.damping;
         settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+        settings.mCollisionGroup = JPH::CollisionGroup(neighbours, desc.collisionGroup, static_cast<JPH::CollisionGroup::SubGroupID>(i));
         const JPH::BodyID body = bodies.CreateAndAddBody(settings, desc.bAwake ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         if (body.IsInvalid()) {
             DestroyLinks(*jolt, links, i);

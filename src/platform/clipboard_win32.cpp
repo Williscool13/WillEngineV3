@@ -10,17 +10,10 @@
 
 namespace Platform
 {
-static HWND gClipboardOwner = nullptr;
-
-void SetClipboardOwner(void* nativeWindow)
-{
-    gClipboardOwner = static_cast<HWND>(nativeWindow);
-}
-
-static bool OpenClipboardRetrying()
+static bool OpenClipboardRetrying(void* owner)
 {
     for (int attempt = 0; attempt < 4; ++attempt) {
-        if (OpenClipboard(gClipboardOwner)) { return true; }
+        if (OpenClipboard(static_cast<HWND>(owner))) { return true; }
         Sleep(1);
     }
     return false;
@@ -60,12 +53,12 @@ static HGLOBAL AllocBytes(std::string_view text)
     return mem;
 }
 
-bool SetClipboardText(std::string_view text, const char* privateFormat)
+bool SetClipboardText(void* owner, std::string_view text, const char* privateFormat)
 {
     HGLOBAL unicode = AllocUnicodeText(text);
     HGLOBAL bytes = privateFormat ? AllocBytes(text) : nullptr;
     const UINT format = privateFormat ? RegisterClipboardFormatA(privateFormat) : 0;
-    if (!unicode || (privateFormat && (!bytes || format == 0)) || !OpenClipboardRetrying()) {
+    if (!unicode || (privateFormat && (!bytes || format == 0)) || !OpenClipboardRetrying(owner)) {
         if (unicode) { GlobalFree(unicode); }
         if (bytes) { GlobalFree(bytes); }
         return false;
@@ -82,10 +75,10 @@ bool SetClipboardText(std::string_view text, const char* privateFormat)
     return bOk;
 }
 
-bool GetClipboardText(Core::Vector<char>& out, const char* privateFormat)
+bool GetClipboardText(void* owner, Core::Vector<char>& out, const char* privateFormat)
 {
     const UINT format = privateFormat ? RegisterClipboardFormatA(privateFormat) : 0;
-    if (!OpenClipboardRetrying()) { return false; }
+    if (!OpenClipboardRetrying(owner)) { return false; }
 
     bool bOk = false;
     if (format != 0 && IsClipboardFormatAvailable(format)) {

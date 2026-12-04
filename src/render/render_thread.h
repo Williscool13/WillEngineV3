@@ -72,6 +72,7 @@ struct ResourceManager;
 struct RenderExtents;
 struct Swapchain;
 struct VulkanContext;
+struct VulkanContextDesc;
 struct ImguiWrapper;
 }
 
@@ -93,7 +94,8 @@ class RenderThread
 public:
     RenderThread();
 
-    RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler, SDL_Window* window, uint32_t width, uint32_t height);
+    RenderThread(Core::MemoryManager& memoryManager, Render::FrameSync* engineRenderSynchronization, enki::TaskScheduler* scheduler, SDL_Window* window, uint32_t width, uint32_t height,
+                 const VulkanContextDesc& contextDesc);
 
     ~RenderThread();
 

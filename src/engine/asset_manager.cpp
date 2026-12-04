@@ -400,7 +400,6 @@ Assets::StaticModelHandle AssetManager::LoadProceduralModel(const Assets::Proced
 
     const Assets::ModelID proceduralModelId{h.Finish()};
 
-    static std::atomic<int32_t> proceduralCounter{0};
     const auto [handle, model, bCreated] = models.Acquire(proceduralModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle mh) {
         m.selfHandle = mh;
         m.name = Core::InlineString<128>::Format("Procedural Mesh %d", proceduralCounter.fetch_add(1, std::memory_order_relaxed));
@@ -489,7 +488,6 @@ Assets::StaticModelHandle AssetManager::LoadSplineModel(const Assets::SplinePara
     }
     *pooledParams = params;
 
-    static std::atomic<int32_t> splineCounter{0};
     const auto [handle, model, bCreated] = models.Acquire(splineModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle h) {
         m.selfHandle = h;
         m.name = Core::InlineString<128>::Format("Spline Mesh %d", splineCounter.fetch_add(1, std::memory_order_relaxed));
@@ -546,7 +544,6 @@ Assets::StaticModelHandle AssetManager::LoadModuleModel(const Assets::ModulePara
     }
     *pooledParams = params;
 
-    static std::atomic<int32_t> moduleCounter{0};
     const auto [handle, model, bCreated] = models.Acquire(moduleModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle mh) {
         m.selfHandle = mh;
         m.name = Core::InlineString<128>::Format("Module Mesh %d", moduleCounter.fetch_add(1, std::memory_order_relaxed));
@@ -626,7 +623,6 @@ Assets::StaticModelHandle AssetManager::LoadText3DModel(Assets::FontID fontId, c
     params.anchor = anchor;
     params.font = GetFont(fontHandle);
 
-    static std::atomic<int32_t> text3DCounter{0};
     const auto [handle, model, bCreated] = models.Acquire(textModelId, [&](Assets::StaticModel& m, Assets::StaticModelHandle mh) {
         m.selfHandle = mh;
         m.name = Core::InlineString<128>::Format("Text3D Mesh %d", text3DCounter.fetch_add(1, std::memory_order_relaxed));
@@ -754,7 +750,6 @@ Assets::PhysicsColliderHandle AssetManager::LoadSplineCollider(const Assets::Spl
     }
     *pooledParams = params;
 
-    static std::atomic<int32_t> splineColliderCounter{0};
     const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Spline Collider %d", splineColliderCounter.fetch_add(1, std::memory_order_relaxed));
@@ -792,7 +787,6 @@ Assets::PhysicsColliderHandle AssetManager::LoadProceduralCollider(const Assets:
 
     const Assets::PhysicsColliderID colliderId{h.Finish()};
 
-    static std::atomic<int32_t> proceduralColliderCounter{0};
     const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Procedural Collider %d", proceduralColliderCounter.fetch_add(1, std::memory_order_relaxed));
@@ -837,7 +831,6 @@ Assets::PhysicsColliderHandle AssetManager::LoadModelCollider(Assets::ModelID so
 
     const Assets::PhysicsColliderID colliderId{h.Finish()};
 
-    static std::atomic<int32_t> modelColliderCounter{0};
     const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Model Collider %d", modelColliderCounter.fetch_add(1, std::memory_order_relaxed));
@@ -918,7 +911,6 @@ Assets::PhysicsColliderHandle AssetManager::LoadText3DCollider(Assets::FontID fo
     params.anchor = anchor;
     params.font = GetFont(fontHandle);
 
-    static std::atomic<int32_t> text3DColliderCounter{0};
     const auto [handle, collider, bCreated] = colliders.Acquire(colliderId, [&](Assets::PhysicsColliderAsset& c, Assets::PhysicsColliderHandle ch) {
         c.selfHandle = ch;
         c.name = Core::InlineString<128>::Format("Text3D Collider %d", text3DColliderCounter.fetch_add(1, std::memory_order_relaxed));

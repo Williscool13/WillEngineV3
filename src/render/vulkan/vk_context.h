@@ -32,13 +32,17 @@ struct DeviceInfo
 /** Which present id/wait extension pair is enabled (one is required); V2 also needs a surface that reports both capabilities. */
 enum class PresentWaitMode : uint8_t { None, V1, V2 };
 
+struct VulkanContextDesc
+{
+    bool bForceNoREBAR{false};
+    bool bForceNoPresentWait{false};
+    bool bEnableSyncValidation{false};
+    bool bEnableGpuMarkers{false};
+};
+
 struct VulkanContext
 {
     static DeviceInfo deviceInfo;
-    static bool bForceNoREBAR;
-    static bool bForceNoPresentWait;
-    static bool bEnableSyncValidation;
-    static bool bEnableGpuMarkers;
 
     VkInstance instance{};
     VkSurfaceKHR surface{};
@@ -110,7 +114,7 @@ struct VulkanContext
 
     VulkanContext() = default;
 
-    VulkanContext(SDL_Window* window, Core::MemoryManager& memoryManager);
+    VulkanContext(SDL_Window* window, Core::MemoryManager& memoryManager, const VulkanContextDesc& desc);
 
     ~VulkanContext();
 
