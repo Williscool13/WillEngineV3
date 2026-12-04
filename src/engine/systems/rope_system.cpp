@@ -181,24 +181,12 @@ static PathPoints Fillet(const PathPoints& corners, float radius, float keepA, f
     return path;
 }
 
-static RopePoints LayPoints(const Component::RopeComponent& rope, const Transform& frame, const Vec3& a, const Vec3& b, float length, uint32_t count)
+static RopePoints Resample(const PathPoints& path, uint32_t count)
 {
-    const bool bClampA = ClampsA(rope);
-    const bool bClampB = ClampsB(rope);
-    if ((rope.initialPath.IsEmpty() && !bClampA && !bClampB) || count < 2) { return SagPoints(a, b, length, count); }
-    const float lead = rope.segmentLength + rope.bendRadius;
-    PathPoints corners;
-    corners.PushBack(a);
-    if (bClampA) { corners.PushBack(a + frame.rotation * glm::normalize(rope.exitA) * lead); }
-    for (const Vec3& point : rope.initialPath) { corners.PushBack(frame.translation + frame.rotation * point); }
-    if (bClampB) { corners.PushBack(b + frame.rotation * glm::normalize(rope.exitB) * lead); }
-    corners.PushBack(b);
-    const PathPoints path = Fillet(corners, rope.bendRadius, bClampA ? rope.segmentLength : 0.0f, bClampB ? rope.segmentLength : 0.0f);
-
     float total = 0.0f;
     for (uint32_t i = 1; i < path.Size(); ++i) { total += glm::length(path[i] - path[i - 1]); }
     RopePoints points;
-    points.PushBack(a);
+    points.PushBack(path[0]);
     uint32_t segment = 1;
     float walked = 0.0f;
     for (uint32_t i = 1; i < count; ++i) {
@@ -212,8 +200,23 @@ static RopePoints LayPoints(const Component::RopeComponent& rope, const Transfor
         const float f = span > 1e-6f ? glm::clamp((target - walked) / span, 0.0f, 1.0f) : 0.0f;
         points.PushBack(glm::mix(path[segment - 1], path[segment], f));
     }
-    points.PushBack(b);
+    points.PushBack(path.Back());
     return points;
+}
+
+static RopePoints LayPoints(const Component::RopeComponent& rope, const Transform& frame, const Vec3& a, const Vec3& b, float length, uint32_t count)
+{
+    const bool bClampA = ClampsA(rope);
+    const bool bClampB = ClampsB(rope);
+    if ((rope.initialPath.IsEmpty() && !bClampA && !bClampB) || count < 2) { return SagPoints(a, b, length, count); }
+    const float lead = rope.segmentLength + rope.bendRadius;
+    PathPoints corners;
+    corners.PushBack(a);
+    if (bClampA) { corners.PushBack(a + frame.rotation * glm::normalize(rope.exitA) * lead); }
+    for (const Vec3& point : rope.initialPath) { corners.PushBack(frame.translation + frame.rotation * point); }
+    if (bClampB) { corners.PushBack(b + frame.rotation * glm::normalize(rope.exitB) * lead); }
+    corners.PushBack(b);
+    return Resample(Fillet(corners, rope.bendRadius, bClampA ? rope.segmentLength : 0.0f, bClampB ? rope.segmentLength : 0.0f), count);
 }
 
 static float InitialPathLength(const Component::RopeComponent& rope, const Transform& frame, const Vec3& a, const Vec3& b)
@@ -729,13 +732,163 @@ static void UpdateEndFollowers(const EngineState* state, SystemRegistry& registr
     for (auto [entity, follow, transform] : registry.View<Component::RopeEndFollowComponent, Engine::Mut<Component::TransformComponent>>().each()) {
         const entt::entity ropeEntity = follow.rope.Get(state, registry);
         const auto* run = ropeEntity != entt::null ? registry.TryGet<Component::RopeRuntime>(ropeEntity) : nullptr;
-        if (!run || run->links.IsEmpty()) { continue; }
-        const Physics::BodyHandle link = follow.bEndB ? run->links.Back() : run->links[0];
-        if (!physics.IsAwake(link)) { continue; }
-        Quat rotation = glm::normalize(glm::quat_cast(Mat3(physics.GetCenterOfMassTransform(link))));
-        if (follow.bEndB) { rotation = rotation * glm::angleAxis(glm::pi<float>(), Vec3(1.0f, 0.0f, 0.0f)); }
+        if (!run) { continue; }
+        Quat rotation;
+        if (run->bPulleyEnds) {
+            rotation = run->pulleyEnd[follow.bEndB ? 1 : 0];
+        }
+        else {
+            if (run->links.IsEmpty()) { continue; }
+            const Physics::BodyHandle link = follow.bEndB ? run->links.Back() : run->links[0];
+            if (!physics.IsAwake(link)) { continue; }
+            rotation = glm::normalize(glm::quat_cast(Mat3(physics.GetCenterOfMassTransform(link))));
+            if (follow.bEndB) { rotation = rotation * glm::angleAxis(glm::pi<float>(), Vec3(1.0f, 0.0f, 0.0f)); }
+        }
         const Quat parent = Component::ComputeWorldTransform(registry, entity).rotation * glm::inverse(transform.rotation);
         transform.rotation = glm::normalize(glm::inverse(parent) * rotation);
+        registry.Set<Component::DirtyTransformRequest>(entity);
+    }
+}
+
+static constexpr uint32_t PULLEY_SPAN_POINTS = 16;
+
+static Quat WheelFrame(const Vec3& axle)
+{
+    Vec3 up = UP - axle * glm::dot(UP, axle);
+    up = glm::length(up) > 1e-3f ? glm::normalize(up) : glm::normalize(glm::cross(axle, Vec3(1.0f, 0.0f, 0.0f)));
+    return glm::normalize(glm::quat_cast(Mat3(glm::cross(up, axle), up, axle)));
+}
+
+/** The joint's frame once physics has built it, the authored points before that. */
+static bool PulleyPoints(const EngineState* state, SystemRegistry& registry, entt::entity entity, const Component::ConstraintComponent& constraint,
+                         const Component::ConstraintRuntime* joint, Vec3& a, Vec3& b, Vec3& fixedA, Vec3& fixedB)
+{
+    if (joint && joint->bHasFrame) {
+        if (joint->bReleased || !registry.Valid(joint->entityA) || !registry.Valid(joint->entityB)) { return false; }
+        a = WorldPoint(registry, joint->entityA, joint->pointA);
+        b = WorldPoint(registry, joint->entityB, joint->pointB);
+        fixedA = joint->pulleyFixedA;
+        fixedB = joint->pulleyFixedB;
+        return true;
+    }
+    const entt::entity entityA = constraint.bodyA.Get(state, registry);
+    const entt::entity entityB = constraint.bodyB.Get(state, registry);
+    if (entityA == entt::null || entityB == entt::null) { return false; }
+    const Transform frame = Component::ComputeWorldTransform(registry, entity);
+    a = WorldPoint(registry, entityA, constraint.pulleyBodyPointA);
+    b = WorldPoint(registry, entityB, constraint.pulleyBodyPointB);
+    fixedA = frame.translation + frame.rotation * constraint.pulleyFixedA;
+    fixedB = frame.translation + frame.rotation * constraint.pulleyFixedB;
+    return true;
+}
+
+/** Hook over wheel A, across to wheel B and down. Joints sit at fixed lengths from end A, so the rope travels through the wheels; slack sags the span. */
+static void UpdatePulley(const EngineState* state, SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run,
+                         const Component::ConstraintComponent& constraint, const Component::ConstraintRuntime* joint, bool bRunning)
+{
+    Vec3 a;
+    Vec3 b;
+    Vec3 fixedA;
+    Vec3 fixedB;
+    if (!PulleyPoints(state, registry, entity, constraint, joint, a, b, fixedA, fixedB)) {
+        ReleaseAll(registry, run);
+        run.bWheels = false;
+        run.bPulleyEnds = false;
+        return;
+    }
+
+    PathPoints corners;
+    corners.PushBack(a);
+    corners.PushBack(fixedA);
+    corners.PushBack(fixedB);
+    const PathPoints overA = Fillet(corners, rope.bendRadius, 0.0f, 0.0f);
+    corners.Clear();
+    corners.PushBack(fixedA);
+    corners.PushBack(fixedB);
+    corners.PushBack(b);
+    const PathPoints overB = Fillet(corners, rope.bendRadius, 0.0f, 0.0f);
+    const Vec3 spanStart = overA[overA.Size() - 2];
+    const Vec3 spanEnd = overB[1];
+    const float span = glm::length(spanEnd - spanStart);
+    float lengthA = 0.0f;
+    for (uint32_t i = 1; i + 1 < overA.Size(); ++i) { lengthA += glm::length(overA[i] - overA[i - 1]); }
+    float lengthB = 0.0f;
+    for (uint32_t i = 2; i < overB.Size(); ++i) { lengthB += glm::length(overB[i] - overB[i - 1]); }
+
+    const bool bCapture = !bRunning || !run.bPulleyRunning;
+    run.bPulleyRunning = bRunning;
+    if (bCapture) { run.pulleyLength = lengthA + span + lengthB; }
+    const float slack = glm::max(run.pulleyLength - (lengthA + span + lengthB), 0.0f);
+
+    PathPoints path;
+    for (uint32_t i = 0; i + 1 < overA.Size(); ++i) { path.PushBack(overA[i]); }
+    if (slack > 1e-3f) {
+        const RopePoints sag = SagPoints(spanStart, spanEnd, span + slack, PULLEY_SPAN_POINTS);
+        for (uint32_t i = 1; i + 1 < sag.Size(); ++i) { path.PushBack(sag[i]); }
+    }
+    for (uint32_t i = 1; i < overB.Size(); ++i) { path.PushBack(overB[i]); }
+
+    const Vec3 across = Vec3(fixedB.x - fixedA.x, 0.0f, fixedB.z - fixedA.z);
+    run.bWheels = glm::length(across) > 1e-4f;
+    const Vec3 toB = run.bWheels ? glm::normalize(across) : Vec3(0.0f);
+    run.wheelCentre[0] = fixedA + (toB - UP) * rope.bendRadius;
+    run.wheelCentre[1] = fixedB - (toB + UP) * rope.bendRadius;
+    const float travel[2] = {glm::length(overA[1] - a), lengthA + span + slack};
+    const Vec3 intoRope[2] = {overA[1] - a, overB[overB.Size() - 2] - b};
+    for (uint32_t i = 0; i < 2; ++i) {
+        run.pulleyEnd[i] = glm::length(intoRope[i]) > 1e-5f ? glm::rotation(UP, glm::normalize(intoRope[i])) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    run.bPulleyEnds = true;
+    for (uint32_t i = 0; i < 2 && run.bWheels; ++i) {
+        run.wheelFrame[i] = WheelFrame(glm::cross(UP, toB));
+        run.wheelRadius[i] = glm::max(rope.bendRadius - rope.radius, 0.01f);
+        run.wheelTravel[i] = travel[i];
+        if (bCapture) { run.wheelRestTravel[i] = travel[i]; }
+    }
+
+    const float length = run.pulleyLength;
+    StagePreviewTemplate(registry, rope, run, LinkCount(rope, length));
+    const Assets::TubeParams* tube = TemplateTube(registry, run.templates[0]);
+    if (!tube) { return; }
+    const bool bCreated = AllocateSections(registry, entity, rope, run);
+    const bool bStill = !bCreated && a == run.lastA && b == run.lastB && fixedA == run.lastFixedA && fixedB == run.lastFixedB && length == run.lastLength && rope.radius == run.lastRadius;
+    if (bStill && !NeedsPose(registry, run)) { return; }
+    run.lastA = a;
+    run.lastB = b;
+    run.lastFixedA = fixedA;
+    run.lastFixedB = fixedB;
+    run.lastLength = length;
+    run.lastRadius = rope.radius;
+
+    const RopePoints points = Resample(path, static_cast<uint32_t>(tube->linkCount));
+    const Vec3 first = points[1] - points[0];
+    const Quat start = glm::length(first) > 1e-5f ? glm::rotation(UP, glm::normalize(first)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    PushPose(registry, rope, run, 0, points, start, bStill);
+}
+
+static void UpdatePulleyWheels(const EngineState* state, SystemRegistry& registry)
+{
+    for (auto [entity, wheel, transform] : registry.View<Component::PulleyWheelComponent, Engine::Mut<Component::TransformComponent>>().each()) {
+        const entt::entity ropeEntity = wheel.rope.Get(state, registry);
+        const auto* run = ropeEntity != entt::null ? registry.TryGet<Component::RopeRuntime>(ropeEntity) : nullptr;
+        if (!run || !run->bWheels) { continue; }
+        const uint32_t i = wheel.bWheelB ? 1 : 0;
+        Vec3 translation = transform.translation;
+        Quat rotation;
+        if (wheel.bSheave) {
+            rotation = glm::angleAxis((run->wheelRestTravel[i] - run->wheelTravel[i]) / run->wheelRadius[i], Vec3(0.0f, 0.0f, 1.0f));
+        }
+        else {
+            const Transform world = Component::ComputeWorldTransform(registry, entity);
+            const Quat parentRotation = world.rotation * glm::inverse(transform.rotation);
+            const Vec3 parentTranslation = world.translation - parentRotation * transform.translation;
+            const Quat inverseParent = glm::inverse(parentRotation);
+            translation = inverseParent * (run->wheelCentre[i] - parentTranslation);
+            rotation = glm::normalize(inverseParent * run->wheelFrame[i]);
+        }
+        if (glm::length(translation - transform.translation) < 1e-5f && std::abs(glm::dot(rotation, transform.rotation)) > 1.0f - 1e-9f) { continue; }
+        transform.translation = translation;
+        transform.rotation = rotation;
         registry.Set<Component::DirtyTransformRequest>(entity);
     }
 }
@@ -756,6 +909,10 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
         auto& run = registry.GetMut<Component::RopeRuntime>(entity);
         const auto* constraint = registry.TryGet<Component::ConstraintComponent>(entity);
         const auto* joint = registry.TryGet<Component::ConstraintRuntime>(entity);
+        if (constraint && constraint->type == Physics::ConstraintType::Pulley) {
+            UpdatePulley(state, registry, entity, rope, run, *constraint, joint, bRunning);
+            continue;
+        }
         if (!constraint || constraint->type != Physics::ConstraintType::Distance) {
             ReleaseAll(registry, run);
             continue;
@@ -802,5 +959,6 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
         UpdatePreview(registry, entity, rope, run, frame, a, b, glm::max(length, glm::length(b - a)));
     }
     UpdateEndFollowers(state, registry, physics);
+    UpdatePulleyWheels(state, registry);
 }
 } // Engine

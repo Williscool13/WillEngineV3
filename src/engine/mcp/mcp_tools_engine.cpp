@@ -23,6 +23,7 @@
 #include "engine/components/render_components.h"
 #include "engine/editor/editor_systems.h"
 #include "engine/components/common/stable_id_component.h"
+#include "engine/components/physics/physics_body_component.h"
 #include "engine/components/physics/rope_component.h"
 #include "engine/components/render/skinned_mesh_component.h"
 #include "render/shaders/restir_interop.h"
@@ -633,6 +634,44 @@ static ToolResult DeleteEntities(EngineContext* ctx, EngineState* state, Call& c
     for (const uint64_t raw : missing) { call.PushString(HexId(raw).c_str()); }
     call.End();
     DeleteSelectedEntities(ctx, state, registry);
+    return ToolResult::Complete;
+}
+
+static ToolResult Raycast(EngineContext* ctx, EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/raycast"};
+    const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+    const uint32_t count = call.GetArraySize("rays") / 6;
+    uint32_t ignoredLayers = 0;
+    for (uint32_t i = 0; i < call.GetArraySize("ignoreLayers"); ++i) {
+        ignoredLayers |= Physics::Layers::Bit(static_cast<uint16_t>(call.GetArrayFloat("ignoreLayers", i)));
+    }
+    call.BeginArray("hits");
+    for (uint32_t i = 0; i < count; ++i) {
+        glm::vec3 ray[2];
+        for (uint32_t k = 0; k < 6; ++k) { ray[k / 3][k % 3] = static_cast<float>(call.GetArrayFloat("rays", i * 6 + k)); }
+        Physics::CastHit hit;
+        call.PushObject();
+        if (!physics.CastRay(ray[0], ray[1], hit, {}, ignoredLayers)) {
+            call.SetBool("hit", false);
+            call.End();
+            continue;
+        }
+        const glm::vec3 point = ray[0] + ray[1] * hit.fraction;
+        const entt::entity entity = Component::EntityFromBodyUserData(registry, physics.GetUserData(hit.body));
+        const auto* stable = entity != entt::null ? registry.TryGet<Component::StableIdComponent>(entity) : nullptr;
+        call.SetBool("hit", true);
+        call.SetFloat("fraction", hit.fraction);
+        call.BeginArray("point");
+        for (int32_t k = 0; k < 3; ++k) { call.PushFloat(point[k]); }
+        call.End();
+        call.BeginArray("normal");
+        for (int32_t k = 0; k < 3; ++k) { call.PushFloat(hit.normal[k]); }
+        call.End();
+        if (stable) { call.SetString("stableId", HexId(stable->id.id).c_str()); } else { call.SetNull("stableId"); }
+        call.End();
+    }
+    call.End();
     return ToolResult::Complete;
 }
 
@@ -1501,6 +1540,18 @@ void RegisterEngineTools(EngineState* state)
         .inputSchemaJson = R"({"type":"object","required":["ids"],"properties":{
             "ids":{"type":"array","items":{"type":"string"},"description":"16 hex digit stable ids, as find_entities returns"}}})",
         .invoke = &DeleteEntities,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "raycast"_sid,
+        .name = "raycast",
+        .description = "Casts rays against the physics world. rays is a flat number list, six per ray: origin x, y, z then the ray vector x, y, z, whose length is the reach. Each hit gives the fraction along the ray, the world point, the surface normal and the body's entity stable id. ignoreLayers skips bodies on those object layers.",
+        .inputSchemaJson = R"({"type":"object","required":["rays"],"properties":{
+            "rays":{"type":"array","items":{"type":"number"},"description":"origin xyz, ray xyz per ray"},
+            "ignoreLayers":{"type":"array","items":{"type":"integer"}}}})",
+        .invoke = &Raycast,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
     });

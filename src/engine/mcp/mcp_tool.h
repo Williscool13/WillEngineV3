@@ -102,6 +102,7 @@ public:
     /** 0 when the argument is absent or not an array. */
     [[nodiscard]] uint32_t GetArraySize(const char* key) const;
     [[nodiscard]] const char* GetArrayString(const char* key, uint32_t index, const char* fallback = "") const;
+    [[nodiscard]] double GetArrayFloat(const char* key, uint32_t index, double fallback = 0.0) const;
     /** false when objectKey is not an object or its key member is not a number. */
     [[nodiscard]] bool GetMemberNumber(const char* objectKey, const char* key, double& out) const;
     /** false when objectKey is not an object or its key member is not a bool. */

@@ -201,7 +201,9 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
             Hold(registry, physics, runtime.entityA, handleA);
             continue;
         }
-        runtime.handle = physics.CreateConstraint(MakeDesc(constraint, runtime, poseA, poseB));
+        Physics::ConstraintDesc desc = MakeDesc(constraint, runtime, poseA, poseB);
+        desc.bDebugDraw = !registry.Has<Component::RopeComponent>(entity);
+        runtime.handle = physics.CreateConstraint(desc);
         if (!runtime.handle.IsValid()) { runtime.bReleased = true; }
     }
 }

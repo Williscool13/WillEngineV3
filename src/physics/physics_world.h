@@ -48,6 +48,8 @@ struct CastHit
     /** Along the cast, 0 at its origin and 1 at its end. */
     float fraction{1.0f};
     BodyHandle body;
+    /** World surface normal at the hit; CastRay only. */
+    Vec3 normal{0.0f};
 };
 
 struct BodyState

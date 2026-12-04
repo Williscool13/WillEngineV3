@@ -9,6 +9,7 @@
 #include "render/interface/render_interface.h"
 #include "engine/components/component_editor.h"
 #include "engine/components/core_components.h"
+#include "engine/components/physics/rope_component.h"
 #include "engine/editor/reflected_inspector.h"
 #include "engine/engine_api.h"
 #include "engine/include/engine_context.h"
@@ -47,6 +48,7 @@ Engine::ComponentEditorResult ConstraintComponent::DrawEditor(Engine::EngineCont
     const entt::entity entityB = constraint.bodyB.Get(state, registry);
 
     if (constraint.type == Physics::ConstraintType::Pulley) {
+        if (registry.Has<RopeComponent>(edit.Primary())) { return result; }
         const glm::vec3 fixedA = frame.translation + frame.rotation * constraint.pulleyFixedA;
         const glm::vec3 fixedB = frame.translation + frame.rotation * constraint.pulleyFixedB;
         DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = fixedA, .end = fixedB, .color = ROPE_COLOR, .width = 0.02f});

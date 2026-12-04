@@ -79,6 +79,19 @@ const char* Call::GetArrayString(const char* key, const uint32_t index, const ch
     return impl->args->GetString(child, fallback);
 }
 
+double Call::GetArrayFloat(const char* key, const uint32_t index, const double fallback) const
+{
+    if (!impl->args) { return fallback; }
+    const JsonToken* token = impl->args->Get(FindArg(*impl, key));
+    if (!token || token->type != JsonType::Array) { return fallback; }
+    int32_t child = token->firstChild;
+    for (uint32_t i = 0; i < index && child >= 0; ++i) {
+        child = impl->args->Get(child)->next;
+    }
+    double value = 0.0;
+    return impl->args->GetNumber(child, value) ? value : fallback;
+}
+
 void Call::SetString(const char* key, const char* value)
 {
     impl->result.Key(key);

@@ -82,6 +82,22 @@ struct RopeEndFollowComponent
         WILL_FIELD(bEndB))
 };
 
+/** One wheel of a pulley rope: the block sits on the wheel centre with its axle on local Z and turns to the rope's plane; a sheave spins about its local Z. */
+struct PulleyWheelComponent
+{
+    static constexpr const char* COMPONENT_NAME = "PulleyWheelComponent";
+    static constexpr bool MOVES_ENTITY = true;
+
+    EntityRef rope;
+    bool bWheelB{false};
+    bool bSheave{false};
+
+    WILL_REFLECT(PulleyWheelComponent,
+        WILL_FIELD(rope),
+        WILL_FIELD(bWheelB),
+        WILL_FIELD(bSheave))
+};
+
 struct RopeRuntime
 {
     static constexpr const char* COMPONENT_NAME = "RopeRuntime";
@@ -116,6 +132,20 @@ struct RopeRuntime
     bool bChainFailed{false};
     bool bHoldReleased{false};
     bool bMoved{false};
+
+    /** Pulley ropes: the fixed points last laid, the length held while running, each wheel's pose and spin, and each end's frame with +Y into the rope. */
+    Vec3 lastFixedA{0.0f};
+    Vec3 lastFixedB{0.0f};
+    float pulleyLength{-1.0f};
+    bool bPulleyRunning{false};
+    bool bWheels{false};
+    Vec3 wheelCentre[2]{};
+    Quat wheelFrame[2]{Quat{1.0f, 0.0f, 0.0f, 0.0f}, Quat{1.0f, 0.0f, 0.0f, 0.0f}};
+    float wheelTravel[2]{};
+    float wheelRestTravel[2]{};
+    float wheelRadius[2]{};
+    Quat pulleyEnd[2]{Quat{1.0f, 0.0f, 0.0f, 0.0f}, Quat{1.0f, 0.0f, 0.0f, 0.0f}};
+    bool bPulleyEnds{false};
 
     static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);
     static void DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r);

@@ -98,6 +98,7 @@ void RegisterEngineComponents(Engine::ComponentRegistry& componentRegistry)
     RegisterComponent<Component::ConstraintComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::RopeComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::RopeEndFollowComponent>(componentRegistry, Origin::Engine, false, false);
+    RegisterComponent<Component::PulleyWheelComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::PathMoverComponent>(componentRegistry, Origin::Engine, false, false);
     RegisterComponent<Component::RotateInPlaceComponent>(componentRegistry, Origin::Engine, false, false);
 

@@ -10,6 +10,7 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
@@ -723,6 +724,8 @@ bool PhysicsWorld::CastRay(const Vec3& origin, const Vec3& direction, CastHit& h
     const JPH::IgnoreSingleBodyFilter bodyFilter(ToJolt(ignore));
     if (!jolt->GetPhysicsSystem().GetNarrowPhaseQuery().CastRay(ray, result, {}, layerFilter, bodyFilter)) { return false; }
     hit = {result.mFraction, ToHandle(result.mBodyID)};
+    const JPH::BodyLockRead lock(jolt->GetPhysicsSystem().GetBodyLockInterface(), result.mBodyID);
+    if (lock.Succeeded()) { hit.normal = ToGLM(lock.GetBody().GetWorldSpaceSurfaceNormal(result.mSubShapeID2, ray.GetPointOnRay(result.mFraction))); }
     return true;
 }
 
