@@ -459,6 +459,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         ZoneScopedN("CreateModelGenerator");
         assetGenerator = new(memoryManager.PersistentAllocRaw(sizeof(Editor::AssetGenerator), Core::AllocTag::AssetGenerator)) Editor::AssetGenerator(
             memoryManager, renderThread->GetVulkanContext(), renderThread, gpuDispatcher, scheduler);
+        assetGenerator->SetMaterialTypes(&materialManager->GetMaterialTypes());
         sourceCatalog = new(memoryManager.PersistentAllocRaw(sizeof(Editor::AssetSourceCatalog), Core::AllocTag::AssetGenerator)) Editor::AssetSourceCatalog{};
         engineContext->requestAssetGenerateFn = [this](Core::Span<const char* const> paths, bool bRegenerateTextures) { GenerateAssets(paths, bRegenerateTextures); };
     }
@@ -533,6 +534,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
         engineContext->services.assetManager = assetManager;
         engineContext->services.assetLoader = assetManager;
         engineContext->services.materialManager = materialManager;
+        engineContext->materialTypes = &materialManager->GetMaterialTypes();
         engineContext->services.materialStore = materialManager;
         engineContext->services.materialUploadDirty = materialManager->GetUploadDirty();
         engineContext->services.materialChangedDirty = materialManager->GetChangedDirty();

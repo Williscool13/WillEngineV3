@@ -16,6 +16,9 @@ set(GAME_SOURCES
         ballance/fwd_components.h
         ballance/state.h
 
+        ballance/materials/grating_material.cpp
+        ballance/materials/grating_material.h
+
         ballance/breakable/breakable_component.h
         ballance/breakable/breakable_systems.cpp
         ballance/breakable/breakable_systems.h

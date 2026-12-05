@@ -147,11 +147,11 @@ void AssetGenerator::ThreadMain()
                     TextureGenerateSlot& task = textureGenerateTasks[slotHandle.index];
                     if (req.sourcePixels.IsAllocated()) {
                         task.LaunchFromMemory(slotHandle, std::move(req.sourcePixels), req.sourceWidth, req.sourceHeight, req.sourceBytesPerPixel, req.outputPath, req.textureId, req.mipmapped,
-                                              req.targetFormat, req.contentVersion, req.category, req.ownerModelId, req.ownerImageIndex);
+                                              req.targetFormat, req.contentVersion, req.category, req.ownerModelId, req.ownerImageIndex, req.alphaCoverageCutoff);
                     }
                     else {
                         task.Launch(slotHandle, req.imagePath, req.outputPath, req.textureId, req.mipmapped, req.targetFormat, req.contentVersion, req.flipY, req.declaredName, req.recipeSource, req.category,
-                                    req.ownerModelId, req.ownerImageIndex);
+                                    req.ownerModelId, req.ownerImageIndex, req.alphaCoverageCutoff);
                     }
                 }
                 else {
@@ -340,7 +340,7 @@ AssetGenerator::RecoveredTextureIdentity AssetGenerator::RecoverTextureIdentity(
 }
 
 Assets::TextureID AssetGenerator::RequestTextureGenerateFromFile(const Core::Path& imagePath, const Core::Path& outputPath, bool mipmapped, DXGI_FORMAT targetFormat, bool flipY, Assets::TextureCategory category,
-                                                                 uint64_t ownerModelId, uint32_t ownerImageIndex)
+                                                                 uint64_t ownerModelId, uint32_t ownerImageIndex, float alphaCoverageCutoff)
 {
     ZoneScoped;
     if (bShouldExit.load(std::memory_order_acquire)) {
@@ -359,6 +359,7 @@ Assets::TextureID AssetGenerator::RequestTextureGenerateFromFile(const Core::Pat
     req.category = category;
     req.ownerModelId = ownerModelId;
     req.ownerImageIndex = ownerImageIndex;
+    req.alphaCoverageCutoff = alphaCoverageCutoff;
     req.imagePath = imagePath;
     textureGenerateRequestQueue.enqueue(std::move(req));
     Wake();
@@ -367,7 +368,7 @@ Assets::TextureID AssetGenerator::RequestTextureGenerateFromFile(const Core::Pat
 
 Assets::TextureID AssetGenerator::RequestTextureGenerateFromMemory(Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& outputPath,
                                                                    bool mipmapped, DXGI_FORMAT targetFormat, Assets::TextureCategory category,
-                                                                   uint64_t ownerModelId, uint32_t ownerImageIndex)
+                                                                   uint64_t ownerModelId, uint32_t ownerImageIndex, float alphaCoverageCutoff)
 {
     ZoneScoped;
     if (bShouldExit.load(std::memory_order_acquire)) {
@@ -383,6 +384,7 @@ Assets::TextureID AssetGenerator::RequestTextureGenerateFromMemory(Core::HeapArr
     req.category = category;
     req.ownerModelId = ownerModelId;
     req.ownerImageIndex = ownerImageIndex;
+    req.alphaCoverageCutoff = alphaCoverageCutoff;
     req.sourcePixels = std::move(pixels);
     req.sourceWidth = w;
     req.sourceHeight = h;

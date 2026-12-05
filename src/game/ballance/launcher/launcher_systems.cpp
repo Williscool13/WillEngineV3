@@ -312,6 +312,7 @@ static constexpr float PATH_GRAVITY = -9.81f;
 static constexpr float PATH_STEP = 0.04f;
 static constexpr float PATH_MAX_TIME = 8.0f;
 static constexpr float PATH_MAX_DROP = 40.0f;
+static constexpr float PATH_BALL_RADIUS = 0.5f;
 static constexpr float SWEEP_RADIUS = 2.5f;
 static constexpr int32_t SWEEP_SEGMENTS = 24;
 static constexpr Vec4 PATH_COLOR{1.0f, 0.55f, 0.1f, 1.0f};
@@ -356,16 +357,20 @@ static Transform Yawed(Engine::SystemRegistry& registry, entt::entity turret, co
     return Component::ComposeWorldTransform(Component::ComposeWorldTransform(parentWorld, turned), relative);
 }
 
-static void DrawPath(Render::ViewFamilyDebugDraws& draws, const Transform& muzzle, float speed, const Vec4& color)
+static void DrawPath(Render::ViewFamilyDebugDraws& draws, const Vec3& start, Vec3 velocity, const Vec4& color)
 {
-    Vec3 position = muzzle.translation;
-    Vec3 velocity = muzzle.rotation * Vec3(0.0f, speed, 0.0f);
-    for (float t = 0.0f; t < PATH_MAX_TIME && position.y > muzzle.translation.y - PATH_MAX_DROP; t += PATH_STEP) {
+    Vec3 position = start;
+    for (float t = 0.0f; t < PATH_MAX_TIME && position.y > start.y - PATH_MAX_DROP; t += PATH_STEP) {
         const Vec3 next = position + velocity * PATH_STEP + Vec3(0.0f, 0.5f * PATH_GRAVITY * PATH_STEP * PATH_STEP, 0.0f);
         velocity.y += PATH_GRAVITY * PATH_STEP;
         DEBUG_ADD_LINE(draws.debugLines, Core::DebugLine{.start = position, .end = next, .color = color, .width = 0.04f});
         position = next;
     }
+}
+
+static void DrawPath(Render::ViewFamilyDebugDraws& draws, const Transform& muzzle, float speed, const Vec4& color)
+{
+    DrawPath(draws, muzzle.translation, muzzle.rotation * Vec3(0.0f, speed, 0.0f), color);
 }
 
 static void DrawSweep(Render::ViewFamilyDebugDraws& draws, const Vec3& centre, const Vec3& facing, float fromDegrees, float toDegrees)
@@ -387,6 +392,17 @@ void DrawSelectedLaunchers(Engine::EngineContext* ctx, Engine::EngineState* stat
 {
     if (state->editor.selectedEntities.IsEmpty()) { return; }
     Render::ViewFamilyDebugDraws& draws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
+    const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+    for (const auto& [entity, piston] : registry.View<Component::PistonComponent>().each()) {
+        const auto* headBody = glm::length(piston.launchDirection) > 1e-4f && IsSelected(state, registry, entity) ? Component::FindBody(registry, piston.head.Get(state, registry)) : nullptr;
+        if (!headBody) { continue; }
+        const Mat4 toWorld = physics.GetCenterOfMassTransform(headBody->bodyID);
+        const AABB face = physics.GetLocalBounds(headBody->bodyID);
+        const auto* run = registry.TryGet<Component::PistonRuntime>(entity);
+        const float lift = PATH_BALL_RADIUS + piston.stroke - (run ? run->extended : 0.0f);
+        const Vec3 start(toWorld * Vec4(0.5f * (face.min.x + face.max.x), face.max.y + lift, 0.5f * (face.min.z + face.max.z), 1.0f));
+        DrawPath(draws, start, glm::normalize(Vec3(toWorld * Vec4(piston.launchDirection, 0.0f))) * piston.launchSpeed, PATH_COLOR);
+    }
     for (const auto& [entity, cannon, local] : registry.View<Component::CannonComponent, Component::TransformComponent>().each()) {
         const entt::entity turret = TurretOf(registry, entity);
         if (!IsSelected(state, registry, turret != entt::null ? turret : entity)) { continue; }

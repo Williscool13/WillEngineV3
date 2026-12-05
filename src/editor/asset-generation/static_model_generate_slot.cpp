@@ -5,6 +5,7 @@
 #include "static_model_generate_slot.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 
@@ -31,6 +32,8 @@
 
 namespace Editor
 {
+static void ApplyMaterialExtras(const cgltf_material& gltfMaterial, Assets::Material& mat, const Assets::MaterialTypeRegistry* types, const Core::Path& gltfPath);
+
 /** ~200 bytes of BLAS scratch per triangle; keeps each primitive under Assets::BLAS_SCRATCH_SLOT_SIZE with driver margin. */
 static constexpr uint32_t BLAS_SPLIT_TRIANGLE_TARGET = 16384;
 // glTF emissive strength is unitless; strength 1 imports as 65536 nits
@@ -703,6 +706,7 @@ bool StaticModelGenerateSlot::LoadGltf()
             // mat.pipelineID = ; not yet used, but will likely just point to the ID of the "generic lit shader"
             rawModel.materials[i].bSynthesized = true;
             rawModel.materials[i].props = ExtractMaterial(gltf, gltf.materials[i], specGlossImageIndex[i]);
+            ApplyMaterialExtras(gltf.materials[i], rawModel.materials[i], generator->GetMaterialTypes(), gltfPath);
         }
     }
 
@@ -1511,6 +1515,31 @@ bool StaticModelGenerateSlot::WriteStaticModel()
         }
 
 
+        auto coverageCutoffs = Core::HeapArray<float>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
+        auto blendUsers = Core::HeapArray<int32_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
+        for (size_t i = 0; i < coverageCutoffs.Size(); ++i) {
+            coverageCutoffs[i] = -1.0f;
+            blendUsers[i] = -1;
+        }
+        for (int32_t m = 0; m < static_cast<int32_t>(rawModel.materials.Size()); ++m) {
+            const auto& props = rawModel.materials[m].props;
+            const int32_t image = props.textureImageIndices.x;
+            if (image < 0 || image >= static_cast<int32_t>(coverageCutoffs.Size())) { continue; }
+            const auto type = static_cast<Assets::MaterialType>(props.alphaProperties.y);
+            if (type == Assets::MaterialType::BLEND) { blendUsers[image] = m; }
+            if (type != Assets::MaterialType::CUTOUT) { continue; }
+            float& cutoff = coverageCutoffs[image];
+            if (cutoff >= 0.0f && cutoff != props.alphaProperties.x) {
+                LOG_WARN(Asset, "{}: image {} is cut out at {} and {} by different materials; using the lower", gltfPath.Filename(), image, cutoff, props.alphaProperties.x);
+            }
+            cutoff = cutoff >= 0.0f ? std::min(cutoff, props.alphaProperties.x) : props.alphaProperties.x;
+        }
+        for (size_t i = 0; i < coverageCutoffs.Size(); ++i) {
+            if (coverageCutoffs[i] >= 0.0f && blendUsers[i] >= 0) {
+                LOG_WARN(Asset, "{}: image {} is cut out by one material and blended by material {}; its mips keep the cutout's coverage", gltfPath.Filename(), i, blendUsers[i]);
+            }
+        }
+
         auto textureIDs = Core::HeapArray<Assets::TextureID>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
 
         Core::FixedMap<Core::Path, Assets::TextureID> seenTextures(&memoryManager->AssetsScratch(), Core::AllocTag::AssetGenerator, rawModel.images.Size());
@@ -1564,13 +1593,13 @@ bool StaticModelGenerateSlot::WriteStaticModel()
             }
             if (image.data.IsAllocated()) {
                 textureIDs[i] = generator->RequestTextureGenerateFromMemory(std::move(image.data), image.w, image.h, image.bpp, textureOutPath, true, preferredImageFormats[i], Assets::TextureCategory::Model,
-                                                                            modelId, static_cast<uint32_t>(i));
+                                                                            modelId, static_cast<uint32_t>(i), coverageCutoffs[i]);
                 seenTextures.Insert(textureOutPath, textureIDs[i]);
             }
             else {
                 const Core::Path fullSourcePath = gltfPath.Parent() / image.sourcePath.c_str();
                 textureIDs[i] = generator->RequestTextureGenerateFromFile(fullSourcePath, textureOutPath, true, preferredImageFormats[i], false, Assets::TextureCategory::Model,
-                                                                          modelId, static_cast<uint32_t>(i));
+                                                                          modelId, static_cast<uint32_t>(i), coverageCutoffs[i]);
                 seenTextures.Insert(textureOutPath, textureIDs[i]);
             }
         }
@@ -1803,6 +1832,115 @@ VkSamplerMipmapMode StaticModelGenerateSlot::ExtractMipmapMode(cgltf_filter_type
         default:
             return VK_SAMPLER_MIPMAP_MODE_LINEAR;
     }
+}
+
+static const char* SkipJsonSpace(const char* p, const char* end)
+{
+    while (p < end && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) { ++p; }
+    return p;
+}
+
+static const char* ReadJsonString(const char* p, const char* end, std::string_view& out)
+{
+    const char* start = ++p;
+    while (p < end && *p != '"') { p += *p == '\\' ? 2 : 1; }
+    out = {start, static_cast<size_t>(std::min(p, end) - start)};
+    return p < end ? p + 1 : end;
+}
+
+static const char* SkipJsonValue(const char* p, const char* end)
+{
+    int32_t depth = 0;
+    while (p < end) {
+        if (*p == '"') {
+            std::string_view unused;
+            p = ReadJsonString(p, end, unused);
+            continue;
+        }
+        if (*p == '{' || *p == '[') { ++depth; }
+        else if (*p == '}' || *p == ']') {
+            if (depth == 0) { return p; }
+            --depth;
+        }
+        else if (*p == ',' && depth == 0) { return p; }
+        ++p;
+    }
+    return p;
+}
+
+template<typename Fn>
+static void ForEachJsonPair(const char* json, Fn&& fn)
+{
+    const char* end = json + strlen(json);
+    const char* p = SkipJsonSpace(json, end);
+    if (p >= end || *p != '{') { return; }
+    ++p;
+    while (true) {
+        p = SkipJsonSpace(p, end);
+        if (p >= end || *p != '"') { return; }
+        std::string_view key;
+        p = SkipJsonSpace(ReadJsonString(p, end, key), end);
+        if (p >= end || *p != ':') { return; }
+        p = SkipJsonSpace(p + 1, end);
+        std::string_view str;
+        float numbers[4]{};
+        uint32_t count = 0;
+        if (p < end && *p == '"') {
+            p = ReadJsonString(p, end, str);
+        }
+        else if (p < end && *p == '[') {
+            p = SkipJsonSpace(p + 1, end);
+            while (p < end && *p != ']') {
+                float v = 0.0f;
+                const auto [next, ec] = std::from_chars(p, end, v);
+                if (ec != std::errc{}) {
+                    p = SkipJsonValue(p, end);
+                }
+                else {
+                    if (count < 4) { numbers[count++] = v; }
+                    p = next;
+                }
+                p = SkipJsonSpace(p, end);
+                if (p < end && *p == ',') { p = SkipJsonSpace(p + 1, end); }
+            }
+            if (p < end) { ++p; }
+        }
+        else {
+            float v = 0.0f;
+            const auto [next, ec] = std::from_chars(p, end, v);
+            if (ec == std::errc{}) {
+                numbers[count++] = v;
+                p = next;
+            }
+            else {
+                p = SkipJsonValue(p, end);
+            }
+        }
+        fn(key, str, numbers, count);
+        p = SkipJsonSpace(p, end);
+        if (p >= end || *p != ',') { return; }
+        ++p;
+    }
+}
+
+static void ApplyMaterialExtras(const cgltf_material& gltfMaterial, Assets::Material& mat, const Assets::MaterialTypeRegistry* types, const Core::Path& gltfPath)
+{
+    if (gltfMaterial.extras.data == nullptr || types == nullptr) { return; }
+    const Assets::MaterialTypeInfo* type = nullptr;
+    ForEachJsonPair(gltfMaterial.extras.data, [&](std::string_view key, std::string_view str, const float*, uint32_t) {
+        if (key == "materialType") {
+            type = types->Find(str);
+            if (type == nullptr) { LOG_WARN(Asset, "{}: material '{}' asks for unregistered material type '{}'", gltfPath.Filename(), gltfMaterial.name ? gltfMaterial.name : "", str); }
+        }
+    });
+    if (type == nullptr) { return; }
+    Assets::ApplyMaterialType(mat.props, mat.fragmentShader, *type);
+    ForEachJsonPair(gltfMaterial.extras.data, [&](std::string_view key, std::string_view, const float* numbers, uint32_t count) {
+        if (key == "materialType" || count == 0) { return; }
+        if (!Assets::SetMaterialBlobField(*type, mat.props, key, numbers, count)) {
+            LOG_WARN(Asset, "{}: material '{}' extra '{}' is not a field of material type {}", gltfPath.Filename(), gltfMaterial.name ? gltfMaterial.name : "", key, type->name.View());
+        }
+    });
 }
 
 MaterialProperties StaticModelGenerateSlot::ExtractMaterial(const cgltf_data& gltf, const cgltf_material& gltfMaterial, int32_t specGlossImageIndex)

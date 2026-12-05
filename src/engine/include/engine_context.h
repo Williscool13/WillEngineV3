@@ -25,6 +25,11 @@
 #include "render/pipelines/pipeline_manager.h"
 #include "engine/toast/toast.h"
 
+namespace Assets
+{
+class MaterialTypeRegistry;
+}
+
 namespace Render
 {
 struct RendererStatisticsManager;
@@ -301,6 +306,7 @@ struct EngineContext
     Utils::CategoryLogger* engineLogger{nullptr};
     EngineServices services{};
     Render::PipelineManager* pipelineManager{nullptr};
+    Assets::MaterialTypeRegistry* materialTypes{nullptr};
 
     // Global Fn
     //   Defined by engine called by game

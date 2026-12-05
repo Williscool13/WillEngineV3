@@ -22,6 +22,8 @@
 
 namespace Engine
 {
+static constexpr float SLIDER_FREEZE_SLOP = 0.01f;
+
 struct Pose
 {
     glm::vec3 translation{0.0f};
@@ -126,6 +128,13 @@ static void ReleaseHold(SystemRegistry& registry, const Physics::PhysicsWorld& p
     }
 }
 
+static float SliderTravel(const Component::ConstraintRuntime& runtime, const Pose& poseA, const Pose& poseB)
+{
+    const glm::vec3 onA = poseA.translation + poseA.rotation * runtime.pointA;
+    const glm::vec3 onB = poseB.translation + poseB.rotation * runtime.pointB;
+    return glm::dot(onA - onB, poseB.rotation * runtime.rotationB * glm::vec3(0.0f, 1.0f, 0.0f));
+}
+
 void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& registry)
 {
     ZoneScoped;
@@ -184,6 +193,14 @@ void UpdateConstraints(EngineContext* ctx, EngineState* state, SystemRegistry& r
         }
         const Physics::BodyHandle handleA = bodyA ? bodyA->bodyID : Physics::BodyHandle{};
         const Physics::BodyHandle handleB = bodyB ? bodyB->bodyID : Physics::BodyHandle{};
+        if (constraint.bFreezeAtMin && constraint.bLimits && constraint.type == Physics::ConstraintType::Slider && runtime.bHasFrame && bodyA && physics.IsConstraintAlive(runtime.handle) &&
+            SliderTravel(runtime, PoseOf(registry, runtime.entityA), bGoneB ? Pose{} : PoseOf(registry, runtime.entityB)) <= constraint.limitMin + SLIDER_FREEZE_SLOP) {
+            physics.DestroyConstraint(runtime.handle);
+            runtime.handle = Physics::ConstraintHandle::INVALID;
+            runtime.bReleased = true;
+            Hold(registry, physics, runtime.entityA, handleA);
+            continue;
+        }
         const bool bChain = constraint.type == Physics::ConstraintType::Distance && registry.Has<Component::RopeComponent>(entity);
         const bool bHold = !runtime.bReleased && IsWorldHold(registry, constraint, runtime);
         if ((bChain || bHold || physics.IsConstraintAlive(runtime.handle)) && handleA == runtime.bodyA && handleB == runtime.bodyB) { continue; }

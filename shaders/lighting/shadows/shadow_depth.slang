@@ -11,6 +11,7 @@ import bindless_declarations;
 import shader_functions;
 import material_uv_common;
 import model_common;
+import material_opacity_common;
 
 struct ShadowMeshlet
 {
@@ -144,7 +145,17 @@ struct ShadowVertexCutout
     float alphaScale : COLOR1;
     nointerpolation uint2 alphaTexture : COLOR2;
     nointerpolation float alphaCutoff : COLOR3;
+    nointerpolation uint64_t material : COLOR4;
+    nointerpolation uint opacityType : COLOR5;
+    float3 rayDir : COLOR6;
+    float4 tangent : COLOR7;
+    float3 normal : COLOR8;
 };
+
+float3 ShadowRayDirection(ShadowViewGPU view, float3 worldPos)
+{
+    return view.eye.w == 0.0 ? -view.eye.xyz : worldPos - view.eye.xyz;
+}
 
 [shader("mesh")]
 [outputtopology("triangle")]
@@ -164,6 +175,9 @@ void MeshShadowDepthCutout(
     SetMeshOutputCounts(m.meshlet.meshletVertexCount, m.meshlet.meshletTriangleCount);
 
     MaterialProperties material = pc.materialBuffer[m.inst.materialIndex];
+    float3x3 model3 = (float3x3)m.model.modelMatrix;
+    float3x3 normalMatrix = Adjugate(model3);
+    uint64_t materialAddress = (uint64_t)(pc.materialBuffer + m.inst.materialIndex);
     uint alphaImageIndex = material.textureImageIndices.x >= 0 ? uint(material.textureImageIndices.x) : 0xFFFFFFFF;
     uint alphaSamplerIndex = material.textureSamplerIndices.x >= 0 ? uint(material.textureSamplerIndices.x) : 0;
 
@@ -178,6 +192,11 @@ void MeshShadowDepthCutout(
         vertices[i].alphaScale = material.colorFactor.a * DecodeColor(attr).a;
         vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
         vertices[i].alphaCutoff = material.alphaProperties.x;
+        vertices[i].material = materialAddress;
+        vertices[i].opacityType = material.opacityType;
+        vertices[i].rayDir = ShadowRayDirection(m.view, worldPos);
+        vertices[i].tangent = float4(mul(model3, DecodeTangent(attr)), DecodeTangentSign(attr));
+        vertices[i].normal = mul(normalMatrix, DecodeNormal(attr));
     }
     for (uint i = gtid.x; i < m.meshlet.meshletTriangleCount; i += MESH_SHADER_DISPATCH_X) {
         triangles[i] = LoadTriangle(pc, m, i);
@@ -202,6 +221,9 @@ void MeshShadowDepthCutoutDeformed(
     SetMeshOutputCounts(m.meshlet.meshletVertexCount, m.meshlet.meshletTriangleCount);
 
     MaterialProperties material = pc.materialBuffer[m.inst.materialIndex];
+    float3x3 model3 = (float3x3)m.model.modelMatrix;
+    float3x3 normalMatrix = Adjugate(model3);
+    uint64_t materialAddress = (uint64_t)(pc.materialBuffer + m.inst.materialIndex);
     uint alphaImageIndex = material.textureImageIndices.x >= 0 ? uint(material.textureImageIndices.x) : 0xFFFFFFFF;
     uint alphaSamplerIndex = material.textureSamplerIndices.x >= 0 ? uint(material.textureSamplerIndices.x) : 0;
     int vertexDelta = pc.deformTable[m.inst.deformIndex].vertexDelta;
@@ -217,6 +239,11 @@ void MeshShadowDepthCutoutDeformed(
         vertices[i].alphaScale = material.colorFactor.a * DecodeColor(attr).a;
         vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
         vertices[i].alphaCutoff = material.alphaProperties.x;
+        vertices[i].material = materialAddress;
+        vertices[i].opacityType = material.opacityType;
+        vertices[i].rayDir = ShadowRayDirection(m.view, worldPos);
+        vertices[i].tangent = float4(mul(model3, DecodeTangent(attr)), DecodeTangentSign(attr));
+        vertices[i].normal = mul(normalMatrix, DecodeNormal(attr));
     }
     for (uint i = gtid.x; i < m.meshlet.meshletTriangleCount; i += MESH_SHADER_DISPATCH_X) {
         triangles[i] = LoadTriangle(pc, m, i);
@@ -226,6 +253,16 @@ void MeshShadowDepthCutoutDeformed(
 [shader("fragment")]
 void FragmentShadowDepthCutout(ShadowVertexCutout input)
 {
+    if (input.opacityType != MATERIAL_OPACITY_TEXTURE) {
+        MaterialProperties* material = (MaterialProperties*)input.material;
+        float3 N = normalize(input.normal);
+        float3 T = normalize(input.tangent.xyz);
+        float3 B = cross(N, T) * (input.tangent.w < 0.0 ? -1.0 : 1.0);
+        if (!MaterialOpacityPasses(*material, input.uv, input.rayDir, T, B, N, float2(0.0), 0.0, MATERIAL_OPACITY_UNBOUNDED)) {
+            discard;
+        }
+        return;
+    }
     float alpha = input.alphaScale;
     if (input.alphaTexture.x != 0xFFFFFFFF) {
         alpha *= assetTextures[NonUniformResourceIndex(input.alphaTexture.x)].Sample(assetSamplers[NonUniformResourceIndex(input.alphaTexture.y)], input.uv).a;

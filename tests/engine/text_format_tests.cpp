@@ -298,9 +298,10 @@ TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re
 
     Core::Vector<std::byte> a(&alloc, Core::AllocTag::Unknown);
     Core::TextWriter wa(a);
-    Assets::SerializeMaterial(mat, wa);
+    const Assets::MaterialTypeRegistry types;
+    Assets::SerializeMaterial(mat, wa, types);
 
-    const Assets::Material back = Assets::DeserializeMaterial(Reader(a), Core::Path());
+    const Assets::Material back = Assets::DeserializeMaterial(Reader(a), Core::Path(), types);
     CHECK(back.name == mat.name);
     CHECK(back.id == mat.id);
     CHECK(back.fragmentShader == mat.fragmentShader);
@@ -317,8 +318,53 @@ TEST_CASE_METHOD(TextFormatFixture, "Material: full round-trip, deterministic re
 
     Core::Vector<std::byte> b(&alloc, Core::AllocTag::Unknown);
     Core::TextWriter wb(b);
-    Assets::SerializeMaterial(back, wb);
+    Assets::SerializeMaterial(back, wb, types);
     CHECK(View(a) == View(b));
+}
+
+struct TestBlobMaterial
+{
+    glm::vec4 tint{1.0f, 0.5f, 0.25f, 1.0f};
+    float pitch{0.2f};
+    uint32_t mode{3};
+
+    WILL_REFLECT(TestBlobMaterial,
+        WILL_FIELD(tint),
+        WILL_FIELD(pitch),
+        WILL_FIELD(mode))
+};
+
+TEST_CASE_METHOD(TextFormatFixture, "Material: typed blob round-trips by name, hashes apart, sets by key", "[textformat]")
+{
+    Assets::MaterialTypeRegistry types;
+    types.Register(Assets::DescribeMaterialType<TestBlobMaterial>("TestBlob", 7, StringID("blob_lit", 8), 5));
+    const Assets::MaterialTypeInfo* type = types.Find("TestBlob");
+    REQUIRE(type);
+    CHECK(types.Find(7u) == type);
+    CHECK(type->fields.Size() == 3);
+    CHECK(type->fields[1].offset == offsetof(TestBlobMaterial, pitch));
+
+    Assets::Material mat{};
+    mat.name = Core::InlineString<128>("typed");
+    const Assets::MaterialID untyped = Assets::HashMaterial(mat);
+    Assets::ApplyMaterialType(mat.props, mat.fragmentShader, *type);
+    CHECK(mat.props.materialType == 7);
+    CHECK(mat.props.opacityType == 5);
+    CHECK(mat.fragmentShader == StringID("blob_lit", 8));
+    const float pitch = 0.04f;
+    CHECK(Assets::SetMaterialBlobField(*type, mat.props, "pitch", &pitch, 1));
+    CHECK_FALSE(Assets::SetMaterialBlobField(*type, mat.props, "missing", &pitch, 1));
+    const Assets::MaterialID typedId = Assets::HashMaterial(mat);
+    CHECK(typedId != untyped);
+
+    Core::Vector<std::byte> a(&alloc, Core::AllocTag::Unknown);
+    Core::TextWriter wa(a);
+    Assets::SerializeMaterial(mat, wa, types);
+    const Assets::Material back = Assets::DeserializeMaterial(Reader(a), Core::Path(), types);
+    CHECK(back.props.materialType == 7);
+    CHECK(back.props.opacityType == 5);
+    CHECK(std::memcmp(back.props.blob, mat.props.blob, MATERIAL_BLOB_BYTES) == 0);
+    CHECK(Assets::HashMaterial(back) == typedId);
 }
 
 TEST_CASE_METHOD(TextFormatFixture, "Font header: hex-float metrics round-trip bit-exactly, version 3 rejected", "[textformat]")

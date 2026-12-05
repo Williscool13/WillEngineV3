@@ -12,6 +12,7 @@ import constants_interop;
 #define SHADER_CONST const static
 #define SHADER_PTR(T) T*
 #else
+#include <cstddef>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <volk.h>
@@ -143,6 +144,11 @@ SHADER_PUBLIC struct Primitive
     SHADER_PUBLIC uint32_t indexOffset;
 };
 
+SHADER_PUBLIC SHADER_CONST uint32_t MATERIAL_BLOB_VEC4S = 8;
+SHADER_PUBLIC SHADER_CONST uint32_t MATERIAL_BLOB_BYTES = MATERIAL_BLOB_VEC4S * 16;
+SHADER_PUBLIC SHADER_CONST uint32_t MATERIAL_TYPE_NONE = 0;
+SHADER_PUBLIC SHADER_CONST uint32_t MATERIAL_OPACITY_TEXTURE = 0;
+
 SHADER_PUBLIC struct MaterialProperties
 {
     SHADER_PUBLIC uint32_t shadingBucketIndex;
@@ -171,7 +177,17 @@ SHADER_PUBLIC struct MaterialProperties
     SHADER_PUBLIC float4 emissiveFactor; // xyz: emissive color, w: emissive strength
     SHADER_PUBLIC float4 alphaProperties; // x: alpha cutoff, y: alpha mode, z: double sided, w: unlit
     SHADER_PUBLIC float4 physicalProperties; // x: IOR, y: dispersion, z: normal scale, w: occlusion strength
+
+    SHADER_PUBLIC uint32_t materialType;
+    SHADER_PUBLIC uint32_t opacityType;
+    SHADER_PUBLIC uint32_t materialReserved0;
+    SHADER_PUBLIC uint32_t materialReserved1;
+    SHADER_PUBLIC uint4 blob[MATERIAL_BLOB_VEC4S];
 };
+
+#ifndef __SLANG__
+static_assert(offsetof(MaterialProperties, blob) == 256 && sizeof(MaterialProperties) == 256 + MATERIAL_BLOB_BYTES);
+#endif
 
 // Matches Assets::MaterialType; alphaProperties.y
 SHADER_PUBLIC SHADER_CONST uint32_t MATERIAL_ALPHA_SOLID = 0;

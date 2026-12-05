@@ -63,7 +63,7 @@ void TextureGenerateSlot::Initialize(
 void TextureGenerateSlot::Launch(TextureGenerateSlotHandle _slotHandle, const Core::Path& _imagePath, const Core::Path& _outputPath, Assets::TextureID _textureId,
                                  bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, bool _flipY,
                                  const Core::InlineString<128>& _declaredName, const Core::InlineString<256>& _recipeSource, Assets::TextureCategory _category,
-                                 uint64_t _ownerModelId, uint32_t _ownerImageIndex)
+                                 uint64_t _ownerModelId, uint32_t _ownerImageIndex, float _alphaCoverageCutoff)
 {
     slotHandle = _slotHandle;
     imagePath = _imagePath;
@@ -78,6 +78,7 @@ void TextureGenerateSlot::Launch(TextureGenerateSlotHandle _slotHandle, const Co
     category = _category;
     ownerModelId = _ownerModelId;
     ownerImageIndex = _ownerImageIndex;
+    alphaCoverageCutoff = _alphaCoverageCutoff;
 
     if (!task.GetIsComplete()) {
         scheduler->WaitforTask(&task);
@@ -89,7 +90,7 @@ void TextureGenerateSlot::Launch(TextureGenerateSlotHandle _slotHandle, const Co
 
 void TextureGenerateSlot::LaunchFromMemory(TextureGenerateSlotHandle _slotHandle, Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel,
                                            const Core::Path& _outputPath, Assets::TextureID _textureId, bool _mipmapped, DXGI_FORMAT _targetFormat, uint64_t _contentVersion, Assets::TextureCategory _category,
-                                           uint64_t _ownerModelId, uint32_t _ownerImageIndex)
+                                           uint64_t _ownerModelId, uint32_t _ownerImageIndex, float _alphaCoverageCutoff)
 {
     slotHandle = _slotHandle;
     outputPath = _outputPath;
@@ -107,6 +108,7 @@ void TextureGenerateSlot::LaunchFromMemory(TextureGenerateSlotHandle _slotHandle
     category = _category;
     ownerModelId = _ownerModelId;
     ownerImageIndex = _ownerImageIndex;
+    alphaCoverageCutoff = _alphaCoverageCutoff;
 
     if (!task.GetIsComplete()) {
         scheduler->WaitforTask(&task);
@@ -128,6 +130,35 @@ void TextureGenerateSlot::Clear()
     preloadedWidth = 0;
     preloadedHeight = 0;
     preloadedBytesPerPixel = 0;
+}
+
+static float AlphaCoverage(const uint8_t* rgba, uint32_t texels, float cutoff, float scale)
+{
+    uint32_t passed = 0;
+    for (uint32_t i = 0; i < texels; ++i) {
+        passed += static_cast<float>(rgba[i * 4 + 3]) / 255.0f * scale >= cutoff ? 1 : 0;
+    }
+    return static_cast<float>(passed) / static_cast<float>(texels);
+}
+
+static void PreserveAlphaCoverage(Core::Array<Core::HeapArray<uint8_t>, 13>& mips, uint32_t mipLevels, uint32_t width, uint32_t height, float cutoff)
+{
+    constexpr int32_t SEARCH_STEPS = 16;
+    constexpr float MAX_SCALE = 32.0f;
+    const float target = AlphaCoverage(mips[0].Data(), width * height, cutoff, 1.0f);
+    for (uint32_t mip = 1; mip < mipLevels; ++mip) {
+        const uint32_t texels = std::max(1u, width >> mip) * std::max(1u, height >> mip);
+        uint8_t* rgba = mips[mip].Data();
+        float lo = 0.0f;
+        float hi = MAX_SCALE;
+        for (int32_t step = 0; step < SEARCH_STEPS; ++step) {
+            const float mid = 0.5f * (lo + hi);
+            (AlphaCoverage(rgba, texels, cutoff, mid) < target ? lo : hi) = mid;
+        }
+        for (uint32_t i = 0; i < texels; ++i) {
+            rgba[i * 4 + 3] = static_cast<uint8_t>(std::min(255.0f, static_cast<float>(rgba[i * 4 + 3]) * hi + 0.5f));
+        }
+    }
 }
 
 void TextureGenerateSlot::GenerateTask::ExecuteRange(enki::TaskSetPartition range, uint32_t threadNum)
@@ -373,6 +404,10 @@ bool TextureGenerateSlot::LoadImageAndGenerate(VkCommandBuffer cmd, const Core::
             mipData[mip] = Core::HeapArray<uint8_t>(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, mipSize);
             memcpy(mipData[mip].Data(), imageReceivingBuffer.allocationInfo.pMappedData, mipSize);
         }
+    }
+    if (alphaCoverageCutoff >= 0.0f && mipLevels > 1) {
+        ZoneScopedN("PreserveAlphaCoverage");
+        PreserveAlphaCoverage(mipData, mipLevels, sourceImage.extent.width, sourceImage.extent.height, alphaCoverageCutoff);
     }
 
     return true;

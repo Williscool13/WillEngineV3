@@ -182,6 +182,9 @@ public:
 
     [[nodiscard]] MaterialProperties GetProperties(Assets::MaterialID id) const;
 
+    [[nodiscard]] Assets::MaterialTypeRegistry& GetMaterialTypes() { return materialTypes; }
+    [[nodiscard]] const Assets::MaterialTypeRegistry& GetMaterialTypes() const { return materialTypes; }
+
     [[nodiscard]] const uint32_t GetActiveMaterialCount() const { return activeMaterialAllocator.GetCount(); }
     [[nodiscard]] const Core::FixedMap<Assets::MaterialID, Assets::Material>& GetMaterials() const { return materials; }
 
@@ -231,6 +234,7 @@ private:
     IAssetLoader* assetLoader;
 
     Assets::MaterialID defaultMaterial{Assets::MaterialID::INVALID};
+    Assets::MaterialTypeRegistry materialTypes;
 
     Core::Array<Assets::MaterialEntry, Render::BINDLESS_MATERIAL_BUFFER_COUNT> activeMaterialBuffer;
     Core::HandleAllocator<MaterialProperties, Render::BINDLESS_MATERIAL_BUFFER_COUNT> activeMaterialAllocator;

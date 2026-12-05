@@ -11,6 +11,7 @@
 #include "assets/ids/material_id.h"
 #include "assets/ids/texture_id.h"
 #include "assets/resources/sampler/sampler.h"
+#include "assets/resources/material/material_type.h"
 #include "render/shaders/model_interop.h"
 
 namespace Core
@@ -56,9 +57,9 @@ struct Material
 
 MaterialID HashMaterial(const Material& m);
 
-void SerializeMaterial(const Material& mat, Core::TextWriter& w);
+void SerializeMaterial(const Material& mat, Core::TextWriter& w, const MaterialTypeRegistry& types);
 
-Material DeserializeMaterial(const Core::TextReader& r, const Core::Path& sourcePath);
+Material DeserializeMaterial(const Core::TextReader& r, const Core::Path& sourcePath, const MaterialTypeRegistry& types);
 } // Assets
 
 #endif //WILL_ENGINE_MATERIALS_H

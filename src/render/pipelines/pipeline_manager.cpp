@@ -464,8 +464,12 @@ void PipelineManager::RegisterPipelines()
     RegisterComputePipeline("error_unlit"_sid, src / "shading_error_unlit.spv", "ComputeShadingErrorUnlit",
                             sizeof(VisibilityShadingPushConstant), PipelineCategory::Critical);
 
+    RegisterComputePipeline("grating_lit"_sid, src / "shading_grating_lit.spv", "ComputeShadingGratingLit",
+                            sizeof(VisibilityShadingPushConstant), PipelineCategory::Critical);
+
     shadingPipelines.PushBack("default_lit"_sid);
     shadingPipelines.PushBack("error_unlit"_sid);
+    shadingPipelines.PushBack("grating_lit"_sid);
 
 
     RegisterComputePipeline("restir_di_transform_lights"_sid, src / "restir_di_transform_lights.spv", "ComputeReSTIRDITransformLights",

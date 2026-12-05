@@ -30,7 +30,7 @@ static void ResolveCutoutHit(ReflectionShadePushConstant pc, float3 rayOrigin, i
 {
     RTAlphaTestBuffers alphaBuffers = { pc.instanceBuffer, pc.primitiveBuffer, pc.materialBuffer, pc.indexBuffer, pc.vertexAttrBuffer };
     float4x4 modelMatrix = LoadModel(pc.modelBuffer, pc.instanceBuffer[hit.instanceID], pc.sceneData->modelCopy).modelMatrix;
-    if (RTAlphaTestPasses(alphaBuffers, hit.instanceID, hit.primIndex, hit.bary, modelMatrix, rayOrigin + hit.rayDir * hit.hitT)) {
+    if (RTAlphaTestPasses(alphaBuffers, hit.instanceID, hit.primIndex, hit.bary, modelMatrix, rayOrigin + hit.rayDir * hit.hitT, hit.rayDir, hit.hitT)) {
         return;
     }
 

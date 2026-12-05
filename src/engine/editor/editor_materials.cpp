@@ -192,6 +192,56 @@ static const char* SamplerLabel(uint32_t diff)
     }
 }
 
+static bool DrawMaterialBlobField(const Assets::MaterialTypeField& f, uint8_t* blob)
+{
+    void* p = blob + f.offset;
+    const char* label = f.key.c_str();
+    const float speed = f.speed > 0.0f ? f.speed : 0.01f;
+    switch (f.kind) {
+        case Assets::MaterialFieldKind::Float: return ImGui::DragFloat(label, static_cast<float*>(p), speed, f.min, f.max);
+        case Assets::MaterialFieldKind::Int: return ImGui::DragInt(label, static_cast<int32_t*>(p), 1.0f, static_cast<int32_t>(f.min), static_cast<int32_t>(f.max));
+        case Assets::MaterialFieldKind::UInt: return ImGui::DragScalar(label, ImGuiDataType_U32, p, 1.0f);
+        case Assets::MaterialFieldKind::Vec2: return ImGui::DragFloat2(label, static_cast<float*>(p), speed, f.min, f.max);
+        case Assets::MaterialFieldKind::Vec3: return ImGui::DragFloat3(label, static_cast<float*>(p), speed, f.min, f.max);
+        case Assets::MaterialFieldKind::Color: return ImGui::ColorEdit4(label, static_cast<float*>(p));
+    }
+    return false;
+}
+
+static bool DrawMaterialTypeEditor(const Assets::MaterialTypeRegistry& types, Assets::Material& mat)
+{
+    MaterialProperties& props = mat.props;
+    Core::Span<const Assets::MaterialTypeInfo> all = types.All();
+    const Assets::MaterialTypeInfo* current = types.Find(props.materialType);
+    const char* preview = current ? current->name.c_str() : props.materialType == MATERIAL_TYPE_NONE ? "None" : "(unregistered)";
+    bool changed = false;
+    if (ImGui::BeginCombo("Type", preview)) {
+        if (ImGui::Selectable("None", props.materialType == MATERIAL_TYPE_NONE) && props.materialType != MATERIAL_TYPE_NONE) {
+            props.materialType = MATERIAL_TYPE_NONE;
+            props.opacityType = MATERIAL_OPACITY_TEXTURE;
+            std::memset(props.blob, 0, sizeof(props.blob));
+            mat.fragmentShader = "default_lit"_sid;
+            changed = true;
+        }
+        for (const Assets::MaterialTypeInfo& type : all) {
+            if (ImGui::Selectable(type.name.c_str(), &type == current) && &type != current) {
+                Assets::ApplyMaterialType(props, mat.fragmentShader, type);
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    current = types.Find(props.materialType);
+    if (current) {
+        ImGui::PushID("materialBlob");
+        for (const Assets::MaterialTypeField& f : current->fields) {
+            changed |= DrawMaterialBlobField(f, reinterpret_cast<uint8_t*>(props.blob));
+        }
+        ImGui::PopID();
+    }
+    return changed;
+}
+
 static bool HasCustomSampler(const Assets::Material& mat)
 {
     for (int32_t slot = 0; slot < MATERIAL_TEXTURE_SLOTS; ++slot) {
@@ -886,6 +936,9 @@ static void DrawMaterialDetailPane(Engine::EngineContext* ctx, Engine::EngineSta
         changed |= ImGui::DragFloat2("Offset##occlusion_uv", &props.occlusionUvTransform.z, 0.01f);
         ImGui::TreePop();
     }
+
+    ImGui::SeparatorText("Material Type");
+    changed |= DrawMaterialTypeEditor(materialManager->GetMaterialTypes(), editMat);
 
     ImGui::SeparatorText("Shader");
     {

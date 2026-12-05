@@ -23,6 +23,7 @@
 #include "mcp/game_mcp_tools.h"
 #include "logging/game_log_category.h"
 #include "ballance/ballance.h"
+#include "ballance/materials/grating_material.h"
 #include "ballance/state.h"
 #include "ballance/debug/debug_system.h"
 #include "clay/clay.h"
@@ -49,6 +50,7 @@ GAME_API void GameLoad(Engine::EngineContext* ctx, Engine::EngineState* state)
     Game::RegisterInputActions(state->input);
     Game::RegisterLogCategories(ctx->engineLogger);
     Game::RegisterMCPTools(state);
+    Ballance::RegisterMaterialTypes(*ctx->materialTypes);
     state->registry.CreateModulePools();
     Ballance::ConnectObservers(state->registry);
 
@@ -71,6 +73,7 @@ GAME_API void GameHotReloadLoad(Engine::EngineContext* ctx, Engine::EngineState*
     Game::RegisterInputActions(state->input);
     Game::RegisterLogCategories(ctx->engineLogger);
     Game::RegisterMCPTools(state);
+    Ballance::RegisterMaterialTypes(*ctx->materialTypes);
     state->registry.CreateModulePools();
     Ballance::ConnectObservers(state->registry);
 

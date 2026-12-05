@@ -65,6 +65,8 @@ add_library(assets STATIC
         resources/font/text3d_layout.h
         resources/material/material.cpp
         resources/material/material.h
+        resources/material/material_type.cpp
+        resources/material/material_type.h
         resources/model/model_format.cpp
         resources/model/model_format.h
         resources/model/skinned_model_format.cpp

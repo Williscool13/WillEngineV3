@@ -6,6 +6,7 @@
 
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
+#include "utils/logging/log.h"
 
 namespace Assets
 {
@@ -46,16 +47,28 @@ MaterialID HashMaterial(const Material& m)
     key.fragmentShaderID = m.fragmentShader.id;
     key.lightingShaderID = m.lightingShader.id;
 
-    // Folded in only when set so existing (mesh UV) materials keep their IDs
-    const uint64_t hash = Hash(&key, sizeof(StableKey));
-    if (m.props.uvMode == MATERIAL_UV_MESH) {
-        return MaterialID(hash);
+    // Folded in only when set so existing (mesh UV, untyped) materials keep their IDs
+    uint64_t hash = Hash(&key, sizeof(StableKey));
+    if (m.props.uvMode != MATERIAL_UV_MESH) {
+        const uint64_t withMode[2] = {hash, m.props.uvMode};
+        hash = Hash(withMode, sizeof(withMode));
     }
-    const uint64_t withMode[2] = {hash, m.props.uvMode};
-    return MaterialID(Hash(withMode, sizeof(withMode)));
+    if (m.props.materialType != MATERIAL_TYPE_NONE) {
+        struct TypeKey
+        {
+            uint64_t hash;
+            uint32_t materialType;
+            uint32_t opacityType;
+            uint4 blob[MATERIAL_BLOB_VEC4S];
+        };
+        TypeKey typeKey{hash, m.props.materialType, m.props.opacityType, {}};
+        std::memcpy(typeKey.blob, m.props.blob, sizeof(typeKey.blob));
+        hash = Hash(&typeKey, sizeof(TypeKey));
+    }
+    return MaterialID(hash);
 }
 
-void SerializeMaterial(const Material& mat, Core::TextWriter& w)
+void SerializeMaterial(const Material& mat, Core::TextWriter& w, const MaterialTypeRegistry& types)
 {
     assert(!mat.bSynthesized);
     static const SamplerDesc DEFAULT_SAMPLER{};
@@ -78,6 +91,16 @@ void SerializeMaterial(const Material& mat, Core::TextWriter& w)
     w.Key("alphaProperties", p.alphaProperties);
     w.Key("physicalProperties", p.physicalProperties);
     w.KeyOpt("uvMode", p.uvMode, MATERIAL_UV_MESH);
+    if (p.materialType != MATERIAL_TYPE_NONE) {
+        const MaterialTypeInfo* type = types.Find(p.materialType);
+        assert(type && "material type not registered; saving would drop its blob");
+        if (type) {
+            w.KeyStr("materialType", type->name.View());
+            w.BeginBlock("materialBlob");
+            SerializeMaterialBlob(*type, p, w);
+            w.EndBlock();
+        }
+    }
 
     w.Count("samplers", 6);
     for (int32_t i = 0; i < 6; ++i) {
@@ -99,7 +122,7 @@ void SerializeMaterial(const Material& mat, Core::TextWriter& w)
     }
 }
 
-Material DeserializeMaterial(const Core::TextReader& r, const Core::Path& sourcePath)
+Material DeserializeMaterial(const Core::TextReader& r, const Core::Path& sourcePath, const MaterialTypeRegistry& types)
 {
     Material mat{};
     r.Str("name", mat.name);
@@ -119,6 +142,17 @@ Material DeserializeMaterial(const Core::TextReader& r, const Core::Path& source
     p.alphaProperties = r.Vec4("alphaProperties");
     p.physicalProperties = r.Vec4("physicalProperties");
     p.uvMode = r.UInt("uvMode", MATERIAL_UV_MESH);
+    Core::InlineString<32> typeName;
+    if (r.Str("materialType", typeName)) {
+        if (const MaterialTypeInfo* type = types.Find(typeName.View())) {
+            p.materialType = type->typeId;
+            p.opacityType = type->opacityType;
+            DeserializeMaterialBlob(*type, p, r.Block("materialBlob"));
+        }
+        else {
+            LOG_WARN(Asset, "Material {} uses unregistered material type {}", mat.name.View(), typeName.View());
+        }
+    }
 
     // Runtime properties
     p.textureImageIndices = {-1, -1, -1, -1};

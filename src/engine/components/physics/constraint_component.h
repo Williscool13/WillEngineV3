@@ -21,6 +21,7 @@ namespace Engine::Component
 /**
  * Unset bodyB is the world. The entity transform is the joint frame: +Y hinge/slider axis, +X normal.
  * Distance: a rope from the frame origin on A to `distanceEnd` (frame space) on B; distanceMax -1 takes the length at creation.
+ * bFreezeAtMin: a slider turns A kinematic once it reaches limitMin.
  */
 struct ConstraintComponent
 {
@@ -32,6 +33,7 @@ struct ConstraintComponent
     bool bLimits{false};
     float limitMin{0.0f};
     float limitMax{0.0f};
+    bool bFreezeAtMin{false};
     float motorFrequency{0.0f};
     float motorDamping{1.0f};
     float motorTarget{0.0f};
@@ -54,6 +56,7 @@ struct ConstraintComponent
         WILL_FIELD(bLimits, .key = "limits", WILL_SHOW_IF(self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider)),
         WILL_FIELD(limitMin, .speed = 0.05f, WILL_SHOW_IF(self.bLimits && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
         WILL_FIELD(limitMax, .speed = 0.05f, WILL_SHOW_IF(self.bLimits && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
+        WILL_FIELD(bFreezeAtMin, .key = "freezeAtMin", WILL_SHOW_IF(self.bLimits && self.type == Physics::ConstraintType::Slider)),
         WILL_FIELD(motorFrequency, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider)),
         WILL_FIELD(motorDamping, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.motorFrequency > 0.0f && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),
         WILL_FIELD(motorTarget, .speed = 0.05f, WILL_SHOW_IF(self.motorFrequency > 0.0f && (self.type == Physics::ConstraintType::Hinge || self.type == Physics::ConstraintType::Slider))),

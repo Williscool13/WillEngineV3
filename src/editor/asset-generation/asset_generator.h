@@ -24,6 +24,7 @@
 #include "core/memory/lock_free_handle_allocator.h"
 #include "core/memory/memory_manager.h"
 #include "assets/ids/font_id.h"
+#include "assets/resources/material/material_type.h"
 
 namespace Render
 {
@@ -81,6 +82,7 @@ struct TextureGenerateRequest
     Assets::TextureCategory category{Assets::TextureCategory::Standalone};
     uint64_t ownerModelId{0};
     uint32_t ownerImageIndex{UINT32_MAX};
+    float alphaCoverageCutoff{-1.0f};
 
     Core::Path imagePath;
 
@@ -156,6 +158,10 @@ public:
 
     ~AssetGenerator();
 
+    void SetMaterialTypes(const Assets::MaterialTypeRegistry* types) { materialTypes = types; }
+
+    [[nodiscard]] const Assets::MaterialTypeRegistry* GetMaterialTypes() const { return materialTypes; }
+
     /**
      * @param bSkinned writes a .wskmesh; the glTF must then have a skin on every mesh
      */
@@ -168,11 +174,11 @@ public:
 
     Assets::TextureID RequestTextureGenerateFromFile(const Core::Path& imagePath, const Core::Path& outputPath, bool mipmapped = true,
                                                      DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM, bool flipY = true, Assets::TextureCategory category = Assets::TextureCategory::Standalone,
-                                                     uint64_t ownerModelId = 0, uint32_t ownerImageIndex = UINT32_MAX);
+                                                     uint64_t ownerModelId = 0, uint32_t ownerImageIndex = UINT32_MAX, float alphaCoverageCutoff = -1.0f);
 
     Assets::TextureID RequestTextureGenerateFromMemory(Core::HeapArray<uint8_t> pixels, uint32_t w, uint32_t h, uint32_t bytesPerPixel, const Core::Path& outputPath,
                                                        bool mipmapped = false, DXGI_FORMAT targetFormat = DXGI_FORMAT_BC7_UNORM, Assets::TextureCategory category = Assets::TextureCategory::Standalone,
-                                                       uint64_t ownerModelId = 0, uint32_t ownerImageIndex = UINT32_MAX);
+                                                       uint64_t ownerModelId = 0, uint32_t ownerImageIndex = UINT32_MAX, float alphaCoverageCutoff = -1.0f);
 
     bool TryDequeueTextureGenerateComplete(TextureGenerateComplete& outResult);
 
@@ -249,6 +255,8 @@ public:
     void SetFastMode(bool value) { bFastMode.store(value, std::memory_order_relaxed); }
 
 private:
+    const Assets::MaterialTypeRegistry* materialTypes{nullptr};
+
     struct RecoveredTextureIdentity
     {
         Assets::TextureID id{};
