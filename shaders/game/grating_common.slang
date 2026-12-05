@@ -1,6 +1,7 @@
 module grating_common;
 
 import model_interop;
+import coverage_common;
 
 public static const uint MATERIAL_OPACITY_GRATING = 1;
 
@@ -56,6 +57,13 @@ public float3 GratingDirection(float3 rayDir, float3 T, float3 B, float3 N)
 
 /**
  * Slabs of width w centred on multiples of p, spanning z in [-h, 0], against a ray crossing z = 0 at c0 when t = 0.
+ * @param c0
+ * @param dc
+ * @param dz
+ * @param p
+ * @param w
+ * @param h
+ * @param tMin
  * @param face 0 for the horizontal face, otherwise the side face normal's sign along c
  */
 float GratingFamily(float c0, float dc, float dz, float p, float w, float h, float tMin, out float face)
@@ -97,7 +105,12 @@ public struct GratingHit
     public bool Hit() { return t < GRATING_MISS; }
 }
 
-/** @param tMin ray start in UV units from the quad crossing */
+/**
+ * @param g
+ * @param uv
+ * @param dir
+ * @param tMin ray start in UV units from the quad crossing
+ */
 public GratingHit TraceGrating(GratingParams g, float2 uv, float3 dir, float tMin = -GRATING_MISS)
 {
     float barFace;
@@ -120,10 +133,7 @@ public struct GratingSurface
     public float random;
 }
 
-/**
- * Rounds the hit slab's long edges and identifies the slab, for shading only.
- * @param footprint UV extent of the pixel along u and v; the rounding fades once it is sub-pixel
- */
+/** Rounds the hit slab's long edges and identifies the slab, for shading only. */
 public GratingSurface ShadeGratingHit(GratingParams g, float2 uv, float3 dir, GratingHit h, float2 footprint)
 {
     bool bBar = h.tBar <= h.tRod;
@@ -158,29 +168,26 @@ public GratingSurface ShadeGratingHit(GratingParams g, float2 uv, float3 dir, Gr
     return s;
 }
 
-float GratingFamilyCoverage(float dc, float dz, float p, float w, float h)
+// Seen along the ray, a slab covers w + h|dc/dz| of the crossing plane, offset by half its lean
+float GratingFamilyCoverage(float c, float dc, float dz, float p, float w, float h, float f, out float dither)
 {
-    if (w <= 0.0 || h <= 0.0) {
-        return 0.0;
-    }
-    return saturate((w + h * abs(dc / dz)) / p);
+    float lean = dc / dz;
+    float r = h > 0.0 ? 0.5 * (w + h * abs(lean)) : 0.0;
+    dither = PulseDither(f, p, r);
+    return PulseCoverage(c - 0.5 * h * lean, f, p, r);
 }
 
-/**
- * Exact while a family's pitch spans several pixels along its own axis, then that family fades to its projected coverage against noise for TAA to resolve.
- * @param footprint UV extent of the pixel along u and v, 0 for exact
- */
+/** Exact for a zero footprint (shadows, RT). */
 public bool GratingOpacityPasses(GratingParams g, float2 uv, float3 rayDir, float3 T, float3 B, float3 N, float2 footprint, float noise, float originDistance)
 {
     float3 dir = GratingDirection(rayDir, T, B, N);
-    float tMin = originDistance < GRATING_MISS ? -originDistance / max(g.metresPerUV, 1e-6) + 1e-3 * g.barWidth : -GRATING_MISS;
-    GratingHit h = TraceGrating(g, uv, dir, tMin);
     if (all(footprint <= 0.0)) {
-        return h.Hit();
+        float tMin = originDistance < GRATING_MISS ? -originDistance / max(g.metresPerUV, 1e-6) + 1e-3 * g.barWidth : -GRATING_MISS;
+        return TraceGrating(g, uv, dir, tMin).Hit();
     }
-    float kBar = saturate(4.0 * footprint.x / g.barPitch - 1.0);
-    float kRod = saturate(4.0 * footprint.y / g.rodPitch - 1.0);
-    float cBar = lerp(h.tBar < GRATING_MISS ? 1.0 : 0.0, GratingFamilyCoverage(dir.x, dir.z, g.barPitch, g.barWidth, g.barHeight), kBar);
-    float cRod = lerp(h.tRod < GRATING_MISS ? 1.0 : 0.0, GratingFamilyCoverage(dir.y, dir.z, g.rodPitch, g.rodWidth, g.rodHeight), kRod);
-    return noise < 1.0 - (1.0 - cBar) * (1.0 - cRod);
+    float ditherBar;
+    float ditherRod;
+    float cBar = GratingFamilyCoverage(uv.x, dir.x, dir.z, g.barPitch, g.barWidth, g.barHeight, footprint.x, ditherBar);
+    float cRod = GratingFamilyCoverage(uv.y, dir.y, dir.z, g.rodPitch, g.rodWidth, g.rodHeight, footprint.y, ditherRod);
+    return CoverageTest(1.0 - (1.0 - cBar) * (1.0 - cRod), noise, max(ditherBar, ditherRod));
 }

@@ -90,6 +90,7 @@ SceneData GenerateSceneData(const Render::RenderView& view, const Render::AntiAl
     jitteredPrevProj[2][1] += prevJitterY;
 
     sceneData.jitter = {jitterX, jitterY};
+    sceneData.frameIndex = static_cast<uint32_t>(frameNumber);
     sceneData.prevJitter = {prevJitterX, prevJitterY};
     sceneData.proj = jitteredProj;
     sceneData.prevProj = jitteredPrevProj;

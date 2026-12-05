@@ -141,7 +141,7 @@ SHADER_PUBLIC struct SceneData
     SHADER_PUBLIC float prevPreExposure;
     SHADER_PUBLIC float framerateScale;
     SHADER_PUBLIC uint32_t modelCopy;
-    SHADER_PUBLIC float _pad2;
+    SHADER_PUBLIC uint32_t frameIndex;
 };
 
 SHADER_PUBLIC struct ReadbackStruct

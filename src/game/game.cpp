@@ -23,7 +23,7 @@
 #include "mcp/game_mcp_tools.h"
 #include "logging/game_log_category.h"
 #include "ballance/ballance.h"
-#include "ballance/materials/grating_material.h"
+#include "ballance/materials/material_types.h"
 #include "ballance/state.h"
 #include "ballance/debug/debug_system.h"
 #include "clay/clay.h"

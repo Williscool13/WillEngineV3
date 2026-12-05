@@ -26,7 +26,7 @@ struct VertexOutputCutout
     nointerpolation uint2 alphaTexture : COLOR4; // .x = image index (0xFFFFFFFF = none), .y = sampler index
     nointerpolation float alphaCutoff : COLOR5;
     nointerpolation uint64_t material : COLOR6;
-    nointerpolation uint2 opacity : COLOR7; // .x = opacityType, .y = frame seed
+    nointerpolation uint2 opacity : COLOR7; // .x = opacityType, .y = frame index
     float3 rayDir : COLOR8;
     float4 tangent : COLOR9;
     float3 normal : COLOR10;
@@ -76,7 +76,6 @@ void MeshGeometryVisibilityBufferCutout(
     float3x3 model3 = (float3x3)m.modelMatrix;
     float3x3 normalMatrix = Adjugate(model3);
     uint64_t materialAddress = (uint64_t)(pc.materialBuffer + inst.materialIndex);
-    uint frameSeed = asuint(pc.sceneData->jitter.x) ^ (asuint(pc.sceneData->jitter.y) * 0x9E3779B9u);
     uint alphaImageIndex = material.textureImageIndices.x >= 0 ? uint(material.textureImageIndices.x) : 0xFFFFFFFF;
     uint alphaSamplerIndex = material.textureSamplerIndices.x >= 0 ? uint(material.textureSamplerIndices.x) : 0;
 
@@ -100,7 +99,7 @@ void MeshGeometryVisibilityBufferCutout(
         vertices[i].alphaTexture = uint2(alphaImageIndex, alphaSamplerIndex);
         vertices[i].alphaCutoff = material.alphaProperties.x;
         vertices[i].material = materialAddress;
-        vertices[i].opacity = uint2(material.opacityType, frameSeed);
+        vertices[i].opacity = uint2(material.opacityType, pc.sceneData->frameIndex);
         vertices[i].rayDir = worldPos.xyz - pc.sceneData->cameraWorldPos.xyz;
         vertices[i].tangent = float4(mul(model3, DecodeTangent(attr)), DecodeTangentSign(attr));
         vertices[i].normal = mul(normalMatrix, DecodeNormal(attr));
@@ -135,14 +134,9 @@ FragmentOutput FragmentGeometryVisibilityBufferCutout(VertexOutputCutout vertexI
         float3 N = normalize(vertexInput.normal);
         float3 T = normalize(vertexInput.tangent.xyz);
         float3 B = cross(N, T) * (vertexInput.tangent.w < 0.0 ? -1.0 : 1.0);
-        float2 uvDdx = ddx(vertexInput.uv);
-        float2 uvDdy = ddy(vertexInput.uv);
-        float2 footprint = MaterialOpacityFootprint(uvDdx, uvDdy);
-        uint h = SeedRng(uint2(vertexInput.position.xy), vertexInput.opacity.y, 0x6A7Eu);
-        float noise = HashStep(h);
-        float r0 = HashStep(h);
-        float2 uv = vertexInput.uv + MaterialSampleOffset(uvDdx, uvDdy, r0, HashStep(h));
-        if (!MaterialOpacityPasses(*material, uv, vertexInput.rayDir, T, B, N, footprint, noise, MATERIAL_OPACITY_UNBOUNDED)) {
+        float2 footprint = MaterialOpacityFootprint(ddx(vertexInput.uv), ddy(vertexInput.uv));
+        float noise = SpatioTemporalBlueNoise2D(uint2(vertexInput.position.xy), vertexInput.opacity.y, 11u).x;
+        if (!MaterialOpacityPasses(*material, vertexInput.uv, vertexInput.rayDir, T, B, N, footprint, noise, MATERIAL_OPACITY_UNBOUNDED)) {
             discard;
         }
     }

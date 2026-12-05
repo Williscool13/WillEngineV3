@@ -11,11 +11,6 @@
 
 #include "core/reflection/reflection.h"
 
-namespace Assets
-{
-class MaterialTypeRegistry;
-}
-
 namespace Ballance
 {
 inline constexpr uint32_t MATERIAL_TYPE_GRATING = 1;
@@ -55,8 +50,6 @@ struct GratingMaterial
         WILL_FIELD(wear, .min = 0.0f, .max = 1.0f),
         WILL_FIELD(variation, .min = 0.0f, .max = 1.0f))
 };
-
-void RegisterMaterialTypes(Assets::MaterialTypeRegistry& types);
 }
 
 #endif //WILL_ENGINE_GRATING_MATERIAL_H
