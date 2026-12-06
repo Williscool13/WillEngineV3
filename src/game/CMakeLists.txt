@@ -45,6 +45,10 @@ set(GAME_SOURCES
         ballance/power/power_systems.cpp
         ballance/power/power_systems.h
 
+        ballance/powerup/powerup_component.h
+        ballance/powerup/powerup_systems.cpp
+        ballance/powerup/powerup_systems.h
+
         ballance/sequence/sequence_component.h
         ballance/sequence/sequence_systems.cpp
         ballance/sequence/sequence_systems.h

@@ -50,6 +50,8 @@
 #include "game/ballance/lava/lava_systems.h"
 #include "game/ballance/power/power_component.h"
 #include "game/ballance/power/power_systems.h"
+#include "game/ballance/powerup/powerup_component.h"
+#include "game/ballance/powerup/powerup_systems.h"
 #include "game/ballance/sequence/sequence_component.h"
 #include "game/ballance/sequence/sequence_systems.h"
 #include "physics/physics_world.h"
@@ -88,6 +90,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::PowerGroupComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::IndicatorComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::PowerRadioTag>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::PowerupComponent>(componentRegistry, Engine::Origin::Game, false, false);
 
     Engine::RegisterRuntimeState<Component::CrusherRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
@@ -269,6 +272,12 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::CheckpointComponent>,
             Engine::Writes<Engine::SceneState>>());
+    graph.Add("Ballance/CollectPowerups",
+        &CollectPowerups,
+        Engine::SystemWhen::Gameplay,
+        Engine::Access<
+            Engine::Reads<Component::PowerupComponent, Component::HierarchyComponent>,
+            Engine::Writes<PhysicsPlayerController>>());
     graph.Add("Ballance/DeathZoneUpdate",
         &DeathZoneUpdate,
         Engine::SystemWhen::Gameplay,
