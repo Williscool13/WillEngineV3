@@ -219,7 +219,7 @@ static bool IsWatchCleared(const Engine::SystemRegistry& registry, const Compone
 {
     if (root == entt::null) { return false; }
     const uint32_t count = CountBreakableUnder(registry, root);
-    const bool bCleared = desc.bWatchAny ? count < run.watchPeak : count == 0;
+    const bool bCleared = desc.watchBreaks > 0 ? count + desc.watchBreaks <= run.watchPeak : count == 0;
     run.watchPeak = std::max(run.watchPeak, count);
     return bCleared;
 }

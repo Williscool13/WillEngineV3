@@ -30,7 +30,7 @@ enum class SequenceAction : uint32_t
 
 /**
  * Plays its children's events from 0 when the ball enters the trigger box (zero for none), on a Play event or on `b.seq <name>`.
- * minPressSpeed is along -Y. `watch` plays it once nothing under it is breakable, or with bWatchAny once anything has broken.
+ * minPressSpeed is along -Y. `watch` plays it once nothing under it is breakable, or once `watchBreaks` of its breakables have broken.
  */
 struct SequenceComponent
 {
@@ -41,14 +41,14 @@ struct SequenceComponent
     bool bOnce{true};
     float minPressSpeed{0.0f};
     Engine::EntityRef watch;
-    bool bWatchAny{false};
+    uint32_t watchBreaks{0};
 
     WILL_REFLECT(SequenceComponent,
         WILL_FIELD(triggerHalfExtents, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(bOnce),
         WILL_FIELD(minPressSpeed, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(watch),
-        WILL_FIELD(bWatchAny, WILL_SHOW_IF(self.watch.stableId.IsValid())))
+        WILL_FIELD(watchBreaks, .min = 0.0f, WILL_SHOW_IF(self.watch.stableId.IsValid())))
 };
 
 struct SequenceRuntime
