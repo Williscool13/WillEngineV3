@@ -28,6 +28,15 @@ enum class SequenceAction : uint32_t
     Aim = 8,
 };
 
+/** Move and Rotate pacing. In accelerates into a dead stop; Out leaves at full speed and settles. */
+enum class SequenceEase : uint32_t
+{
+    Smooth = 0,
+    In = 1,
+    Out = 2,
+    Linear = 3,
+};
+
 /**
  * Plays its children's events from 0 when the ball enters the trigger box (zero for none), on a Play event or on `b.seq <name>`.
  * minPressSpeed is along -Y. `watch` plays it once nothing under it is breakable, or once `watchBreaks` of its breakables have broken.
@@ -86,6 +95,7 @@ struct SequenceEventComponent
     Engine::EntityRef target;
     float value{0.0f};
     float duration{0.0f};
+    SequenceEase ease{SequenceEase::Smooth};
     Vec3 offset{0.0f};
 
     WILL_REFLECT(SequenceEventComponent,
@@ -94,6 +104,7 @@ struct SequenceEventComponent
         WILL_FIELD(target),
         WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power || self.action == SequenceAction::Aim || self.action == SequenceAction::Release)),
         WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
+        WILL_FIELD(ease, .enumNames = "Smooth\0In\0Out\0Linear\0", WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate || self.action == SequenceAction::Release)))
 };
 

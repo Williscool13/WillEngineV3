@@ -144,9 +144,19 @@ static void ReleaseUnder(Engine::SystemRegistry& registry, entt::entity root, bo
     }
 }
 
-static float Ease(Component::SequenceAction action, float f)
+static float Ease(const Component::SequenceEventComponent& event, float f)
 {
-    if (action == Component::SequenceAction::TimeScale) { return 1.0f - (1.0f - f) * (1.0f - f); }
+    if (event.action == Component::SequenceAction::TimeScale) { return 1.0f - (1.0f - f) * (1.0f - f); }
+    switch (event.ease) {
+        case Component::SequenceEase::In:
+            return f * f;
+        case Component::SequenceEase::Out:
+            return 1.0f - (1.0f - f) * (1.0f - f);
+        case Component::SequenceEase::Linear:
+            return f;
+        case Component::SequenceEase::Smooth:
+            break;
+    }
     return f * f * (3.0f - 2.0f * f);
 }
 
@@ -155,7 +165,7 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
     const bool bWholeScene = !event.target.stableId.IsValid();
     const entt::entity target = bWholeScene ? entt::null : event.target.Get(state, registry);
     const float f = event.duration > 0.0f ? glm::clamp((time - event.time) / event.duration, 0.0f, 1.0f) : 1.0f;
-    const float eased = Ease(event.action, f);
+    const float eased = Ease(event, f);
 
     switch (event.action) {
         case Component::SequenceAction::TimeScale:
@@ -250,9 +260,11 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
                                 && glm::all(glm::lessThanEqual(glm::abs(Vec3(glm::inverse(Component::GetMatrix(world)) * Vec4(ball, 1.0f))), desc.triggerHalfExtents))
                                 && (desc.minPressSpeed <= 0.0f || glm::dot(ballVelocity, world.rotation * Vec3(0.0f, -1.0f, 0.0f)) >= desc.minPressSpeed);
         const bool bCleared = bCanStart && desc.watch.stableId.IsValid() && IsWatchCleared(registry, desc, run, desc.watch.Get(state, registry));
-        if ((bRequested && !run.bPlaying) || ((bTriggered || bCleared) && bCanStart)) { Start(registry, sequence, run); }
+        const bool bStart = (bRequested && !run.bPlaying) || ((bTriggered || bCleared) && bCanStart);
+        if (bStart) { Start(registry, sequence, run); }
 
-        if (run.bPlaying) {
+        // Start's removals are deferred to the end of this system, so a replay would still see last run's finished events.
+        if (run.bPlaying && !bStart) {
             run.time += dt;
             bool bAllDone = true;
             for (const auto& [event, eventDesc, hierarchy] : eventView.each()) {
