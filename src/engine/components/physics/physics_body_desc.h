@@ -125,6 +125,8 @@ struct PhysicsBodyDesc
     float density{0.0f};
     float friction{0.5f};
     float restitution{0.0f};
+    float linearDamping{0.05f};
+    float angularDamping{0.05f};
     PhysicsMotionQuality motionQuality{PhysicsMotionQuality::Discrete};
     /** A Physics::Layers value, or NO_LAYER_OVERRIDE to pick from the motion type. */
     uint16_t layerOverride{NO_LAYER_OVERRIDE};
@@ -142,6 +144,8 @@ struct PhysicsBodyDesc
         WILL_FIELD(density, .min = 0.0f),
         WILL_FIELD(friction),
         WILL_FIELD(restitution),
+        WILL_FIELD(linearDamping, .min = 0.0f),
+        WILL_FIELD(angularDamping, .min = 0.0f),
         WILL_FIELD(motionQuality),
         WILL_FIELD(layerOverride),
         WILL_FIELD(bEnhancedInternalEdgeRemoval, .key = "enhancedInternalEdgeRemoval"),

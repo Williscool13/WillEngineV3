@@ -183,6 +183,7 @@ public:
     ConstraintHandle CreateConstraint(const ConstraintDesc& desc);
     void DestroyConstraint(ConstraintHandle constraint);
     bool IsConstraintAlive(ConstraintHandle constraint) const;
+    void SetDistanceLimits(ConstraintHandle constraint, float minDistance, float maxDistance);
     /** Before the body is destroyed. */
     void DestroyConstraintsOnBody(BodyHandle body);
 

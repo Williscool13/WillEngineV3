@@ -30,6 +30,9 @@ void CollectPowerups(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
             case Component::PowerupType::AirJump:
                 character->SetAirJumps(std::max(character->GetAirJumps(), powerup.count));
                 break;
+            case Component::PowerupType::Grapple:
+                character->GetGrapple().bUnlocked = true;
+                break;
         }
 
         registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = pickup});

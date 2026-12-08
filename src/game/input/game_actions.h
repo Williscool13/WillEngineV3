@@ -12,6 +12,7 @@ namespace Game::Actions
 {
 inline const Engine::ActionHandle ACTION_MOVE{"Move"_sid.id};
 inline const Engine::ActionHandle ACTION_JUMP{"Jump"_sid.id};
+inline const Engine::ActionHandle ACTION_GRAPPLE{"Grapple"_sid.id};
 inline const Engine::ActionHandle ACTION_LOOK{"Look"_sid.id};
 inline const Engine::ActionHandle ACTION_LOOK_GAMEPAD{"Look_Gamepad"_sid.id};
 

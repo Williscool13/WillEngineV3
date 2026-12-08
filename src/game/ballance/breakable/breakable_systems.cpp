@@ -35,6 +35,7 @@
 #include "game/ballance/fwd_components.h"
 #include "game/ballance/state.h"
 #include "game/ballance/breakable/breakable_component.h"
+#include "game/ballance/grapple/grapple_component.h"
 #include "physics/physics_world.h"
 #include "game/ballance/ballance_layers.h"
 
@@ -230,6 +231,7 @@ void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, En
         const entt::entity other = event.e1 == ball ? event.e2 : event.e2 == ball ? event.e1 : entt::null;
         const auto* breakable = other != entt::null ? registry.TryGet<Component::BreakableComponent>(other) : nullptr;
         if (!breakable || breakable->impactBreakSpeed <= 0.0f || event.closingSpeed < breakable->impactBreakSpeed) { continue; }
+        if (breakable->bGrappleOnly && !registry.Has<Component::GrappleLaunchRuntime>(ball)) { continue; }
 
         const Vec3 normal = event.e1 == ball ? event.worldNormal : -event.worldNormal;
         const auto* otherBody = Component::FindBody(registry, other);

@@ -782,6 +782,66 @@ static bool PulleyPoints(const EngineState* state, SystemRegistry& registry, ent
     return true;
 }
 
+static constexpr float DANGLE_DAMPING = 0.6f;
+static constexpr float DANGLE_MIN_LENGTH = 0.4f;
+
+static Vec3 SwingDangle(Component::RopeRuntime& run, uint32_t i, const Vec3& pivot, float dt)
+{
+    Vec3 velocity = run.dangleVelocity[i];
+    Vec3 end = run.dangleEnd[i];
+    const Vec3 hang = end - pivot;
+    if (glm::length(velocity) > 1e-3f || glm::length(Vec3(hang.x, 0.0f, hang.z)) > 1e-3f) {
+        velocity -= UP * (9.81f * dt);
+        end += velocity * dt;
+    }
+    const Vec3 offset = end - pivot;
+    const float distance = glm::length(offset);
+    if (distance > 1e-5f) {
+        const Vec3 direction = offset / distance;
+        end = pivot + direction * run.dangleLength[i];
+        velocity -= direction * glm::dot(velocity, direction);
+    }
+    run.dangleVelocity[i] = velocity * std::exp(-DANGLE_DAMPING * dt);
+    run.dangleEnd[i] = end;
+    return end;
+}
+
+static bool DanglePoints(const EngineState* state, const SystemRegistry& registry, const Component::ConstraintRuntime* joint, float ratio, bool bRunning, Component::RopeRuntime& run,
+                         Vec3& a, Vec3& b, Vec3& fixedA, Vec3& fixedB)
+{
+    if (!bRunning || !run.bPulleyRunning || !joint || !joint->bHasFrame) { return false; }
+    const bool bGone[2] = {!registry.Valid(joint->entityA), !registry.Valid(joint->entityB)};
+    if (!bGone[0] && !bGone[1]) { return false; }
+    fixedA = joint->pulleyFixedA;
+    fixedB = joint->pulleyFixedB;
+    const Vec3 pivots[2] = {fixedA, fixedB};
+    const Vec3 last[2] = {run.lastA, run.lastB};
+    const entt::entity entities[2] = {joint->entityA, joint->entityB};
+    const Vec3 points[2] = {joint->pointA, joint->pointB};
+    const float weights[2] = {1.0f, ratio};
+    Vec3* ends[2] = {&a, &b};
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (!bGone[i]) { *ends[i] = WorldPoint(registry, entities[i], points[i]); }
+    }
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (!bGone[i]) { continue; }
+        const uint32_t other = 1 - i;
+        if (!run.bDangle[i]) {
+            run.bDangle[i] = true;
+            run.dangleEnd[i] = last[i];
+            run.dangleVelocity[i] = Vec3(0.0f);
+            run.dangleLength[i] = glm::length(last[i] - pivots[i]);
+            run.dangleRope[i] = run.dangleLength[i] * weights[i] + glm::length(last[other] - pivots[other]) * weights[other];
+        }
+        if (!bGone[other]) {
+            const float taken = glm::length(*ends[other] - pivots[other]) * weights[other];
+            run.dangleLength[i] = glm::max(DANGLE_MIN_LENGTH, (run.dangleRope[i] - taken) / weights[i]);
+        }
+        *ends[i] = SwingDangle(run, i, pivots[i], state->timeFrame->deltaTime);
+    }
+    return true;
+}
+
 /** Hook over wheel A, across to wheel B and down. Joints sit at fixed lengths from end A, so the rope travels through the wheels; slack sags the span. */
 static void UpdatePulley(const EngineState* state, SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run,
                          const Component::ConstraintComponent& constraint, const Component::ConstraintRuntime* joint, bool bRunning)
@@ -790,10 +850,12 @@ static void UpdatePulley(const EngineState* state, SystemRegistry& registry, ent
     Vec3 b;
     Vec3 fixedA;
     Vec3 fixedB;
-    if (!PulleyPoints(state, registry, entity, constraint, joint, a, b, fixedA, fixedB)) {
+    if (!PulleyPoints(state, registry, entity, constraint, joint, a, b, fixedA, fixedB) && !DanglePoints(state, registry, joint, constraint.pulleyRatio, bRunning, run, a, b, fixedA, fixedB)) {
         ReleaseAll(registry, run);
         run.bWheels = false;
         run.bPulleyEnds = false;
+        run.bDangle[0] = false;
+        run.bDangle[1] = false;
         return;
     }
 
@@ -911,6 +973,10 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
         const auto* joint = registry.TryGet<Component::ConstraintRuntime>(entity);
         if (constraint && constraint->type == Physics::ConstraintType::Pulley) {
             UpdatePulley(state, registry, entity, rope, run, *constraint, joint, bRunning);
+            continue;
+        }
+        if (const auto* span = constraint ? nullptr : registry.TryGet<Component::RopeSpanRuntime>(entity)) {
+            UpdatePreview(registry, entity, rope, run, Component::ComputeWorldTransform(registry, entity), span->a, span->b, glm::max(span->length, glm::length(span->b - span->a)));
             continue;
         }
         if (!constraint || constraint->type != Physics::ConstraintType::Distance) {

@@ -146,10 +146,24 @@ struct RopeRuntime
     float wheelRadius[2]{};
     Quat pulleyEnd[2]{Quat{1.0f, 0.0f, 0.0f, 0.0f}, Quat{1.0f, 0.0f, 0.0f, 0.0f}};
     bool bPulleyEnds{false};
+    bool bDangle[2]{};
+    Vec3 dangleEnd[2]{};
+    Vec3 dangleVelocity[2]{};
+    float dangleLength[2]{};
+    float dangleRope[2]{};
 
     static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);
     static void DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r);
     static void OnDestroy(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+};
+
+struct RopeSpanRuntime
+{
+    static constexpr const char* COMPONENT_NAME = "RopeSpanRuntime";
+
+    Vec3 a{0.0f};
+    Vec3 b{0.0f};
+    float length{0.0f};
 };
 
 /** Saved link poses, set by a runtime scene load and consumed when the chain is built. */

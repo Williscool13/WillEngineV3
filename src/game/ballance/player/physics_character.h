@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include "core/string_id.h"
+#include "physics/constraint_handle.h"
 
 namespace Engine
 {
@@ -26,6 +27,16 @@ class PhysicsWorld;
 
 namespace Ballance
 {
+struct GrappleState
+{
+    bool bUnlocked{false};
+    entt::entity point{entt::null};
+    entt::entity target{entt::null};
+    Physics::ConstraintHandle constraint{Physics::ConstraintHandle::INVALID};
+    float length{0.0f};
+    bool bPressQueued{false};
+};
+
 class PhysicsCharacter
 {
 public:
@@ -45,6 +56,7 @@ public:
         airJumpsLeft = count;
     }
     [[nodiscard]] uint32_t GetAirJumps() const { return airJumpsUnlocked; }
+    [[nodiscard]] GrappleState& GetGrapple() { return grapple; }
 
 private:
     bool CheckGrounded(const Physics::PhysicsWorld* physicsWorld, Engine::SystemRegistry& registry) const;
@@ -64,6 +76,7 @@ private:
     float jumpLockout{0.0f};
     uint32_t airJumpsUnlocked{0};
     uint32_t airJumpsLeft{0};
+    GrappleState grapple;
 };
 } // Ballance
 

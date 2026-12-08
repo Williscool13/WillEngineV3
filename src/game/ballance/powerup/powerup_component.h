@@ -16,6 +16,7 @@ namespace Ballance::Component
 enum class PowerupType : uint32_t
 {
     AirJump = 0,
+    Grapple = 1,
 };
 
 /** On a sensor body. The ball touching it gains the powerup until Play stops, and the pickup and its children are destroyed. */

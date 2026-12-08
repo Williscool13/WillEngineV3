@@ -30,6 +30,7 @@ struct BreakableComponent
     float impactRadius{0.0f};
     /** Above zero, each shard weighs its collider's volume times this (kg/m^3); zero splits the body's mass evenly. */
     float shardDensity{0.0f};
+    bool bGrappleOnly{false};
 
     WILL_REFLECT(BreakableComponent,
         WILL_FIELD(brokenModelId),
@@ -38,7 +39,8 @@ struct BreakableComponent
         WILL_FIELD(impactBreakSpeed, .min = 0.0f, .speed = 0.1f),
         WILL_FIELD(impactCarry, .min = 0.0f, .speed = 0.01f),
         WILL_FIELD(impactRadius, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(shardDensity, .min = 0.0f, .speed = 10.0f))
+        WILL_FIELD(shardDensity, .min = 0.0f, .speed = 10.0f),
+        WILL_FIELD(bGrappleOnly, .key = "grappleOnly"))
 };
 
 struct BreakableRuntime

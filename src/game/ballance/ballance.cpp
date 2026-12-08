@@ -50,6 +50,9 @@
 #include "game/ballance/lava/lava_systems.h"
 #include "game/ballance/power/power_component.h"
 #include "game/ballance/power/power_systems.h"
+#include "engine/components/physics/rope_component.h"
+#include "game/ballance/grapple/grapple_component.h"
+#include "game/ballance/grapple/grapple_systems.h"
 #include "game/ballance/powerup/powerup_component.h"
 #include "game/ballance/powerup/powerup_systems.h"
 #include "game/ballance/sequence/sequence_component.h"
@@ -91,6 +94,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::IndicatorComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::PowerRadioTag>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::PowerupComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::GrapplePointComponent>(componentRegistry, Engine::Origin::Game, false, false);
 
     Engine::RegisterRuntimeState<Component::CrusherRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
@@ -142,6 +146,15 @@ void RegisterCommands(Engine::EngineState* state)
         registry.Set<Component::TeleportPhysicsTransformRequest>(ball);
         registry.Set<Component::SetVelocityRequest>(ball, Component::SetVelocityRequest{.linearVelocity = Vec3(arg(4), arg(5), arg(6))});
     });
+    Engine::Console::Register(state, Engine::Origin::Game, "b.grapple", "`b.grapple` unlocks the grapple and presses Grapple once (play)", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*>) {
+        PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
+        if (!character) {
+            Engine::Console::Print(state, "  b.grapple, in play");
+            return;
+        }
+        character->GetGrapple().bUnlocked = true;
+        character->GetGrapple().bPressQueued = true;
+    });
 }
 
 void ConnectObservers(Engine::Registry& registry)
@@ -184,7 +197,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &BallImpactBreaks,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController>>());
+            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::GrappleLaunchRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController>>());
     graph.Add("Ballance/UpdateThroatValves",
         &UpdateThroatValves,
         Engine::SystemWhen::WorldRunning,
@@ -278,6 +291,13 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::PowerupComponent, Component::HierarchyComponent>,
             Engine::Writes<PhysicsPlayerController>>());
+    graph.Add("Ballance/UpdateGrapple",
+        &UpdateGrapple,
+        Engine::SystemWhen::Gameplay,
+        Engine::Access<
+            Engine::Reads<Component::GrapplePointComponent, Component::GameCameraTag, Component::CameraRuntime, Component::HierarchyComponent, Component::RenderFlagsComponent, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime,
+                Component::MeshRuntime, Component::PhysicsBodyDesc>,
+            Engine::Writes<Component::GrappleLaunchRuntime, Component::RopeSpanRuntime, Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore, Physics::PhysicsWorld, PhysicsPlayerController>>());
     graph.Add("Ballance/DeathZoneUpdate",
         &DeathZoneUpdate,
         Engine::SystemWhen::Gameplay,

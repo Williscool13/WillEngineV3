@@ -556,6 +556,16 @@ bool PhysicsWorld::IsConstraintAlive(ConstraintHandle constraint) const
     return jolt->GetConstraint(constraint) != nullptr;
 }
 
+void PhysicsWorld::SetDistanceLimits(ConstraintHandle constraint, float minDistance, float maxDistance)
+{
+    JPH::TwoBodyConstraint* joint = jolt->GetConstraint(constraint);
+    if (!joint || joint->GetSubType() != JPH::EConstraintSubType::Distance) { return; }
+    static_cast<JPH::DistanceConstraint*>(joint)->SetDistance(minDistance, maxDistance);
+    for (const JPH::Body* body : {joint->GetBody1(), joint->GetBody2()}) {
+        if (!body->IsStatic()) { jolt->GetBodyInterface().ActivateBody(body->GetID()); }
+    }
+}
+
 void PhysicsWorld::DestroyConstraintsOnBody(BodyHandle body)
 {
     jolt->RemoveConstraintsOnBody(ToJolt(body));

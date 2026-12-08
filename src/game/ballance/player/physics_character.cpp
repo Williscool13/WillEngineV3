@@ -24,6 +24,7 @@
 namespace Ballance
 {
 static constexpr float ROLLING_INERTIA = 1.4f;
+static constexpr float SOLID_SPHERE_INERTIA = 0.4f;
 static constexpr float GROUND_NORMAL_MIN_Y = 0.5f;
 static constexpr float JUMP_LOCKOUT = 0.15f;
 
@@ -73,6 +74,12 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
         coyoteTimer = glm::max(0.0f, coyoteTimer - deltaTime);
     }
     jumpBufferTimer = jumpRequested ? control.jumpBuffer : glm::max(0.0f, jumpBufferTimer - deltaTime);
+
+    if (!grounded && control.airSpinMatch > 0.0f) {
+        const Vec3 rolling = glm::cross(Vec3(0.0f, 1.0f, 0.0f), inPhysicsWorld->GetLinearVelocity(bodyId)) / sphereRadius;
+        const Vec3 change = (rolling - inPhysicsWorld->GetAngularVelocity(bodyId)) * (1.0f - std::exp(-control.airSpinMatch * deltaTime));
+        inPhysicsWorld->AddTorque(bodyId, change * (SOLID_SPHERE_INERTIA * body.mass * sphereRadius * sphereRadius / Physics::PHYSICS_TIMESTEP));
+    }
 
     if (glm::length(moveInput) > 0.001f) {
         const Vec3 up(0.0f, 1.0f, 0.0f);

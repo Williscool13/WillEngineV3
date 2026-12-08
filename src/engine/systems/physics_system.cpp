@@ -459,6 +459,8 @@ JPH::BodyID CreateBodyFromShape(JPH::BodyInterface& bodyInterface, const Compone
 
     settings.mFriction = desc.friction;
     settings.mRestitution = desc.restitution;
+    settings.mLinearDamping = desc.linearDamping;
+    settings.mAngularDamping = desc.angularDamping;
     settings.mMotionQuality = static_cast<JPH::EMotionQuality>(desc.motionQuality);
     settings.mEnhancedInternalEdgeRemoval = desc.bEnhancedInternalEdgeRemoval;
     settings.mIsSensor = desc.bIsSensor;

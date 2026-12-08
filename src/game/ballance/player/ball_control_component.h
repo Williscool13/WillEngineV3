@@ -18,6 +18,7 @@ namespace Ballance::Component
  * Jump still works `coyoteTime` after leaving the ground unless launched upward, and a press up to `jumpBuffer` before landing jumps on landing.
  * A ground jump never stacks on a launch: while rising faster than `jumpSpeed` only an air jump fires, adding `jumpSpeed` to the climb.
  * An air jump turns the horizontal velocity and spin about the vertical towards the input, `airJumpRedirect` of the way, keeping speed.
+ * Airborne, spin eases towards rolling along the velocity at `airSpinMatch` (1/s).
  */
 struct BallControlComponent
 {
@@ -32,6 +33,7 @@ struct BallControlComponent
     float airBrake{9.0f};
     float airPush{3.0f};
     float airFullSpinSpeed{6.0f};
+    float airSpinMatch{4.0f};
     float jumpSpeed{4.35f};
     float coyoteTime{0.1f};
     float jumpBuffer{0.12f};
@@ -46,6 +48,7 @@ struct BallControlComponent
         WILL_FIELD(airBrake, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(airPush, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(airFullSpinSpeed, .min = 0.1f, .speed = 0.05f),
+        WILL_FIELD(airSpinMatch, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(jumpSpeed, .category = "Jump", .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(coyoteTime, .min = 0.0f, .speed = 0.005f),
         WILL_FIELD(jumpBuffer, .min = 0.0f, .speed = 0.005f),

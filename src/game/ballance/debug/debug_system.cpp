@@ -144,6 +144,7 @@ static void DrawPlayerSection(State* gameState)
     if (ImGui::InputInt("Air jumps", &airJumps)) {
         character->SetAirJumps(static_cast<uint32_t>(std::max(airJumps, 0)));
     }
+    ImGui::Checkbox("Grapple", &character->GetGrapple().bUnlocked);
 }
 
 static void SequenceButton(DebugMenuState& menu, Engine::SystemRegistry& registry, const char* label, const char* sequenceName)

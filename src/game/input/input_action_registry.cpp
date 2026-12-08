@@ -31,6 +31,8 @@ void RegisterInputActions(Engine::InputState& input)
     });
     AddDefault(input, ORIGIN, Game::Actions::ACTION_JUMP, InputContext::Gameplay, BindingSource::FromKey(Key::SPACE));
     AddDefault(input, ORIGIN, Game::Actions::ACTION_JUMP, InputContext::Gameplay, BindingSource::FromGamepadButton(GamepadButton::SOUTH));
+    AddDefault(input, ORIGIN, Game::Actions::ACTION_GRAPPLE, InputContext::Gameplay, BindingSource::FromKey(Key::E));
+    AddDefault(input, ORIGIN, Game::Actions::ACTION_GRAPPLE, InputContext::Gameplay, BindingSource::FromGamepadButton(GamepadButton::RIGHT_SHOULDER));
     AddDefaultStick(input, ORIGIN, Game::Actions::ACTION_LOOK, InputContext::Gameplay, {
         BindingSource::FromMouseDeltaX(),
         BindingSource::FromMouseDeltaY()
@@ -42,6 +44,7 @@ void RegisterInputActions(Engine::InputState& input)
 
     AddDisplayedAction(input, ORIGIN, Game::Actions::ACTION_MOVE, "Move");
     AddDisplayedAction(input, ORIGIN, Game::Actions::ACTION_JUMP, "Jump");
+    AddDisplayedAction(input, ORIGIN, Game::Actions::ACTION_GRAPPLE, "Grapple");
 
     FinalizeActionRegistration(input);
 }

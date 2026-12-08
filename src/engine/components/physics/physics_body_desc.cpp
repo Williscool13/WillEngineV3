@@ -244,6 +244,10 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
         bCommit |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::DragFloat("Restitution", &component.restitution, 0.01f, 0.0f, 1.0f, EditWidgets::MixedFormat(edit.IsMixed(&PhysicsBodyDesc::restitution), "%.3f"));
         bCommit |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::DragFloat("Linear Damping", &component.linearDamping, 0.01f, 0.0f, 10.0f, EditWidgets::MixedFormat(edit.IsMixed(&PhysicsBodyDesc::linearDamping), "%.3f"));
+        bCommit |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::DragFloat("Angular Damping", &component.angularDamping, 0.01f, 0.0f, 10.0f, EditWidgets::MixedFormat(edit.IsMixed(&PhysicsBodyDesc::angularDamping), "%.3f"));
+        bCommit |= ImGui::IsItemDeactivatedAfterEdit();
 
         const char* qualityTypes[] = {"Discrete", "LinearCast"};
         int currentQuality = static_cast<int>(component.motionQuality);
