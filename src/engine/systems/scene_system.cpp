@@ -62,23 +62,30 @@ Engine::Scene SaveScene(Engine::EngineContext* ctx, Engine::EngineState* state, 
         return !bSpawned || !registry.Has<Component::DoNotRuntimeSaveTag>(entity);
     };
 
+    Core::Vector<entt::entity> ordered(alloc, Core::AllocTag::AssetManager);
     for (auto entity : view) {
-        if (shouldSerialize(entity)) { outScene.entityCount++; }
+        if (shouldSerialize(entity)) { ordered.PushBack(entity); }
     }
+    outScene.entityCount = static_cast<uint32_t>(ordered.Size());
     if (outScene.entityCount == 0) {
         return outScene;
     }
+    const auto stableId = [&](entt::entity entity) {
+        const auto* id = registry.TryGet<Component::StableIdComponent>(entity);
+        return id ? id->id.id : 0;
+    };
+    std::sort(ordered.begin(), ordered.end(), [&](entt::entity a, entt::entity b) {
+        const uint64_t idA = stableId(a);
+        const uint64_t idB = stableId(b);
+        return idA != idB ? idA < idB : entt::to_integral(a) < entt::to_integral(b);
+    });
     w.Count("entities", outScene.entityCount);
 
     // Cache prefab bodies per-prefab so we only read each file once
     Core::InlineMap<StringID, Engine::WPrefabData, 512> prefabCache;
 
     Core::Vector<std::byte> fragment(alloc, Core::AllocTag::AssetManager);
-    for (auto entity : view) {
-        if (!shouldSerialize(entity)) {
-            continue;
-        }
-
+    for (const entt::entity entity : ordered) {
         const auto* prefabInst = registry.TryGet<Component::PrefabInstanceComponent>(entity);
 
         const Engine::WPrefabData* prefabRef = nullptr;
