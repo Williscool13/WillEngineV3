@@ -50,6 +50,8 @@ ViewFamily::ViewFamily(Core::Arena& arena, const ViewFamilyWatermarks& wm)
     debugDraws.debugArrows = Core::ArenaVector<DebugArrow>(&arena, wm.debugArrows);
     debugDraws.debugCapsules = Core::ArenaVector<DebugCapsule>(&arena, wm.debugCapsules);
     debugDraws.debugCylinders = Core::ArenaVector<DebugCylinder>(&arena, wm.debugCylinders);
+    debugDraws.debugSolidSpheres = Core::ArenaVector<DebugSolidSphere>(&arena, wm.debugSolidSpheres);
+    debugDraws.debugSolidBoxes = Core::ArenaVector<DebugSolidBox>(&arena, wm.debugSolidBoxes);
 
     ui.uiDrawList = Core::ArenaVector<UIDrawCommand>(&arena, wm.uiDrawCommands);
     ui.uiGlyphQuads = Core::ArenaVector<UIGlyphQuad>(&arena, wm.uiGlyphQuads);
@@ -95,6 +97,8 @@ static ViewFamilyWatermarks ObservedWatermarks(const ViewFamily& vf)
     w.debugArrows = vf.debugDraws.debugArrows.Size();
     w.debugCapsules = vf.debugDraws.debugCapsules.Size();
     w.debugCylinders = vf.debugDraws.debugCylinders.Size();
+    w.debugSolidSpheres = vf.debugDraws.debugSolidSpheres.Size();
+    w.debugSolidBoxes = vf.debugDraws.debugSolidBoxes.Size();
     w.uiDrawCommands = vf.ui.uiDrawList.Size();
     w.uiGlyphQuads = vf.ui.uiGlyphQuads.Size();
     w.textDrawCalls = vf.text.textDrawCalls.Size();
@@ -133,6 +137,8 @@ static ViewFamilyWatermarks MaxWatermarks(const ViewFamilyWatermarks& a, const V
     w.debugArrows = std::max(a.debugArrows, b.debugArrows);
     w.debugCapsules = std::max(a.debugCapsules, b.debugCapsules);
     w.debugCylinders = std::max(a.debugCylinders, b.debugCylinders);
+    w.debugSolidSpheres = std::max(a.debugSolidSpheres, b.debugSolidSpheres);
+    w.debugSolidBoxes = std::max(a.debugSolidBoxes, b.debugSolidBoxes);
     w.uiDrawCommands = std::max(a.uiDrawCommands, b.uiDrawCommands);
     w.uiGlyphQuads = std::max(a.uiGlyphQuads, b.uiGlyphQuads);
     w.textDrawCalls = std::max(a.textDrawCalls, b.textDrawCalls);

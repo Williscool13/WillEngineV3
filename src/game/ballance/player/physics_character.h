@@ -35,6 +35,7 @@ struct GrappleState
     Physics::ConstraintHandle constraint{Physics::ConstraintHandle::INVALID};
     float length{0.0f};
     bool bPressQueued{false};
+    bool bWasHooked{false};
 };
 
 class PhysicsCharacter

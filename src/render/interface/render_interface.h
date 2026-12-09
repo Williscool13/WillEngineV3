@@ -196,6 +196,21 @@ struct DebugSphere
     float width{0.05f};
 };
 
+struct DebugSolidSphere
+{
+    glm::vec3 center;
+    float radius;
+    glm::vec4 color{0.0f, 1.0f, 0.0f, 0.2f};
+};
+
+struct DebugSolidBox
+{
+    glm::vec3 center;
+    glm::vec3 extents;
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec4 color{0.0f, 1.0f, 0.0f, 0.2f};
+};
+
 struct DebugRect
 {
     glm::vec3 center;
@@ -416,6 +431,8 @@ struct ViewFamilyWatermarks
     size_t debugArrows{256};
     size_t debugCapsules{256};
     size_t debugCylinders{256};
+    size_t debugSolidSpheres{64};
+    size_t debugSolidBoxes{64};
     size_t uiDrawCommands{64};
     size_t uiGlyphQuads{512};
     size_t textDrawCalls{256};
@@ -625,6 +642,8 @@ struct ViewFamilyDebugDraws
     Core::ArenaVector<DebugArrow> debugArrows{};
     Core::ArenaVector<DebugCapsule> debugCapsules{};
     Core::ArenaVector<DebugCylinder> debugCylinders{};
+    Core::ArenaVector<DebugSolidSphere> debugSolidSpheres{};
+    Core::ArenaVector<DebugSolidBox> debugSolidBoxes{};
 };
 
 /** UI: ordered draw list mirrors Clay's command sequence for correct scissor interleaving */

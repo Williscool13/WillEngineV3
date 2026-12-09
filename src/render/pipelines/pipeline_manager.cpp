@@ -1173,6 +1173,29 @@ void PipelineManager::RegisterPipelines()
         builder.Clear();
     }
 
+    {
+        builder.AddShaderStage(src / "debug_solid.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshDebugSolid");
+        builder.AddShaderStage(src / "debug_solid.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentDebugSolid");
+        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
+        builder.SetupDepthState(VK_TRUE, VK_FALSE, VK_COMPARE_OP_GREATER_OR_EQUAL);
+        VkPipelineColorBlendAttachmentState blendState{
+            .blendEnable = VK_TRUE,
+            .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+            .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+            .colorBlendOp = VK_BLEND_OP_ADD,
+            .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+            .dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+            .alphaBlendOp = VK_BLEND_OP_ADD,
+            .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT
+        };
+        builder.SetupBlending(&blendState, 1);
+        VkFormat colorFormats[1] = {COLOR_ATTACHMENT_FORMAT};
+        builder.SetupRenderer(colorFormats, 1, DEPTH_ATTACHMENT_FORMAT);
+        RegisterGraphicsPipeline("debug_solid"_sid, builder, sizeof(DebugSolidPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
+        builder.Clear();
+    }
+
     // GPU Debug Render (indirect, GPU-appended segments)
     {
         builder.AddShaderStage(src / "debug_render.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshDebugRenderGPU");

@@ -89,6 +89,8 @@ void ProbeBakeScrubFrame(Engine::EngineContext* ctx, Engine::EngineState* state,
     viewFamily.debugDraws.debugArrows.Clear();
     viewFamily.debugDraws.debugCapsules.Clear();
     viewFamily.debugDraws.debugCylinders.Clear();
+    viewFamily.debugDraws.debugSolidSpheres.Clear();
+    viewFamily.debugDraws.debugSolidBoxes.Clear();
 
     frameBuffer.selectedStableId = 0;
     frameBuffer.debug.bEnableGPUDebug = false;

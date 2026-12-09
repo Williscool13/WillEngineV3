@@ -4,6 +4,7 @@
 
 #include "render/render_thread.h"
 
+#include <algorithm>
 #include <cstring>
 #include <chrono>
 #include <enkiTS/src/TaskScheduler.h>
@@ -1250,6 +1251,120 @@ static const DebugCircleTable& GetDebugCircleTable()
     return table;
 }
 #endif
+
+#ifdef WDEBUG
+static constexpr uint32_t DEBUG_SOLID_RINGS = 12;
+static constexpr uint32_t DEBUG_SOLID_SLICES = 24;
+
+static uint32_t PushSolidSphere(DebugSolidTriangle* out, uint32_t count, const DebugSolidSphere& sphere)
+{
+    const auto at = [&](uint32_t ring, uint32_t slice) {
+        const float theta = glm::pi<float>() * static_cast<float>(ring) / DEBUG_SOLID_RINGS;
+        const float phi = glm::two_pi<float>() * static_cast<float>(slice) / DEBUG_SOLID_SLICES;
+        return sphere.center + sphere.radius * glm::vec3(std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi));
+    };
+    for (uint32_t ring = 0; ring < DEBUG_SOLID_RINGS; ++ring) {
+        for (uint32_t slice = 0; slice < DEBUG_SOLID_SLICES; ++slice) {
+            const glm::vec3 p00 = at(ring, slice);
+            const glm::vec3 p01 = at(ring, slice + 1);
+            const glm::vec3 p10 = at(ring + 1, slice);
+            const glm::vec3 p11 = at(ring + 1, slice + 1);
+            if (ring != 0) { out[count++] = {.a = p00, .b = p10, .c = p01, .color = sphere.color}; }
+            if (ring != DEBUG_SOLID_RINGS - 1) { out[count++] = {.a = p01, .b = p10, .c = p11, .color = sphere.color}; }
+        }
+    }
+    return count;
+}
+
+static uint32_t PushSolidBox(DebugSolidTriangle* out, uint32_t count, const DebugSolidBox& box)
+{
+    const glm::mat3 rotation = glm::mat3_cast(box.rotation);
+    glm::vec3 corners[8];
+    for (uint32_t i = 0; i < 8; ++i) {
+        const glm::vec3 sign((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f, (i & 4) ? 1.0f : -1.0f);
+        corners[i] = box.center + rotation * (sign * box.extents);
+    }
+    static constexpr uint32_t FACES[6][4] = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
+    for (const auto& face : FACES) {
+        out[count++] = {.a = corners[face[0]], .b = corners[face[1]], .c = corners[face[2]], .color = box.color};
+        out[count++] = {.a = corners[face[0]], .b = corners[face[2]], .c = corners[face[3]], .color = box.color};
+    }
+    return count;
+}
+#endif
+
+void RenderThread::SetupDebugSolidRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget,
+                                         RDGTexture targetImage, FrameResourceLimits& limits, Core::Arena& arena) const
+{
+#ifdef WDEBUG
+    const ViewFamilyDebugDraws& draws = viewFamily.debugDraws;
+    const size_t capacity = draws.debugSolidSpheres.Size() * DEBUG_SOLID_RINGS * DEBUG_SOLID_SLICES * 2 + draws.debugSolidBoxes.Size() * 12;
+    if (capacity == 0) { return; }
+
+    const glm::mat4 viewMatrix = viewFamily.mainView.currentViewData.view;
+    const Frustum frustum = CreateFrustum(viewFamily.mainView.currentViewData.proj * viewMatrix);
+    auto* triangles = arena.AllocArray<DebugSolidTriangle>(capacity);
+    uint32_t count = 0;
+    for (const DebugSolidSphere& sphere : draws.debugSolidSpheres) {
+        if (IntersectsSphere(frustum, sphere.center, sphere.radius)) { count = PushSolidSphere(triangles, count, sphere); }
+    }
+    for (const DebugSolidBox& box : draws.debugSolidBoxes) {
+        if (IntersectsOBB(frustum, box.center, box.extents, glm::mat3_cast(box.rotation))) { count = PushSolidBox(triangles, count, box); }
+    }
+    if (count == 0) { return; }
+
+    auto* depths = arena.AllocArray<float>(count);
+    auto* order = arena.AllocArray<uint32_t>(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        const DebugSolidTriangle& triangle = triangles[i];
+        depths[i] = (viewMatrix * glm::vec4((triangle.a + triangle.b + triangle.c) / 3.0f, 1.0f)).z;
+        order[i] = i;
+    }
+    std::sort(order, order + count, [depths](uint32_t a, uint32_t b) { return depths[a] < depths[b]; });
+
+    limits.highestDebugSolidTriangleCount = std::max(limits.highestDebugSolidTriangleCount, NextPowerOfTwo(count));
+    const HostBufferMapping mapping = graph.OpenHostBuffer("debug_solid_triangle_buffer"_sid, limits.highestDebugSolidTriangleCount * sizeof(DebugSolidTriangle));
+    auto* mapped = static_cast<DebugSolidTriangle*>(mapping.data);
+    for (uint32_t i = 0; i < count; ++i) { mapped[i] = triangles[order[i]]; }
+    const RDGBuffer triangleBuffer = mapping.buffer;
+
+    RenderPass& pass = graph.AddPass("Debug Solid"_sid, VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, Render::RenderCategory::Debug);
+    pass.WriteColorAttachment(targetImage);
+    const bool bHasDepth = depthTarget.IsValid();
+    if (bHasDepth) { pass.ReadWriteDepthAttachment(depthTarget); }
+    pass.ReadBuffer(scene.sceneData);
+    pass.ReadBuffer(triangleBuffer);
+    pass.Execute([&, renderExtent, count, bHasDepth, depthTarget, targetImage, triangleBuffer](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        const VkViewport viewport = VkHelpers::GenerateViewport(renderExtent.width, renderExtent.height);
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        const VkRect2D scissor = VkHelpers::GenerateScissor(renderExtent.width, renderExtent.height);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+        const VkRenderingAttachmentInfo colorAttachment = VkHelpers::RenderingAttachmentInfo(graph.GetImageViewHandle(targetImage), nullptr, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingInfo renderInfo;
+        if (bHasDepth) {
+            const VkRenderingAttachmentInfo depthAttachment = VkHelpers::RenderingAttachmentInfo(graph.GetImageViewHandle(depthTarget), nullptr, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            renderInfo = VkHelpers::RenderingInfo({renderExtent.width, renderExtent.height}, &colorAttachment, 1, &depthAttachment, nullptr);
+        }
+        else {
+            renderInfo = VkHelpers::RenderingInfo({renderExtent.width, renderExtent.height}, &colorAttachment, 1, nullptr, nullptr);
+        }
+        vkCmdBeginRendering(cmd, &renderInfo);
+
+        const DebugSolidPushConstant pushConstants{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
+            .triangleBuffer = graph.GetBufferAddress(triangleBuffer),
+            .sceneDataIndex = 0,
+            .triangleCount = count,
+        };
+        const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("debug_solid"_sid);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineEntry->pipeline);
+        vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_MESH_BIT_EXT, 0, sizeof(DebugSolidPushConstant), &pushConstants);
+        vkCmdDrawMeshTasksEXT(cmd, (count + 31) / 32, 1, 1);
+        vkCmdEndRendering(cmd);
+    });
+#endif
+}
 
 void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const
 {

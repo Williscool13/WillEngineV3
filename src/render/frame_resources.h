@@ -26,6 +26,7 @@ struct FrameResourceLimits
 
 #ifdef WDEBUG
     size_t highestDebugSegmentCount{128};
+    size_t highestDebugSolidTriangleCount{128};
 #endif
 };
 

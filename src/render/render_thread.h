@@ -207,6 +207,8 @@ private:
 
     void UploadSpriteUniforms(const Render::ViewFamily& viewFamily, SceneResources& scene) const;
 
+    void SetupDebugSolidRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage,
+                               FrameResourceLimits& limits, Core::Arena& arena) const;
     void SetupDebugRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const;
 
     // RecordFrame phases, in record_frame.cpp. Pass declaration order is the order they are called.

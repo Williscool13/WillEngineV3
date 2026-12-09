@@ -846,6 +846,7 @@ void RenderThread::RecordPostLighting(FrameContext& ctx)
     }
 #endif
 
+    SetupDebugSolidRender(*renderGraph, viewFamily, ctx.scene, renderExtent, targets.depthStencil, targets.colorOutput, frameResourceLimits, renderArena.Get());
     SetupDebugRender(*renderGraph, viewFamily, ctx.scene, renderExtent, targets.depthStencil, targets.colorOutput, frameResourceLimits);
 
     SetupProbePreviewSpheres(*renderGraph, pipelineManager, renderExtent, ctx.scene, targets.depthStencil, targets.colorOutput, viewFamily);

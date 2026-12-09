@@ -66,9 +66,13 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
     }
     jumpLockout = glm::max(0.0f, jumpLockout - deltaTime);
     grounded = jumpLockout <= 0.0f && (contactSupport || CheckGrounded(inPhysicsWorld, registry));
+    const bool bHooked = grapple.point != entt::null;
+    if (grounded || (grapple.bWasHooked && !bHooked)) {
+        airJumpsLeft = airJumpsUnlocked;
+    }
+    grapple.bWasHooked = bHooked;
     if (grounded) {
         coyoteTimer = control.coyoteTime;
-        airJumpsLeft = airJumpsUnlocked;
     }
     else {
         coyoteTimer = glm::max(0.0f, coyoteTimer - deltaTime);
@@ -123,7 +127,7 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
     if (jumpBufferTimer > 0.0f) {
         const float verticalSpeed = inPhysicsWorld->GetLinearVelocity(bodyId).y;
         const bool bSupported = (grounded && verticalSpeed < control.jumpSpeed) || (coyoteTimer > 0.0f && verticalSpeed < control.jumpSpeed * 0.5f);
-        const bool bAirJump = !bSupported && jumpRequested && airJumpsLeft > 0;
+        const bool bAirJump = !bSupported && jumpRequested && airJumpsLeft > 0 && !bHooked;
         if (bSupported || bAirJump) {
             if (bAirJump) { --airJumpsLeft; }
             const Vec3 velocity = inPhysicsWorld->GetLinearVelocity(bodyId);

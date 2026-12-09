@@ -601,6 +601,8 @@ void PlaytestScrubFrame(Engine::EngineContext* ctx, Engine::EngineState* state, 
     viewFamily.debugDraws.debugArrows.Clear();
     viewFamily.debugDraws.debugCapsules.Clear();
     viewFamily.debugDraws.debugCylinders.Clear();
+    viewFamily.debugDraws.debugSolidSpheres.Clear();
+    viewFamily.debugDraws.debugSolidBoxes.Clear();
     viewFamily.spriteDraws.sprites.Clear();
     viewFamily.probes.probePreviews.Clear();
 

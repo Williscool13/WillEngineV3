@@ -505,6 +505,74 @@ static void UpdatePreview(SystemRegistry& registry, entt::entity entity, const C
     PushPose(registry, rope, run, 0, points, start, bStill);
 }
 
+static constexpr float SPAN_DAMPING = 0.98f;
+static constexpr uint32_t SPAN_ITERATIONS = 24;
+static constexpr float SPAN_MAX_STEP = 1.0f / 30.0f;
+static constexpr float SPAN_TAUT_SLACK = 0.03f;
+
+static void UpdateSpan(const EngineState* state, SystemRegistry& registry, entt::entity entity, const Component::RopeComponent& rope, Component::RopeRuntime& run,
+                       const Component::RopeSpanRuntime& span)
+{
+    constexpr uint32_t N = Component::RopeRuntime::SPAN_POINTS;
+    const float length = glm::max(span.length, glm::length(span.b - span.a));
+    if (!run.bSpan) {
+        const RopePoints rest = SagPoints(span.a, span.b, length, N - 1);
+        for (uint32_t i = 0; i < N; ++i) {
+            run.spanPoints[i] = rest[i];
+            run.spanPrevious[i] = rest[i];
+        }
+        run.bSpan = true;
+    }
+
+    const float dt = glm::min(state->timeFrame->deltaTime, SPAN_MAX_STEP);
+    const Vec3 gravity = -UP * (9.81f * dt * dt);
+    for (uint32_t i = 1; i + 1 < N; ++i) {
+        const Vec3 current = run.spanPoints[i];
+        run.spanPoints[i] += (current - run.spanPrevious[i]) * SPAN_DAMPING + gravity;
+        run.spanPrevious[i] = current;
+    }
+    run.spanPoints[0] = run.spanPrevious[0] = span.a;
+    run.spanPoints[N - 1] = run.spanPrevious[N - 1] = span.b;
+
+    const float rest = span.length / static_cast<float>(N - 1);
+    for (uint32_t iteration = 0; iteration < SPAN_ITERATIONS; ++iteration) {
+        for (uint32_t i = 0; i + 1 < N; ++i) {
+            const Vec3 delta = run.spanPoints[i + 1] - run.spanPoints[i];
+            const float distance = glm::length(delta);
+            if (distance < 1e-6f) { continue; }
+            const Vec3 correction = delta * ((distance - rest) / distance);
+            const bool bPinnedA = i == 0;
+            const bool bPinnedB = i + 2 == N;
+            if (bPinnedA && bPinnedB) { continue; }
+            if (bPinnedA) { run.spanPoints[i + 1] -= correction; }
+            else if (bPinnedB) { run.spanPoints[i] += correction; }
+            else {
+                run.spanPoints[i] += correction * 0.5f;
+                run.spanPoints[i + 1] -= correction * 0.5f;
+            }
+        }
+    }
+
+    const float tautness = 1.0f - glm::clamp((span.length - glm::length(span.b - span.a)) / glm::max(span.length * SPAN_TAUT_SLACK, 1e-4f), 0.0f, 1.0f);
+    if (tautness > 0.0f) {
+        for (uint32_t i = 1; i + 1 < N; ++i) {
+            const Vec3 straight = glm::mix(span.a, span.b, static_cast<float>(i) / static_cast<float>(N - 1));
+            run.spanPoints[i] = glm::mix(run.spanPoints[i], straight, tautness);
+        }
+    }
+
+    StagePreviewTemplate(registry, rope, run, LinkCount(rope, length));
+    const Assets::TubeParams* tube = TemplateTube(registry, run.templates[0]);
+    if (!tube) { return; }
+    AllocateSections(registry, entity, rope, run);
+    PathPoints path;
+    for (uint32_t i = 0; i < N; ++i) { path.PushBack(run.spanPoints[i]); }
+    const RopePoints points = Resample(path, static_cast<uint32_t>(tube->linkCount));
+    const Vec3 first = points[1] - points[0];
+    const Quat start = glm::length(first) > 1e-5f ? glm::rotation(UP, glm::normalize(first)) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    PushPose(registry, rope, run, 0, points, start, false);
+}
+
 static Vec3 ToPinFrame(const Physics::PhysicsWorld& physics, Physics::BodyHandle body, const Vec3& world)
 {
     return body.IsValid() ? Vec3(glm::inverse(physics.GetCenterOfMassTransform(body)) * Vec4(world, 1.0f)) : world;
@@ -976,9 +1044,10 @@ void UpdateRopes(EngineContext* ctx, EngineState* state, SystemRegistry& registr
             continue;
         }
         if (const auto* span = constraint ? nullptr : registry.TryGet<Component::RopeSpanRuntime>(entity)) {
-            UpdatePreview(registry, entity, rope, run, Component::ComputeWorldTransform(registry, entity), span->a, span->b, glm::max(span->length, glm::length(span->b - span->a)));
+            UpdateSpan(state, registry, entity, rope, run, *span);
             continue;
         }
+        run.bSpan = false;
         if (!constraint || constraint->type != Physics::ConstraintType::Distance) {
             ReleaseAll(registry, run);
             continue;

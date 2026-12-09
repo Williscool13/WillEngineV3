@@ -1640,6 +1640,14 @@ SHADER_PUBLIC struct DebugDrawPushConstant
     SHADER_PUBLIC uint32_t totalLineSegments;
 };
 
+SHADER_PUBLIC struct DebugSolidPushConstant
+{
+    SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;
+    SHADER_PUBLIC SHADER_PTR(DebugSolidTriangle) triangleBuffer;
+    SHADER_PUBLIC uint32_t sceneDataIndex;
+    SHADER_PUBLIC uint32_t triangleCount;
+};
+
 SHADER_PUBLIC struct GPUDebugDrawPushConstant
 {
     SHADER_PUBLIC SHADER_PTR(SceneData) sceneData;

@@ -151,6 +151,10 @@ struct RopeRuntime
     Vec3 dangleVelocity[2]{};
     float dangleLength[2]{};
     float dangleRope[2]{};
+    static constexpr uint32_t SPAN_POINTS = 25;
+    bool bSpan{false};
+    Vec3 spanPoints[SPAN_POINTS]{};
+    Vec3 spanPrevious[SPAN_POINTS]{};
 
     static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);
     static void DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r);
