@@ -145,23 +145,14 @@ void UpdateGrapple(Engine::EngineContext* ctx, Engine::EngineState* state, Engin
 }
 
 #ifdef WDEBUG
-static constexpr Vec4 RANGE_COLOR{0.2f, 0.7f, 1.0f, 0.02f};
-static constexpr Vec4 SELECTED_RANGE_COLOR{0.2f, 0.7f, 1.0f, 0.07f};
+static constexpr Vec4 RANGE_COLOR{0.2f, 0.7f, 1.0f, 0.03f};
 
 void DrawGrappleRanges(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
+    if (!ctx->GetGameState<State>()->debugMenu.bGrappleRanges) { return; }
     Render::ViewFamilyDebugDraws& draws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
     for (const auto& [entity, point] : registry.View<Component::GrapplePointComponent>().each()) {
-        bool bSelected = false;
-        for (const entt::entity selected : state->editor.selectedEntities) {
-            for (entt::entity e = selected; registry.Valid(e) && !bSelected; ) {
-                bSelected = e == entity;
-                const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(e);
-                e = hierarchy ? hierarchy->parent : entt::null;
-            }
-        }
-        draws.debugSolidSpheres.PushBack(Render::DebugSolidSphere{
-            .center = Component::ComputeWorldTransform(registry, entity).translation, .radius = point.range, .color = bSelected ? SELECTED_RANGE_COLOR : RANGE_COLOR});
+        DEBUG_ADD_SOLID_SPHERE(draws.debugSolidSpheres, Render::DebugSolidSphere{.center = Component::ComputeWorldTransform(registry, entity).translation, .radius = point.range, .color = RANGE_COLOR});
     }
 }
 #endif

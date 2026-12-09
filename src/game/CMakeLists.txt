@@ -45,6 +45,7 @@ set(GAME_SOURCES
         ballance/power/power_systems.cpp
         ballance/power/power_systems.h
 
+        ballance/grapple/grapple_component.cpp
         ballance/grapple/grapple_component.h
         ballance/grapple/grapple_systems.cpp
         ballance/grapple/grapple_systems.h

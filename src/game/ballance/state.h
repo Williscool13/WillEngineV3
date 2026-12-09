@@ -19,6 +19,7 @@ struct DebugMenuState
     entt::entity pendingBreak{entt::null};
     entt::entity pendingSequence{entt::null};
     bool bPendingBreakMatching{false};
+    bool bGrappleRanges{false};
 };
 
 /**

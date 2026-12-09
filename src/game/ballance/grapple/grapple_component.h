@@ -6,6 +6,7 @@
 #define WILL_ENGINE_BALLANCE_GRAPPLE_COMPONENT_H
 
 #include "engine/component_registry.h"
+#include "engine/components/component_types.h"
 #include "engine/core/entity_ref.h"
 #include "core/reflection/reflection.h"
 #include "game/ballance/fwd_components.h"
@@ -33,6 +34,8 @@ struct GrapplePointComponent
         WILL_FIELD(launchWindow, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(marker),
         WILL_FIELD(line))
+
+    static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 };
 struct GrappleLaunchRuntime
 {

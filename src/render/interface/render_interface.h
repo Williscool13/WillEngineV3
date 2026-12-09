@@ -261,6 +261,8 @@ struct DebugCylinder
 #define DEBUG_ADD_ARROW(container, ...) container.PushBack(__VA_ARGS__)
 #define DEBUG_ADD_CAPSULE(container, ...) container.PushBack(__VA_ARGS__)
 #define DEBUG_ADD_CYLINDER(container, ...) container.PushBack(__VA_ARGS__)
+#define DEBUG_ADD_SOLID_SPHERE(container, ...) container.PushBack(__VA_ARGS__)
+#define DEBUG_ADD_SOLID_BOX(container, ...) container.PushBack(__VA_ARGS__)
 #else
 #define DEBUG_ADD_BOX(container, ...) ((void)0)
 #define DEBUG_ADD_SPHERE(container, ...) ((void)0)
@@ -268,6 +270,8 @@ struct DebugCylinder
 #define DEBUG_ADD_ARROW(container, ...) ((void)0)
 #define DEBUG_ADD_CAPSULE(container, ...) ((void)0)
 #define DEBUG_ADD_CYLINDER(container, ...) ((void)0)
+#define DEBUG_ADD_SOLID_SPHERE(container, ...) ((void)0)
+#define DEBUG_ADD_SOLID_BOX(container, ...) ((void)0)
 #endif
 
 
