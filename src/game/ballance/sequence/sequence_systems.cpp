@@ -5,6 +5,7 @@
 #include "sequence_systems.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include <tracy/Tracy.hpp>
@@ -144,6 +145,25 @@ static void ReleaseUnder(Engine::SystemRegistry& registry, entt::entity root, bo
     }
 }
 
+static uint64_t ProgressFlags(const Engine::SystemRegistry& registry)
+{
+    for (const entt::entity entity : registry.View<Component::ProgressComponent>()) {
+        const auto* run = registry.TryGet<Component::ProgressRuntime>(entity);
+        return run ? run->flags : 0;
+    }
+    return 0;
+}
+
+static void SetProgressFlag(Engine::SystemRegistry& registry, uint32_t flag)
+{
+    if (flag >= Component::ProgressComponent::MAX_FLAGS) { return; }
+    for (const entt::entity entity : registry.View<Component::ProgressComponent>()) {
+        const auto* run = registry.TryGet<Component::ProgressRuntime>(entity);
+        registry.Set<Component::ProgressRuntime>(entity, Component::ProgressRuntime{.flags = (run ? run->flags : 0) | (uint64_t{1} << flag)});
+        return;
+    }
+}
+
 static float Ease(const Component::SequenceEventComponent& event, float f)
 {
     if (event.action == Component::SequenceAction::TimeScale) { return 1.0f - (1.0f - f) * (1.0f - f); }
@@ -194,6 +214,9 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
             break;
         case Component::SequenceAction::Release:
             ReleaseUnder(registry, target, bWholeScene, event.offset, event.value);
+            break;
+        case Component::SequenceAction::Flag:
+            SetProgressFlag(registry, event.flag);
             break;
         case Component::SequenceAction::Aim:
             if (target != entt::null && registry.Has<Component::CannonComponent>(target)) { registry.Set<Component::CannonAimRequest>(target, Component::CannonAimRequest{.tilt = event.value}); }
@@ -247,6 +270,7 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     const Vec3 ballVelocity = bBall ? registry.Service<Physics::PhysicsWorld>().GetLinearVelocity(ballBody->bodyID) : Vec3(0.0f);
     auto eventView = registry.View<Component::SequenceEventComponent, Component::HierarchyComponent>();
     auto pending = PendingMotions(&ctx->gameplayArena.Get(), std::max(eventView.size_hint(), size_t{1}));
+    const uint64_t flags = ProgressFlags(registry);
 
     for (const auto& [sequence, desc, world] : view.each()) {
         Component::SequenceRuntime* existing = registry.TryGetMut<Component::SequenceRuntime>(sequence);
@@ -260,7 +284,8 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
                                 && glm::all(glm::lessThanEqual(glm::abs(Vec3(glm::inverse(Component::GetMatrix(world)) * Vec4(ball, 1.0f))), desc.triggerHalfExtents))
                                 && (desc.minPressSpeed <= 0.0f || glm::dot(ballVelocity, world.rotation * Vec3(0.0f, -1.0f, 0.0f)) >= desc.minPressSpeed);
         const bool bCleared = bCanStart && desc.watch.stableId.IsValid() && IsWatchCleared(registry, desc, run, desc.watch.Get(state, registry));
-        const bool bStart = (bRequested && !run.bPlaying) || ((bTriggered || bCleared) && bCanStart);
+        const bool bFlagged = desc.watchFlag >= 0 && desc.watchFlag < static_cast<int32_t>(Component::ProgressComponent::MAX_FLAGS) && (flags >> desc.watchFlag & 1) != 0;
+        const bool bStart = (bRequested && !run.bPlaying) || ((bTriggered || bCleared || bFlagged) && bCanStart);
         if (bStart) { Start(registry, sequence, run); }
 
         // Start's removals are deferred to the end of this system, so a replay would still see last run's finished events.
@@ -318,8 +343,31 @@ static void PlaySequence(Engine::EngineContext* ctx, Engine::EngineState* state,
     if (args.Size() >= 2) { Engine::Console::Print(state, Core::InlineString<192>::Format("  no sequence named %s", wanted.c_str()).c_str()); }
 }
 
+static void ProgressCommand(Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "Console/b.flags"};
+    if (args.Size() >= 2) {
+        if (!Engine::IsRunning(state)) {
+            Engine::Console::Print(state, "  b.flags: needs play or simulate");
+            return;
+        }
+        SetProgressFlag(registry, static_cast<uint32_t>(std::atoi(args[1])));
+    }
+    const uint64_t flags = ProgressFlags(registry);
+    for (const auto& [entity, progress] : registry.View<Component::ProgressComponent>().each()) {
+        for (uint32_t i = 0; i < Component::ProgressComponent::MAX_FLAGS; ++i) {
+            const bool bSet = (flags >> i & 1) != 0;
+            if (!bSet && i >= progress.flagNames.Size()) { continue; }
+            Engine::Console::Print(state, Core::InlineString<192>::Format("  %2u %s %s", i, bSet ? "[x]" : "[ ]", i < progress.flagNames.Size() ? progress.flagNames[i].c_str() : "").c_str());
+        }
+        return;
+    }
+    Engine::Console::Print(state, "  no ProgressComponent in the scene");
+}
+
 void RegisterSequenceCommands(Engine::EngineState* state)
 {
+    Engine::Console::Register(state, Engine::Origin::Game, "b.flags", "`b.flags` lists progress flags; `b.flags <n>` sets one (play or simulate)", &ProgressCommand);
     Engine::Console::Register(state, Engine::Origin::Game, "b.seq", "`b.seq` lists sequences; `b.seq <name>` plays one (play or simulate)", &PlaySequence);
 }
 } // Ballance

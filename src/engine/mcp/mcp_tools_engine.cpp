@@ -1377,11 +1377,11 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
         const std::string_view field = call.GetArrayString("fields", i);
         const std::string_view line = field.substr(0, field.find('\n'));
         const size_t bar = line.find('|');
-        if (bar == std::string_view::npos || bar == 0) {
-            call.SetError("Each field starts with one \"key|value\" line as the scene file writes it, floats as 0x hex bits; a list field continues with its records on further lines");
+        if (bar == 0 || line.empty() || line == ";") {
+            call.SetError("Each field starts with one \"key|value\" line as the scene file writes it, floats as 0x hex bits; a list field continues with its records on further lines, a nested struct is its bare key line, its fields and a closing ;");
             return ToolResult::Error;
         }
-        keys.PushBack(line.substr(0, bar));
+        keys.PushBack(bar == std::string_view::npos ? line : line.substr(0, bar));
     }
 
     Core::Vector<std::byte> before(state->allocator, Core::AllocTag::EngineState);
@@ -1394,12 +1394,19 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
     size_t cursor = 0;
     // A replaced list field drops the records that followed it
     bool bSkipping = false;
+    // A replaced nested struct drops its old block through the matching ;
+    int32_t structSkip = 0;
     while (cursor < text.size()) {
         size_t lineEnd = text.find('\n', cursor);
         if (lineEnd == std::string_view::npos) { lineEnd = text.size(); }
         const std::string_view line = text.substr(cursor, lineEnd - cursor);
         cursor = lineEnd + 1;
         const size_t bar = line.find('|');
+        if (structSkip > 0) {
+            if (line == ";") { --structSkip; }
+            else if (bar == std::string_view::npos) { ++structSkip; }
+            continue;
+        }
         if (bSkipping) {
             if (line == ";") {
                 --depth;
@@ -1413,7 +1420,19 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
             bSkipping = false;
         }
         if (line == ";") { --depth; }
-        else if (bar == std::string_view::npos) { ++depth; }
+        else if (bar == std::string_view::npos) {
+            bool bReplaced = false;
+            for (uint32_t k = 0; depth == 0 && k < keys.Size(); ++k) {
+                if (keys[k] != line) { continue; }
+                AppendLine(patched, call.GetArrayString("fields", k));
+                bUsed[k] = true;
+                bReplaced = true;
+                structSkip = 1;
+                break;
+            }
+            if (bReplaced) { continue; }
+            ++depth;
+        }
         else if (depth == 0) {
             bool bReplaced = false;
             for (uint32_t k = 0; k < keys.Size(); ++k) {
@@ -1666,11 +1685,11 @@ void RegisterEngineTools(EngineState* state)
     RegisterTool(state, {
         .id = "set_component"_sid,
         .name = "set_component",
-        .description = "Edits a live entity's component as the inspector would: adds the component first if the entity lacks it (not undoable, like Add Component), replaces the given top-level \"key|value\" lines or whole list fields (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
+        .description = "Edits a live entity's component as the inspector would: adds the component first if the entity lacks it (not undoable, like Add Component), replaces the given top-level \"key|value\" lines, whole list fields or whole nested structs (same format get_component returns, floats as 0x hex bits), runs the component's edit-commit hook, marks the scene modified and records one undo step. Returns the fields after the edit.",
         .inputSchemaJson = R"({"type":"object","properties":{
             "stableId":{"type":"string","description":"16 hex digits"},
             "component":{"type":"string","description":"Registered COMPONENT_NAME, e.g. TransformComponent"},
-            "fields":{"type":"array","items":{"type":"string"},"description":"Lines like translation|0x3f800000|0x00000000|0x40000000. A list field is one entry holding its whole block as get_component prints it, e.g. \"materialOverrides|1\\nm\\nslot|0\\nid|123\\n;\", and replaces the list"}},"required":["stableId","component","fields"]})",
+            "fields":{"type":"array","items":{"type":"string"},"description":"Lines like translation|0x3f800000|0x00000000|0x40000000. A list field is one entry holding its whole block as get_component prints it, e.g. \"materialOverrides|1\\nm\\nslot|0\\nid|123\\n;\", and replaces the list; a nested struct likewise, from its bare key line to its closing ;, e.g. \"profile\\ntype|1\\nwidth|0x40000000\\n;\""}},"required":["stableId","component","fields"]})",
         .invoke = &SetComponent,
         .origin = Origin::Engine,
         .bNeedsDrain = true,
