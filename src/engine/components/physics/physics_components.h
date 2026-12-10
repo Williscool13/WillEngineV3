@@ -9,6 +9,7 @@
 #include <glm/detail/type_quat.hpp>
 #include <entt/entt.hpp>
 
+#include "core/types/transform.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
 #include "core/reflection/reflection.h"
@@ -29,6 +30,12 @@ struct DynamicPhysicsBodyRuntime
     static void SerializeRuntime(const Engine::EngineContext* ctx, const Engine::EngineState* state, const Engine::SystemRegistry& registry, entt::entity entity, Core::TextWriter& w);
     static void DeserializeRuntime(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity, const Core::TextReader& r);
 };
+
+/** The rendered pose between the last two physics steps; alpha is EngineState::physics.interpolationAlpha. */
+void InterpolatedPose(const DynamicPhysicsBodyRuntime& physics, float alpha, glm::vec3& outTranslation, glm::quat& outRotation);
+
+/** ComputeWorldTransform with physics bodies, and everything under them, at their rendered pose. */
+Transform ComputeInterpolatedWorldTransform(const Engine::SystemRegistry& registry, entt::entity entity, float alpha);
 
 struct TeleportPhysicsTransformRequest
 {

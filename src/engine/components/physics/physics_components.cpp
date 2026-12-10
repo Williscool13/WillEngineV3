@@ -5,10 +5,12 @@
 #include "physics_components.h"
 
 #include <imgui.h>
+#include <glm/gtc/quaternion.hpp>
 
 #include "core/serialization/text_reader.h"
 #include "core/serialization/text_writer.h"
 #include "engine/components/component_editor.h"
+#include "engine/components/core_components.h"
 #include "engine/components/physics/physics_body_component.h"
 #include "engine/core/registry.h"
 #include "engine/editor/edit_widgets.h"
@@ -17,6 +19,39 @@
 
 namespace Engine
 {
+// Tick-to-tick physics deltas are tiny, so normalized lerp is visually identical to slerp without the trig
+static glm::quat NlerpPose(const glm::quat& a, glm::quat b, float t)
+{
+    if (glm::dot(a, b) < 0.0f) { b = -b; }
+    return glm::normalize(glm::lerp(a, b, t));
+}
+
+void Component::InterpolatedPose(const DynamicPhysicsBodyRuntime& physics, float alpha, glm::vec3& outTranslation, glm::quat& outRotation)
+{
+    if (physics.previousPosition == physics.currentPosition && physics.previousRotation == physics.currentRotation) {
+        outTranslation = physics.currentPosition;
+        outRotation = physics.currentRotation;
+        return;
+    }
+    outTranslation = glm::mix(physics.previousPosition, physics.currentPosition, alpha);
+    outRotation = NlerpPose(physics.previousRotation, physics.currentRotation, alpha);
+}
+
+Transform Component::ComputeInterpolatedWorldTransform(const Engine::SystemRegistry& registry, entt::entity entity, float alpha)
+{
+    const auto& local = registry.Get<TransformComponent>(entity);
+    if (const auto* physics = registry.TryGet<DynamicPhysicsBodyRuntime>(entity)) {
+        Transform pose{local.translation, local.rotation, local.scale};
+        InterpolatedPose(*physics, alpha, pose.translation, pose.rotation);
+        return pose;
+    }
+    const auto* node = registry.TryGet<HierarchyComponent>(entity);
+    if (!node || node->parent == entt::null || !registry.Valid(node->parent)) {
+        return {local.translation, local.rotation, local.scale};
+    }
+    return ComposeWorldTransform(ComputeInterpolatedWorldTransform(registry, node->parent, alpha), local);
+}
+
 Engine::ComponentEditorResult Component::ConveyorComponent::DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name)
 {
     bool open = ImGui::CollapsingHeader("Conveyor", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);

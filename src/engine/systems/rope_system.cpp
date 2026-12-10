@@ -19,6 +19,7 @@
 #include "engine/components/core_components.h"
 #include "engine/components/render_components.h"
 #include "engine/components/physics/constraint_component.h"
+#include "engine/components/physics/physics_components.h"
 #include "engine/components/physics/rope_component.h"
 #include "engine/material_manager.h"
 #include "engine/resources/light/tri_light_store.h"
@@ -40,6 +41,13 @@ static Vec3 WorldPoint(const SystemRegistry& registry, entt::entity entity, cons
 {
     if (entity == entt::null) { return point; }
     const Transform world = Component::ComputeWorldTransform(registry, entity);
+    return world.translation + world.rotation * point;
+}
+
+static Vec3 RenderPoint(const EngineState* state, const SystemRegistry& registry, entt::entity entity, const Vec3& point)
+{
+    if (entity == entt::null) { return point; }
+    const Transform world = Component::ComputeInterpolatedWorldTransform(registry, entity, state->physics.interpolationAlpha);
     return world.translation + world.rotation * point;
 }
 
@@ -833,8 +841,8 @@ static bool PulleyPoints(const EngineState* state, SystemRegistry& registry, ent
 {
     if (joint && joint->bHasFrame) {
         if (joint->bReleased || !registry.Valid(joint->entityA) || !registry.Valid(joint->entityB)) { return false; }
-        a = WorldPoint(registry, joint->entityA, joint->pointA);
-        b = WorldPoint(registry, joint->entityB, joint->pointB);
+        a = RenderPoint(state, registry, joint->entityA, joint->pointA);
+        b = RenderPoint(state, registry, joint->entityB, joint->pointB);
         fixedA = joint->pulleyFixedA;
         fixedB = joint->pulleyFixedB;
         return true;
@@ -889,7 +897,7 @@ static bool DanglePoints(const EngineState* state, const SystemRegistry& registr
     const float weights[2] = {1.0f, ratio};
     Vec3* ends[2] = {&a, &b};
     for (uint32_t i = 0; i < 2; ++i) {
-        if (!bGone[i]) { *ends[i] = WorldPoint(registry, entities[i], points[i]); }
+        if (!bGone[i]) { *ends[i] = RenderPoint(state, registry, entities[i], points[i]); }
     }
     for (uint32_t i = 0; i < 2; ++i) {
         if (!bGone[i]) { continue; }

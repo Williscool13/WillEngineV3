@@ -49,24 +49,6 @@
 
 namespace Engine
 {
-// Tick-to-tick physics deltas are tiny, so normalized lerp is visually identical to slerp without the trig
-static glm::quat NlerpPose(const glm::quat& a, glm::quat b, float t)
-{
-    if (glm::dot(a, b) < 0.0f) { b = -b; }
-    return glm::normalize(glm::lerp(a, b, t));
-}
-
-static void InterpolatedPose(const Component::DynamicPhysicsBodyRuntime& physics, float alpha, glm::vec3& outTranslation, glm::quat& outRotation)
-{
-    if (physics.previousPosition == physics.currentPosition && physics.previousRotation == physics.currentRotation) {
-        outTranslation = physics.currentPosition;
-        outRotation = physics.currentRotation;
-        return;
-    }
-    outTranslation = glm::mix(physics.previousPosition, physics.currentPosition, alpha);
-    outRotation = NlerpPose(physics.previousRotation, physics.currentRotation, alpha);
-}
-
 void ResolveRenderTransforms(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
@@ -90,7 +72,7 @@ void ResolveRenderTransforms(Engine::EngineContext* ctx, Engine::EngineState* st
         const auto& local = registry.Get<Component::TransformComponent>(entity);
         // Physics (interpolated Jolt pose)
         if (const auto* physics = registry.TryGet<Component::DynamicPhysicsBodyRuntime>(entity)) {
-            InterpolatedPose(*physics, alpha, render->translation, render->rotation);
+            Component::InterpolatedPose(*physics, alpha, render->translation, render->rotation);
             render->scale = local.scale;
         }
         else {

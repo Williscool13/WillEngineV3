@@ -192,8 +192,10 @@ glm::vec3 PhysicsCharacter::GetInterpolatedPosition(Engine::SystemRegistry& regi
     if (!engineState || !registry.Valid(entity)) return {};
     auto* dynamic = registry.TryGet<Component::DynamicPhysicsBodyRuntime>(entity);
     if (!dynamic) return GetPosition(registry);
-    float alpha = engineState->physics.interpolationAlpha;
-    return glm::mix(dynamic->previousPosition, dynamic->currentPosition, alpha);
+    glm::vec3 position;
+    glm::quat rotation;
+    Engine::Component::InterpolatedPose(*dynamic, engineState->physics.interpolationAlpha, position, rotation);
+    return position;
 }
 
 glm::vec3 PhysicsCharacter::GetLinearVelocity(Engine::SystemRegistry& registry) const
