@@ -903,7 +903,7 @@ static bool DanglePoints(const EngineState* state, const SystemRegistry& registr
         }
         if (!bGone[other]) {
             const float taken = glm::length(*ends[other] - pivots[other]) * weights[other];
-            run.dangleLength[i] = glm::max(DANGLE_MIN_LENGTH, (run.dangleRope[i] - taken) / weights[i]);
+            run.dangleLength[i] = glm::clamp((run.dangleRope[i] - taken) / weights[i], DANGLE_MIN_LENGTH, run.dangleLength[i]);
         }
         *ends[i] = SwingDangle(run, i, pivots[i], state->timeFrame->deltaTime);
     }

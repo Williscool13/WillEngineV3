@@ -112,6 +112,7 @@ static bool IsWorldHold(const SystemRegistry& registry, const Component::Constra
 static void Hold(SystemRegistry& registry, const Physics::PhysicsWorld& physics, entt::entity entity, Physics::BodyHandle body)
 {
     registry.Set<Component::PhysicsMotionOverrideRuntime>(entity, Component::PhysicsMotionOverrideRuntime{.motionType = Component::PhysicsMotionType::Kinematic});
+    registry.Remove<Component::DynamicPhysicsBodyRuntime>(entity);
     physics.MakeKinematic(body);
 }
 
@@ -121,7 +122,7 @@ static void ReleaseHold(SystemRegistry& registry, const Physics::PhysicsWorld& p
     registry.Remove<Component::PhysicsMotionOverrideRuntime>(entity);
     const auto* body = Component::FindBody(registry, entity);
     if (!body) { return; }
-    physics.MakeDynamic(body->bodyID, glm::vec3(0.0f));
+    physics.MakeDynamic(body->bodyID, physics.GetLinearVelocity(body->bodyID));
     if (!registry.Has<Component::DynamicPhysicsBodyRuntime>(entity)) {
         const Pose pose = PoseOf(registry, entity);
         registry.Set<Component::DynamicPhysicsBodyRuntime>(entity, pose.translation, pose.rotation, pose.translation, pose.rotation);
@@ -230,9 +231,10 @@ void MoveConstraintsToPieces(SystemRegistry& registry, entt::entity broken, Core
     if (broken == entt::null || pieces.IsEmpty()) { return; }
     const Pose brokenPose = PoseOf(registry, broken);
     for (auto [entity, constraint, runtime] : registry.View<Component::ConstraintComponent, Engine::Mut<Component::ConstraintRuntime>>().each()) {
-        if (!constraint.bReattachOnBreak || runtime.bReleased || !runtime.bResolved) { continue; }
+        if (constraint.reattach == Component::ConstraintReattach::None || !runtime.bResolved) { continue; }
         const bool bSideA = runtime.entityA == broken;
         if (!bSideA && runtime.entityB != broken) { continue; }
+        if (constraint.reattach == (bSideA ? Component::ConstraintReattach::EndB : Component::ConstraintReattach::EndA)) { continue; }
         glm::vec3& point = bSideA ? runtime.pointA : runtime.pointB;
         glm::quat& rotation = bSideA ? runtime.rotationA : runtime.rotationB;
         const glm::vec3 anchor = runtime.bHasFrame ? brokenPose.translation + brokenPose.rotation * point : PoseOf(registry, entity).translation;

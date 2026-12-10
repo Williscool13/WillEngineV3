@@ -18,10 +18,19 @@
 
 namespace Engine::Component
 {
+enum class ConstraintReattach : uint32_t
+{
+    None = 0,
+    Both = 1,
+    EndA = 2,
+    EndB = 3,
+};
+
 /**
  * Unset bodyB is the world. The entity transform is the joint frame: +Y hinge/slider axis, +X normal.
  * Distance: a rope from the frame origin on A to `distanceEnd` (frame space) on B; distanceMax -1 takes the length at creation.
  * bFreezeAtMin: a slider turns A kinematic once it reaches limitMin.
+ * reattach: which ends move to the nearest piece when their body breaks, even after the constraint was released.
  */
 struct ConstraintComponent
 {
@@ -47,7 +56,7 @@ struct ConstraintComponent
     glm::vec3 distanceEnd{0.0f, -1.0f, 0.0f};
     float distanceMin{0.0f};
     float distanceMax{-1.0f};
-    bool bReattachOnBreak{true};
+    ConstraintReattach reattach{ConstraintReattach::Both};
 
     WILL_REFLECT(ConstraintComponent,
         WILL_FIELD(type, .enumNames = "Fixed\0Point\0Hinge\0Slider\0Pulley\0Distance\0"),
@@ -70,7 +79,7 @@ struct ConstraintComponent
         WILL_FIELD(distanceEnd, WILL_SHOW_IF(self.type == Physics::ConstraintType::Distance)),
         WILL_FIELD(distanceMin, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Distance)),
         WILL_FIELD(distanceMax, .speed = 0.05f, WILL_SHOW_IF(self.type == Physics::ConstraintType::Distance)),
-        WILL_FIELD(bReattachOnBreak, .key = "reattachOnBreak"))
+        WILL_FIELD(reattach, .key = "reattachOnBreak", .enumNames = "None\0Both\0End A\0End B\0"))
 
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 };
