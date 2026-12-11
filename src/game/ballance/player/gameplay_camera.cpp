@@ -67,32 +67,33 @@ Render::ViewData ComputeOrbitCameraSwept(
     glm::vec3 focusPoint, direction, right;
     ComputeOrbitVectors(focusPosition, yaw, pitch, params, focusPoint, direction, right);
 
-    float allowedDistance = params.distance;
+    const glm::vec3 arm = -direction * params.distance + right * params.sideOffset;
+    const float armLength = glm::length(arm);
+    float allowedDistance = armLength;
 
     if (physicsWorld) {
-        // Sphere cast from focus point toward desired camera position
-        glm::vec3 castDir = -direction * params.distance + right * params.sideOffset;
-        float castLength = glm::length(castDir);
-        if (castLength > 0.001f) {
-            constexpr uint32_t IGNORED_LAYERS = Layers::Bit(Layers::PLAYER) | Layers::Bit(Layers::SENSOR) | Layers::Bit(Layers::DEBRIS) | Layers::Bit(Layers::CAMERA_PASSTHROUGH);
-            Physics::CastHit hit;
-            if (physicsWorld->CastSphere(params.probeRadius, focusPoint, castDir, hit, {}, IGNORED_LAYERS)) {
-                float hitDistance = hit.fraction * castLength;
-                // Map back to orbit distance (approximate, since sideOffset skews the cast)
-                allowedDistance = glm::max(hitDistance * (params.distance / castLength), params.minDistance);
-            }
+        constexpr uint32_t IGNORED_LAYERS = Layers::Bit(Layers::PLAYER) | Layers::Bit(Layers::SENSOR) | Layers::Bit(Layers::DEBRIS) | Layers::Bit(Layers::CAMERA_PASSTHROUGH);
+        const float nearHalfHeight = nearPlane * glm::tan(fovRadians * 0.5f);
+        const float probeRadius = glm::max(params.probeRadius, glm::length(glm::vec3(nearHalfHeight * aspectRatio, nearHalfHeight, nearPlane)));
+        Physics::CastHit hit;
+        const glm::vec3 rise = focusPoint - focusPosition;
+        const float riseLength = glm::length(rise);
+        if (riseLength > 0.001f && physicsWorld->CastSphere(probeRadius, focusPosition, rise, hit, {}, IGNORED_LAYERS)) {
+            focusPoint = focusPosition + rise * glm::max(0.0f, hit.fraction - params.pivotClearance / riseLength);
+        }
+        if (armLength > 0.001f && physicsWorld->CastSphere(probeRadius, focusPoint, arm, hit, {}, IGNORED_LAYERS)) {
+            allowedDistance = hit.fraction * armLength;
         }
     }
 
-    // Snap in fast, ease out slow
     if (allowedDistance < state.currentDistance) {
-        state.currentDistance = glm::mix(state.currentDistance, allowedDistance, glm::min(1.0f, params.pullInSpeed * deltaTime));
+        state.currentDistance = allowedDistance;
     }
     else {
         state.currentDistance = glm::mix(state.currentDistance, allowedDistance, glm::min(1.0f, params.pushOutSpeed * deltaTime));
     }
 
-    glm::vec3 cameraPos = focusPoint - direction * state.currentDistance + right * params.sideOffset;
+    const glm::vec3 cameraPos = armLength > 0.001f ? focusPoint + arm * (state.currentDistance / armLength) : focusPoint;
     return BuildViewData(cameraPos, focusPoint, aspectRatio, fovRadians, nearPlane);
 }
 

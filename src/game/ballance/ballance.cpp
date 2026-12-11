@@ -315,8 +315,10 @@ void CollectSystems(Engine::SystemGraph& graph)
         },
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::GameCameraTag, Component::BallControlComponent, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld>,
-            Engine::Writes<Component::CameraRuntime, Component::TransformComponent, Component::SetVelocityRequest, PhysicsPlayerController>>());
+            Engine::Reads<Component::GameCameraTag, Component::BallControlComponent, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld,
+                Component::HierarchyComponent, Component::RenderFlagsComponent, Component::MeshRuntime>,
+            Engine::Writes<Component::CameraRuntime, Component::TransformComponent, Component::SetVelocityRequest, Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore,
+                PhysicsPlayerController>>());
 
     graph.Add("Ballance/DebugUpdate",
         &DebugUpdate,

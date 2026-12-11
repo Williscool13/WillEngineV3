@@ -10,19 +10,45 @@
 #include "engine/engine_api.h"
 #include "engine/components/camera_components.h"
 #include "engine/components/core_components.h"
+#include "engine/components/render_components.h"
 #include "engine/systems/camera_system.h"
+#include "engine/systems/render_systems.h"
 #include "game/ballance/fwd_components.h"
 #include "game/input/game_actions.h"
 #include "physics/physics_world.h"
 
 namespace Ballance
 {
+static void SetBallVisible(Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity ball, bool bVisible)
+{
+    auto apply = [&](entt::entity entity) {
+        auto* flags = registry.TryGetMut<Component::RenderFlagsRuntime>(entity);
+        const auto* authored = registry.TryGet<Component::RenderFlagsComponent>(entity);
+        if (!flags || !authored || flags->bVisible == (bVisible && authored->bVisible)) { return; }
+        flags->bVisible = bVisible && authored->bVisible;
+        Engine::EvaluateInstanceRenderState(state, entity, registry);
+    };
+    apply(ball);
+    for (auto [entity, hierarchy] : registry.View<Component::HierarchyComponent>().each()) {
+        for (entt::entity parent = hierarchy.parent; parent != entt::null;) {
+            if (parent == ball) {
+                apply(entity);
+                break;
+            }
+            const auto* up = registry.TryGet<Component::HierarchyComponent>(parent);
+            parent = up ? up->parent : entt::null;
+        }
+    }
+}
+
 void PhysicsPlayerController::Initialize(Engine::EngineState* gameState, Engine::EngineContext* ctx, glm::vec3 spawnPosition, Engine::SystemRegistry& registry)
 {
     character.emplace();
     character->Initialize(gameState, ctx, spawnPosition, registry);
 
+    cameraParams = {};
     cameraParams.sideOffset = 0;
+    cameraState = {};
 }
 
 void PhysicsPlayerController::Update(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -93,6 +119,12 @@ void PhysicsPlayerController::Update(Engine::EngineContext* ctx, Engine::EngineS
             fov, nearPlane,
             deltaTime, cameraState, &registry.Service<Physics::PhysicsWorld>()
         );
+    }
+
+    const bool bHideBall = !bOverride && glm::distance(viewData.cameraPos, characterPos) < character->GetRadius() + cameraParams.ballHideDistance;
+    if (bHideBall != cameraState.bBallHidden) {
+        cameraState.bBallHidden = bHideBall;
+        SetBallVisible(state, registry, character->GetEntity(), !bHideBall);
     }
 
     auto cameraView = registry.View<Component::GameCameraTag, Engine::Mut<Component::CameraRuntime>, Engine::Mut<Component::TransformComponent>>();

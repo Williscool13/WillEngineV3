@@ -22,15 +22,18 @@ struct OrbitCameraParams
     float focusHeight{1.2f};
 
     float probeRadius{0.15f};
-    float pullInSpeed{20.0f};
+    /** The camera nearer than this to the ball's surface hides the ball. */
+    float ballHideDistance{0.25f};
     float pushOutSpeed{4.0f};
-    float minDistance{0.5f};
+    /** Gap kept between the pivot and whatever blocks it above the ball. */
+    float pivotClearance{0.1f};
 };
 
 struct OrbitCameraState
 {
     float currentDistance{0.0f};
     bool initialized{false};
+    bool bBallHidden{false};
 };
 
 Render::ViewData ComputeOrbitCamera(

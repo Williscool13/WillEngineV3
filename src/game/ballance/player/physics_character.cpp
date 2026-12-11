@@ -67,6 +67,10 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
     jumpLockout = glm::max(0.0f, jumpLockout - deltaTime);
     grounded = jumpLockout <= 0.0f && (contactSupport || CheckGrounded(inPhysicsWorld, registry));
     const bool bHooked = grapple.point != entt::null;
+    if (jumpRequested && bHooked) {
+        grapple.bPressQueued = true;
+        jumpRequested = false;
+    }
     if (grounded || (grapple.bWasHooked && !bHooked)) {
         airJumpsLeft = airJumpsUnlocked;
     }
