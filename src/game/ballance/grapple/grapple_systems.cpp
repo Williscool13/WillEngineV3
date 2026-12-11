@@ -36,6 +36,24 @@ static void ShowEntity(Engine::EngineState* state, Engine::SystemRegistry& regis
     Engine::EvaluateInstanceRenderState(state, entity, registry);
 }
 
+static Physics::BodyHandle CarrierBody(const Engine::SystemRegistry& registry, entt::entity entity)
+{
+    while (entity != entt::null) {
+        if (const auto* body = Component::FindBody(registry, entity)) { return body->bodyID; }
+        const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(entity);
+        entity = hierarchy ? hierarchy->parent : entt::null;
+    }
+    return {};
+}
+
+static Quat FittingRotation(const Vec3& along, const Vec3& holeAxis)
+{
+    Vec3 z = holeAxis - along * glm::dot(holeAxis, along);
+    if (glm::dot(z, z) < 1e-6f) { z = glm::cross(along, std::abs(along.y) < 0.9f ? Vec3(0.0f, 1.0f, 0.0f) : Vec3(1.0f, 0.0f, 0.0f)); }
+    z = glm::normalize(z);
+    return glm::quat_cast(Mat3(glm::cross(along, z), along, z));
+}
+
 static bool ScreenOffset(const Render::ViewData& view, const Vec3& point, float& offset)
 {
     const Vec3 local = view.view * Vec4(point, 1.0f);
@@ -114,19 +132,45 @@ void UpdateGrapple(Engine::EngineContext* ctx, Engine::EngineState* state, Engin
         const Vec3 body = physics.GetPosition(ballBody->bodyID);
         grapple.length = glm::max(glm::length(anchor - body), registry.Get<Component::GrapplePointComponent>(target).length);
         grapple.constraint = physics.CreateConstraint(Physics::ConstraintDesc{
-            .type = Physics::ConstraintType::Distance, .bodyA = ballBody->bodyID, .point = body, .distancePointB = anchor, .distanceMin = 0.0f, .distanceMax = grapple.length, .bDebugDraw = false});
+            .type = Physics::ConstraintType::Distance, .bodyA = ballBody->bodyID, .bodyB = CarrierBody(registry, target), .point = body, .distancePointB = anchor, .distanceMin = 0.0f, .distanceMax = grapple.length, .bDebugDraw = false});
         if (grapple.constraint.IsValid()) {
             grapple.point = target;
             target = entt::null;
         }
     }
 
+    entt::entity fitting = entt::null;
+    Component::GrappleHookEndComponent fittingDesc{};
+    for (const auto& [entity, hookEnd] : registry.View<Component::GrappleHookEndComponent>().each()) {
+        fitting = entity;
+        fittingDesc = hookEnd;
+    }
+    ShowEntity(state, registry, fitting, grapple.point != entt::null);
+
     for (const auto& [entity, point] : registry.View<Component::GrapplePointComponent>().each()) {
         ShowEntity(state, registry, point.marker.Get(state, registry), entity == target);
         const entt::entity line = point.line.Get(state, registry);
         const bool bHooked = entity == grapple.point;
         if (bHooked && line != entt::null) {
-            registry.Set<Component::RopeSpanRuntime>(line, Component::RopeSpanRuntime{.a = Component::ComputeWorldTransform(registry, entity).translation, .b = ball, .length = grapple.length});
+            const Transform eye = Component::ComputeWorldTransform(registry, entity);
+            Vec3 ropeStart = eye.translation;
+            float ropeLength = grapple.length;
+            const Vec3 toBall = ball - eye.translation;
+            const float distance = glm::length(toBall);
+            if (fitting != entt::null && distance > 1e-3f) {
+                const Vec3 along = toBall / distance;
+                const Vec3 holeAxis = eye.rotation * Vec3(0.0f, 0.0f, 1.0f);
+                const Vec3 inPlane = along - holeAxis * glm::dot(along, holeAxis);
+                const Vec3 rim = glm::dot(inPlane, inPlane) > 1e-6f ? glm::normalize(inPlane) : eye.rotation * Vec3(0.0f, -1.0f, 0.0f);
+                Component::TransformComponent transform = registry.Get<Component::TransformComponent>(fitting);
+                transform.translation = eye.translation + rim * fittingDesc.bearing;
+                transform.rotation = FittingRotation(along, holeAxis);
+                registry.Set<Component::TransformComponent>(fitting, transform);
+                registry.Set<Component::DirtyTransformRequest>(fitting);
+                ropeStart = transform.translation + along * fittingDesc.ropeExit;
+                ropeLength = glm::max(grapple.length - fittingDesc.bearing - fittingDesc.ropeExit, 0.1f);
+            }
+            registry.Set<Component::RopeSpanRuntime>(line, Component::RopeSpanRuntime{.a = ropeStart, .b = ball, .length = ropeLength});
         }
         else if (line != entt::null) {
             registry.Remove<Component::RopeSpanRuntime>(line);

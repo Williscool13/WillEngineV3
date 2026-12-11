@@ -55,6 +55,8 @@
 #include "game/ballance/grapple/grapple_systems.h"
 #include "game/ballance/powerup/powerup_component.h"
 #include "game/ballance/powerup/powerup_systems.h"
+#include "game/ballance/progress/progress_component.h"
+#include "game/ballance/progress/progress_systems.h"
 #include "game/ballance/sequence/sequence_component.h"
 #include "game/ballance/sequence/sequence_systems.h"
 #include "physics/physics_world.h"
@@ -96,6 +98,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::PowerRadioTag>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::PowerupComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::GrapplePointComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::GrappleHookEndComponent>(componentRegistry, Engine::Origin::Game, false, false);
 
     Engine::RegisterRuntimeState<Component::CrusherRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ThroatValveRuntime>(componentRegistry, Engine::Origin::Game);
@@ -124,6 +127,7 @@ void RegisterCommands(Engine::EngineState* state)
     RegisterBreakableCommands(state);
     RegisterCrusherCommands(state);
     RegisterSequenceCommands(state);
+    RegisterProgressCommands(state);
     Engine::Console::Register(state, Engine::Origin::Game, "b.airjumps", "`b.airjumps <n>` unlocks n midair jumps until Play stops", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
         PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter();
         if (!character) {
@@ -226,6 +230,12 @@ void CollectSystems(Engine::SystemGraph& graph)
             Engine::Reads<Component::PistonComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::TurretRuntime, Component::CannonAimRequest, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
+    graph.Add("Ballance/InitProgress",
+        &InitProgress,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::ProgressComponent>,
+            Engine::Writes<Component::ProgressRuntime>>());
     graph.Add("Ballance/UpdateSequences",
         &UpdateSequences,
         Engine::SystemWhen::WorldRunning,
@@ -291,15 +301,15 @@ void CollectSystems(Engine::SystemGraph& graph)
         &CollectPowerups,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::PowerupComponent, Component::HierarchyComponent>,
-            Engine::Writes<PhysicsPlayerController>>());
+            Engine::Reads<Component::PowerupComponent, Component::HierarchyComponent, Component::ProgressComponent>,
+            Engine::Writes<Component::ProgressRuntime, PhysicsPlayerController>>());
     graph.Add("Ballance/UpdateGrapple",
         &UpdateGrapple,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
             Engine::Reads<Component::GrapplePointComponent, Component::GameCameraTag, Component::CameraRuntime, Component::HierarchyComponent, Component::RenderFlagsComponent, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime,
-                Component::MeshRuntime, Component::PhysicsBodyDesc>,
-            Engine::Writes<Component::GrappleLaunchRuntime, Component::RopeSpanRuntime, Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore, Physics::PhysicsWorld, PhysicsPlayerController>>());
+                Component::MeshRuntime, Component::PhysicsBodyDesc, Component::GrappleHookEndComponent>,
+            Engine::Writes<Component::TransformComponent, Component::DirtyTransformRequest, Component::GrappleLaunchRuntime, Component::RopeSpanRuntime, Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore, Physics::PhysicsWorld, PhysicsPlayerController>>());
     graph.Add("Ballance/DeathZoneUpdate",
         &DeathZoneUpdate,
         Engine::SystemWhen::Gameplay,

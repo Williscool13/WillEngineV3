@@ -37,6 +37,22 @@ struct GrapplePointComponent
 
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);
 };
+/**
+ * The rope end fitting, shown hooked into the latched point's eye. Keep it at the scene root; its model's origin bears on the eye and +Y runs along the rope.
+ * The point's local Z is the eye's hole axis.
+ */
+struct GrappleHookEndComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "GrappleHookEndComponent";
+
+    float bearing{0.05f};
+    float ropeExit{0.57f};
+
+    WILL_REFLECT(GrappleHookEndComponent,
+        WILL_FIELD(bearing, .min = 0.0f, .speed = 0.005f),
+        WILL_FIELD(ropeExit, .min = 0.0f, .speed = 0.005f))
+};
 struct GrappleLaunchRuntime
 {
     static constexpr const char* COMPONENT_NAME = "GrappleLaunchRuntime";

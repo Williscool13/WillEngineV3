@@ -7,8 +7,6 @@
 
 #include <cstdint>
 
-#include "core/containers/inline_string.h"
-#include "core/containers/inline_vector.h"
 #include "core/types/math.h"
 #include "engine/component_registry.h"
 #include "engine/core/entity_ref.h"
@@ -90,7 +88,7 @@ struct SequencePlayRequest
  * Release launches each freed Fixed constraint's bodyA at `offset` in bodyB's frame, plus up to `value` m/s and rad/s of random velocity and spin.
  * Rotate's offset is axis-angle degrees in the target's frame; Power: value 1 on, 0 off.
  * Aim: the target cannon rests and fires at `value` degrees of tilt from then on, turning there at its own tiltSpeed.
- * Flag: sets progress flag `flag`; flags are only ever set.
+ * Flag: sets progress flag `flag` (see ProgressComponent).
  */
 struct SequenceEventComponent
 {
@@ -115,28 +113,6 @@ struct SequenceEventComponent
         WILL_FIELD(ease, .enumNames = "Smooth\0In\0Out\0Linear\0", WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate || self.action == SequenceAction::Release)),
         WILL_FIELD(flag, .max = 63.0f, WILL_SHOW_IF(self.action == SequenceAction::Flag)))
-};
-
-/** The game's progress flags, one per level: Flag events set them and sequences' watchFlag waits on them. flagNames labels each flag by index. */
-struct ProgressComponent
-{
-    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
-    static constexpr const char* COMPONENT_NAME = "ProgressComponent";
-    static constexpr uint32_t MAX_FLAGS = 64;
-
-    Core::InlineVector<Core::InlineString<48>, MAX_FLAGS> flagNames;
-
-    WILL_REFLECT(ProgressComponent, WILL_FIELD(flagNames))
-};
-
-struct ProgressRuntime
-{
-    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
-    static constexpr const char* COMPONENT_NAME = "ProgressRuntime";
-
-    uint64_t flags{0};
-
-    WILL_REFLECT(ProgressRuntime, WILL_FIELD(flags))
 };
 
 struct SequenceEventRuntime

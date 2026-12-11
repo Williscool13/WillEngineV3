@@ -33,6 +33,12 @@
 #include "game/ballance/sequence/sequence_component.h"
 #endif
 
+#if WILL_EDITOR
+#include "engine/editor/edit_context.h"
+#include "game/ballance/progress/progress_component.h"
+#include "game/ballance/progress/progress_systems.h"
+#endif
+
 namespace Ballance
 {
 #ifdef WDEBUG
@@ -214,9 +220,44 @@ static void DrawDebugMenuSections(Engine::EngineContext* ctx, Engine::EngineStat
     DrawBreakableSection(gameState->debugMenu, registry);
 }
 
+#if WILL_EDITOR
+static void DrawProgressSection(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ImGui::SeparatorText("Progress");
+    for (const auto& [entity, progress] : registry.View<Component::ProgressComponent>().each()) {
+        const bool bRunning = Engine::IsRunning(state);
+        const uint64_t flags = GetProgressFlags(registry);
+        ImGui::TextDisabled(bRunning ? "Live flags; click to set" : "Set when Play starts");
+        for (uint32_t i = 0; i < progress.flags.Size(); ++i) {
+            ImGui::PushID(static_cast<int32_t>(i));
+            const char* label = progress.flags[i].name.c_str();
+            if (bRunning) {
+                bool bSet = IsProgressFlagSet(flags, static_cast<int32_t>(i));
+                ImGui::BeginDisabled(bSet);
+                if (ImGui::Checkbox(label, &bSet)) { SetProgressFlag(registry, i); }
+                ImGui::EndDisabled();
+            }
+            else {
+                bool bStartSet = progress.flags[i].bStartSet;
+                if (ImGui::Checkbox(label, &bStartSet)) {
+                    Engine::EditContext edit(ctx, state, registry, Core::Span<const entt::entity>(&entity, 1));
+                    edit.Modify<Component::ProgressComponent>([i, bStartSet](Component::ProgressComponent& c) {
+                        if (i < c.flags.Size()) { c.flags[i].bStartSet = bStartSet; }
+                    });
+                }
+            }
+            ImGui::PopID();
+        }
+        return;
+    }
+    ImGui::TextDisabled("No ProgressComponent in the scene");
+}
+#endif
+
 void DrawDebugMenu(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
 #if WILL_EDITOR
+    DrawProgressSection(ctx, state, registry);
     DrawDebugMenuSections(ctx, state, registry);
 #else
     DebugMenuState& menu = ctx->GetGameState<State>()->debugMenu;
