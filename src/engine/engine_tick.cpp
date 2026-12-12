@@ -113,6 +113,7 @@ static void PostUpdateCleanup(EngineContext* ctx, EngineState* state, SystemRegi
 {
     registry.ClearDeferred<Component::DirtyTransformRequest>();
     registry.ServiceMut<Physics::PhysicsWorld>().ClearCollisionEvents();
+    registry.ServiceMut<Engine::ContactIndex>().Clear();
     registry.ServiceMut<Physics::PhysicsWorld>().ClearActivationEvents();
     registry.ServiceMut<Engine::MaterialManager>().ProcessRetirements();
     registry.ServiceMut<Engine::MaterialManager>().ResolvePendingTextures();
@@ -316,7 +317,7 @@ void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& grap
         &PostUpdateCleanup,
         Access<
             DeferredWrites<Component::DirtyTransformRequest>,
-            Writes<Physics::PhysicsWorld, MaterialManager>>());
+            Writes<Physics::PhysicsWorld, ContactIndex, MaterialManager>>());
 }
 
 static void PublishFrameSettings(EngineContext* ctx, EngineState* state, SystemRegistry& registry)

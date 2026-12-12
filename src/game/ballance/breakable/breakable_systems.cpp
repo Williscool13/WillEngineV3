@@ -178,14 +178,20 @@ void UpdateSelfDestruct(Engine::EngineContext* ctx, Engine::EngineState* state, 
 void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    if (registry.View<Component::ShatterOnContactTag>().size() == 0) { return; }
+    auto shatterers = registry.View<Component::ShatterOnContactTag>();
+    if (shatterers.size() == 0) { return; }
 
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        for (const auto [shatterer, other] : {std::pair{event.e1, event.e2}, std::pair{event.e2, event.e1}}) {
-            if (shatterer == entt::null || other == entt::null || !registry.Has<Component::ShatterOnContactTag>(shatterer)) { continue; }
-            Break(ctx, other, registry);
+    const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
+    size_t touching = 0;
+    for (const entt::entity shatterer : shatterers) { touching += contacts.ContactsOf(shatterer).Size(); }
+    if (touching == 0) { return; }
+    auto struck = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), touching);
+    for (const entt::entity shatterer : shatterers) {
+        for (const Engine::Contact& contact : contacts.ContactsOf(shatterer)) {
+            if (contact.bNew && contact.other != entt::null) { struck.PushBack(contact.other); }
         }
     }
+    for (const entt::entity other : struck) { Break(ctx, other, registry); }
 }
 
 void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -208,14 +214,19 @@ void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, 
         const auto* body = entity != entt::null ? Component::FindBody(registry, entity) : nullptr;
         return !body || physicsWorld.GetBodyState(body->bodyID).motionType == Physics::MotionType::Static;
     };
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        for (const auto& [entity, other] : {std::pair{event.e1, event.e2}, std::pair{event.e2, event.e1}}) {
-            if (entity == entt::null) { continue; }
-            const auto* loose = registry.TryGet<Component::LooseShatterComponent>(entity);
-            const auto* run = loose ? registry.TryGet<Component::LooseShatterRuntime>(entity) : nullptr;
-            if (run && run->looseTime >= loose->grace && isStatic(other)) { Break(ctx, entity, registry); }
+    const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
+    auto landed = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), view.size());
+    for (const auto& [entity, loose] : view.each()) {
+        const auto* run = registry.TryGet<Component::LooseShatterRuntime>(entity);
+        if (!run || run->looseTime < loose.grace) { continue; }
+        for (const Engine::Contact& contact : contacts.ContactsOf(entity)) {
+            if (contact.bNew && isStatic(contact.other)) {
+                landed.PushBack(entity);
+                break;
+            }
         }
     }
+    for (const entt::entity entity : landed) { Break(ctx, entity, registry); }
 }
 
 void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -227,16 +238,15 @@ void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, En
 
     const Physics::PhysicsWorld& physicsWorld = registry.Service<Physics::PhysicsWorld>();
     const auto* ballBody = Component::FindBody(registry, ball);
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        const entt::entity other = event.e1 == ball ? event.e2 : event.e2 == ball ? event.e1 : entt::null;
-        const auto* breakable = other != entt::null ? registry.TryGet<Component::BreakableComponent>(other) : nullptr;
-        if (!breakable || breakable->impactBreakSpeed <= 0.0f || event.closingSpeed < breakable->impactBreakSpeed) { continue; }
+    for (const Engine::Contact& contact : registry.Service<Engine::ContactIndex>().ContactsOf(ball)) {
+        if (!contact.bNew || contact.other == entt::null) { continue; }
+        const auto* breakable = registry.TryGet<Component::BreakableComponent>(contact.other);
+        if (!breakable || breakable->impactBreakSpeed <= 0.0f || contact.closingSpeed < breakable->impactBreakSpeed) { continue; }
         if (breakable->bGrappleOnly && !registry.Has<Component::GrappleLaunchRuntime>(ball)) { continue; }
 
-        const Vec3 normal = event.e1 == ball ? event.worldNormal : -event.worldNormal;
-        const auto* otherBody = Component::FindBody(registry, other);
+        const auto* otherBody = Component::FindBody(registry, contact.other);
         const Vec3 relative = (ballBody ? physicsWorld.GetLinearVelocity(ballBody->bodyID) : Vec3(0.0f)) - (otherBody ? physicsWorld.GetLinearVelocity(otherBody->bodyID) : Vec3(0.0f));
-        Break(ctx, other, registry, relative - normal * glm::dot(relative, normal) + normal * event.closingSpeed, &event.contactPoint);
+        Break(ctx, contact.other, registry, relative - contact.normal * glm::dot(relative, contact.normal) + contact.normal * contact.closingSpeed, &contact.point);
     }
 }
 

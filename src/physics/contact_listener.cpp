@@ -61,7 +61,8 @@ void ContactListener::PushContactEvent(const JPH::Body& inBody1, const JPH::Body
         inManifold.mWorldSpaceNormal,
         point,
         inManifold.mPenetrationDepth,
-        (inBody1.GetPointVelocity(point) - inBody2.GetPointVelocity(point)).Dot(inManifold.mWorldSpaceNormal)
+        (inBody1.GetPointVelocity(point) - inBody2.GetPointVelocity(point)).Dot(inManifold.mWorldSpaceNormal),
+        inBody1.IsSensor() || inBody2.IsSensor()
     };
 }
 

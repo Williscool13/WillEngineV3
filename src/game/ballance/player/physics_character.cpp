@@ -162,17 +162,10 @@ void PhysicsCharacter::Update(float deltaTime, const glm::vec3& moveInput, bool 
 
 bool PhysicsCharacter::CheckContactSupport(Engine::SystemRegistry& registry) const
 {
-    const auto supports = [&](const auto& events) {
-        for (const auto& event : events) {
-            const bool bFirst = event.e1 == entity;
-            if (!bFirst && event.e2 != entity) { continue; }
-            const auto* other = registry.TryGet<Component::PhysicsBodyDesc>(bFirst ? event.e2 : event.e1);
-            if (other && other->bIsSensor) { continue; }
-            if ((bFirst ? -event.worldNormal.y : event.worldNormal.y) >= GROUND_NORMAL_MIN_Y) { return true; }
-        }
-        return false;
-    };
-    return supports(engineState->physics.resolvedAddedEvents) || supports(engineState->physics.resolvedPersistedEvents);
+    for (const Engine::Contact& contact : registry.Service<Engine::ContactIndex>().ContactsOf(entity)) {
+        if (!contact.bSensor && -contact.normal.y >= GROUND_NORMAL_MIN_Y) { return true; }
+    }
+    return false;
 }
 
 void PhysicsCharacter::Shutdown(const Physics::PhysicsWorld* inPhysicsWorld, Engine::SystemRegistry& registry)

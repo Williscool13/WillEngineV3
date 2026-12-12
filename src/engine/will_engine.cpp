@@ -573,6 +573,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
 #endif
         engineContext->services.audioManager = audioManager;
         engineContext->services.physicsWorld = physicsWorld;
+        engineContext->services.contactIndex = &engineState->contactIndex;
         engineContext->scheduler = scheduler;
         engineContext->systemGraph = &systemGraph;
         engineContext->gameApi = &gameFunctions;

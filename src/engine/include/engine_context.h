@@ -80,6 +80,7 @@ class InstanceBoundsChanges;
 class InstanceDirty;
 class ModelStore;
 class DeformStore;
+class ContactIndex;
 class TriLightStore;
 class AnalyticLightStore;
 struct LocalShadowSelection;
@@ -285,6 +286,7 @@ class EngineServices
     LocalShadowSelection* localShadowSelection{nullptr};
     Audio::AudioManager* audioManager{nullptr};
     Physics::PhysicsWorld* physicsWorld{nullptr};
+    ContactIndex* contactIndex{nullptr};
     /** Only set while the PrepareFrame phase runs. */
     Render::FrameBuffer* frameBuffer{nullptr};
 

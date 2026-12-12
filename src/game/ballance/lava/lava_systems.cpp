@@ -79,18 +79,20 @@ void StartDissolving(entt::entity entity, float sinkDepth, float duration, float
 void LavaContacts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    if (registry.View<Component::LavaComponent>().size() == 0) { return; }
+    auto lavaView = registry.View<Component::LavaComponent>();
+    if (lavaView.size() == 0) { return; }
 
     entt::entity playerEntity = entt::null;
     if (const PhysicsCharacter* character = ctx->GetGameState<State>()->playerController.GetCharacter()) {
         playerEntity = character->GetEntity();
     }
 
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        for (const auto [lavaEntity, other] : {std::pair{event.e1, event.e2}, std::pair{event.e2, event.e1}}) {
-            if (lavaEntity == entt::null || other == entt::null || other == playerEntity) { continue; }
-            const auto* lava = registry.TryGet<Component::LavaComponent>(lavaEntity);
-            if (!lava || registry.Has<Component::DissolvingRuntime>(other)) { continue; }
+    const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
+    for (const auto& [lavaEntity, lava] : lavaView.each()) {
+        for (const Engine::Contact& contact : contacts.ContactsOf(lavaEntity)) {
+            const entt::entity other = contact.other;
+            if (!contact.bNew || other == entt::null || other == playerEntity) { continue; }
+            if (registry.Has<Component::DissolvingRuntime>(other)) { continue; }
             const auto* desc = registry.TryGet<Component::PhysicsBodyDesc>(other);
             if (!desc || Component::EffectiveMotionType(registry, other, *desc) != Component::PhysicsMotionType::Dynamic) { continue; }
             const auto* body = Component::FindBody(registry, other);
@@ -99,8 +101,8 @@ void LavaContacts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine
             // A cart's origin is its post top, above its body
             const float top = std::max(registry.Service<Physics::PhysicsWorld>().GetWorldBounds(body->bodyID).max.y, registry.Get<Component::WorldTransformRuntime>(other).translation.y);
             const float surface = registry.Service<Physics::PhysicsWorld>().GetWorldBounds(lavaBody->bodyID).max.y;
-            const float depth = std::max(top - surface, 0.0f) + lava->extraDepth;
-            StartDissolving(other, depth, std::clamp(depth / lava->sinkSpeed, lava->minDuration, std::max(lava->minDuration, lava->maxDuration)), lava->tiltDegrees, registry);
+            const float depth = std::max(top - surface, 0.0f) + lava.extraDepth;
+            StartDissolving(other, depth, std::clamp(depth / lava.sinkSpeed, lava.minDuration, std::max(lava.minDuration, lava.maxDuration)), lava.tiltDegrees, registry);
         }
     }
 }

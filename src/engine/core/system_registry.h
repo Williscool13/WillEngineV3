@@ -65,6 +65,7 @@ class DeformStore;
 class TriLightStore;
 class AnalyticLightStore;
 struct LocalShadowSelection;
+class ContactIndex;
 
 /** The items [begin, end) of one ParallelFor range; index is the range's position, in the order its commands apply. */
 struct ParallelRange
@@ -368,6 +369,7 @@ private:
         else if constexpr (std::is_same_v<T, LocalShadowSelection>) { return ctx.services.localShadowSelection; }
         else if constexpr (std::is_same_v<T, Audio::AudioManager>) { return ctx.services.audioManager; }
         else if constexpr (std::is_same_v<T, Physics::PhysicsWorld>) { return ctx.services.physicsWorld; }
+        else if constexpr (std::is_same_v<T, ContactIndex>) { return ctx.services.contactIndex; }
         else { static_assert(sizeof(T) == 0, "not a service"); }
     }
 

@@ -31,6 +31,7 @@ struct DeferredCollisionEvent
     JPH::Vec3 contactPoint;
     float penetrationDepth;
     float closingSpeed;
+    bool bSensor;
 };
 
 struct DeferredRemovedEvent

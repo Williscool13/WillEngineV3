@@ -297,37 +297,19 @@ Core::ArenaFixedVector<entt::entity> QueryEntitiesInBox(Engine::EngineContext* c
 void ResolveCollisionEvents(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     Physics::JoltWorld& world = registry.ServiceMut<Physics::PhysicsWorld>().Jolt();
-    state->physics.resolvedAddedEvents.Clear();
-    for (const auto& event : world.GetAddedEvents()) {
-        state->physics.resolvedAddedEvents.PushBack({
-            Component::EntityFromBodyUserData(registry, event.userData1),
-            Component::EntityFromBodyUserData(registry, event.userData2),
-            {event.worldNormal.GetX(), event.worldNormal.GetY(), event.worldNormal.GetZ()},
-            {event.contactPoint.GetX(), event.contactPoint.GetY(), event.contactPoint.GetZ()},
-            event.penetrationDepth,
-            event.closingSpeed
-        });
-    }
-
-    state->physics.resolvedPersistedEvents.Clear();
-    for (const auto& event : world.GetPersistedEvents()) {
-        state->physics.resolvedPersistedEvents.PushBack({
-            Component::EntityFromBodyUserData(registry, event.userData1),
-            Component::EntityFromBodyUserData(registry, event.userData2),
-            {event.worldNormal.GetX(), event.worldNormal.GetY(), event.worldNormal.GetZ()},
-            {event.contactPoint.GetX(), event.contactPoint.GetY(), event.contactPoint.GetZ()},
-            event.penetrationDepth,
-            event.closingSpeed
-        });
-    }
-
-    state->physics.resolvedRemovedEvents.Clear();
-    for (const auto& event : world.GetRemovedEvents()) {
-        state->physics.resolvedRemovedEvents.PushBack({
-            Component::EntityFromBodyUserData(registry, world.GetBodyInterface().GetUserData(event.body1)),
-            Component::EntityFromBodyUserData(registry, world.GetBodyInterface().GetUserData(event.body2)),
-        });
-    }
+    Engine::ContactIndex& contacts = registry.ServiceMut<Engine::ContactIndex>();
+    contacts.Begin();
+    const auto addBothSides = [&](const Physics::DeferredCollisionEvent& event, bool bNew) {
+        const entt::entity e1 = Component::EntityFromBodyUserData(registry, event.userData1);
+        const entt::entity e2 = Component::EntityFromBodyUserData(registry, event.userData2);
+        const Vec3 normal{event.worldNormal.GetX(), event.worldNormal.GetY(), event.worldNormal.GetZ()};
+        const Vec3 point{event.contactPoint.GetX(), event.contactPoint.GetY(), event.contactPoint.GetZ()};
+        contacts.Add(e1, Engine::Contact{.other = e2, .normal = normal, .point = point, .penetrationDepth = event.penetrationDepth, .closingSpeed = event.closingSpeed, .bNew = bNew, .bSensor = event.bSensor});
+        contacts.Add(e2, Engine::Contact{.other = e1, .normal = -normal, .point = point, .penetrationDepth = event.penetrationDepth, .closingSpeed = event.closingSpeed, .bNew = bNew, .bSensor = event.bSensor});
+    };
+    for (const auto& event : world.GetAddedEvents()) { addBothSides(event, true); }
+    for (const auto& event : world.GetPersistedEvents()) { addBothSides(event, false); }
+    contacts.End();
 }
 
 void MarkPhysicsTransformsDirty(Engine::EngineState* state, Engine::SystemRegistry& registry)

@@ -212,6 +212,16 @@ static entt::entity FindBallEntity(Engine::EngineContext* ctx)
     return character ? character->GetEntity() : entt::null;
 }
 
+static bool IsTriggerTouched(const Engine::ContactIndex& contacts, entt::entity ball, entt::entity trigger, const Vec3& pressDirection, float minPressSpeed)
+{
+    for (const Engine::Contact& contact : contacts.ContactsOf(ball)) {
+        if (contact.other != trigger) { continue; }
+        if (minPressSpeed <= 0.0f) { return true; }
+        if (contact.bNew && contact.closingSpeed >= minPressSpeed && glm::dot(contact.normal, pressDirection) >= 0.5f) { return true; }
+    }
+    return false;
+}
+
 static void Start(Engine::SystemRegistry& registry, entt::entity sequence, Component::SequenceRuntime& run)
 {
     run = {.bPlaying = true, .bPlayed = true, .time = 0.0f};
@@ -245,10 +255,7 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     if (view.size_hint() == 0) { return; }
 
     const float dt = state->timeFrame->deltaTime;
-    const auto* ballBody = Component::FindBody(registry, FindBallEntity(ctx));
-    const bool bBall = ballBody != nullptr;
-    const Vec3 ball = bBall ? registry.Service<Physics::PhysicsWorld>().GetCenterOfMassPosition(ballBody->bodyID) : Vec3(0.0f);
-    const Vec3 ballVelocity = bBall ? registry.Service<Physics::PhysicsWorld>().GetLinearVelocity(ballBody->bodyID) : Vec3(0.0f);
+    const entt::entity ball = FindBallEntity(ctx);
     auto eventView = registry.View<Component::SequenceEventComponent, Component::HierarchyComponent>();
     auto pending = PendingMotions(&ctx->gameplayArena.Get(), std::max(eventView.size_hint(), size_t{1}));
     const uint64_t flags = GetProgressFlags(registry);
@@ -261,9 +268,9 @@ void UpdateSequences(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         const bool bRequested = registry.Has<Component::SequencePlayRequest>(sequence);
         if (bRequested) { registry.Remove<Component::SequencePlayRequest>(sequence); }
         const bool bCanStart = !run.bPlaying && !(desc.bOnce && run.bPlayed);
-        const bool bTriggered = bBall && glm::any(glm::greaterThan(desc.triggerHalfExtents, Vec3(0.0f)))
-                                && glm::all(glm::lessThanEqual(glm::abs(Vec3(glm::inverse(Component::GetMatrix(world)) * Vec4(ball, 1.0f))), desc.triggerHalfExtents))
-                                && (desc.minPressSpeed <= 0.0f || glm::dot(ballVelocity, world.rotation * Vec3(0.0f, -1.0f, 0.0f)) >= desc.minPressSpeed);
+        const entt::entity trigger = desc.trigger.Get(state, registry);
+        const bool bTriggered = ball != entt::null && trigger != entt::null
+                                && IsTriggerTouched(registry.Service<Engine::ContactIndex>(), ball, trigger, world.rotation * Vec3(0.0f, -1.0f, 0.0f), desc.minPressSpeed);
         const bool bCleared = bCanStart && desc.watch.stableId.IsValid() && IsWatchCleared(registry, desc, run, desc.watch.Get(state, registry));
         const bool bFlagged = IsProgressFlagSet(flags, desc.watchFlag);
         const bool bStart = (bRequested && !run.bPlaying) || ((bTriggered || bCleared || bFlagged) && bCanStart);

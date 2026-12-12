@@ -83,6 +83,8 @@ add_library(engine STATIC
         resources/light/analytic_light_store.cpp
         resources/light/tri_light_store.h
         resources/light/tri_light_store.cpp
+        resources/physics/contact_index.h
+        resources/physics/contact_index.cpp
         serialization/config_serialization.cpp
         serialization/config_serialization.h
         profiles/profile_library.cpp

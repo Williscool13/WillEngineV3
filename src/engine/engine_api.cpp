@@ -114,6 +114,7 @@ EngineState::EngineState(Core::TlsfAllocator* allocator, Core::VirtualMemoryMana
     modelStore.Init(MAX_MODEL_SLOTS, allocator, virtualMemory, Core::AllocTag::RenderMesh);
     deformStore.Init(MAX_DEFORM_SLOTS, MAX_DEFORM_VERTICES, allocator, Core::AllocTag::RenderMesh);
     analyticLightStore.Init(MAX_ANALYTIC_LIGHTS, allocator, Core::AllocTag::Render);
+    contactIndex.Init(virtualMemory);
     debug.emissive.entries = Core::Vector<EmissiveDebugEntry>(allocator, Core::AllocTag::EngineState);
 
     const uint64_t clayMemorySize = Clay_MinMemorySize();

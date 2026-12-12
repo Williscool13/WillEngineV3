@@ -56,20 +56,13 @@ void DisconnectCheckpointObservers(Engine::Registry& registry)
 
 void CheckpointUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        entt::entity checkpointEntity = entt::null;
-        if (event.e1 != entt::null && registry.Has<Component::CheckpointComponent>(event.e1)) {
-            checkpointEntity = event.e1;
-        } else if (event.e2 != entt::null && registry.Has<Component::CheckpointComponent>(event.e2)) {
-            checkpointEntity = event.e2;
-        }
-
-        if (checkpointEntity != entt::null) {
-            const auto& checkpoint = registry.Get<Component::CheckpointComponent>(checkpointEntity);
-            if (checkpoint.priority > state->scene.currentCheckpointPriority) {
-                state->scene.currentCheckpointId = checkpoint.checkpointId;
-                state->scene.currentCheckpointPriority = checkpoint.priority;
-            }
+    const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
+    for (const auto& [entity, checkpoint] : registry.View<Component::CheckpointComponent>().each()) {
+        bool bEntered = false;
+        for (const Engine::Contact& contact : contacts.ContactsOf(entity)) { bEntered = bEntered || contact.bNew; }
+        if (bEntered && checkpoint.priority > state->scene.currentCheckpointPriority) {
+            state->scene.currentCheckpointId = checkpoint.checkpointId;
+            state->scene.currentCheckpointPriority = checkpoint.priority;
         }
     }
 }
@@ -82,13 +75,9 @@ void DeathZoneUpdate(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
     const entt::entity playerEntity = character->GetEntity();
     if (playerEntity == entt::null) { return; }
 
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        bool playerInvolved = (event.e1 == playerEntity || event.e2 == playerEntity);
-        if (!playerInvolved) { continue; }
-
-        entt::entity otherEntity = (event.e1 == playerEntity) ? event.e2 : event.e1;
-        if (otherEntity == entt::null) { continue; }
-        if (!registry.Has<Component::DeathZoneTag>(otherEntity)) { continue; }
+    for (const Engine::Contact& contact : registry.Service<Engine::ContactIndex>().ContactsOf(playerEntity)) {
+        if (!contact.bNew || contact.other == entt::null) { continue; }
+        if (!registry.Has<Component::DeathZoneTag>(contact.other)) { continue; }
 
         // Find the active checkpoint entity
         entt::entity checkpointEntity = entt::null;

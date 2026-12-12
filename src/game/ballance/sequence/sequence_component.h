@@ -39,7 +39,7 @@ enum class SequenceEase : uint32_t
 };
 
 /**
- * Plays its children's events from 0 when the ball enters the trigger box (zero for none), on a Play event or on `b.seq <name>`.
+ * Plays its children's events from 0 when the ball touches `trigger`, on a Play event or on `b.seq <name>`.
  * minPressSpeed is along -Y. `watch` plays it once nothing under it is breakable, or once `watchBreaks` of its breakables have broken.
  * watchFlag plays it once that progress flag is set; -1 for none.
  */
@@ -48,7 +48,7 @@ struct SequenceComponent
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
     static constexpr const char* COMPONENT_NAME = "SequenceComponent";
 
-    Vec3 triggerHalfExtents{0.0f};
+    Engine::EntityRef trigger;
     bool bOnce{true};
     float minPressSpeed{0.0f};
     Engine::EntityRef watch;
@@ -56,9 +56,9 @@ struct SequenceComponent
     int32_t watchFlag{-1};
 
     WILL_REFLECT(SequenceComponent,
-        WILL_FIELD(triggerHalfExtents, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(trigger),
         WILL_FIELD(bOnce),
-        WILL_FIELD(minPressSpeed, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(minPressSpeed, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.trigger.stableId.IsValid())),
         WILL_FIELD(watch),
         WILL_FIELD(watchBreaks, .min = 0.0f, WILL_SHOW_IF(self.watch.stableId.IsValid())),
         WILL_FIELD(watchFlag, .min = -1.0f, .max = 63.0f))

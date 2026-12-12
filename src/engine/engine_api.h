@@ -47,22 +47,12 @@
 #include "engine/resources/model/instance_store.h"
 #include "engine/resources/model/model_store.h"
 #include "engine/resources/model/deform_store.h"
+#include "engine/resources/physics/contact_index.h"
 #include "engine/resources/light/analytic_light_store.h"
 #include "engine/resources/light/tri_light_store.h"
 
 namespace Engine
 {
-struct ResolvedCollisionEvent
-{
-    entt::entity e1{entt::null};
-    entt::entity e2{entt::null};
-    Vec3 worldNormal{};
-    Vec3 contactPoint{};
-    float penetrationDepth{0.0f};
-    /** How fast the bodies were approaching along the normal at the contact point before the step resolved it, m/s; negative when separating. */
-    float closingSpeed{0.0f};
-};
-
 struct PhysicsState
 {
     float deltaTimeAccumulator = 0.0f;
@@ -70,9 +60,6 @@ struct PhysicsState
     float timeScale = 1.0f;
     bool bEnabled = true;
     uint64_t stepCount = 0;
-    Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedAddedEvents;
-    Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedPersistedEvents;
-    Core::InlineVector<ResolvedCollisionEvent, Physics::MAX_COLLISION_EVENTS> resolvedRemovedEvents;
     PhysicsLayerConfig layers{};
     bool bWarnedConveyorCap{false};
 };
@@ -396,6 +383,7 @@ private:
     AnalyticLightStore analyticLightStore{};
     LocalShadowSelection localShadowSelection{};
     TriLightStore triLightStore{};
+    ContactIndex contactIndex{};
 
 public:
     AssetLoadState assetLoad{};

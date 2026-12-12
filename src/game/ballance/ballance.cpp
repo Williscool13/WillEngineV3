@@ -192,18 +192,18 @@ void CollectSystems(Engine::SystemGraph& graph)
         &ShatterOnContact,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::ShatterOnContactTag, Component::BreakableComponent, Component::BreakableRuntime>>());
+            Engine::Reads<Component::ShatterOnContactTag, Component::BreakableComponent, Component::BreakableRuntime, Engine::ContactIndex>>());
     graph.Add("Ballance/UpdateLooseShatter",
         &UpdateLooseShatter,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::LooseShatterComponent, Component::ConstraintRuntime, Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld>,
+            Engine::Reads<Component::LooseShatterComponent, Component::ConstraintRuntime, Component::BreakableComponent, Component::BreakableRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, Engine::ContactIndex>,
             Engine::Writes<Component::LooseShatterRuntime>>());
     graph.Add("Ballance/BallImpactBreaks",
         &BallImpactBreaks,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::GrappleLaunchRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController>>());
+            Engine::Reads<Component::BreakableComponent, Component::BreakableRuntime, Component::GrappleLaunchRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, PhysicsPlayerController, Engine::ContactIndex>>());
     graph.Add("Ballance/UpdateThroatValves",
         &UpdateThroatValves,
         Engine::SystemWhen::WorldRunning,
@@ -227,7 +227,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &UpdateLaunchers,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::PistonComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>,
+            Engine::Reads<Component::PistonComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::TurretComponent, Component::TurretZoneComponent, Component::CannonComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController, Engine::ContactIndex>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::PistonRuntime, Component::CannonRuntime, Component::TurretRuntime, Component::CannonAimRequest, Component::SetVelocityRequest, Component::TeleportPhysicsTransformRequest>>());
     graph.Add("Ballance/InitProgress",
@@ -242,7 +242,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::SequenceComponent, Component::SequenceEventComponent, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::CheckpointComponent, Component::BreakableComponent, Component::BreakableRuntime,
                 Component::PhysicsBodyRuntime, Component::CrusherComponent, Component::CrateFeederComponent, Component::CaneLiftComponent, Component::ConveyorComponent, Component::PathMoverComponent, Component::RotateInPlaceComponent,
-                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::ConstraintRuntime, Component::CannonComponent, Component::ProgressComponent, Physics::PhysicsWorld, PhysicsPlayerController>,
+                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::ConstraintRuntime, Component::CannonComponent, Component::ProgressComponent, Physics::PhysicsWorld, PhysicsPlayerController, Engine::ContactIndex>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::SequenceRuntime, Component::SequenceEventRuntime, Component::SequencePlayRequest, Component::ProgressRuntime, Component::TimeScaleRuntime, Component::PowerGroupRuntime,
                 Component::ConstraintReleaseRequest, Component::SetVelocityRequest, Component::CannonAimRequest, Engine::SceneState>>());
@@ -258,7 +258,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &LavaContacts,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::LavaComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController>>());
+            Engine::Reads<Component::LavaComponent, Component::PhysicsBodyDesc, Component::PhysicsMotionOverrideRuntime, Component::PhysicsBodyRuntime, Component::WorldTransformRuntime, Physics::PhysicsWorld, PhysicsPlayerController, Engine::ContactIndex>>());
     graph.Add("Ballance/UpdateCuller",
         &UpdateCuller,
         Engine::SystemWhen::WorldRunning,
@@ -284,7 +284,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &DebugProcessPhysicsCollisions,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::FloorTag>,
+            Engine::Reads<Component::FloorTag, Engine::ContactIndex>,
             Engine::Writes<Component::AntiGravityTag>>());
     graph.Add("Ballance/DebugApplyGroundForces",
         &DebugApplyGroundForces,
@@ -295,13 +295,13 @@ void CollectSystems(Engine::SystemGraph& graph)
         &CheckpointUpdate,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::CheckpointComponent>,
+            Engine::Reads<Component::CheckpointComponent, Engine::ContactIndex>,
             Engine::Writes<Engine::SceneState>>());
     graph.Add("Ballance/CollectPowerups",
         &CollectPowerups,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::PowerupComponent, Component::HierarchyComponent, Component::ProgressComponent>,
+            Engine::Reads<Component::PowerupComponent, Component::HierarchyComponent, Component::ProgressComponent, Engine::ContactIndex>,
             Engine::Writes<Component::ProgressRuntime, PhysicsPlayerController>>());
     graph.Add("Ballance/UpdateGrapple",
         &UpdateGrapple,
@@ -314,7 +314,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         &DeathZoneUpdate,
         Engine::SystemWhen::Gameplay,
         Engine::Access<
-            Engine::Reads<Component::DeathZoneTag, Component::CheckpointComponent, PhysicsPlayerController, Engine::SceneState>,
+            Engine::Reads<Component::DeathZoneTag, Component::CheckpointComponent, PhysicsPlayerController, Engine::SceneState, Engine::ContactIndex>,
             Engine::Writes<Component::TransformComponent, Component::TeleportPhysicsTransformRequest, Component::SetVelocityRequest, Engine::FrameRequests>>());
     graph.Add("Ballance/PlayerControllerUpdate",
         [](Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry) {
@@ -326,7 +326,7 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::Gameplay,
         Engine::Access<
             Engine::Reads<Component::GameCameraTag, Component::BallControlComponent, Component::PhysicsBodyDesc, Component::PhysicsBodyRuntime, Component::DynamicPhysicsBodyRuntime, Physics::PhysicsWorld,
-                Component::HierarchyComponent, Component::RenderFlagsComponent, Component::MeshRuntime>,
+                Component::HierarchyComponent, Component::RenderFlagsComponent, Component::MeshRuntime, Engine::ContactIndex>,
             Engine::Writes<Component::CameraRuntime, Component::TransformComponent, Component::SetVelocityRequest, Component::RenderFlagsRuntime, Engine::InstanceStore, Engine::TriLightStore,
                 PhysicsPlayerController>>());
 

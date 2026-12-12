@@ -71,17 +71,12 @@ void DebugProcessPhysicsCollisions(Engine::EngineContext* ctx, Engine::EngineSta
         registry.Remove<Component::AntiGravityTag>(entity);
     }
 
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        entt::entity e1 = event.e1;
-        entt::entity e2 = event.e2;
-        if (e1 == entt::null || e2 == entt::null) continue;
-
-        if (registry.Has<Component::FloorTag>(e2))
-            registry.Set<Component::AntiGravityTag>(e1);
-        else if (registry.Has<Component::FloorTag>(e1))
-            registry.Set<Component::AntiGravityTag>(e2);
+    const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
+    for (const entt::entity floor : registry.View<Component::FloorTag>()) {
+        for (const Engine::Contact& contact : contacts.ContactsOf(floor)) {
+            if (contact.bNew && contact.other != entt::null) { registry.Set<Component::AntiGravityTag>(contact.other); }
+        }
     }
-
 
 }
 

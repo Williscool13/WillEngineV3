@@ -140,18 +140,18 @@ static void LaunchBodies(Engine::EngineContext* ctx, Engine::EngineState* state,
 }
 
 /** Whether the ball started touching the head this frame; unless `bTouchSides`, only from above the face. */
-static bool Touched(Engine::EngineState* state, entt::entity head, const Mat4& toWorld, const AABB& face, bool bTouchSides, const Ball& ball)
+static bool Touched(const Engine::ContactIndex& contacts, entt::entity head, const Mat4& toWorld, const AABB& face, bool bTouchSides, const Ball& ball)
 {
     if (ball.entity == entt::null) { return false; }
-    const auto hits = [&](const auto& events) {
-        for (const auto& event : events) {
-            if ((event.e1 == head && event.e2 == ball.entity) || (event.e2 == head && event.e1 == ball.entity)) { return true; }
-        }
-        return false;
-    };
-    const bool bAdded = hits(state->physics.resolvedAddedEvents);
+    bool bAdded = false;
+    bool bTouching = false;
+    for (const Engine::Contact& contact : contacts.ContactsOf(ball.entity)) {
+        if (contact.other != head) { continue; }
+        bTouching = true;
+        bAdded = bAdded || contact.bNew;
+    }
     if (bAdded && bTouchSides) { return true; }
-    return (bAdded || hits(state->physics.resolvedPersistedEvents)) && OverFace(ToLocal(toWorld, ball.position), face, BODY_REACH);
+    return bTouching && OverFace(ToLocal(toWorld, ball.position), face, BODY_REACH);
 }
 
 static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::PistonComponent& piston, Component::PistonRuntime& run, const Ball& ball, bool bPowered, float dt)
@@ -182,7 +182,7 @@ static void UpdatePiston(Engine::EngineContext* ctx, Engine::EngineState* state,
                     if (bFire) { run.timer = 0.0f; }
                     break;
                 case Component::PistonTrigger::Touch:
-                    bFire = Touched(state, head, toWorld, face, piston.bTouchSides, ball) || (bBall && OverFace(local, face, ball.radius + piston.touchReach));
+                    bFire = Touched(registry.Service<Engine::ContactIndex>(), head, toWorld, face, piston.bTouchSides, ball) || (bBall && OverFace(local, face, ball.radius + piston.touchReach));
                     break;
                 case Component::PistonTrigger::Timer:
                     run.timer -= dt;

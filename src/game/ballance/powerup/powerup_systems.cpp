@@ -45,10 +45,9 @@ void CollectPowerups(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         if (IsProgressFlagSet(flags, powerup.flag)) { Collect(registry, *character, pickup, powerup); }
     }
 
-    for (const auto& event : state->physics.resolvedAddedEvents) {
-        if (event.e1 != ball && event.e2 != ball) { continue; }
-        const entt::entity pickup = event.e1 == ball ? event.e2 : event.e1;
-        if (pickup == entt::null || !registry.Has<Component::PowerupComponent>(pickup)) { continue; }
+    for (const Engine::Contact& contact : registry.Service<Engine::ContactIndex>().ContactsOf(ball)) {
+        const entt::entity pickup = contact.other;
+        if (!contact.bNew || pickup == entt::null || !registry.Has<Component::PowerupComponent>(pickup)) { continue; }
 
         const auto& powerup = registry.Get<Component::PowerupComponent>(pickup);
         if (IsProgressFlagSet(flags, powerup.flag)) { continue; }
