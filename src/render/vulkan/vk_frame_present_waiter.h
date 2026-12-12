@@ -43,6 +43,8 @@ public:
     /** Render frame (present id - 1) and when its present wait returned. */
     const FrameStampRing& PresentDone() const { return presentDone; }
 
+    bool TakeFault() { return bFaulted.exchange(false, std::memory_order_acq_rel); }
+
 private:
     void ThreadMain();
 
@@ -51,6 +53,7 @@ private:
     VsyncGridFeed* gridFeed{};
     std::jthread thread;
     std::atomic<bool> bStop{false};
+    std::atomic<bool> bFaulted{false};
     std::atomic<uint32_t> wake{0};
 
     Core::Array<uint64_t, PENDING_CAPACITY> pending{};

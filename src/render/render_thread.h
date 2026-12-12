@@ -108,6 +108,9 @@ public:
     /** Set by the render thread when it detects an unrecoverable frame fault (e.g. undeclared RDG resource access)*/
     [[nodiscard]] bool IsShutdownRequestedByRender() const { return bRenderRequestsShutdown.load(std::memory_order_relaxed); }
 
+    /** Advances every render loop iteration, idle or not; frozen means the render thread is stuck in a GPU wait. */
+    [[nodiscard]] uint64_t GetHeartbeat() const { return heartbeat.load(std::memory_order_relaxed); }
+
     void Join();
 
     void ThreadMain();
@@ -266,6 +269,7 @@ private:
     // Threading
     std::atomic<bool> bShouldExit{false};
     std::atomic<bool> bRenderRequestsShutdown{false};
+    std::atomic<uint64_t> heartbeat{0};
     std::atomic<void*> windowMonitor{nullptr};
     void* vblankMonitor{nullptr};
     std::jthread thisThread;
@@ -332,6 +336,10 @@ private:
     FrameResourceLimits frameResourceLimits{};
     bool bEngineRequestsRecreate{false};
     bool bRenderRequestsRecreate{false};
+
+    bool bSwapchainFault{false};
+    uint32_t swapchainFaultStreak{0};
+    int64_t swapchainFaultStreakStartUs{0};
     RDGTexture presentSourceTexture{};
 
 #if WILL_EDITOR

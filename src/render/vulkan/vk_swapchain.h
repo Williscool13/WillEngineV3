@@ -23,9 +23,16 @@ struct Swapchain
 
     ~Swapchain();
 
-    void Create(uint32_t width, uint32_t height);
 
-    void Recreate(uint32_t width, uint32_t height);
+    /**
+     *
+     * @param width
+     * @param height
+     * @return False when the surface or swapchain could not be created; handle is then null.
+     */
+    bool Create(uint32_t width, uint32_t height);
+
+    bool Recreate(uint32_t width, uint32_t height);
 
     void Destroy();
 

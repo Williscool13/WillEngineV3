@@ -5,6 +5,7 @@ add_library(render STATIC
         render_thread.h
         gpu_dispatcher.cpp
         gpu_dispatcher.h
+        gpu_failure.h
         resource_manager.cpp
         resource_manager.h
         frame_resources.h

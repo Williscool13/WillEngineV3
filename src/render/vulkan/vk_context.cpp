@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <thread>
 
 #define VMA_IMPLEMENTATION
 #include <vk_mem_alloc.h>
@@ -254,6 +256,46 @@ void ReportDeviceFault()
 #endif
     });
 }
+
+static std::atomic<const char*> gGpuFailure{nullptr};
+
+void FailGpu(const char* reason)
+{
+    constexpr auto ENGINE_EXIT_TIMEOUT = std::chrono::seconds(10);
+    const char* expected = nullptr;
+    if (gGpuFailure.compare_exchange_strong(expected, reason, std::memory_order_acq_rel)) {
+        LOG_CRITICAL(Renderer, "GPU failure: {}; waiting for the engine thread to write recovery scenes and exit", reason);
+    }
+    std::this_thread::sleep_for(ENGINE_EXIT_TIMEOUT);
+    LOG_CRITICAL(Renderer, "GPU failure: the engine thread did not exit within {} s", ENGINE_EXIT_TIMEOUT.count());
+    std::abort();
+}
+
+void FailOnDeviceLost()
+{
+    ReportDeviceFault();
+    FailGpu("device lost");
+}
+
+const char* GpuFailure()
+{
+    return gGpuFailure.load(std::memory_order_acquire);
+}
+
+#ifdef WDEBUG
+static std::atomic<DebugGpuFault> gDebugGpuFault{DebugGpuFault::None};
+
+void RequestDebugGpuFault(DebugGpuFault fault)
+{
+    gDebugGpuFault.store(fault, std::memory_order_release);
+}
+
+bool TakeDebugGpuFault(DebugGpuFault fault)
+{
+    DebugGpuFault expected = fault;
+    return gDebugGpuFault.load(std::memory_order_relaxed) == fault && gDebugGpuFault.compare_exchange_strong(expected, DebugGpuFault::None, std::memory_order_acq_rel);
+}
+#endif
 
 static void* VKAPI_PTR VkHostAlloc(void* pUserData, size_t size, size_t alignment, VkSystemAllocationScope)
 {

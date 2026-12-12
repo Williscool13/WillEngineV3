@@ -4,7 +4,10 @@
 
 #include "will_engine.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -54,6 +57,7 @@
 #include "platform/virtual_memory.h"
 #include "profiles/profile_library.h"
 #include "render/render_thread.h"
+#include "render/gpu_failure.h"
 #include "render/gpu_dispatcher.h"
 #include "render/resource_manager.h"
 #include "render/pipelines/pipeline_manager.h"
@@ -1490,6 +1494,34 @@ void WillEngine::Run()
     windowHost.RunEventLoop(renderThread);
 }
 
+void WillEngine::CheckRenderStall()
+{
+    constexpr float RENDER_STALL_EXIT_S = 10.0f;
+    constexpr float MAX_COUNTED_ITERATION_S = 0.25f;
+    const int64_t nowUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const float iterationS = lastStallCheckUs == 0 ? 0.0f : static_cast<float>(nowUs - lastStallCheckUs) * 1e-6f;
+    lastStallCheckUs = nowUs;
+
+    const uint64_t heartbeat = renderThread->GetHeartbeat();
+    if (heartbeat != lastRenderHeartbeat) {
+        lastRenderHeartbeat = heartbeat;
+        renderStallSeconds = 0.0f;
+        return;
+    }
+    renderStallSeconds += std::min(iterationS, MAX_COUNTED_ITERATION_S);
+    if (renderStallSeconds >= RENDER_STALL_EXIT_S) { ExitOnGpuFailure("render thread stuck in a GPU wait"); }
+}
+
+void WillEngine::ExitOnGpuFailure(const char* reason)
+{
+    LOG_CRITICAL(Engine, "GPU failure: {}; exiting", reason);
+#if WILL_EDITOR
+    SystemRegistry registry{engineState->registry, AccessSet::EXCLUSIVE, nullptr, "Engine/WriteRecoveryScenes"};
+    WriteRecoveryScenes(engineContext, engineState, registry);
+#endif
+    std::abort();
+}
+
 void WillEngine::ApplyWindowSize(const uint32_t width, const uint32_t height)
 {
     bRequireSwapchainRecreate = true;
@@ -1578,6 +1610,9 @@ void WillEngine::EngineThreadMain()
                 }
             }
         }
+
+        if (const char* gpuFailure = Render::GpuFailure()) { ExitOnGpuFailure(gpuFailure); }
+        CheckRenderStall();
 
         TickStart tick = framePacing->BeginTick(CurrentTickInputs());
         if (engineState->debug.pacingStallMs > 0.0f) {

@@ -295,6 +295,64 @@ void UnloadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
     }
 }
 
+/**
+ * @param ctx
+ * @param path where to write
+ * @param source the scene's own file, whose content version this one follows
+ * @param sceneID
+ * @param scene
+ * @return false if the file could not be written
+ */
+static bool WriteSceneFile(Engine::EngineContext* ctx, const Core::Path& path, const Core::Path& source, StringID sceneID, const Engine::Scene& scene)
+{
+    uint64_t contentVersion = 1;
+    if (Platform::FileExists(source)) {
+        if (auto existing = Engine::ReadWSceneHeader(source)) {
+            contentVersion = existing->contentVersion + 1;
+        }
+    }
+
+    Engine::WSceneHeader sceneHeader{};
+    sceneHeader.sceneId = sceneID.id;
+    sceneHeader.contentVersion = contentVersion;
+    sceneHeader.entityCount = scene.entityCount;
+
+    Core::Vector<std::byte> out(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
+    Engine::WriteWSceneHeader(out, sceneHeader);
+    out.Append(scene.content.Data(), scene.content.Data() + scene.content.Size());
+    return Platform::WriteFile(path, out.Data(), out.Size());
+}
+
+#if WILL_EDITOR
+void WriteRecoveryScenes(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    if (!ctx->bGameLoaded) {
+        LOG_ERROR(Engine, "Recovery: game.dll is not loaded, scenes not written");
+        return;
+    }
+    const auto& loadedScenes = state->editor.loadedScenes;
+    const bool bRunning = IsRunning(state);
+    if (bRunning && state->editor.pieSnapshot.Size() != loadedScenes.Size()) {
+        LOG_ERROR(Engine, "Recovery: {} scenes loaded but the pre-run snapshot holds {}, scenes not written", loadedScenes.Size(), state->editor.pieSnapshot.Size());
+        return;
+    }
+
+    const Core::Path folder = Platform::GetUserDataPath() / "recovery";
+    Platform::CreateDirectories(folder);
+    for (int i = 0; i < loadedScenes.Size(); ++i) {
+        const StringID sceneId = loadedScenes[i].sceneId;
+        const auto* cached = registry.Assets().GetSceneCache().Find(sceneId);
+        if (!cached) { continue; }
+        Engine::Scene live{};
+        if (!bRunning) { live = SaveScene(ctx, state, registry, sceneId); }
+        const Engine::Scene& scene = bRunning ? state->editor.pieSnapshot[i] : live;
+        const Core::Path path = folder / Core::InlineString<160>::Format("%s.wscene", cached->sceneName.c_str()).c_str();
+        if (WriteSceneFile(ctx, path, cached->source, sceneId, scene)) { LOG_CRITICAL(Engine, "Recovery: scene '{}' written to '{}'; copy it over '{}' to restore", cached->sceneName.c_str(), path.c_str(), cached->source.c_str()); }
+        else { LOG_ERROR(Engine, "Recovery: failed to write '{}'", path.c_str()); }
+    }
+}
+#endif
+
 void SaveSceneToFile(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID sceneID)
 {
     if (!ctx->bGameLoaded) {
@@ -323,27 +381,12 @@ void SaveSceneToFile(Engine::EngineContext* ctx, Engine::EngineState* state, Eng
         }
     }
 
-    uint64_t contentVersion = 1;
-    if (Platform::FileExists(path)) {
-        if (auto existing = Engine::ReadWSceneHeader(path)) {
-            contentVersion = existing->contentVersion + 1;
-        }
-    }
-
-    Engine::WSceneHeader sceneHeader{};
-    sceneHeader.sceneId = sceneID.id;
-    sceneHeader.contentVersion = contentVersion;
-    sceneHeader.entityCount = s.entityCount;
-
-    Core::Vector<std::byte> out(&ctx->memoryManager->AssetsScratch(), Core::AllocTag::AssetManager);
-    Engine::WriteWSceneHeader(out, sceneHeader);
-    out.Append(s.content.Data(), s.content.Data() + s.content.Size());
-    if (!Platform::WriteFile(path, out.Data(), out.Size())) {
+    if (!WriteSceneFile(ctx, path, path, sceneID, s)) {
         Engine::Toast(ctx, Engine::ToastLevel::Error, Core::InlineString<256>::Format("Failed to write scene file '%s'", path.c_str()).c_str(), 0.0f);
         return;
     }
 
-    registry.ServiceMut<Engine::AssetManager>().UpdateSceneCachePath(sceneID, path, sceneHeader.entityCount);
+    registry.ServiceMut<Engine::AssetManager>().UpdateSceneCachePath(sceneID, path, s.entityCount);
 
     Engine::Toast(ctx, Engine::ToastLevel::Info, Core::InlineString<256>::Format("Saved scene '%s' to '%s'", it->sceneName.c_str(), path.c_str()).c_str(), 2.0f);
 }

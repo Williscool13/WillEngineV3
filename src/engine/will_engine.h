@@ -136,13 +136,21 @@ public:
     void Cleanup();
 
 private: // Engine thread
-    /** The old Run body: the whole engine frame, on its own thread so the OS can block the main thread (window drags) without stalling it. */
     void EngineThreadMain();
 
-    /** Frame limit, lead override and physics deadline for this tick's FramePacing::BeginTick. */
     TickInputs CurrentTickInputs() const;
 
     void ApplyWindowSize(uint32_t width, uint32_t height);
+
+    /** A render heartbeat frozen this long, counting at most a quarter second per engine iteration so breakpoints do not count, is a GPU hang. */
+    void CheckRenderStall();
+
+    /** Writes recovery scenes in the editor, then aborts through the crash handler. */
+    [[noreturn]] void ExitOnGpuFailure(const char* reason);
+
+    uint64_t lastRenderHeartbeat{0};
+    int64_t lastStallCheckUs{0};
+    float renderStallSeconds{0.0f};
 
 private: // Editor
     void EditorImgui();

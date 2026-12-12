@@ -8,6 +8,8 @@
 #include <spdlog/spdlog.h>
 #include <vulkan/vk_enum_string_helper.h>
 
+#include "render/gpu_failure.h"
+
 namespace Render
 {
 void ReportDeviceFault();
@@ -37,7 +39,7 @@ void TrackGeometryLoadEnd(VkCommandBuffer transferCmd);
             SPDLOG_CRITICAL("Vulkan error: {}", string_VkResult(err));       \
             SPDLOG_CRITICAL("  at {}:{}", __FILE__, __LINE__);               \
             SPDLOG_CRITICAL("  call: {}", #x);                               \
-            if (err == VK_ERROR_DEVICE_LOST) { Render::ReportDeviceFault(); } \
+            if (err == VK_ERROR_DEVICE_LOST) { Render::FailOnDeviceLost(); } \
             std::abort();                                                    \
         }                                                                    \
     } while (0)

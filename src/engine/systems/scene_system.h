@@ -56,6 +56,11 @@ void UnloadScene(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
 
 void SaveSceneToFile(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, StringID sceneID);
 
+#if WILL_EDITOR
+/** Writes every loaded scene to the user data recovery folder after a GPU failure: the live edit state, or the pre-run snapshot in Play or Simulate. Scene files are untouched. */
+void WriteRecoveryScenes(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+#endif
+
 struct LoadSceneResult
 {
     bool bSuccess;

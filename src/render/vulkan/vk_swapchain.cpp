@@ -5,6 +5,7 @@
 #include "vk_swapchain.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "vk_config.h"
 #include "core/containers/array.h"
@@ -17,7 +18,10 @@ namespace Render
 {
 Swapchain::Swapchain(const VulkanContext* context, uint32_t width, uint32_t height) : context(context)
 {
-    Create(width, height);
+    if (!Create(width, height)) {
+        LOG_CRITICAL(Renderer, "Could not create the startup swapchain ({}x{}); exiting", width, height);
+        std::abort();
+    }
     Dump();
 }
 
@@ -42,15 +46,23 @@ void Swapchain::Destroy()
     lastPresentId = 0;
 }
 
-void Swapchain::Create(uint32_t width, uint32_t height)
+bool Swapchain::Create(uint32_t width, uint32_t height)
 {
     VkSurfaceCapabilitiesKHR caps;
-    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(context->physicalDevice, context->surface, &caps);
+    const VkResult capsResult = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(context->physicalDevice, context->surface, &caps);
+    if (capsResult != VK_SUCCESS) {
+        LOG_ERROR(Renderer, "Failed to query surface capabilities: {}", string_VkResult(capsResult));
+        return false;
+    }
 
     // Select format
     uint32_t formatCount = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(context->physicalDevice, context->surface, &formatCount, nullptr);
-    assert(formatCount > 0 && formatCount <= 64);
+    if (formatCount == 0) {
+        LOG_ERROR(Renderer, "Surface reports no formats");
+        return false;
+    }
+    assert(formatCount <= 64);
     Core::Array<VkSurfaceFormatKHR, 64> formats;
     vkGetPhysicalDeviceSurfaceFormatsKHR(context->physicalDevice, context->surface, &formatCount, formats.Data());
 
@@ -134,7 +146,8 @@ void Swapchain::Create(uint32_t width, uint32_t height)
     VkResult result = vkCreateSwapchainKHR(context->device, &createInfo, context->HostAllocCallbacks(), &handle);
     if (result != VK_SUCCESS) {
         LOG_ERROR(Renderer, "Failed to create swapchain: {}", string_VkResult(result));
-        std::abort();
+        handle = VK_NULL_HANDLE;
+        return false;
     }
 
     uint32_t actualImageCount = 0;
@@ -176,14 +189,16 @@ void Swapchain::Create(uint32_t width, uint32_t height)
         vkCreateSemaphore(context->device, &semaphoreInfo, context->HostAllocCallbacks(), &semaphore);
         presentSemaphores.PushBack(semaphore);
     }
+    return true;
 }
 
-void Swapchain::Recreate(uint32_t width, uint32_t height)
+bool Swapchain::Recreate(uint32_t width, uint32_t height)
 {
     vkQueueWaitIdle(context->graphicsQueue);
     Destroy();
-    Create(width, height);
+    if (!Create(width, height)) { return false; }
     Dump();
+    return true;
 }
 
 void Swapchain::Dump()

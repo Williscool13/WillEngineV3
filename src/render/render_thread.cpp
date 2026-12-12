@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstring>
 #include <chrono>
+#include <thread>
 #include <enkiTS/src/TaskScheduler.h>
 #include <SDL3/SDL.h>
 #include <glm/gtc/packing.hpp>
@@ -185,6 +186,14 @@ void RenderThread::ThreadMain()
 
 
     while (!bShouldExit.load()) {
+        heartbeat.fetch_add(1, std::memory_order_relaxed);
+#ifdef WDEBUG
+        if (TakeDebugGpuFault(DebugGpuFault::Stall)) {
+            LOG_WARN(Renderer, "Debug GPU fault: render thread stalling");
+            while (true) { std::this_thread::sleep_for(std::chrono::seconds(1)); }
+        }
+        if (TakeDebugGpuFault(DebugGpuFault::DeviceLost)) { FailOnDeviceLost(); }
+#endif
         pipelineManager->Update(frameNumber);
         // Wait for frame
         bool bHasFrame; {
@@ -211,24 +220,39 @@ void RenderThread::ThreadMain()
 
 
                 bEngineRequestsRecreate |= frameBuffer.swapchainRecreateCommand.bEngineCommandsRecreate;
+                bSwapchainFault |= framePresentWaiter.TakeFault();
                 const bool bHasWindowExtent = frameBuffer.swapchainRecreateCommand.windowWidth > 0 && frameBuffer.swapchainRecreateCommand.windowHeight > 0;
-                if (!frameBuffer.swapchainRecreateCommand.bIsMinimized && bHasWindowExtent && bEngineRequestsRecreate) {
+                const bool bEngineRecreate = bHasWindowExtent && bEngineRequestsRecreate;
+                if (!frameBuffer.swapchainRecreateCommand.bIsMinimized && (bEngineRecreate || bRenderRequestsRecreate || bSwapchainFault)) {
                     ZoneScopedN("SwapchainRecreate");
+                    if (bSwapchainFault) {
+                        constexpr int64_t FAULT_STREAK_WINDOW_US = 10'000'000;
+                        constexpr uint32_t MAX_FAULT_STREAK = 3;
+                        const int64_t nowUs = SteadyUs(std::chrono::steady_clock::now());
+                        if (nowUs - swapchainFaultStreakStartUs > FAULT_STREAK_WINDOW_US) {
+                            swapchainFaultStreakStartUs = nowUs;
+                            swapchainFaultStreak = 0;
+                        }
+                        if (++swapchainFaultStreak > MAX_FAULT_STREAK) { FailGpu("swapchain keeps failing after rebuilds"); }
+                    }
                     vkQueueWaitIdle(context->graphicsQueue);
                     gpuDispatcher->WaitAsyncComputeIdle();
-                    LOG_INFO(Renderer, "Swapchain Recreated");
 
                     StopVsyncSources();
                     swapchain->bVsync = frameBuffer.swapchainRecreateCommand.bVsync;
-                    swapchain->Recreate(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
+                    const uint32_t width = bEngineRecreate ? frameBuffer.swapchainRecreateCommand.windowWidth : swapchain->extent.width;
+                    const uint32_t height = bEngineRecreate ? frameBuffer.swapchainRecreateCommand.windowHeight : swapchain->extent.height;
+                    if (!swapchain->Recreate(width, height)) { FailGpu("swapchain could not be recreated"); }
+                    LOG_INFO(Renderer, "Swapchain Recreated ({})", bEngineRecreate ? "engine" : bSwapchainFault ? "fault" : "out of date");
                     if (!bRenderingDisabled) {
                         StartVsyncSources();
                     }
-                    renderExtents->ApplySwapchainResize(frameBuffer.swapchainRecreateCommand.windowWidth, frameBuffer.swapchainRecreateCommand.windowHeight);
+                    if (bEngineRecreate) { renderExtents->ApplySwapchainResize(width, height); }
                     renderGraph->InvalidateAllSwapchainAssociated();
 
                     bRenderRequestsRecreate = false;
                     bEngineRequestsRecreate = false;
+                    bSwapchainFault = false;
                     frameBuffer.swapchainRecreateCommand.bEngineCommandsRecreate = false;
                 }
 
@@ -517,14 +541,31 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
             //
             {
                 ZoneScopedN("AcquireSwapchainImage");
+                constexpr uint64_t ACQUIRE_TIMEOUT_NS = 2'000'000'000;
                 const auto waitStart = std::chrono::steady_clock::now();
-                const VkResult e = vkAcquireNextImageKHR(context->device, swapchain->handle, UINT64_MAX, renderSync.swapchainSemaphore, nullptr, &swapchainImageIndex);
+                VkResult e = vkAcquireNextImageKHR(context->device, swapchain->handle, ACQUIRE_TIMEOUT_NS, renderSync.swapchainSemaphore, nullptr, &swapchainImageIndex);
                 framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
-                if (e == VK_ERROR_OUT_OF_DATE_KHR) {
-                    LOG_INFO(Renderer, "Swapchain acquire failed ({})", string_VkResult(e));
+#ifdef WDEBUG
+                if (e == VK_SUCCESS && TakeDebugGpuFault(DebugGpuFault::Acquire)) {
+                    VkSemaphoreSubmitInfo acquiredWait = VkHelpers::SemaphoreSubmitInfo(renderSync.swapchainSemaphore, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+                    VkSubmitInfo2 drainInfo = VkHelpers::SubmitInfo(nullptr, &acquiredWait, nullptr);
+                    drainInfo.commandBufferInfoCount = 0;
+                    VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &drainInfo, VK_NULL_HANDLE));
+                    e = VK_TIMEOUT;
+                }
+#endif
+                if (e == VK_ERROR_DEVICE_LOST) { FailOnDeviceLost(); }
+                if (e != VK_SUCCESS && e != VK_SUBOPTIMAL_KHR) {
+                    if (e == VK_ERROR_OUT_OF_DATE_KHR) {
+                        LOG_INFO(Renderer, "Swapchain acquire failed ({})", string_VkResult(e));
+                        bRenderRequestsRecreate = true;
+                    }
+                    else {
+                        LOG_WARN(Renderer, "Swapchain acquire failed ({}); rebuilding the swapchain", string_VkResult(e));
+                        bSwapchainFault = true;
+                    }
                     const VkSubmitInfo2 submitInfo{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
                     VK_CHECK(vkQueueSubmit2(context->graphicsQueue, 1, &submitInfo, renderSync.renderFence));
-                    bRenderRequestsRecreate = true;
                     break;
                 }
             }
@@ -570,16 +611,23 @@ void RenderThread::RenderFrame(uint32_t currentFrameIndex, RenderSynchronization
                 if (context->presentWaitMode == PresentWaitMode::V2) { presentInfo.pNext = &presentId2; }
                 else if (context->presentWaitMode == PresentWaitMode::V1) { presentInfo.pNext = &presentId1; }
                 const auto waitStart = std::chrono::steady_clock::now();
-                const VkResult presentResult = vkQueuePresentKHR(context->graphicsQueue, &presentInfo);
+                VkResult presentResult = vkQueuePresentKHR(context->graphicsQueue, &presentInfo);
                 framePresentWaitMs += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
+#ifdef WDEBUG
+                if (TakeDebugGpuFault(DebugGpuFault::Present)) { presentResult = VK_ERROR_UNKNOWN; }
+#endif
                 if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR) {
                     swapchain->lastPresentId = presentId;
                     framePresentWaiter.OnPresented(presentId);
                 }
-
-                if (presentResult == VK_ERROR_OUT_OF_DATE_KHR) {
+                else if (presentResult == VK_ERROR_OUT_OF_DATE_KHR) {
                     LOG_INFO(Renderer, "Swapchain present failed ({})", string_VkResult(presentResult));
                     bRenderRequestsRecreate = true;
+                }
+                else if (presentResult == VK_ERROR_DEVICE_LOST) { FailOnDeviceLost(); }
+                else {
+                    LOG_WARN(Renderer, "Swapchain present failed ({}); rebuilding the swapchain", string_VkResult(presentResult));
+                    bSwapchainFault = true;
                 }
             }
         }

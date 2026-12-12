@@ -22,6 +22,7 @@
 #include "engine/components/render/reflection_probe_component.h"
 #include "engine/material_manager.h"
 #include "render/shaders/lights_interop.h"
+#include "render/gpu_failure.h"
 #include "engine/input/engine_actions.h"
 #include "engine/systems/camera_system.h"
 #include "engine/systems/runtime_save.h"
@@ -331,7 +332,27 @@ void RegisterBuiltinCommands(Engine::EngineState* state)
         Print(state, state->debug.bDebugCamera ? "  debug camera on" : "  debug camera off");
     });
 
-    Register(state, Origin::Engine, "w.scene", "`w.scene <1-9>` unloads everything and loads a saved scene slot (shift-click a scene slot to bind)", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
+#ifdef WDEBUG
+    Register(state, Origin::Engine, "w.gpu_fault", "`w.gpu_fault acquire|present|present_wait|stall|lost` fakes a GPU failure; the first three rebuild the swapchain, stall and lost write recovery scenes and exit", [](Engine::EngineContext*, Engine::EngineState* state, Core::Span<const char*> args) {
+        constexpr struct { const char* name; Render::DebugGpuFault fault; } FAULTS[] = {
+            {"acquire", Render::DebugGpuFault::Acquire},
+            {"present", Render::DebugGpuFault::Present},
+            {"present_wait", Render::DebugGpuFault::PresentWait},
+            {"stall", Render::DebugGpuFault::Stall},
+            {"lost", Render::DebugGpuFault::DeviceLost},
+        };
+        for (const auto& entry : FAULTS) {
+            if (args.Size() > 1 && std::strcmp(args[1], entry.name) == 0) {
+                Render::RequestDebugGpuFault(entry.fault);
+                Print(state, "  fault requested");
+                return;
+            }
+        }
+        Print(state, "  usage: w.gpu_fault acquire|present|present_wait|stall|lost");
+    });
+#endif
+
+    Register(state, Origin::Engine, "w.scene","`w.scene <1-9>` unloads everything and loads a saved scene slot (shift-click a scene slot to bind)", [](Engine::EngineContext* ctx, Engine::EngineState* state, Core::Span<const char*> args) {
         const int32_t slot = args.Size() > 1 ? static_cast<int32_t>(std::strtol(args[1], nullptr, 10)) - 1 : -1;
         if (slot < 0 || slot >= Engine::MAX_SCENE_SLOTS) {
             Print(state, "  usage: w.scene <1-9>");

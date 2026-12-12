@@ -11,6 +11,7 @@
 #include <vulkan/vk_enum_string_helper.h>
 
 #include "vk_context.h"
+#include "vk_utils.h"
 #include "utils/logging/log.h"
 
 namespace Render
@@ -25,7 +26,8 @@ void FramePresentWaiter::Start(const VulkanContext* _context, VkSwapchainKHR _sw
     pendingHead.store(0, std::memory_order_relaxed);
     pendingTail.store(0, std::memory_order_relaxed);
     bStop.store(false, std::memory_order_relaxed);
-    thread = std::jthread([this] { ThreadMain(); });
+    bFaulted.store(false, std::memory_order_relaxed);
+    thread =std::jthread([this] { ThreadMain(); });
 }
 
 void FramePresentWaiter::Stop()
@@ -79,9 +81,13 @@ void FramePresentWaiter::ThreadMain()
         const int64_t doneUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         pendingTail.store(tail + 1, std::memory_order_release);
 
+#ifdef WDEBUG
+        if (TakeDebugGpuFault(DebugGpuFault::PresentWait)) { result = VK_ERROR_UNKNOWN; }
+#endif
         if (result == VK_TIMEOUT) { break; }
         if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-            LOG_WARN(Renderer, "Present wait stopped at id {}: {}", presentId, string_VkResult(result));
+            LOG_WARN(Renderer, "Present wait stopped at id {}: {}; rebuilding the swapchain", presentId, string_VkResult(result));
+            bFaulted.store(true, std::memory_order_release);
             break;
         }
 
