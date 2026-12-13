@@ -747,23 +747,23 @@ static void CompoundArch(const ArchParams& p, Core::Vector<SplineColliderPrimiti
 }
 
 // par_shapes platonic vertex tables (native coords; the generators scale by `radius`).
-static const float kIcosaVerts[12 * 3] = {
+static const float ICOSA_VERTS[12 * 3] = {
     0.000f, 0.000f, 1.000f, 0.894f, 0.000f, 0.447f, 0.276f, 0.851f, 0.447f, -0.724f, 0.526f, 0.447f,
     -0.724f, -0.526f, 0.447f, 0.276f, -0.851f, 0.447f, 0.724f, 0.526f, -0.447f, -0.276f, 0.851f, -0.447f,
     -0.894f, 0.000f, -0.447f, -0.276f, -0.851f, -0.447f, 0.724f, -0.526f, -0.447f, 0.000f, 0.000f, -1.000f,
 };
-static const float kDodecaVerts[20 * 3] = {
+static const float DODECA_VERTS[20 * 3] = {
     0.607f, 0.000f, 0.795f, 0.188f, 0.577f, 0.795f, -0.491f, 0.357f, 0.795f, -0.491f, -0.357f, 0.795f,
     0.188f, -0.577f, 0.795f, 0.982f, 0.000f, 0.188f, 0.304f, 0.934f, 0.188f, -0.795f, 0.577f, 0.188f,
     -0.795f, -0.577f, 0.188f, 0.304f, -0.934f, 0.188f, 0.795f, 0.577f, -0.188f, -0.304f, 0.934f, -0.188f,
     -0.982f, 0.000f, -0.188f, -0.304f, -0.934f, -0.188f, 0.795f, -0.577f, -0.188f, 0.491f, 0.357f, -0.795f,
     -0.188f, 0.577f, -0.795f, -0.607f, 0.000f, -0.795f, -0.188f, -0.577f, -0.795f, 0.491f, -0.357f, -0.795f,
 };
-static const float kOctaVerts[6 * 3] = {
+static const float OCTA_VERTS[6 * 3] = {
     0.000f, 0.000f, 1.000f, 1.000f, 0.000f, 0.000f, 0.000f, 1.000f, 0.000f,
     -1.000f, 0.000f, 0.000f, 0.000f, -1.000f, 0.000f, 0.000f, 0.000f, -1.000f,
 };
-static const float kTetraVerts[4 * 3] = {
+static const float TETRA_VERTS[4 * 3] = {
     0.000f, 1.333f, 0.000f, 0.943f, 0.000f, 0.000f, -0.471f, 0.000f, 0.816f, -0.471f, 0.000f, -0.816f,
 };
 
@@ -1368,22 +1368,22 @@ bool BuildProceduralCollider(const ProceduralParams& params, PhysicsColliderKind
     }
     if (const auto* p = std::get_if<TetrahedronParams>(&params)) {
         outKind = PhysicsColliderKind::ConvexHull;
-        HullPlatonic(kTetraVerts, 4, p->radius, false, outPositions);
+        HullPlatonic(TETRA_VERTS, 4, p->radius, false, outPositions);
         return true;
     }
     if (const auto* p = std::get_if<OctahedronParams>(&params)) {
         outKind = PhysicsColliderKind::ConvexHull;
-        HullPlatonic(kOctaVerts, 6, p->radius, true, outPositions);
+        HullPlatonic(OCTA_VERTS, 6, p->radius, true, outPositions);
         return true;
     }
     if (const auto* p = std::get_if<IcosahedronParams>(&params)) {
         outKind = PhysicsColliderKind::ConvexHull;
-        HullPlatonic(kIcosaVerts, 12, p->radius, true, outPositions);
+        HullPlatonic(ICOSA_VERTS, 12, p->radius, true, outPositions);
         return true;
     }
     if (const auto* p = std::get_if<DodecahedronParams>(&params)) {
         outKind = PhysicsColliderKind::ConvexHull;
-        HullPlatonic(kDodecaVerts, 20, p->radius, true, outPositions);
+        HullPlatonic(DODECA_VERTS, 20, p->radius, true, outPositions);
         return true;
     }
     return false;

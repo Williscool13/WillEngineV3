@@ -492,18 +492,18 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
 
         // Debug: draw control polygon and point spheres
         if (bShowPoints) {
-            constexpr glm::vec4 kLineColor{0.3f, 0.7f, 1.0f, 1.0f};
-            constexpr glm::vec4 kPointColor{0.5f, 0.9f, 1.0f, 1.0f};
-            constexpr glm::vec4 kEditColor{1.0f, 0.7f, 0.1f, 1.0f};
-            constexpr float kPointRadius = 0.08f;
+            constexpr glm::vec4 LINE_COLOR{0.3f, 0.7f, 1.0f, 1.0f};
+            constexpr glm::vec4 POINT_COLOR{0.5f, 0.9f, 1.0f, 1.0f};
+            constexpr glm::vec4 EDIT_COLOR{1.0f, 0.7f, 0.1f, 1.0f};
+            constexpr float POINT_RADIUS = 0.08f;
 
             for (int i = 0; i < liveCpCount; i++) {
                 glm::vec3 wp = glm::vec3(entityMat * glm::vec4(component.spline.points[i].pos, 1.0f));
-                DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {wp, kPointRadius, (i == editPointIdx) ? kEditColor : kPointColor});
+                DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {wp, POINT_RADIUS, (i == editPointIdx) ? EDIT_COLOR : POINT_COLOR});
                 const int nextI = component.spline.bClosed ? (i + 1) % liveCpCount : i + 1;
                 if (nextI < liveCpCount || component.spline.bClosed) {
                     glm::vec3 wp2 = glm::vec3(entityMat * glm::vec4(component.spline.points[nextI].pos, 1.0f));
-                    DEBUG_ADD_LINE(debugDraws.debugLines, {wp, wp2, kLineColor});
+                    DEBUG_ADD_LINE(debugDraws.debugLines, {wp, wp2, LINE_COLOR});
                 }
             }
         }

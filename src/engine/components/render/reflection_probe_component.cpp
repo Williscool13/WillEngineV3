@@ -32,27 +32,27 @@ static void RequestReflectionProbeLoad(Engine::EngineContext* ctx, Engine::Engin
 
 bool ReflectionProbeComponent::IsBakeStale(const Transform& world, const ReflectionProbeComponent& comp, const Assets::ProbeBakeSnapshot& snap, uint32_t bakedResolutionPx)
 {
-    constexpr float kEpsilon = 1e-3f;
+    constexpr float EPSILON = 1e-3f;
 
-    if (glm::abs(world.translation.x - snap.translation[0]) > kEpsilon) { return true; }
-    if (glm::abs(world.translation.y - snap.translation[1]) > kEpsilon) { return true; }
-    if (glm::abs(world.translation.z - snap.translation[2]) > kEpsilon) { return true; }
+    if (glm::abs(world.translation.x - snap.translation[0]) > EPSILON) { return true; }
+    if (glm::abs(world.translation.y - snap.translation[1]) > EPSILON) { return true; }
+    if (glm::abs(world.translation.z - snap.translation[2]) > EPSILON) { return true; }
 
-    if (glm::abs(world.scale.x - snap.scale[0]) > kEpsilon) { return true; }
-    if (glm::abs(world.scale.y - snap.scale[1]) > kEpsilon) { return true; }
-    if (glm::abs(world.scale.z - snap.scale[2]) > kEpsilon) { return true; }
+    if (glm::abs(world.scale.x - snap.scale[0]) > EPSILON) { return true; }
+    if (glm::abs(world.scale.y - snap.scale[1]) > EPSILON) { return true; }
+    if (glm::abs(world.scale.z - snap.scale[2]) > EPSILON) { return true; }
 
     glm::vec4 liveRot{world.rotation.w, world.rotation.x, world.rotation.y, world.rotation.z};
     glm::vec4 bakedRot{snap.rotation[0], snap.rotation[1], snap.rotation[2], snap.rotation[3]};
     if (glm::dot(liveRot, bakedRot) < 0.0f) { bakedRot = -bakedRot; }
-    if (glm::abs(liveRot.x - bakedRot.x) > kEpsilon) { return true; }
-    if (glm::abs(liveRot.y - bakedRot.y) > kEpsilon) { return true; }
-    if (glm::abs(liveRot.z - bakedRot.z) > kEpsilon) { return true; }
-    if (glm::abs(liveRot.w - bakedRot.w) > kEpsilon) { return true; }
+    if (glm::abs(liveRot.x - bakedRot.x) > EPSILON) { return true; }
+    if (glm::abs(liveRot.y - bakedRot.y) > EPSILON) { return true; }
+    if (glm::abs(liveRot.z - bakedRot.z) > EPSILON) { return true; }
+    if (glm::abs(liveRot.w - bakedRot.w) > EPSILON) { return true; }
 
-    if (glm::abs(comp.captureOffset.x - snap.captureOffset[0]) > kEpsilon) { return true; }
-    if (glm::abs(comp.captureOffset.y - snap.captureOffset[1]) > kEpsilon) { return true; }
-    if (glm::abs(comp.captureOffset.z - snap.captureOffset[2]) > kEpsilon) { return true; }
+    if (glm::abs(comp.captureOffset.x - snap.captureOffset[0]) > EPSILON) { return true; }
+    if (glm::abs(comp.captureOffset.y - snap.captureOffset[1]) > EPSILON) { return true; }
+    if (glm::abs(comp.captureOffset.z - snap.captureOffset[2]) > EPSILON) { return true; }
 
     const uint32_t livePixels = comp.resolution == ReflectionProbeComponent::Resolution::Res128 ? 128u : 256u;
     if (livePixels != bakedResolutionPx) { return true; }

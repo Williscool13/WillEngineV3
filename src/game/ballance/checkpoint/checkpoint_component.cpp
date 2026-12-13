@@ -54,22 +54,22 @@ Engine::ComponentEditorResult CheckpointComponent::DrawEditor(Engine::EngineCont
         }
         const glm::vec3 spawnPos = basePos + component.spawnOffset;
 
-        constexpr glm::vec4 kSpawnColor{0.2f, 1.0f, 0.3f, 1.0f};
-        constexpr float kSphereRadius = 0.15f;
-        constexpr float kArrowLength = 1.0f;
+        constexpr glm::vec4 SPAWN_COLOR{0.2f, 1.0f, 0.3f, 1.0f};
+        constexpr float SPHERE_RADIUS = 0.15f;
+        constexpr float ARROW_LENGTH = 1.0f;
 
         DEBUG_ADD_SPHERE(debugDraws.debugSpheres, Render::DebugSphere{
             .center = spawnPos,
-            .radius = kSphereRadius,
-            .color = kSpawnColor,
+            .radius = SPHERE_RADIUS,
+            .color = SPAWN_COLOR,
         });
 
         const glm::quat rot = glm::quat(glm::radians(component.spawnRotation));
         const glm::vec3 forward = rot * glm::vec3(0.0f, 0.0f, -1.0f);
         DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{
             .start = spawnPos,
-            .end = spawnPos + forward * kArrowLength,
-            .color = kSpawnColor,
+            .end = spawnPos + forward * ARROW_LENGTH,
+            .color = SPAWN_COLOR,
         });
     }
 #endif

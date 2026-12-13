@@ -17,7 +17,7 @@ void GPUTimestampQueryPool::Init(VulkanContext* context)
 
     VkQueryPoolCreateInfo info{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    info.queryCount = 2 * kMaxPasses;
+    info.queryCount = 2 * MAX_PASSES;
 
     for (uint32_t i = 0; i < Render::FRAME_BUFFER_COUNT; ++i) {
         VK_CHECK(vkCreateQueryPool(context->device, &info, context->HostAllocCallbacks(), &pools[i]));
@@ -42,7 +42,7 @@ GPUProfileSnapshot GPUTimestampQueryPool::Collect(VkDevice device, uint32_t fram
     const uint32_t count = passCount[frameIndex];
     if (count == 0) { return snapshot; }
 
-    Core::Array<uint64_t, 2 * kMaxPasses> raw{};
+    Core::Array<uint64_t, 2 * MAX_PASSES> raw{};
     const VkResult result = vkGetQueryPoolResults(device, pools[frameIndex], 0, 2 * count,
                                                   2 * count * sizeof(uint64_t), raw.Data(),
                                                   sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
@@ -83,7 +83,7 @@ GPUProfileSnapshot GPUTimestampQueryPool::Collect(VkDevice device, uint32_t fram
 void GPUTimestampQueryPool::BeginFrame(VkCommandBuffer cmd, uint32_t frameIndex)
 {
     if (pools[frameIndex] == VK_NULL_HANDLE) { return; }
-    vkCmdResetQueryPool(cmd, pools[frameIndex], 0, 2 * kMaxPasses);
+    vkCmdResetQueryPool(cmd, pools[frameIndex], 0, 2 * MAX_PASSES);
     passCount[frameIndex] = 0;
 }
 
@@ -91,7 +91,7 @@ void GPUTimestampQueryPool::BeginPass(VkCommandBuffer cmd, uint32_t frameIndex, 
 {
     if (pools[frameIndex] == VK_NULL_HANDLE) { return; }
     const uint32_t slot = passCount[frameIndex];
-    if (slot >= kMaxPasses) { return; }
+    if (slot >= MAX_PASSES) { return; }
 
     passCategories[frameIndex][slot] = category;
     vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, pools[frameIndex], 2 * slot);
@@ -101,7 +101,7 @@ void GPUTimestampQueryPool::EndPass(VkCommandBuffer cmd, uint32_t frameIndex)
 {
     if (pools[frameIndex] == VK_NULL_HANDLE) { return; }
     const uint32_t slot = passCount[frameIndex];
-    if (slot >= kMaxPasses) { return; }
+    if (slot >= MAX_PASSES) { return; }
 
     vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, pools[frameIndex], 2 * slot + 1);
     passCount[frameIndex] = slot + 1;

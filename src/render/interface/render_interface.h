@@ -186,6 +186,7 @@ struct DebugBox
     glm::quat rotation;
     glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
     float width{0.05f};
+    uint64_t stableId{0};
 };
 
 struct DebugSphere
@@ -194,6 +195,7 @@ struct DebugSphere
     float radius;
     glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
     float width{0.05f};
+    uint64_t stableId{0};
 };
 
 struct DebugSolidSphere
@@ -220,6 +222,7 @@ struct DebugRect
     glm::vec3 axisY;
     glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
     float width{0.05f};
+    uint64_t stableId{0};
 };
 
 struct DebugArrow
@@ -230,6 +233,7 @@ struct DebugArrow
     float shaftWidth{0.03f};
     glm::vec4 color{1.0f, 1.0f, 0.0f, 1.0f};
     float width{0.03f};
+    uint64_t stableId{0};
 };
 
 /** Axis = local Y. `halfHeight` excludes the hemispherical caps. */
@@ -241,6 +245,7 @@ struct DebugCapsule
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
     glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
     float width{0.05f};
+    uint64_t stableId{0};
 };
 
 /** Axis = local Y. `halfHeight` is half the total height. */
@@ -252,6 +257,7 @@ struct DebugCylinder
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
     glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
     float width{0.05f};
+    uint64_t stableId{0};
 };
 
 #ifdef WDEBUG
@@ -648,6 +654,41 @@ struct ViewFamilyDebugDraws
     Core::ArenaVector<DebugCylinder> debugCylinders{};
     Core::ArenaVector<DebugSolidSphere> debugSolidSpheres{};
     Core::ArenaVector<DebugSolidBox> debugSolidBoxes{};
+
+    struct Mark
+    {
+        size_t lines, boxes, spheres, rects, arrows, capsules, cylinders;
+    };
+
+    [[nodiscard]] Mark GetMark() const
+    {
+        return {debugLines.Size(), debugBoxes.Size(), debugSpheres.Size(), debugRects.Size(), debugArrows.Size(), debugCapsules.Size(), debugCylinders.Size()};
+    }
+
+    /** Gives every primitive added since `mark` this owner, so clicking it selects the owner. */
+    void StampSince(const Mark& mark, uint64_t stableId)
+    {
+        for (size_t i = mark.lines; i < debugLines.Size(); ++i) { debugLines[i].stableId = stableId; }
+        for (size_t i = mark.boxes; i < debugBoxes.Size(); ++i) { debugBoxes[i].stableId = stableId; }
+        for (size_t i = mark.spheres; i < debugSpheres.Size(); ++i) { debugSpheres[i].stableId = stableId; }
+        for (size_t i = mark.rects; i < debugRects.Size(); ++i) { debugRects[i].stableId = stableId; }
+        for (size_t i = mark.arrows; i < debugArrows.Size(); ++i) { debugArrows[i].stableId = stableId; }
+        for (size_t i = mark.capsules; i < debugCapsules.Size(); ++i) { debugCapsules[i].stableId = stableId; }
+        for (size_t i = mark.cylinders; i < debugCylinders.Size(); ++i) { debugCylinders[i].stableId = stableId; }
+    }
+};
+
+/** Stamps everything drawn during its lifetime with one owner. */
+struct DebugDrawOwnerScope
+{
+    DebugDrawOwnerScope(ViewFamilyDebugDraws& draws_, uint64_t stableId_) : draws(draws_), mark(draws_.GetMark()), stableId(stableId_) {}
+    ~DebugDrawOwnerScope() { draws.StampSince(mark, stableId); }
+    DebugDrawOwnerScope(const DebugDrawOwnerScope&) = delete;
+    DebugDrawOwnerScope& operator=(const DebugDrawOwnerScope&) = delete;
+
+    ViewFamilyDebugDraws& draws;
+    ViewFamilyDebugDraws::Mark mark;
+    uint64_t stableId;
 };
 
 /** UI: ordered draw list mirrors Clay's command sequence for correct scissor interleaving */

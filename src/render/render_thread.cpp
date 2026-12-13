@@ -1414,7 +1414,7 @@ void RenderThread::SetupDebugSolidRender(RenderGraph& graph, const Render::ViewF
 #endif
 }
 
-void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, FrameResourceLimits& limits) const
+void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily& viewFamily, const SceneResources& scene, Core::Extent2D renderExtent, RDGTexture depthTarget, RDGTexture targetImage, RDGTexture stableIdTarget, FrameResourceLimits& limits) const
 {
 #ifdef WDEBUG
     // Worst-case segment counts for buffer allocation
@@ -1438,12 +1438,22 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
     auto* segments = static_cast<DebugLineSegment*>(segmentMapping.data);
 
     uint32_t segmentOffset = 0;
+    uint32_t ownedSegments = 0;
+    const auto stamp = [&](uint32_t first, uint64_t stableId) {
+        if (stableId == 0) { return; }
+        ownedSegments += segmentOffset - first;
+        for (uint32_t i = first; i < segmentOffset; ++i) {
+            segments[i].stableIdLo = static_cast<uint32_t>(stableId);
+            segments[i].stableIdHi = static_cast<uint32_t>(stableId >> 32u);
+        }
+    };
 
     const glm::mat4 viewMatrix = viewFamily.mainView.currentViewData.view;
     const glm::mat4 projMatrix = viewFamily.mainView.currentViewData.proj;
     Frustum mainViewFrustum = CreateFrustum(projMatrix * viewMatrix);
 
     for (const auto& sphere : viewFamily.debugDraws.debugSpheres) {
+        const uint32_t first = segmentOffset;
         if (!IntersectsSphere(mainViewFrustum, sphere.center, sphere.radius)) {
             continue;
         }
@@ -1468,9 +1478,11 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
                 .a = s + glm::vec3(0.0f, d0.x, d0.y), .width = sphere.width, .b = s + glm::vec3(0.0f, d1.x, d1.y), .pad = 0.0f, .color = sphere.color
             };
         }
+        stamp(first, sphere.stableId);
     }
 
     for (const auto& cyl : viewFamily.debugDraws.debugCylinders) {
+        const uint32_t first = segmentOffset;
         const float bound = std::sqrt(cyl.radius * cyl.radius + cyl.halfHeight * cyl.halfHeight);
         if (!IntersectsSphere(mainViewFrustum, cyl.center, bound)) {
             continue;
@@ -1492,9 +1504,11 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
                 segments[segmentOffset++] = {.a = top + d0, .width = cyl.width, .b = bot + d0, .pad = 0.0f, .color = cyl.color};
             }
         }
+        stamp(first, cyl.stableId);
     }
 
     for (const auto& cap : viewFamily.debugDraws.debugCapsules) {
+        const uint32_t first = segmentOffset;
         const float bound = cap.halfHeight + cap.radius;
         if (!IntersectsSphere(mainViewFrustum, cap.center, bound)) {
             continue;
@@ -1526,13 +1540,16 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
             segments[segmentOffset++] = {.a = bot + c0 * exr - s0 * axr, .width = cap.width, .b = bot + c1 * exr - s1 * axr, .pad = 0.0f, .color = cap.color};
             segments[segmentOffset++] = {.a = bot + c0 * ezr - s0 * axr, .width = cap.width, .b = bot + c1 * ezr - s1 * axr, .pad = 0.0f, .color = cap.color};
         }
+        stamp(first, cap.stableId);
     }
 
     for (const auto& line : viewFamily.debugDraws.debugLines) {
         segments[segmentOffset++] = {.a = line.start, .width = line.width, .b = line.end, .pad = 0.0f, .color = line.color};
+        stamp(segmentOffset - 1, line.stableId);
     }
 
     for (const auto& box : viewFamily.debugDraws.debugBoxes) {
+        const uint32_t first = segmentOffset;
         glm::mat3 rot = glm::mat3_cast(box.rotation);
         if (!IntersectsOBB(mainViewFrustum, box.center, box.extents, rot)) {
             continue;
@@ -1552,9 +1569,11 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
         for (int i = 0; i < 12; ++i) {
             segments[segmentOffset++] = {.a = c[edges[i * 2]], .width = box.width, .b = c[edges[i * 2 + 1]], .pad = 0.0f, .color = box.color};
         }
+        stamp(first, box.stableId);
     }
 
     for (const auto& rect : viewFamily.debugDraws.debugRects) {
+        const uint32_t first = segmentOffset;
         glm::vec3 cx = rect.axisX * rect.halfX;
         glm::vec3 cy = rect.axisY * rect.halfY;
         glm::vec3 corners[4] = {rect.center - cx - cy, rect.center + cx - cy, rect.center + cx + cy, rect.center - cx + cy};
@@ -1562,9 +1581,11 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
         segments[segmentOffset++] = {.a = corners[1], .width = rect.width, .b = corners[2], .pad = 0.0f, .color = rect.color};
         segments[segmentOffset++] = {.a = corners[2], .width = rect.width, .b = corners[3], .pad = 0.0f, .color = rect.color};
         segments[segmentOffset++] = {.a = corners[3], .width = rect.width, .b = corners[0], .pad = 0.0f, .color = rect.color};
+        stamp(first, rect.stableId);
     }
 
     for (const auto& arrow : viewFamily.debugDraws.debugArrows) {
+        const uint32_t first = segmentOffset;
         glm::vec3 dir = arrow.end - arrow.start;
         const float len = glm::length(dir);
         if (len < DIVISION_EPSILON) { continue; }
@@ -1612,6 +1633,7 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
         for (int i = 0; i < 4; ++i) { segments[segmentOffset++] = {.a = sb[i], .width = w, .b = sb[(i + 1) % 4], .pad = 0.0f, .color = col}; }
         // 4 edges: front ring (shaft meets head)
         for (int i = 0; i < 4; ++i) { segments[segmentOffset++] = {.a = se[i], .width = w, .b = se[(i + 1) % 4], .pad = 0.0f, .color = col}; }
+        stamp(first, arrow.stableId);
     }
 
     if (segmentOffset == 0) {
@@ -1660,6 +1682,42 @@ void RenderThread::SetupDebugRender(RenderGraph& graph, const Render::ViewFamily
         const uint32_t groupCount = (totalLineSegments + 31) / 32;
         vkCmdDrawMeshTasksEXT(cmd, groupCount, 1, 1);
 
+        vkCmdEndRendering(cmd);
+    });
+
+    if (ownedSegments == 0 || !bHasDepth || !stableIdTarget.IsValid()) {
+        return;
+    }
+
+    RenderPass& stableIdPass = graph.AddPass("Debug Draw Stable ID"_sid, VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, Render::RenderCategory::Debug);
+    stableIdPass.WriteColorAttachment(stableIdTarget);
+    stableIdPass.ReadWriteDepthAttachment(depthTarget);
+    stableIdPass.ReadBuffer(scene.sceneData);
+    stableIdPass.ReadBuffer(segmentBuffer);
+    stableIdPass.Execute([&, renderExtent, totalLineSegments, depthTarget, stableIdTarget, segmentBuffer](VkCommandBuffer cmd, VulkanContext*, RenderGraph& graph) {
+        const PipelineEntry* pipelineEntry = pipelineManager->GetPipelineEntry("debug_render_stable_id"_sid);
+        if (!pipelineEntry) { return; }
+
+        const VkViewport viewport = VkHelpers::GenerateViewport(renderExtent.width, renderExtent.height);
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        const VkRect2D scissor = VkHelpers::GenerateScissor(renderExtent.width, renderExtent.height);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+        const VkRenderingAttachmentInfo stableIdAttachment = VkHelpers::RenderingAttachmentInfo(graph.GetImageViewHandle(stableIdTarget), nullptr, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        const VkRenderingAttachmentInfo depthAttachment = VkHelpers::RenderingAttachmentInfo(graph.GetImageViewHandle(depthTarget), nullptr, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        const VkRenderingInfo renderInfo = VkHelpers::RenderingInfo({renderExtent.width, renderExtent.height}, &stableIdAttachment, 1, &depthAttachment, nullptr);
+        vkCmdBeginRendering(cmd, &renderInfo);
+
+        const DebugDrawPushConstant pushConstants{
+            .sceneData = graph.GetBufferAddress(scene.sceneData),
+            .segmentBuffer = graph.GetBufferAddress(segmentBuffer),
+            .sceneDataIndex = 0,
+            .totalLineSegments = totalLineSegments,
+            .bStableIdPass = 1,
+        };
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineEntry->pipeline);
+        vkCmdPushConstants(cmd, pipelineEntry->layout, VK_SHADER_STAGE_MESH_BIT_EXT, 0, sizeof(DebugDrawPushConstant), &pushConstants);
+        vkCmdDrawMeshTasksEXT(cmd, (totalLineSegments + 31) / 32, 1, 1);
         vkCmdEndRendering(cmd);
     });
 

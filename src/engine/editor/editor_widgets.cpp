@@ -14,14 +14,14 @@
 
 namespace Engine::Widgets
 {
-constexpr float kInputWidth = 70.0f;
-constexpr float kMinSliderWidth = 60.0f;
+constexpr float INPUT_WIDTH = 70.0f;
+constexpr float MIN_SLIDER_WIDTH = 60.0f;
 
 static float SliderWidth(bool hasReset, float spacing, float resetWidth)
 {
-    const float reserved = kInputWidth + spacing + (hasReset ? resetWidth + spacing : 0.0f);
+    const float reserved = INPUT_WIDTH + spacing + (hasReset ? resetWidth + spacing : 0.0f);
     const float width = ImGui::CalcItemWidth() - reserved;
-    return width < kMinSliderWidth ? kMinSliderWidth : width;
+    return width < MIN_SLIDER_WIDTH ? MIN_SLIDER_WIDTH : width;
 }
 
 static void DrawTooltip(const char* tip)
@@ -272,7 +272,7 @@ bool SliderFloat(const char* name, float* v, float vMin, float vMax, const Slide
     DrawTooltip(opts.tooltip);
 
     ImGui::SameLine(0.0f, spacing);
-    ImGui::SetNextItemWidth(kInputWidth);
+    ImGui::SetNextItemWidth(INPUT_WIDTH);
     if (ImGui::InputFloat("##i", target, 0.0f, 0.0f, opts.format)) { changed = true; }
     committed |= ImGui::IsItemDeactivatedAfterEdit();
     active |= ImGui::IsItemActive();
@@ -322,7 +322,7 @@ bool SliderInt(const char* name, int* v, int vMin, int vMax, const SliderOpts& o
     DrawTooltip(opts.tooltip);
 
     ImGui::SameLine(0.0f, spacing);
-    ImGui::SetNextItemWidth(kInputWidth);
+    ImGui::SetNextItemWidth(INPUT_WIDTH);
     if (ImGui::InputInt("##i", v, 0, 0)) { changed = true; }
 
     if (opts.reset) {
@@ -504,7 +504,7 @@ bool DragLightIntensity(const char* name, float* value, const LightIntensityOpts
     const float comboWidth = ImGui::CalcTextSize("x131k").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
     const float helpWidth = ImGui::CalcTextSize("(?)").x + spacing;
     float dragWidth = ImGui::CalcItemWidth() - comboWidth - helpWidth - spacing;
-    if (dragWidth < kMinSliderWidth) { dragWidth = kMinSliderWidth; }
+    if (dragWidth < MIN_SLIDER_WIDTH) { dragWidth = MIN_SLIDER_WIDTH; }
 
     ImGui::PushID(name);
 

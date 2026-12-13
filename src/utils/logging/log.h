@@ -17,7 +17,7 @@ inline spdlog::logger* CachedCategoryLogger(LogCategory category)
     const int i = static_cast<int>(category);
     spdlog::logger* logger = cached[i].load(std::memory_order_relaxed);
     if (!logger) {
-        logger = spdlog::get(kCategoryNames[i]).get();
+        logger = spdlog::get(CATEGORY_NAMES[i]).get();
         cached[i].store(logger, std::memory_order_relaxed);
     }
     return logger;

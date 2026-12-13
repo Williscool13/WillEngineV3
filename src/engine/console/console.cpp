@@ -1059,7 +1059,7 @@ static void DrawLogFilters(Engine::EngineContext* ctx, Engine::EngineState* stat
 
     CLAY(CLAY_ID("Console_LogCategoryRow"), { .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIT(0) }, .childGap = 4 } }) {
         for (int i = 0; i < static_cast<int>(Utils::LogCategory::Count); ++i) {
-            UI::ToggleButtonDraw(state, CLAY_IDI("Console_LogCategory", i), Utils::kCategoryNames[i], c.logCategoryFilter[i], { .activeColor = LOG_LAYER_ACTIVE_COLOR });
+            UI::ToggleButtonDraw(state, CLAY_IDI("Console_LogCategory", i), Utils::CATEGORY_NAMES[i], c.logCategoryFilter[i], { .activeColor = LOG_LAYER_ACTIVE_COLOR });
         }
     }
 

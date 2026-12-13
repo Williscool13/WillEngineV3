@@ -8,13 +8,13 @@ namespace Render
 {
 FrameSync::FrameSync(Core::MemoryManager& memoryManager)
 {
-    constexpr Core::AllocTag kFrameTags[] = {
+    constexpr Core::AllocTag FRAME_TAGS[] = {
         Core::AllocTag::FrameSync0, Core::AllocTag::FrameSync1,
         Core::AllocTag::FrameSync2, Core::AllocTag::FrameSync3,
     };
-    constexpr const char* kFrameNames[] = {"frame0", "frame1", "frame2", "frame3"};
+    constexpr const char* FRAME_NAMES[] = {"frame0", "frame1", "frame2", "frame3"};
     for (size_t i = 0; i < frameBuffers.Size(); ++i) {
-        frameBuffers[i].Initialize(memoryManager.Virtual(), kFrameTags[i], kFrameNames[i]);
+        frameBuffers[i].Initialize(memoryManager.Virtual(), FRAME_TAGS[i], FRAME_NAMES[i]);
     }
 }
 } // Render

@@ -14,14 +14,15 @@ struct VertexOutput {
     float4 position : SV_Position;
     float4 color : COLOR0;
     float4 capsule : TEXCOORD0; // x = axial, y = lateral, z = segment length, w = local radius, all in pixels
+    nointerpolation uint2 stableId : TEXCOORD1;
 };
 
 // Partial-compensation width scaling
-static const float kRefDistance = 5.0;
-static const float kDistanceExponent = 0.6;
-static const float kMinScale = 0.35;
-static const float kMaxScale = 3.0;
-static const float kNearClipMargin = 1e-4;
+static const float REF_DISTANCE = 5.0;
+static const float DISTANCE_EXPONENT = 0.6;
+static const float MIN_SCALE = 0.35;
+static const float MAX_SCALE = 3.0;
+static const float NEAR_CLIP_MARGIN = 1e-4;
 
 [shader("mesh")]
 [outputtopology("triangle")]
@@ -60,30 +61,33 @@ void MeshDebugRender(
     // Reverse-Z: the near plane is clip.w == clip.z
     float nearA = clipA.w - clipA.z;
     float nearB = clipB.w - clipB.z;
-    if (nearA < kNearClipMargin && nearB < kNearClipMargin) {
+    uint2 stableId = uint2(seg.stableIdLo, seg.stableIdHi);
+    bool bDropped = pc.bStableIdPass != 0 && all(stableId == 0);
+    if (bDropped || (nearA < NEAR_CLIP_MARGIN && nearB < NEAR_CLIP_MARGIN)) {
         [unroll]
         for (uint i = 0; i < 4; i++) {
             vertices[vBase + i].position = float4(0.0, 0.0, 2.0, 1.0);
             vertices[vBase + i].color = seg.color;
             vertices[vBase + i].capsule = float4(0.0, 0.0, 0.0, 1.0);
+            vertices[vBase + i].stableId = stableId;
         }
         return;
     }
 
     // Per-endpoint width so caps of segments sharing a vertex have identical radius
-    float scaleA = clamp(pow(max(length(aView), 0.01) / kRefDistance, kDistanceExponent), kMinScale, kMaxScale);
-    float scaleB = clamp(pow(max(length(bView), 0.01) / kRefDistance, kDistanceExponent), kMinScale, kMaxScale);
+    float scaleA = clamp(pow(max(length(aView), 0.01) / REF_DISTANCE, DISTANCE_EXPONENT), MIN_SCALE, MAX_SCALE);
+    float scaleB = clamp(pow(max(length(bView), 0.01) / REF_DISTANCE, DISTANCE_EXPONENT), MIN_SCALE, MAX_SCALE);
     float wA = seg.width * scaleA * 0.5f;
     float wB = seg.width * scaleB * 0.5f;
 
     // Manual near clip; hardware depth clipping would cut the pixel-space quad
-    if (nearA < kNearClipMargin) {
-        float t = (kNearClipMargin - nearA) / (nearB - nearA);
+    if (nearA < NEAR_CLIP_MARGIN) {
+        float t = (NEAR_CLIP_MARGIN - nearA) / (nearB - nearA);
         clipA = lerp(clipA, clipB, t);
         wA = lerp(wA, wB, t);
     }
-    if (nearB < kNearClipMargin) {
-        float t = (kNearClipMargin - nearB) / (nearA - nearB);
+    if (nearB < NEAR_CLIP_MARGIN) {
+        float t = (NEAR_CLIP_MARGIN - nearB) / (nearA - nearB);
         clipB = lerp(clipB, clipA, t);
         wB = lerp(wB, wA, t);
     }
@@ -121,6 +125,10 @@ void MeshDebugRender(
     vertices[vBase + 1].capsule = float4(-rA, rA, lenS, rA);
     vertices[vBase + 2].capsule = float4(lenS + rB, -rB, lenS, rB);
     vertices[vBase + 3].capsule = float4(lenS + rB, rB, lenS, rB);
+    [unroll]
+    for (uint i = 0; i < 4; i++) {
+        vertices[vBase + i].stableId = stableId;
+    }
 }
 
 [shader("mesh")]
@@ -160,30 +168,32 @@ void MeshDebugRenderGPU(
     // Reverse-Z: the near plane is clip.w == clip.z
     float nearA = clipA.w - clipA.z;
     float nearB = clipB.w - clipB.z;
-    if (nearA < kNearClipMargin && nearB < kNearClipMargin) {
+    uint2 stableId = uint2(0, 0);
+    if (nearA < NEAR_CLIP_MARGIN && nearB < NEAR_CLIP_MARGIN) {
         [unroll]
         for (uint i = 0; i < 4; i++) {
             vertices[vBase + i].position = float4(0.0, 0.0, 2.0, 1.0);
             vertices[vBase + i].color = seg.color;
             vertices[vBase + i].capsule = float4(0.0, 0.0, 0.0, 1.0);
+            vertices[vBase + i].stableId = stableId;
         }
         return;
     }
 
     // Per-endpoint width so caps of segments sharing a vertex have identical radius
-    float scaleA = clamp(pow(max(length(aView), 0.01) / kRefDistance, kDistanceExponent), kMinScale, kMaxScale);
-    float scaleB = clamp(pow(max(length(bView), 0.01) / kRefDistance, kDistanceExponent), kMinScale, kMaxScale);
+    float scaleA = clamp(pow(max(length(aView), 0.01) / REF_DISTANCE, DISTANCE_EXPONENT), MIN_SCALE, MAX_SCALE);
+    float scaleB = clamp(pow(max(length(bView), 0.01) / REF_DISTANCE, DISTANCE_EXPONENT), MIN_SCALE, MAX_SCALE);
     float wA = seg.width * scaleA * 0.5f;
     float wB = seg.width * scaleB * 0.5f;
 
     // Manual near clip; hardware depth clipping would cut the pixel-space quad
-    if (nearA < kNearClipMargin) {
-        float t = (kNearClipMargin - nearA) / (nearB - nearA);
+    if (nearA < NEAR_CLIP_MARGIN) {
+        float t = (NEAR_CLIP_MARGIN - nearA) / (nearB - nearA);
         clipA = lerp(clipA, clipB, t);
         wA = lerp(wA, wB, t);
     }
-    if (nearB < kNearClipMargin) {
-        float t = (kNearClipMargin - nearB) / (nearA - nearB);
+    if (nearB < NEAR_CLIP_MARGIN) {
+        float t = (NEAR_CLIP_MARGIN - nearB) / (nearA - nearB);
         clipB = lerp(clipB, clipA, t);
         wB = lerp(wB, wA, t);
     }
@@ -221,6 +231,10 @@ void MeshDebugRenderGPU(
     vertices[vBase + 1].capsule = float4(-rA, rA, lenS, rA);
     vertices[vBase + 2].capsule = float4(lenS + rB, -rB, lenS, rB);
     vertices[vBase + 3].capsule = float4(lenS + rB, rB, lenS, rB);
+    [unroll]
+    for (uint i = 0; i < 4; i++) {
+        vertices[vBase + i].stableId = stableId;
+    }
 }
 
 // =============== Fragment Shader ===============
@@ -233,4 +247,14 @@ float4 FragmentDebugRender(VertexOutput input) : SV_Target0
     float4 color = input.color;
     color.a *= aa;
     return color;
+}
+
+[shader("fragment")]
+uint2 FragmentDebugRenderStableId(VertexOutput input) : SV_Target0
+{
+    float t = clamp(input.capsule.x, 0.0, input.capsule.z);
+    if (length(float2(input.capsule.x - t, input.capsule.y)) > input.capsule.w) {
+        discard;
+    }
+    return input.stableId;
 }

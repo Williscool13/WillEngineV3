@@ -5,7 +5,7 @@ import model_interop;
 // =============== Shader Summary ============
 // Append helpers for GPU-initiated debug draw. Producers atomically reserve slots in the shared segment buffer; the build-indirect pass converts the count into mesh-task args.
 
-static const uint2 kGPUDebugBoxEdges[12] = {
+static const uint2 GPU_DEBUG_BOX_EDGES[12] = {
     uint2(0, 1), uint2(1, 2), uint2(2, 3), uint2(3, 0),
     uint2(4, 5), uint2(5, 6), uint2(6, 7), uint2(7, 4),
     uint2(0, 4), uint2(1, 5), uint2(2, 6), uint2(3, 7)
@@ -41,9 +41,9 @@ void GPUDebugWriteBoxSegments(DebugLineSegment* segments, uint first, float3 cor
 {
     for (uint i = 0; i < 12; ++i) {
         DebugLineSegment seg;
-        seg.a = corners[kGPUDebugBoxEdges[i].x];
+        seg.a = corners[GPU_DEBUG_BOX_EDGES[i].x];
         seg.width = width;
-        seg.b = corners[kGPUDebugBoxEdges[i].y];
+        seg.b = corners[GPU_DEBUG_BOX_EDGES[i].y];
         seg.pad = 0.0;
         seg.color = color;
         segments[first + i] = seg;

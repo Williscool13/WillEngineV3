@@ -31,17 +31,17 @@ namespace Assets
 /** meshopt_simplify a triangle mesh down toward a physics-friendly triangle budget, then re-index; below the threshold the mesh is copied as-is. Appends to the out vectors. */
 static void SimplifyColliderMesh(Core::Span<const Vec3> positions, Core::Span<const uint32_t> indices, Core::MemoryManager* mm, Core::Vector<Vec3>& outPositions, Core::Vector<uint32_t>& outIndices)
 {
-    constexpr size_t kSimplifyThreshold = 1500;
-    constexpr size_t kSimplifyFloor = 1500;
-    constexpr float kSimplifyRatio = 0.15f;
-    constexpr float kSimplifyError = 0.01f;
-    if (indices.Size() > kSimplifyThreshold) {
-        const size_t target = std::max(kSimplifyFloor, static_cast<size_t>(indices.Size() * kSimplifyRatio));
+    constexpr size_t SIMPLIFY_THRESHOLD = 1500;
+    constexpr size_t SIMPLIFY_FLOOR = 1500;
+    constexpr float SIMPLIFY_RATIO = 0.15f;
+    constexpr float SIMPLIFY_ERROR = 0.01f;
+    if (indices.Size() > SIMPLIFY_THRESHOLD) {
+        const size_t target = std::max(SIMPLIFY_FLOOR, static_cast<size_t>(indices.Size() * SIMPLIFY_RATIO));
         Core::HeapArray<uint32_t> simplified(&mm->AssetsScratch(), Core::AllocTag::Physics, indices.Size());
         const size_t simplifiedCount = meshopt_simplify(
             simplified.Data(), indices.Data(), indices.Size(),
             &positions[0].x, positions.Size(), sizeof(Vec3),
-            target, kSimplifyError);
+            target, SIMPLIFY_ERROR);
 
         Core::HeapArray<uint32_t> remap(&mm->AssetsScratch(), Core::AllocTag::Physics, positions.Size());
         const size_t uniqueVerts = meshopt_generateVertexRemap(remap.Data(), simplified.Data(), simplifiedCount, positions.Data(), positions.Size(), sizeof(Vec3));

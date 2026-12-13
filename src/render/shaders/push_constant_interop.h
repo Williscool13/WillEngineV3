@@ -1638,6 +1638,9 @@ SHADER_PUBLIC struct DebugDrawPushConstant
     SHADER_PUBLIC SHADER_PTR(DebugLineSegment) segmentBuffer;
     SHADER_PUBLIC uint32_t sceneDataIndex;
     SHADER_PUBLIC uint32_t totalLineSegments;
+    /** Writes owners' stable ids with depth instead of colour; unowned segments are dropped. */
+    SHADER_PUBLIC uint32_t bStableIdPass;
+    SHADER_PUBLIC uint32_t pad;
 };
 
 SHADER_PUBLIC struct DebugSolidPushConstant

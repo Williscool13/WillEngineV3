@@ -36,6 +36,28 @@ inline constexpr uint32_t MAX_BODY_ACTIVATION_EVENTS = 256;
 static constexpr uint32_t MAX_COLLISION_EVENTS = 8192;
 inline constexpr uint32_t MAX_CONVEYORS = 256;
 inline constexpr uint32_t MAX_PHYSICS_CONSTRAINTS = 65536;
+
+enum class DebugShapeColor : uint8_t
+{
+    Instance,
+    Sleep,
+    MotionType,
+    ShapeType,
+    Island,
+};
+
+struct DebugDrawSettings
+{
+    DebugShapeColor shapeColor{DebugShapeColor::Instance};
+    bool bShape{true};
+    bool bBounds{false};
+    bool bCenterOfMass{false};
+    bool bWorldTransform{false};
+    bool bVelocity{false};
+    bool bMassAndInertia{false};
+    bool bSupportFunction{false};
+    bool bSupportingFace{false};
+};
 } // Physics
 
 #endif //WILL_ENGINE_PHYSICS_CONFIG_H

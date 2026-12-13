@@ -12,7 +12,7 @@ namespace Render
 {
 void PipelineStatsQueryPool::Init(VulkanContext* context)
 {
-    statFlags = kBaseStatFlags;
+    statFlags = BASE_STAT_FLAGS;
     statCount = 2;
     bMeshShaderQueriesEnabled = context->bMeshShaderQueriesEnabled;
     if (bMeshShaderQueriesEnabled) {
@@ -47,7 +47,7 @@ PipelineStatsResults PipelineStatsQueryPool::Collect(VkDevice device, uint32_t f
     constexpr uint32_t ALL_PARTS = (1u << PART_COUNT) - 1u;
     if (partsEnded[frameIndex] != ALL_PARTS) { return pipelineStats; }
     const uint32_t stride = statCount + 1;
-    Core::Array<uint64_t, (kMaxStatCount + 1) * PART_COUNT> raw{};
+    Core::Array<uint64_t, (MAX_STAT_COUNT + 1) * PART_COUNT> raw{};
     vkGetQueryPoolResults(device, pools[frameIndex], 0, PART_COUNT,
                           PART_COUNT * stride * sizeof(uint64_t), raw.Data(),
                           stride * sizeof(uint64_t),

@@ -22,7 +22,7 @@ struct VulkanContext;
  */
 struct GPUTimestampQueryPool
 {
-    static constexpr uint32_t kMaxPasses = static_cast<uint32_t>(RDG_MAX_PASSES);
+    static constexpr uint32_t MAX_PASSES = static_cast<uint32_t>(RDG_MAX_PASSES);
 
     void Init(VulkanContext* context);
     void Destroy(VkDevice device, const VkAllocationCallbacks* hostAllocCallbacks);
@@ -38,7 +38,7 @@ private:
     float timestampPeriodNs{1.0f};
     Core::Array<VkQueryPool, Render::FRAME_BUFFER_COUNT> pools{};
     Core::Array<uint32_t, Render::FRAME_BUFFER_COUNT> passCount{};
-    Core::Array<Core::Array<RenderCategory, kMaxPasses>, Render::FRAME_BUFFER_COUNT> passCategories{};
+    Core::Array<Core::Array<RenderCategory, MAX_PASSES>, Render::FRAME_BUFFER_COUNT> passCategories{};
 };
 } // Render
 

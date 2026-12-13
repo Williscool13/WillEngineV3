@@ -368,7 +368,7 @@ void DebugRenderPhysics(Engine::EngineContext* ctx, Engine::EngineState* state, 
 #ifdef WDEBUG
     const uint32_t mask = state->projectConfig.editorPhysicsDebugMask;
     const bool bCasterChanges = state->debug.localShadow.bDrawCasterChangeBodies;
-    if (mask == 0 && !bCasterChanges) { return; }
+    if ((mask & Engine::PHYSICS_DEBUG_BODY_SETS) == 0 && !bCasterChanges) { return; }
 
     auto& filter = registry.ServiceMut<Physics::PhysicsWorld>().Jolt().GetDebugDrawFilter();
     filter.Clear();
@@ -408,7 +408,36 @@ void DebugRenderPhysics(Engine::EngineContext* ctx, Engine::EngineState* state, 
         filter.SetDrawAwake((mask & Engine::PHYSICS_DEBUG_AWAKE) != 0);
     }
 
-    registry.ServiceMut<Physics::PhysicsWorld>().DrawDebug(&registry.FrameMut<Render::ViewFamilyDebugDraws>().debugLines, registry.Frame<Render::RenderView>().currentViewData.cameraPos, true, (mask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) != 0);
+    Physics::DebugDrawSettings settings{
+        .shapeColor = (mask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) ? Physics::DebugShapeColor::Sleep
+                      : (mask & Engine::PHYSICS_DEBUG_MOTION_TYPE_COLOR) ? Physics::DebugShapeColor::MotionType
+                      : (mask & Engine::PHYSICS_DEBUG_SHAPE_TYPE_COLOR) ? Physics::DebugShapeColor::ShapeType
+                      : (mask & Engine::PHYSICS_DEBUG_ISLAND_COLOR) ? Physics::DebugShapeColor::Island
+                      : Physics::DebugShapeColor::Instance,
+        .bShape = (mask & Engine::PHYSICS_DEBUG_HIDE_SHAPE) == 0,
+        .bBounds = (mask & Engine::PHYSICS_DEBUG_BOUNDS) != 0,
+        .bCenterOfMass = (mask & Engine::PHYSICS_DEBUG_CENTER_OF_MASS) != 0,
+        .bWorldTransform = (mask & Engine::PHYSICS_DEBUG_WORLD_TRANSFORM) != 0,
+        .bVelocity = (mask & Engine::PHYSICS_DEBUG_VELOCITY) != 0,
+        .bMassAndInertia = (mask & Engine::PHYSICS_DEBUG_MASS_INERTIA) != 0,
+        .bSupportFunction = (mask & Engine::PHYSICS_DEBUG_SUPPORT_FUNCTION) != 0,
+        .bSupportingFace = (mask & Engine::PHYSICS_DEBUG_SUPPORTING_FACE) != 0,
+    };
+    Core::ArenaVector<Core::DebugLine>& lines = registry.FrameMut<Render::ViewFamilyDebugDraws>().debugLines;
+    const size_t first = lines.Size();
+    registry.ServiceMut<Physics::PhysicsWorld>().DrawDebug(&lines, registry.Frame<Render::RenderView>().currentViewData.cameraPos, true, settings);
+
+    uint64_t userData = 0;
+    uint64_t stableId = 0;
+    for (size_t i = first; i < lines.Size(); ++i) {
+        if (lines[i].stableId != userData) {
+            userData = lines[i].stableId;
+            const entt::entity owner = Component::EntityFromBodyUserData(registry, userData);
+            const auto* stable = owner != entt::null ? registry.TryGet<Component::StableIdComponent>(owner) : nullptr;
+            stableId = stable ? stable->id.id : 0;
+        }
+        lines[i].stableId = stableId;
+    }
 #endif
 }
 

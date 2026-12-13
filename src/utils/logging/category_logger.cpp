@@ -29,7 +29,7 @@ void CategoryLogger::Init(Logger* baseLogger)
 
     // Engine logger first, set as default
     // MEM: spdlog allocates internally; not worth custom allocator since logging is disabled in packaged builds
-    auto engineLogger = std::make_shared<spdlog::logger>(kCategoryNames[0], s.begin(), s.end());
+    auto engineLogger = std::make_shared<spdlog::logger>(CATEGORY_NAMES[0], s.begin(), s.end());
     engineLogger->set_level(static_cast<spdlog::level::level_enum>(WILL_LOG_DEFAULT_LEVEL));
     engineLogger->flush_on(spdlog::level::warn);
     spdlog::register_logger(engineLogger);
@@ -37,7 +37,7 @@ void CategoryLogger::Init(Logger* baseLogger)
     spdlog::set_default_logger(engineLogger);
 
     for (int i = 1; i < static_cast<int>(LogCategory::Count); i++) {
-        auto cat = std::make_shared<spdlog::logger>(kCategoryNames[i], s.begin(), s.end());
+        auto cat = std::make_shared<spdlog::logger>(CATEGORY_NAMES[i], s.begin(), s.end());
         cat->set_level(spdlog::default_logger()->level());
         cat->flush_on(spdlog::level::warn);
         spdlog::register_logger(cat);

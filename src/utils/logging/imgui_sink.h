@@ -82,7 +82,7 @@ public:
             if (gameSubCategoryNames[i] == name) { return static_cast<int8_t>(i); }
         }
         for (int i = 0; i < (int) LogCategory::Count; ++i) {
-            assert(std::string_view(name) != kCategoryNames[i] && "Game sub-category name collides with an engine LogCategory name");
+            assert(std::string_view(name) != CATEGORY_NAMES[i] && "Game sub-category name collides with an engine LogCategory name");
         }
         if (gameSubCategoryNames.IsFull()) { return -1; }
         gameSubCategoryNames.PushBack(Core::InlineString<32>(name));
@@ -103,7 +103,7 @@ protected:
         LogCategory cat = LogCategory::Temp;
         int8_t subCategory = -1;
         for (int i = 0; i < (int) LogCategory::Count; i++) {
-            if (msg.logger_name == kCategoryNames[i]) {
+            if (msg.logger_name == CATEGORY_NAMES[i]) {
                 cat = static_cast<LogCategory>(i);
                 break;
             }

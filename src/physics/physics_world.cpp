@@ -11,6 +11,7 @@
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Body/MassProperties.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
@@ -190,21 +191,74 @@ void JoltWorld::Step(float deltaTime)
     }
 }
 
-void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor)
+#if JPH_DEBUG_RENDERER
+static JPH::Color DebugShapeColorOf(const JPH::Body& body, DebugShapeColor mode)
+{
+    if (body.IsSensor()) { return JPH::Color::sYellow; }
+    switch (mode) {
+        case DebugShapeColor::Instance:
+            return JPH::Color::sGetDistinctColor(body.GetID().GetIndex());
+        case DebugShapeColor::Sleep:
+            if (body.IsStatic()) { return JPH::Color::sGrey; }
+            if (!body.IsActive()) { return JPH::Color::sRed; }
+            return body.IsKinematic() ? JPH::Color::sGreen : JPH::Color::sYellow;
+        case DebugShapeColor::MotionType:
+            if (body.IsStatic()) { return JPH::Color::sGrey; }
+            return body.IsKinematic() ? JPH::Color::sGreen : JPH::Color::sGetDistinctColor(body.GetID().GetIndex());
+        case DebugShapeColor::ShapeType:
+            return JPH::ShapeFunctions::sGet(body.GetShape()->GetSubType()).mColor;
+        case DebugShapeColor::Island: {
+            if (body.IsStatic()) { return JPH::Color::sGrey; }
+            const uint32_t island = body.GetMotionProperties()->GetIslandIndexInternal();
+            return island != JPH::Body::cInactiveIndex ? JPH::Color::sGetDistinctColor(island) : JPH::Color::sLightGrey;
+        }
+    }
+    return JPH::Color::sBlack;
+}
+
+void JoltWorld::DrawDebugBody(const JPH::Body& body, const DebugDrawSettings& settings)
+{
+    debugRenderer->SetOwner(body.GetUserData());
+    const JPH::Color color = DebugShapeColorOf(body, settings.shapeColor);
+    const JPH::RMat44 com = body.GetCenterOfMassTransform();
+    const JPH::Shape* shape = body.GetShape();
+
+    if (settings.bSupportFunction) { shape->DrawGetSupportFunction(debugRenderer, com, JPH::Vec3::sOne(), color, false); }
+    if (settings.bSupportingFace) { shape->DrawGetSupportingFace(debugRenderer, com, JPH::Vec3::sOne()); }
+    if (settings.bShape) { shape->Draw(debugRenderer, com, JPH::Vec3::sOne(), color, false, true); }
+    if (settings.bBounds) { debugRenderer->DrawWireBox(body.GetWorldSpaceBounds(), color); }
+    if (settings.bCenterOfMass) { debugRenderer->DrawCoordinateSystem(com, 0.2f); }
+    if (settings.bWorldTransform) { debugRenderer->DrawCoordinateSystem(body.GetWorldTransform(), 0.2f); }
+    if (settings.bVelocity && !body.IsStatic()) {
+        const JPH::RVec3 position = body.GetCenterOfMassPosition();
+        debugRenderer->DrawArrow(position, position + body.GetLinearVelocity(), JPH::Color::sGreen, 0.1f);
+        debugRenderer->DrawArrow(position, position + body.GetAngularVelocity(), JPH::Color::sRed, 0.1f);
+    }
+    if (settings.bMassAndInertia && body.IsDynamic()) {
+        const JPH::MotionProperties* motion = body.GetMotionProperties();
+        if (motion->GetInverseMass() > 0.0f && !JPH::Vec3::sEquals(motion->GetInverseInertiaDiagonal(), JPH::Vec3::sZero()).TestAnyXYZTrue()) {
+            const JPH::Vec3 boxSize = JPH::MassProperties::sGetEquivalentSolidBoxSize(1.0f / motion->GetInverseMass(), motion->GetInverseInertiaDiagonal().Reciprocal());
+            debugRenderer->DrawWireBox(com * JPH::Mat44::sRotation(motion->GetInertiaRotation()), JPH::AABox(-0.5f * boxSize, 0.5f * boxSize), JPH::Color::sOrange);
+        }
+    }
+}
+#endif
+
+void JoltWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, const DebugDrawSettings& settings)
 {
 #if JPH_DEBUG_RENDERER
     debugRenderer->SetDebugLines(debugLines, cameraPos);
 
-    JPH::BodyManager::DrawSettings settings;
-    settings.mDrawShape = true;
-    settings.mDrawShapeWireframe = true;
-    settings.mDrawShapeColor = bSleepColor ? JPH::BodyManager::EShapeColor::SleepColor : JPH::BodyManager::EShapeColor::InstanceColor;
-
-    if (bUseFilter) {
-        physicsSystem.DrawBodies(settings, debugRenderer, debugDrawFilter);
-    } else {
-        physicsSystem.DrawBodies(settings, debugRenderer, nullptr);
+    physicsSystem.GetBodies(debugDrawBodies);
+    const JPH::BodyLockInterfaceLocking& locks = physicsSystem.GetBodyLockInterface();
+    for (const JPH::BodyID id : debugDrawBodies) {
+        const JPH::BodyLockRead lock(locks, id);
+        if (!lock.Succeeded()) { continue; }
+        const JPH::Body& body = lock.GetBody();
+        if (!body.IsInBroadPhase() || (bUseFilter && !debugDrawFilter->ShouldDraw(body))) { continue; }
+        DrawDebugBody(body, settings);
     }
+    debugRenderer->SetOwner(0);
     for (const ConstraintEntry& entry : constraints) {
         const JPH::TwoBodyConstraint* constraint = entry.constraint.GetPtr();
         if (!constraint || !entry.bDebugDraw) { continue; }
@@ -329,9 +383,9 @@ void PhysicsWorld::ClearActivationEvents()
     jolt->ClearActivationEvents();
 }
 
-void PhysicsWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor)
+void PhysicsWorld::DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, const DebugDrawSettings& settings)
 {
-    jolt->DrawDebug(debugLines, cameraPos, bUseFilter, bSleepColor);
+    jolt->DrawDebug(debugLines, cameraPos, bUseFilter, settings);
 }
 
 Core::ArenaFixedVector<BodyHandle> PhysicsWorld::QueryBodiesInBox(Core::Arena* arena, const AABB& box) const

@@ -109,9 +109,9 @@ void* TlsfAllocator::Alloc(size_t size, AllocTag tag)
     std::unique_lock lock(mutex_, std::defer_lock);
     if (bUseMutex_) { lock.lock(); }
 
-    void* raw = tlsf_malloc(tlsf, kHeaderSize + size);
-    if (raw == nullptr && Grow(kHeaderSize + size)) {
-        raw = tlsf_malloc(tlsf, kHeaderSize + size);
+    void* raw = tlsf_malloc(tlsf, HEADER_SIZE + size);
+    if (raw == nullptr && Grow(HEADER_SIZE + size)) {
+        raw = tlsf_malloc(tlsf, HEADER_SIZE + size);
     }
     if (raw == nullptr) {
         ReportOOMAndAbort("Alloc", size, tag);
@@ -122,7 +122,7 @@ void* TlsfAllocator::Alloc(size_t size, AllocTag tag)
     header->size = static_cast<uint32_t>(size);
     header->_pad = 0;
 
-    usedBytes_ += kHeaderSize + size;
+    usedBytes_ += HEADER_SIZE + size;
     if (usedBytes_ > highWaterBytes_) { highWaterBytes_ = usedBytes_; }
     allocCount_ += 1;
 
@@ -144,9 +144,9 @@ void* TlsfAllocator::Realloc(void* ptr, size_t newSize, AllocTag tag)
     const AllocTag savedTag = header->tag;
     const uint32_t oldSize = header->size;
 
-    void* raw = tlsf_realloc(tlsf, header, kHeaderSize + newSize);
-    if (raw == nullptr && Grow(kHeaderSize + newSize)) {
-        raw = tlsf_realloc(tlsf, header, kHeaderSize + newSize);
+    void* raw = tlsf_realloc(tlsf, header, HEADER_SIZE + newSize);
+    if (raw == nullptr && Grow(HEADER_SIZE + newSize)) {
+        raw = tlsf_realloc(tlsf, header, HEADER_SIZE + newSize);
     }
     if (raw == nullptr) {
         ReportOOMAndAbort("Realloc", newSize, savedTag);
@@ -156,8 +156,8 @@ void* TlsfAllocator::Realloc(void* ptr, size_t newSize, AllocTag tag)
     header->tag = savedTag;
     header->size = static_cast<uint32_t>(newSize);
 
-    usedBytes_ -= kHeaderSize + oldSize;
-    usedBytes_ += kHeaderSize + newSize;
+    usedBytes_ -= HEADER_SIZE + oldSize;
+    usedBytes_ += HEADER_SIZE + newSize;
     if (usedBytes_ > highWaterBytes_) { highWaterBytes_ = usedBytes_; }
 
     return header + 1;
@@ -170,7 +170,7 @@ void TlsfAllocator::Free(void* ptr)
     if (bUseMutex_) { lock.lock(); }
 
     auto* header = static_cast<AllocHeader*>(ptr) - 1;
-    usedBytes_ -= kHeaderSize + header->size;
+    usedBytes_ -= HEADER_SIZE + header->size;
     allocCount_ -= 1;
 
     tlsf_free(tlsf, header);
@@ -185,7 +185,7 @@ void* TlsfAllocator::AlignedAlloc(size_t size, size_t alignment, AllocTag tag)
     if (bUseMutex_) { lock.lock(); }
 
     // Layout: [AllocHeader at block start (for the tag walker)][padding][uint64 back-offset][user data at `alignment`]
-    const size_t total = kHeaderSize + 8 + alignment + size;
+    const size_t total = HEADER_SIZE + 8 + alignment + size;
     void* raw = tlsf_malloc(tlsf, total);
     if (raw == nullptr && Grow(total)) {
         raw = tlsf_malloc(tlsf, total);
@@ -200,7 +200,7 @@ void* TlsfAllocator::AlignedAlloc(size_t size, size_t alignment, AllocTag tag)
     header->_pad = 0;
 
     const uintptr_t rawAddr = reinterpret_cast<uintptr_t>(raw);
-    const uintptr_t userAddr = (rawAddr + kHeaderSize + 8 + alignment - 1) & ~(static_cast<uintptr_t>(alignment) - 1);
+    const uintptr_t userAddr = (rawAddr + HEADER_SIZE + 8 + alignment - 1) & ~(static_cast<uintptr_t>(alignment) - 1);
     *reinterpret_cast<uint64_t*>(userAddr - 8) = userAddr - rawAddr;
 
     usedBytes_ += tlsf_block_size(raw);

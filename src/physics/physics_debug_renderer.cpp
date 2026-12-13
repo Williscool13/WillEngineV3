@@ -31,7 +31,8 @@ void DebugRenderer::DrawLine(JPH::RVec3Arg inFrom, JPH::RVec3Arg inTo, const JPH
     DEBUG_ADD_LINE((*debugLines), {
         .start = PhysicsHelpers::ToGLM(inFrom),
         .end = PhysicsHelpers::ToGLM(inTo),
-        .color = PhysicsHelpers::ToGLM(inColor)
+        .color = PhysicsHelpers::ToGLM(inColor),
+        .stableId = owner
     });
 }
 
@@ -46,9 +47,9 @@ void DebugRenderer::DrawTriangle(JPH::RVec3Arg inV1, JPH::RVec3Arg inV2, JPH::RV
     glm::vec4 color = PhysicsHelpers::ToGLM(inColor);
 
 
-    DEBUG_ADD_LINE((*debugLines),{.start = v1, .end = v2, .color = color});
-    DEBUG_ADD_LINE((*debugLines),{.start = v2, .end = v3, .color = color});
-    DEBUG_ADD_LINE((*debugLines),{.start = v3, .end = v1, .color = color});
+    DEBUG_ADD_LINE((*debugLines),{.start = v1, .end = v2, .color = color, .stableId = owner});
+    DEBUG_ADD_LINE((*debugLines),{.start = v2, .end = v3, .color = color, .stableId = owner});
+    DEBUG_ADD_LINE((*debugLines),{.start = v3, .end = v1, .color = color, .stableId = owner});
 }
 
 JPH::DebugRenderer::Batch DebugRenderer::CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount)

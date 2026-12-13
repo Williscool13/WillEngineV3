@@ -78,9 +78,14 @@ Render::ViewData ComputeOrbitCameraSwept(
         Physics::CastHit hit;
         const glm::vec3 rise = focusPoint - focusPosition;
         const float riseLength = glm::length(rise);
-        if (riseLength > 0.001f && physicsWorld->CastSphere(probeRadius, focusPosition, rise, hit, {}, IGNORED_LAYERS)) {
-            focusPoint = focusPosition + rise * glm::max(0.0f, hit.fraction - params.pivotClearance / riseLength);
+        if (riseLength > 0.001f) {
+            const glm::vec3 riseDir = rise / riseLength;
+            const float reach = riseLength + params.pivotClearance;
+            if (physicsWorld->CastSphere(probeRadius, focusPosition, riseDir * reach, hit, {}, IGNORED_LAYERS)) {
+                focusPoint = focusPosition + riseDir * glm::clamp(hit.fraction * reach - params.pivotClearance, 0.0f, riseLength);
+            }
         }
+
         if (armLength > 0.001f && physicsWorld->CastSphere(probeRadius, focusPoint, arm, hit, {}, IGNORED_LAYERS)) {
             allowedDistance = hit.fraction * armLength;
         }

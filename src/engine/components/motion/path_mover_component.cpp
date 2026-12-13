@@ -288,13 +288,13 @@ Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineConte
 
         // Debug draw: control point spheres, connecting lines, and spline curve
         {
-            constexpr glm::vec4 kLineColor{0.2f, 1.0f, 0.3f, 1.0f};
-            constexpr glm::vec4 kCurveColor{1.0f, 0.8f, 0.2f, 1.0f};
-            constexpr glm::vec4 kPointColor{0.3f, 1.0f, 0.5f, 1.0f};
-            constexpr glm::vec4 kEditColor{1.0f, 0.7f, 0.1f, 1.0f};
-            constexpr glm::vec4 kProgressColor{1.0f, 0.2f, 0.2f, 1.0f};
-            constexpr float kPointRadius = 0.1f;
-            constexpr int kCurveSubdivisions = 32;
+            constexpr glm::vec4 LINE_COLOR{0.2f, 1.0f, 0.3f, 1.0f};
+            constexpr glm::vec4 CURVE_COLOR{1.0f, 0.8f, 0.2f, 1.0f};
+            constexpr glm::vec4 POINT_COLOR{0.3f, 1.0f, 0.5f, 1.0f};
+            constexpr glm::vec4 EDIT_COLOR{1.0f, 0.7f, 0.1f, 1.0f};
+            constexpr glm::vec4 PROGRESS_COLOR{1.0f, 0.2f, 0.2f, 1.0f};
+            constexpr float POINT_RADIUS = 0.1f;
+            constexpr int CURVE_SUBDIVISIONS = 32;
 
             auto* transform = registry.TryGet<TransformComponent>(entity);
             const glm::mat4 entityMat = transform
@@ -303,7 +303,7 @@ Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineConte
 
             for (int i = 0; i < cpCount; i++) {
                 glm::vec3 wp = glm::vec3(entityMat * glm::vec4(component.spline.points[i].pos, 1.0f));
-                DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {wp, kPointRadius, (i == editPointIdx) ? kEditColor : kPointColor});
+                DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {wp, POINT_RADIUS, (i == editPointIdx) ? EDIT_COLOR : POINT_COLOR});
             }
 
             // Draw the actual spline curve
@@ -316,10 +316,10 @@ Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineConte
 
                     glm::vec3 prevPos = glm::vec3(entityMat * glm::vec4(component.spline.EvaluatePosition(source, target, 0.0f), 1.0f));
 
-                    for (int step = 1; step <= kCurveSubdivisions; step++) {
-                        float t = static_cast<float>(step) / static_cast<float>(kCurveSubdivisions);
+                    for (int step = 1; step <= CURVE_SUBDIVISIONS; step++) {
+                        float t = static_cast<float>(step) / static_cast<float>(CURVE_SUBDIVISIONS);
                         glm::vec3 curPos = glm::vec3(entityMat * glm::vec4(component.spline.EvaluatePosition(source, target, t), 1.0f));
-                        DEBUG_ADD_LINE(debugDraws.debugLines, {prevPos, curPos, kCurveColor, 0.03f});
+                        DEBUG_ADD_LINE(debugDraws.debugLines, {prevPos, curPos, CURVE_COLOR, 0.03f});
                         prevPos = curPos;
                     }
                 }
@@ -332,7 +332,7 @@ Engine::ComponentEditorResult PathMoverComponent::DrawEditor(Engine::EngineConte
                                        ? (source + progress.direction + cpCount) % cpCount
                                        : std::clamp(source + progress.direction, 0, cpCount - 1);
                 glm::vec3 progressPos = glm::vec3(entityMat * glm::vec4(component.spline.EvaluatePosition(source, target, progress.progress), 1.0f));
-                DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {progressPos, kPointRadius * 1.5f, kProgressColor});
+                DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {progressPos, POINT_RADIUS * 1.5f, PROGRESS_COLOR});
             }
         }
     }

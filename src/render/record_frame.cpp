@@ -667,8 +667,8 @@ void RenderThread::RecordLightingAnalytic(FrameContext& ctx)
     const Core::Extent2D renderExtent = ctx.renderExtent;
 
     if (frameBuffer.debug.bEnableGPUDebug && frameBuffer.debug.bClusterGridDebug && !frameBuffer.debug.bLockGPUDebug) {
-        constexpr float kDebugClusterZFar = 500.0f;
-        SetupClusterGridDebug(*renderGraph, pipelineManager, ctx.scene, ctx.gpuDebugLines, 0, viewFamily.mainView.currentViewData.nearPlane, kDebugClusterZFar);
+        constexpr float DEBUG_CLUSTER_Z_FAR = 500.0f;
+        SetupClusterGridDebug(*renderGraph, pipelineManager, ctx.scene, ctx.gpuDebugLines, 0, viewFamily.mainView.currentViewData.nearPlane, DEBUG_CLUSTER_Z_FAR);
     }
     const ReflectionFrame trace = frameBuffer.reflection.bScreenSpaceTrace
                                       ? SetupSSRTracePass(*renderGraph, pipelineManager, renderExtent, targets, ctx.scene, 0, frameNumber, 0u, frameBuffer.reflection)
@@ -847,7 +847,7 @@ void RenderThread::RecordPostLighting(FrameContext& ctx)
 #endif
 
     SetupDebugSolidRender(*renderGraph, viewFamily, ctx.scene, renderExtent, targets.depthStencil, targets.colorOutput, frameResourceLimits, renderArena.Get());
-    SetupDebugRender(*renderGraph, viewFamily, ctx.scene, renderExtent, targets.depthStencil, targets.colorOutput, frameResourceLimits);
+    SetupDebugRender(*renderGraph, viewFamily, ctx.scene, renderExtent, targets.depthStencil, targets.colorOutput, targets.stableId, frameResourceLimits);
 
     SetupProbePreviewSpheres(*renderGraph, pipelineManager, renderExtent, ctx.scene, targets.depthStencil, targets.colorOutput, viewFamily);
 

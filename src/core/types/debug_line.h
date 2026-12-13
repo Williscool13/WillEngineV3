@@ -1,6 +1,8 @@
 #ifndef WILL_ENGINE_DEBUG_LINE_H
 #define WILL_ENGINE_DEBUG_LINE_H
 
+#include <cstdint>
+
 #include <glm/glm.hpp>
 
 namespace Core
@@ -11,6 +13,7 @@ struct DebugLine
     glm::vec3 end;
     glm::vec4 color{0.0f, 1.0f, 0.0f, 1.0f};
     float width{0.05f};
+    uint64_t stableId{0};
 };
 } // Core
 

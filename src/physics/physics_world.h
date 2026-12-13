@@ -9,6 +9,7 @@
 
 #include "body_handle.h"
 #include "constraint_handle.h"
+#include "physics_config.h"
 #include "physics_layers.h"
 #include "core/containers/span.h"
 #include "core/containers/arena_fixed_vector.h"
@@ -203,7 +204,8 @@ public:
     /** Bodies within maxSeparation of this body's shape, at most `capacity` of them. */
     Core::ArenaFixedVector<BodyTouch> QueryTouching(Core::Arena* arena, BodyHandle body, float maxSeparation, size_t capacity) const;
 
-    void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter = true, bool bSleepColor = false);
+    /** Each body's lines carry its user data in stableId. */
+    void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, const DebugDrawSettings& settings);
 
     // Must be called before any Jolt allocation; safe to call from game DLL on load.
     static void RegisterAllocators(Core::MemoryManager& memoryManager);

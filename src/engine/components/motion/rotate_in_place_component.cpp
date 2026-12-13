@@ -37,11 +37,11 @@ Engine::ComponentEditorResult RotateInPlaceComponent::DrawEditor(Engine::EngineC
 
         auto* transform = registry.TryGet<TransformComponent>(entity);
         if (transform) {
-            constexpr glm::vec4 kAxisColor{0.3f, 0.7f, 1.0f, 1.0f};
-            constexpr glm::vec4 kCircleColor{1.0f, 0.8f, 0.2f, 1.0f};
-            constexpr float kAxisLength = 1.0f;
-            constexpr float kCircleRadius = 0.6f;
-            constexpr int kCircleSegments = 32;
+            constexpr glm::vec4 AXIS_COLOR{0.3f, 0.7f, 1.0f, 1.0f};
+            constexpr glm::vec4 CIRCLE_COLOR{1.0f, 0.8f, 0.2f, 1.0f};
+            constexpr float AXIS_LENGTH = 1.0f;
+            constexpr float CIRCLE_RADIUS = 0.6f;
+            constexpr int CIRCLE_SEGMENTS = 32;
 
             const glm::vec3 center = transform->translation;
             const float axisLen = glm::length(component.axis);
@@ -49,20 +49,20 @@ Engine::ComponentEditorResult RotateInPlaceComponent::DrawEditor(Engine::EngineC
             const glm::vec3 worldAxis = component.bWorldSpace ? localAxis : transform->rotation * localAxis;
 
             DEBUG_ADD_ARROW(debugDraws.debugArrows, Render::DebugArrow{
-                .start = center - worldAxis * kAxisLength,
-                .end = center + worldAxis * kAxisLength,
-                .color = kAxisColor,
+                .start = center - worldAxis * AXIS_LENGTH,
+                .end = center + worldAxis * AXIS_LENGTH,
+                .color = AXIS_COLOR,
             });
 
             const glm::vec3 ref = glm::abs(worldAxis.y) > 0.99f ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
             const glm::vec3 u = glm::normalize(glm::cross(ref, worldAxis));
             const glm::vec3 v = glm::normalize(glm::cross(worldAxis, u));
 
-            glm::vec3 prev = center + u * kCircleRadius;
-            for (int i = 1; i <= kCircleSegments; i++) {
-                const float a = (static_cast<float>(i) / static_cast<float>(kCircleSegments)) * glm::two_pi<float>();
-                const glm::vec3 cur = center + (glm::cos(a) * u + glm::sin(a) * v) * kCircleRadius;
-                DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = prev, .end = cur, .color = kCircleColor, .width = 0.03f});
+            glm::vec3 prev = center + u * CIRCLE_RADIUS;
+            for (int i = 1; i <= CIRCLE_SEGMENTS; i++) {
+                const float a = (static_cast<float>(i) / static_cast<float>(CIRCLE_SEGMENTS)) * glm::two_pi<float>();
+                const glm::vec3 cur = center + (glm::cos(a) * u + glm::sin(a) * v) * CIRCLE_RADIUS;
+                DEBUG_ADD_LINE(debugDraws.debugLines, Core::DebugLine{.start = prev, .end = cur, .color = CIRCLE_COLOR, .width = 0.03f});
                 prev = cur;
             }
         }

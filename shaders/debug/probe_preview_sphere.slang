@@ -10,12 +10,12 @@ import bindless_declarations;
 // cubemap. Specular mode samples along the mirror-ball reflection vector at the roughness-selected prefilter mip; irradiance mode
 // samples along the normal at the diffuse mip. Raw radiance, no probe intensity, so the asset itself is being inspected.
 
-static const float kPi = 3.14159265359;
-static const uint kSphereStacks = 64;
-static const uint kSphereSlices = 64;
-// vertexCount = kSphereStacks * kSphereSlices * 6, mirrored by PROBE_PREVIEW_SPHERE_VERTEX_COUNT in debug_passes.cpp
+static const float PI = 3.14159265359;
+static const uint SPHERE_STACKS = 64;
+static const uint SPHERE_SLICES = 64;
+// vertexCount = SPHERE_STACKS * SPHERE_SLICES * 6, mirrored by PROBE_PREVIEW_SPHERE_VERTEX_COUNT in debug_passes.cpp
 
-static const uint2 kQuadCorners[6] = {
+static const uint2 QUAD_CORNERS[6] = {
     uint2(0, 0), uint2(1, 0), uint2(1, 1),
     uint2(0, 0), uint2(1, 1), uint2(0, 1)
 };
@@ -30,12 +30,12 @@ struct PreviewVertexOutput {
 PreviewVertexOutput VertexProbePreviewSphere(uint vid: SV_VertexID, uniform ProbePreviewSpherePushConstant pc)
 {
     uint quadIndex = vid / 6;
-    uint2 corner = kQuadCorners[vid % 6];
-    uint stack = quadIndex / kSphereSlices;
-    uint slice = quadIndex % kSphereSlices;
+    uint2 corner = QUAD_CORNERS[vid % 6];
+    uint stack = quadIndex / SPHERE_SLICES;
+    uint slice = quadIndex % SPHERE_SLICES;
 
-    float phi = (float(slice + corner.x) / float(kSphereSlices)) * 2.0 * kPi;
-    float theta = (float(stack + corner.y) / float(kSphereStacks)) * kPi;
+    float phi = (float(slice + corner.x) / float(SPHERE_SLICES)) * 2.0 * PI;
+    float theta = (float(stack + corner.y) / float(SPHERE_STACKS)) * PI;
     float sinTheta = sin(theta);
     float3 normal = float3(sinTheta * cos(phi), cos(theta), sinTheta * sin(phi));
 

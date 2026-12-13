@@ -5,12 +5,12 @@ import push_constant_interop;
 // =============== Shader Summary ============
 // Instanced procedural debug spheres, launched via draw indirect. UV-sphere generated from SV_VertexID (no vertex/index buffer); per-instance L1 SH evaluated at the surface normal in the fragment shader.
 
-static const float kPi = 3.14159265359;
-static const uint kSphereStacks = 16;
-static const uint kSphereSlices = 32;
-// vertexCount = kSphereStacks * kSphereSlices * 6, mirrored by GPU_DEBUG_SPHERE_VERTEX_COUNT
+static const float PI = 3.14159265359;
+static const uint SPHERE_STACKS = 16;
+static const uint SPHERE_SLICES = 32;
+// vertexCount = SPHERE_STACKS * SPHERE_SLICES * 6, mirrored by GPU_DEBUG_SPHERE_VERTEX_COUNT
 
-static const uint2 kQuadCorners[6] = {
+static const uint2 QUAD_CORNERS[6] = {
     uint2(0, 0), uint2(1, 0), uint2(1, 1),
     uint2(0, 0), uint2(1, 1), uint2(0, 1)
 };
@@ -27,12 +27,12 @@ struct SphereVertexOutput {
 SphereVertexOutput VertexDebugSphere(uint vid: SV_VertexID, uint iid: SV_InstanceID, uniform GPUDebugSphereDrawPushConstant pc)
 {
     uint quadIndex = vid / 6;
-    uint2 corner = kQuadCorners[vid % 6];
-    uint stack = quadIndex / kSphereSlices;
-    uint slice = quadIndex % kSphereSlices;
+    uint2 corner = QUAD_CORNERS[vid % 6];
+    uint stack = quadIndex / SPHERE_SLICES;
+    uint slice = quadIndex % SPHERE_SLICES;
 
-    float phi = (float(slice + corner.x) / float(kSphereSlices)) * 2.0 * kPi;
-    float theta = (float(stack + corner.y) / float(kSphereStacks)) * kPi;
+    float phi = (float(slice + corner.x) / float(SPHERE_SLICES)) * 2.0 * PI;
+    float theta = (float(stack + corner.y) / float(SPHERE_STACKS)) * PI;
     float sinTheta = sin(theta);
     float3 normal = float3(sinTheta * cos(phi), cos(theta), sinTheta * sin(phi));
 

@@ -258,7 +258,7 @@ static ToolResult GetLogInfo(EngineContext* ctx, EngineState*, Call& call)
 
     call.BeginArray("categories");
     for (int i = 0; i < static_cast<int>(Utils::LogCategory::Count); ++i) {
-        call.PushString(Utils::kCategoryNames[i]);
+        call.PushString(Utils::CATEGORY_NAMES[i]);
     }
     call.End();
 

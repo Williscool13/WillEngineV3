@@ -20,7 +20,7 @@ enum class LogCategory
     Count
 };
 
-inline constexpr const char* kCategoryNames[] = {
+inline constexpr const char* CATEGORY_NAMES[] = {
     "Engine", "Renderer", "Physics", "Audio", "Asset", "Game", "Temp", "MCP"
 };
 } // Utils

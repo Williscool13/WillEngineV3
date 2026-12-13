@@ -1463,7 +1463,7 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 const char* label;
                 uint32_t bit;
             };
-            static constexpr FlagItem kObjectTypes[] = {
+            static constexpr FlagItem OBJECT_TYPES[] = {
                 {"Area Lights", Engine::EDITOR_OBJECT_AREA_LIGHT},
                 {"Sphere Lights", Engine::EDITOR_OBJECT_SPHERE_LIGHT},
                 {"Directional Lights", Engine::EDITOR_OBJECT_DIRECTIONAL_LIGHT},
@@ -1472,15 +1472,33 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 {"Post Process Volumes", Engine::EDITOR_OBJECT_POST_PROCESS_VOLUME},
                 {"Fog Volumes", Engine::EDITOR_OBJECT_FOG_VOLUME},
             };
-            static constexpr FlagItem kPhysicsTypes[] = {
+            static constexpr FlagItem PHYSICS_TYPES[] = {
                 {"Sensors", Engine::PHYSICS_DEBUG_SENSORS},
                 {"Tagged", Engine::PHYSICS_DEBUG_TAGGED},
                 {"Selected", Engine::PHYSICS_DEBUG_SELECTED},
                 {"All Bodies", Engine::PHYSICS_DEBUG_ALL_BODIES},
                 {"Awake", Engine::PHYSICS_DEBUG_AWAKE},
             };
-            static constexpr const char* kDebugDrawModes[] = {"None##mode", "Selected##mode", "All##mode"};
-            constexpr uint32_t physicsAll = Engine::PHYSICS_DEBUG_SENSORS | Engine::PHYSICS_DEBUG_TAGGED | Engine::PHYSICS_DEBUG_SELECTED | Engine::PHYSICS_DEBUG_ALL_BODIES | Engine::PHYSICS_DEBUG_AWAKE;
+            static constexpr FlagItem PHYSICS_COLORS[] = {
+                {"Per body##color", 0},
+                {"Sleep##color", Engine::PHYSICS_DEBUG_SLEEP_COLOR},
+                {"Motion type##color", Engine::PHYSICS_DEBUG_MOTION_TYPE_COLOR},
+                {"Shape type##color", Engine::PHYSICS_DEBUG_SHAPE_TYPE_COLOR},
+                {"Island##color", Engine::PHYSICS_DEBUG_ISLAND_COLOR},
+            };
+            static constexpr FlagItem PHYSICS_OPTIONS[] = {
+                {"Hide shape", Engine::PHYSICS_DEBUG_HIDE_SHAPE},
+                {"Bounds", Engine::PHYSICS_DEBUG_BOUNDS},
+                {"Centre of mass", Engine::PHYSICS_DEBUG_CENTER_OF_MASS},
+                {"World transform", Engine::PHYSICS_DEBUG_WORLD_TRANSFORM},
+                {"Velocity", Engine::PHYSICS_DEBUG_VELOCITY},
+                {"Mass and inertia", Engine::PHYSICS_DEBUG_MASS_INERTIA},
+                {"Support function", Engine::PHYSICS_DEBUG_SUPPORT_FUNCTION},
+                {"Supporting face", Engine::PHYSICS_DEBUG_SUPPORTING_FACE},
+            };
+            constexpr uint32_t physicsColorBits = Engine::PHYSICS_DEBUG_SLEEP_COLOR | Engine::PHYSICS_DEBUG_MOTION_TYPE_COLOR | Engine::PHYSICS_DEBUG_SHAPE_TYPE_COLOR | Engine::PHYSICS_DEBUG_ISLAND_COLOR;
+            static constexpr const char* DEBUG_DRAW_MODES[] = {"None##mode", "Selected##mode", "All##mode"};
+            constexpr uint32_t physicsAll = Engine::PHYSICS_DEBUG_BODY_SETS;
 
             Engine::ProjectConfig& config = state->projectConfig;
             bool bChanged = false;
@@ -1506,7 +1524,7 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
             ImGui::SetNextItemWidth(comboW);
             const uint32_t spriteMask = config.editorSpriteMask;
             if (ImGui::BeginCombo("##sprites", spriteMask == Engine::EDITOR_OBJECT_ALL ? "Sprites" : spriteMask == 0 ? "No Sprites" : "Sprites*")) {
-                flagCheckboxes(config.editorSpriteMask, Engine::EDITOR_OBJECT_ALL, kObjectTypes);
+                flagCheckboxes(config.editorSpriteMask, Engine::EDITOR_OBJECT_ALL, OBJECT_TYPES);
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Viewport sprite icons per type"); }
@@ -1518,8 +1536,8 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
                                        : config.editorDebugDrawMode == Engine::LightDebugDrawMode::All ? (bDebugAllTypes ? "Gizmos: All" : "Gizmos: All*")
                                        : (bDebugAllTypes ? "Gizmos: Sel" : "Gizmos: Sel*");
             if (ImGui::BeginCombo("##debug_draw", debugPreview)) {
-                for (int32_t i = 0; i < IM_ARRAYSIZE(kDebugDrawModes); ++i) {
-                    if (ImGui::RadioButton(kDebugDrawModes[i], static_cast<int32_t>(config.editorDebugDrawMode) == i)) {
+                for (int32_t i = 0; i < IM_ARRAYSIZE(DEBUG_DRAW_MODES); ++i) {
+                    if (ImGui::RadioButton(DEBUG_DRAW_MODES[i], static_cast<int32_t>(config.editorDebugDrawMode) == i)) {
                         config.editorDebugDrawMode = static_cast<Engine::LightDebugDrawMode>(i);
                         bChanged = true;
                     }
@@ -1527,7 +1545,7 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
                 }
                 ImGui::NewLine();
                 ImGui::Separator();
-                flagCheckboxes(config.editorDebugDrawMask, Engine::EDITOR_OBJECT_ALL, kObjectTypes);
+                flagCheckboxes(config.editorDebugDrawMask, Engine::EDITOR_OBJECT_ALL, OBJECT_TYPES);
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Light and volume gizmos (ranges, bounds): none, selected entities or all, per type"); }
@@ -1535,15 +1553,21 @@ static void DrawToolbar(Engine::EngineContext* ctx, Engine::EngineState* state, 
             ImGui::SameLine(0.0f, spacing);
             ImGui::SetNextItemWidth(comboW);
             const uint32_t physicsMask = config.editorPhysicsDebugMask;
-            if (ImGui::BeginCombo("##physics_debug", physicsMask == 0 ? "No Physics" : (physicsMask & Engine::PHYSICS_DEBUG_ALL_BODIES) ? "Physics: All" : "Physics*")) {
-                flagCheckboxes(config.editorPhysicsDebugMask, physicsAll, kPhysicsTypes);
-                ImGui::Separator();
-                bool bSleepColor = (config.editorPhysicsDebugMask & Engine::PHYSICS_DEBUG_SLEEP_COLOR) != 0;
-                if (ImGui::Checkbox("Colour by sleep", &bSleepColor)) {
-                    config.editorPhysicsDebugMask ^= Engine::PHYSICS_DEBUG_SLEEP_COLOR;
-                    bChanged = true;
+            if (ImGui::BeginCombo("##physics_debug", (physicsMask & physicsAll) == 0 ? "No Physics" : (physicsMask & Engine::PHYSICS_DEBUG_ALL_BODIES) ? "Physics: All" : "Physics*")) {
+                uint32_t bodySets = config.editorPhysicsDebugMask & physicsAll;
+                flagCheckboxes(bodySets, physicsAll, PHYSICS_TYPES);
+                config.editorPhysicsDebugMask = (config.editorPhysicsDebugMask & ~physicsAll) | bodySets;
+                ImGui::SeparatorText("Colour");
+                for (const FlagItem& item : PHYSICS_COLORS) {
+                    if (ImGui::RadioButton(item.label, (config.editorPhysicsDebugMask & physicsColorBits) == item.bit)) {
+                        config.editorPhysicsDebugMask = (config.editorPhysicsDebugMask & ~physicsColorBits) | item.bit;
+                        bChanged = true;
+                    }
                 }
-                if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Colour the drawn bodies by Jolt's sleep state instead of per body"); }
+                ImGui::SeparatorText("Per body");
+                for (const FlagItem& item : PHYSICS_OPTIONS) {
+                    bChanged |= ImGui::CheckboxFlags(item.label, &config.editorPhysicsDebugMask, item.bit);
+                }
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Physics bodies drawn: the union of the checked sets"); }

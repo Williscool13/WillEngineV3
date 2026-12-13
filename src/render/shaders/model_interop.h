@@ -68,6 +68,11 @@ SHADER_PUBLIC struct DebugLineSegment
     SHADER_PUBLIC float3 b;
     SHADER_PUBLIC float pad;
     SHADER_PUBLIC float4 color;
+    /** The owner's stable id; 0 leaves the stable id target alone. */
+    SHADER_PUBLIC uint32_t stableIdLo;
+    SHADER_PUBLIC uint32_t stableIdHi;
+    SHADER_PUBLIC uint32_t padD;
+    SHADER_PUBLIC uint32_t padE;
 };
 
 SHADER_PUBLIC struct GPUDebugDrawArgs

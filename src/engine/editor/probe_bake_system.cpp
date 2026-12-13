@@ -26,7 +26,7 @@
 
 namespace Engine
 {
-constexpr float kProbeBakeOverscan = 1.2f;
+constexpr float PROBE_BAKE_OVERSCAN = 1.2f;
 
 struct ProbeFaceOrientation
 {
@@ -36,7 +36,7 @@ struct ProbeFaceOrientation
 
 // Vulkan cube layer order: +X, -X, +Y, -Y, +Z, -Z (Y-up, GLM).
 // Y rows are swapped in this engine though
-static const ProbeFaceOrientation kProbeFaceOrientations[6] = {
+static const ProbeFaceOrientation PROBE_FACE_ORIENTATIONS[6] = {
     {{ 1.0f,  0.0f,  0.0f}, { 0.0f, -1.0f,  0.0f}},
     {{-1.0f,  0.0f,  0.0f}, { 0.0f, -1.0f,  0.0f}},
     {{ 0.0f, -1.0f,  0.0f}, { 0.0f,  0.0f, -1.0f}},
@@ -295,7 +295,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
 
             const int32_t crop = glm::clamp(state->projectConfig.probeBake.captureSize, 256, 1280);
             bakeCropSize = static_cast<uint32_t>(crop) & ~1u;
-            const uint32_t overscanned = static_cast<uint32_t>(glm::ceil(static_cast<float>(bakeCropSize) * kProbeBakeOverscan));
+            const uint32_t overscanned = static_cast<uint32_t>(glm::ceil(static_cast<float>(bakeCropSize) * PROBE_BAKE_OVERSCAN));
             bakeForcedExtent = (overscanned + 1u) & ~1u;
 
             stashedViewportWidth = ctx->windowContext.viewportWidth;
@@ -328,7 +328,7 @@ void ProbeBakeSystem::Tick(Engine::EngineContext* ctx, Engine::EngineState* stat
             const float aspect = 1.0f;
             const float fovY = 2.0f * glm::atan(static_cast<float>(bakeForcedExtent) / static_cast<float>(bakeCropSize));
 
-            const ProbeFaceOrientation& face = kProbeFaceOrientations[currentFace];
+            const ProbeFaceOrientation& face = PROBE_FACE_ORIENTATIONS[currentFace];
             overrideView = BuildPerspectiveView(capturePosition, face.forward, face.up, aspect, fovY, state->projectConfig.editorCameraNearPlane);
             bViewOverrideActive = true;
 

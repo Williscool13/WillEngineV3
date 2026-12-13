@@ -1173,6 +1173,25 @@ void PipelineManager::RegisterPipelines()
         builder.Clear();
     }
 
+#if WILL_EDITOR
+    {
+        builder.AddShaderStage(src / "debug_render.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshDebugRender");
+        builder.AddShaderStage(src / "debug_render.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentDebugRenderStableId");
+        builder.SetupInputAssembly(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        builder.SetupRasterization(VK_POLYGON_MODE_FILL, VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
+        builder.SetupDepthState(VK_TRUE, VK_TRUE, VK_COMPARE_OP_GREATER_OR_EQUAL);
+        VkPipelineColorBlendAttachmentState stableIdBlend{
+            .blendEnable = VK_FALSE,
+            .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT
+        };
+        builder.SetupBlending(&stableIdBlend, 1);
+        VkFormat colorFormats[1] = {GBUFFER_STABLE_ID_FORMAT};
+        builder.SetupRenderer(colorFormats, 1, DEPTH_ATTACHMENT_FORMAT);
+        RegisterGraphicsPipeline("debug_render_stable_id"_sid, builder, sizeof(DebugDrawPushConstant), VK_SHADER_STAGE_MESH_BIT_EXT, PipelineCategory::Critical);
+        builder.Clear();
+    }
+#endif
+
     {
         builder.AddShaderStage(src / "debug_solid.spv", VK_SHADER_STAGE_MESH_BIT_EXT, "MeshDebugSolid");
         builder.AddShaderStage(src / "debug_solid.spv", VK_SHADER_STAGE_FRAGMENT_BIT, "FragmentDebugSolid");

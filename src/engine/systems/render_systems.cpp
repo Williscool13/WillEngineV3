@@ -1398,6 +1398,11 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
 
     Render::ViewFamilyDebugDraws& debugDraws = registry.FrameMut<Render::ViewFamilyDebugDraws>();
 
+    auto stableIdOf = [&](entt::entity entity) -> uint64_t {
+        const auto* stable = registry.TryGet<Component::StableIdComponent>(entity);
+        return stable ? stable->id.id : 0;
+    };
+
     auto shouldDraw = [&](entt::entity entity, uint32_t typeBit) {
         if (!(typeMask & typeBit)) { return false; }
         return mode == Engine::LightDebugDrawMode::All || state->editor.selectedEntities.Contains(entity);
@@ -1406,35 +1411,35 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
     auto addHemisphereVolume = [&](const Vec3& center, const Vec3& forward, const Vec3& right, const Vec3& up, float radius, const Vec4& color) {
         if (radius <= 0.0f) { return; }
 
-        constexpr int kRimSegments = 24;
-        constexpr int kArcSegments = 8;
-        constexpr float kWidth = 0.02f;
-        constexpr float kPi = 3.14159265358979323846f;
-        constexpr float twoPi = 2.0f * kPi;
-        constexpr float halfPi = 0.5f * kPi;
+        constexpr int RIM_SEGMENTS = 24;
+        constexpr int ARC_SEGMENTS = 8;
+        constexpr float WIDTH = 0.02f;
+        constexpr float twoPi = 2.0f * PI;
+        constexpr float halfPi = 0.5f * PI;
 
-        for (int i = 0; i < kRimSegments; ++i) {
-            const float a0 = (static_cast<float>(i) / kRimSegments) * twoPi;
-            const float a1 = (static_cast<float>(i + 1) / kRimSegments) * twoPi;
+        for (int i = 0; i < RIM_SEGMENTS; ++i) {
+            const float a0 = (static_cast<float>(i) / RIM_SEGMENTS) * twoPi;
+            const float a1 = (static_cast<float>(i + 1) / RIM_SEGMENTS) * twoPi;
             const Vec3 p0 = center + radius * (glm::cos(a0) * right + glm::sin(a0) * up);
             const Vec3 p1 = center + radius * (glm::cos(a1) * right + glm::sin(a1) * up);
-            DEBUG_ADD_LINE(debugDraws.debugLines, {p0, p1, color, kWidth});
+            DEBUG_ADD_LINE(debugDraws.debugLines, {p0, p1, color, WIDTH});
         }
 
         const Vec3 meridians[4] = {right, up, -right, -up};
         for (const Vec3& dir : meridians) {
-            for (int i = 0; i < kArcSegments; ++i) {
-                const float a0 = (static_cast<float>(i) / kArcSegments) * halfPi;
-                const float a1 = (static_cast<float>(i + 1) / kArcSegments) * halfPi;
+            for (int i = 0; i < ARC_SEGMENTS; ++i) {
+                const float a0 = (static_cast<float>(i) / ARC_SEGMENTS) * halfPi;
+                const float a1 = (static_cast<float>(i + 1) / ARC_SEGMENTS) * halfPi;
                 const Vec3 p0 = center + radius * (glm::cos(a0) * dir + glm::sin(a0) * forward);
                 const Vec3 p1 = center + radius * (glm::cos(a1) * dir + glm::sin(a1) * forward);
-                DEBUG_ADD_LINE(debugDraws.debugLines, {p0, p1, color, kWidth});
+                DEBUG_ADD_LINE(debugDraws.debugLines, {p0, p1, color, WIDTH});
             }
         }
     };
 
     for (const auto& [entity, light, transform] : registry.View<Component::AreaLightComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_AREA_LIGHT)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
         const Vec3 center = transform.translation;
         const Vec3 right = transform.rotation * Vec3(1.0f, 0.0f, 0.0f);
         const Vec3 up = transform.rotation * Vec3(0.0f, 1.0f, 0.0f);
@@ -1443,10 +1448,10 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
         constexpr Vec4 rangeColor{1.0f, 0.55f, 0.15f, 1.0f};
         if (light.bDisk) {
             const float radius = light.halfWidth * transform.scale.x;
-            constexpr int kDiskSegments = 32;
-            for (int i = 0; i < kDiskSegments; ++i) {
-                const float a0 = (static_cast<float>(i) / kDiskSegments) * 6.2831853f;
-                const float a1 = (static_cast<float>(i + 1) / kDiskSegments) * 6.2831853f;
+            constexpr int DISK_SEGMENTS = 32;
+            for (int i = 0; i < DISK_SEGMENTS; ++i) {
+                const float a0 = (static_cast<float>(i) / DISK_SEGMENTS) * 6.2831853f;
+                const float a1 = (static_cast<float>(i + 1) / DISK_SEGMENTS) * 6.2831853f;
                 const Vec3 p0 = center + radius * (glm::cos(a0) * right + glm::sin(a0) * up);
                 const Vec3 p1 = center + radius * (glm::cos(a1) * right + glm::sin(a1) * up);
                 DEBUG_ADD_LINE(debugDraws.debugLines, {p0, p1, editColor, 0.03f});
@@ -1464,10 +1469,10 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
             const Vec3 farCenter = center + forward * depth;
             if (light.bDisk) {
                 const float radius = light.halfWidth * transform.scale.x;
-                constexpr int kConeSegments = 32;
-                for (int i = 0; i < kConeSegments; ++i) {
-                    const float a0 = (static_cast<float>(i) / kConeSegments) * 6.2831853f;
-                    const float a1 = (static_cast<float>(i + 1) / kConeSegments) * 6.2831853f;
+                constexpr int CONE_SEGMENTS = 32;
+                for (int i = 0; i < CONE_SEGMENTS; ++i) {
+                    const float a0 = (static_cast<float>(i) / CONE_SEGMENTS) * 6.2831853f;
+                    const float a1 = (static_cast<float>(i + 1) / CONE_SEGMENTS) * 6.2831853f;
                     const Vec3 d0 = glm::cos(a0) * right + glm::sin(a0) * up;
                     const Vec3 d1 = glm::cos(a1) * right + glm::sin(a1) * up;
                     DEBUG_ADD_LINE(debugDraws.debugLines, {farCenter + (radius + spread) * d0, farCenter + (radius + spread) * d1, editColor, 0.02f});
@@ -1489,6 +1494,7 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
 
     for (const auto& [entity, light, transform] : registry.View<Component::SphereLightComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_SPHERE_LIGHT)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
         constexpr Vec4 editColor{0.5f, 0.8f, 1.0f, 1.0f};
         constexpr Vec4 rangeColor{1.0f, 0.55f, 0.15f, 1.0f};
         DEBUG_ADD_SPHERE(debugDraws.debugSpheres, {transform.translation, light.radius * transform.scale.x, editColor, 0.02f});
@@ -1499,6 +1505,7 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
 
     for (const auto& [entity, light, transform] : registry.View<Component::DirectionalLightComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_DIRECTIONAL_LIGHT)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
         const Vec3 forward = transform.rotation * Vec3(0.0f, 0.0f, 1.0f);
         constexpr Vec4 dirColor{1.0f, 0.9f, 0.5f, 1.0f};
         DEBUG_ADD_ARROW(debugDraws.debugArrows, {transform.translation, transform.translation + forward * 2.0f, 0.15f, 0.04f, dirColor, 0.02f});
@@ -1506,6 +1513,7 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
 
     for (auto [entity, volume, transform] : registry.View<Component::LocalDDGIVolumeComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_DDGI_VOLUME)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
         constexpr Vec4 disabledColor{0.45f, 0.45f, 0.45f, 1.0f};
         const Vec4 color = volume.bEnabled ? Core::Math::HashColor(volume.volumeId, 0u, 0.08f, 0.84f) : disabledColor;
         Component::LocalDDGIVolumeComponent::DrawWindow(debugDraws, transform.translation, volume.probeSpacing, color, state->projectConfig.reflectionProbeLineWidth, state->editor.selectedEntities.Contains(entity));
@@ -1513,16 +1521,19 @@ void GatherLightDebugDraws(Engine::EngineContext* ctx, Engine::EngineState* stat
 
     for (auto [entity, volume, transform] : registry.View<Component::PostProcessVolumeComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_POST_PROCESS_VOLUME)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
         Component::PostProcessVolumeComponent::DrawBounds(debugDraws, volume, transform.translation, transform.rotation, transform.scale, state->projectConfig.reflectionProbeLineWidth, state->editor.selectedEntities.Contains(entity));
     }
 
     for (auto [entity, volume, transform] : registry.View<Component::FogVolumeComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_FOG_VOLUME)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
         Component::FogVolumeComponent::DrawBounds(debugDraws, volume, transform.translation, transform.rotation, transform.scale, state->projectConfig.reflectionProbeLineWidth, state->editor.selectedEntities.Contains(entity));
     }
 
     for (auto [entity, probe, transform] : registry.View<Component::ReflectionProbeComponent, Component::RenderWorldTransformRuntime>().each()) {
         if (!shouldDraw(entity, Engine::EDITOR_OBJECT_REFLECTION_PROBE)) { continue; }
+        const Render::DebugDrawOwnerScope owner(debugDraws, stableIdOf(entity));
 
         const Vec4 volumeColor = Core::Math::HashColor(probe.probeId, 0u, 0.08f, 0.84f);
         constexpr Vec4 captureColor{1.0f, 0.8f, 0.3f, 1.0f};

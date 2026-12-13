@@ -235,14 +235,14 @@ static void DumpMemoryBreakdown(Core::MemoryManager& memoryManager)
         {"Render", memoryManager.Render()},
         {"Vulkan", memoryManager.Vulkan()},
     };
-    constexpr float kToMB = 1.0f / (1024.0f * 1024.0f);
+    constexpr float TO_MB = 1.0f / (1024.0f * 1024.0f);
     constexpr auto tagCount = static_cast<size_t>(Core::AllocTag::Count);
     Core::Array<Core::TlsfAllocator::TagStats, tagCount> tags{};
 
     LOG_INFO(Engine, "[MemDump] ================ Memory Breakdown ================");
     for (const PoolRef& pool : pools) {
         const Core::TlsfAllocator::Stats s = pool.alloc.GetStats();
-        LOG_INFO(Engine, "[MemDump] {}: used {:.2f} / {:.2f} MB, highwater {:.2f} MB, allocs {}", pool.name, s.usedBytes * kToMB, s.totalBytes * kToMB, s.highWaterBytes * kToMB, s.allocCount);
+        LOG_INFO(Engine, "[MemDump] {}: used {:.2f} / {:.2f} MB, highwater {:.2f} MB, allocs {}", pool.name, s.usedBytes * TO_MB, s.totalBytes * TO_MB, s.highWaterBytes * TO_MB, s.allocCount);
         pool.alloc.GetTagStats(tags.Data());
         for (size_t i = 0; i < tagCount; ++i) {
             if (tags[i].count == 0) { continue; }
@@ -251,15 +251,15 @@ static void DumpMemoryBreakdown(Core::MemoryManager& memoryManager)
     }
 
     const Core::MemoryManager::Stats ms = memoryManager.GetStats();
-    LOG_INFO(Engine, "[MemDump] Virtual: committed {:.2f} / reserved {:.2f} MB, {} reservations", ms.virtualMemory.committedBytes * kToMB, ms.virtualMemory.reservedBytes * kToMB, ms.virtualMemory.reservationCount);
+    LOG_INFO(Engine, "[MemDump] Virtual: committed {:.2f} / reserved {:.2f} MB, {} reservations", ms.virtualMemory.committedBytes * TO_MB, ms.virtualMemory.reservedBytes * TO_MB, ms.virtualMemory.reservationCount);
     Core::Array<Core::VirtualMemoryManager::Reservation, Core::VirtualMemoryManager::MAX_RESERVATIONS> reservations{};
     const size_t reservationCount = memoryManager.Virtual().GetReservations(reservations.Data(), reservations.Size());
     for (size_t i = 0; i < reservationCount; ++i) {
         const auto& r = reservations[i];
-        LOG_INFO(Engine, "[MemDump]     {} ({}): committed {:.2f} / reserved {:.2f} MB", r.name.c_str(), Core::AllocTagName(r.tag), r.committed * kToMB, r.reserved * kToMB);
+        LOG_INFO(Engine, "[MemDump]     {} ({}): committed {:.2f} / reserved {:.2f} MB", r.name.c_str(), Core::AllocTagName(r.tag), r.committed * TO_MB, r.reserved * TO_MB);
     }
 
-    LOG_INFO(Engine, "[MemDump] Device: {} allocs, {:.2f} MB", static_cast<size_t>(ms.deviceMemory.allocationCount), static_cast<float>(ms.deviceMemory.totalBytes) * kToMB);
+    LOG_INFO(Engine, "[MemDump] Device: {} allocs, {:.2f} MB", static_cast<size_t>(ms.deviceMemory.allocationCount), static_cast<float>(ms.deviceMemory.totalBytes) * TO_MB);
 }
 
 WillEngine::WillEngine(Platform::CrashHandler* crashHandler_)
@@ -970,9 +970,9 @@ void WillEngine::EditorImgui()
                 }
 
                 const Core::MemoryManager::Stats ms = memoryManager.GetStats();
-                constexpr float kToMB = 1.0f / (1024.0f * 1024.0f);
+                constexpr float TO_MB = 1.0f / (1024.0f * 1024.0f);
                 // Fixed x-offset so all bars align regardless of label length
-                constexpr float kLabelX = 125.0f;
+                constexpr float LABEL_X = 125.0f;
 
                 // TLSF bar: green->yellow->red gradient based on fill fraction; overlay shows capacity; tooltip shows details
                 auto drawMemBar = [&](const char* label, size_t usedBytes_, size_t totalBytes_, size_t allocCount_) {
@@ -980,19 +980,19 @@ void WillEngine::EditorImgui()
                     const float r = fraction < 0.5f ? fraction * 2.0f : 1.0f;
                     const float g = fraction < 0.5f ? 1.0f : (1.0f - (fraction - 0.5f) * 2.0f);
                     const auto overlay = Core::InlineString<48>::Format("%.2f / %.0f MB",
-                                                                        static_cast<float>(usedBytes_) * kToMB,
-                                                                        static_cast<float>(totalBytes_) * kToMB);
+                                                                        static_cast<float>(usedBytes_) * TO_MB,
+                                                                        static_cast<float>(totalBytes_) * TO_MB);
 
                     ImGui::TextUnformatted(label);
-                    ImGui::SameLine(kLabelX);
+                    ImGui::SameLine(LABEL_X);
                     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(r, g, 0.0f, 1.0f));
                     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.12f, 0.12f, 0.12f, 1.0f));
                     ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), overlay.c_str());
                     ImGui::PopStyleColor(2);
                     if (ImGui::IsItemHovered()) {
                         ImGui::SetTooltip("%.3f / %.0f MB  (%zu allocs)",
-                                          static_cast<float>(usedBytes_) * kToMB,
-                                          static_cast<float>(totalBytes_) * kToMB,
+                                          static_cast<float>(usedBytes_) * TO_MB,
+                                          static_cast<float>(totalBytes_) * TO_MB,
                                           allocCount_);
                     }
                 };
@@ -1002,22 +1002,22 @@ void WillEngine::EditorImgui()
                     const float r = fraction < 0.5f ? fraction * 2.0f : 1.0f;
                     const float g = fraction < 0.5f ? 1.0f : (1.0f - (fraction - 0.5f) * 2.0f);
                     const auto overlay = Core::InlineString<64>::Format("%.2f / %.0f cmt / %.0f MB",
-                                                                        static_cast<float>(s.usedBytes) * kToMB,
-                                                                        static_cast<float>(s.totalBytes) * kToMB,
-                                                                        static_cast<float>(s.budgetBytes) * kToMB);
+                                                                        static_cast<float>(s.usedBytes) * TO_MB,
+                                                                        static_cast<float>(s.totalBytes) * TO_MB,
+                                                                        static_cast<float>(s.budgetBytes) * TO_MB);
 
                     ImGui::TextUnformatted(label);
-                    ImGui::SameLine(kLabelX);
+                    ImGui::SameLine(LABEL_X);
                     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(r, g, 0.0f, 1.0f));
                     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.12f, 0.12f, 0.12f, 1.0f));
                     ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), overlay.c_str());
                     ImGui::PopStyleColor(2);
                     if (ImGui::IsItemHovered()) {
                         ImGui::SetTooltip("used %.3f MB, committed %.0f MB, budget %.0f MB\npeak %.2f MB  (%zu allocs)",
-                                          static_cast<float>(s.usedBytes) * kToMB,
-                                          static_cast<float>(s.totalBytes) * kToMB,
-                                          static_cast<float>(s.budgetBytes) * kToMB,
-                                          static_cast<float>(s.highWaterBytes) * kToMB,
+                                          static_cast<float>(s.usedBytes) * TO_MB,
+                                          static_cast<float>(s.totalBytes) * TO_MB,
+                                          static_cast<float>(s.budgetBytes) * TO_MB,
+                                          static_cast<float>(s.highWaterBytes) * TO_MB,
                                           s.allocCount);
                     }
                 };
@@ -1030,16 +1030,16 @@ void WillEngine::EditorImgui()
                 const size_t totalUsed = heapUsed + vs.committedBytes;
                 const size_t totalAllocated = heapTotal + vs.committedBytes;
 
-                ImGui::Text("Total  %.1f MB allocated   %.1f MB used", static_cast<float>(totalAllocated) * kToMB, static_cast<float>(totalUsed) * kToMB);
+                ImGui::Text("Total  %.1f MB allocated   %.1f MB used", static_cast<float>(totalAllocated) * TO_MB, static_cast<float>(totalUsed) * TO_MB);
                 if (ImGui::IsItemHovered()) {
                     ImGui::SetTooltip("heaps %.1f / %.1f MB\nvirtual %.1f MB committed / %.0f MB reserved",
-                                      static_cast<float>(heapUsed) * kToMB, static_cast<float>(heapTotal) * kToMB,
-                                      static_cast<float>(vs.committedBytes) * kToMB, static_cast<float>(vs.reservedBytes) * kToMB);
+                                      static_cast<float>(heapUsed) * TO_MB, static_cast<float>(heapTotal) * TO_MB,
+                                      static_cast<float>(vs.committedBytes) * TO_MB, static_cast<float>(vs.reservedBytes) * TO_MB);
                 }
                 ImGui::Spacing();
 
                 auto groupHeader = [&](const char* id, const char* title, size_t a, size_t b) {
-                    const auto label = Core::InlineString<96>::Format("%s   %.1f / %.0f MB###%s", title, static_cast<float>(a) * kToMB, static_cast<float>(b) * kToMB, id);
+                    const auto label = Core::InlineString<96>::Format("%s   %.1f / %.0f MB###%s", title, static_cast<float>(a) * TO_MB, static_cast<float>(b) * TO_MB, id);
                     return ImGui::CollapsingHeader(label.c_str());
                 };
 
@@ -1067,9 +1067,9 @@ void WillEngine::EditorImgui()
                         {"Render", cachedRenderTags.Data()},
                         {"Vulkan", cachedVulkanTags.Data()},
                     };
-                    constexpr int kPoolCount = 7;
+                    constexpr int POOL_COUNT = 7;
 
-                    for (int i = 0; i < kPoolCount; ++i) {
+                    for (int i = 0; i < POOL_COUNT; ++i) {
                         if (i > 0) { ImGui::SameLine(); }
                         const bool sel = (memoryPanelSelectedPool == i);
                         if (sel) { ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive)); }
@@ -1085,7 +1085,7 @@ void WillEngine::EditorImgui()
                         ImGui::TableHeadersRow();
 
                         const Core::TlsfAllocator::TagStats* tags = pools[memoryPanelSelectedPool].tags;
-                        for (size_t i = 0; i < kTagCount; ++i) {
+                        for (size_t i = 0; i < TAG_COUNT; ++i) {
                             const Core::TlsfAllocator::TagStats& t = tags[i];
                             if (t.count == 0) { continue; }
                             ImGui::TableNextRow();
@@ -1132,15 +1132,15 @@ void WillEngine::EditorImgui()
                             ImGui::TableSetColumnIndex(1);
                             ImGui::TextUnformatted(Core::AllocTagName(r.tag));
                             ImGui::TableSetColumnIndex(2);
-                            if (arena) { ImGui::Text("%.2f", static_cast<float>(arena->GetUsed()) * kToMB); }
+                            if (arena) { ImGui::Text("%.2f", static_cast<float>(arena->GetUsed()) * TO_MB); }
                             else { ImGui::TextUnformatted("-"); }
                             ImGui::TableSetColumnIndex(3);
-                            if (arena) { ImGui::Text("%.2f", static_cast<float>(arena->GetPeak()) * kToMB); }
+                            if (arena) { ImGui::Text("%.2f", static_cast<float>(arena->GetPeak()) * TO_MB); }
                             else { ImGui::TextUnformatted("-"); }
                             ImGui::TableSetColumnIndex(4);
-                            ImGui::Text("%.0f", static_cast<float>(r.committed) * kToMB);
+                            ImGui::Text("%.0f", static_cast<float>(r.committed) * TO_MB);
                             ImGui::TableSetColumnIndex(5);
-                            ImGui::Text("%.0f", static_cast<float>(r.reserved) * kToMB);
+                            ImGui::Text("%.0f", static_cast<float>(r.reserved) * TO_MB);
                         }
                         ImGui::EndTable();
                     }
@@ -1198,7 +1198,7 @@ void WillEngine::EditorImgui()
                 ImGui::SeparatorText("GPU");
                 ImGui::Text("Device: %zu allocs / %.3f MB",
                             static_cast<size_t>(ms.deviceMemory.allocationCount),
-                            static_cast<float>(ms.deviceMemory.totalBytes) * kToMB);
+                            static_cast<float>(ms.deviceMemory.totalBytes) * TO_MB);
 
                 ImGui::SeparatorText("VRAM Attribution"); {
                     if (ImGui::SmallButton("Refresh##vram")) {
@@ -1414,12 +1414,12 @@ void WillEngine::EditorImgui()
         }
 
         ImGui::SeparatorText("Skybox LOD:"); {
-            static constexpr const char* kLODLabels[] = {"Specular 0", "Specular 1", "Specular 2", "Specular 3", "Diffuse"};
+            static constexpr const char* LOD_LABELS[] = {"Specular 0", "Specular 1", "Specular 2", "Specular 3", "Diffuse"};
             ImGui::SetNextItemWidth(-1);
-            if (ImGui::BeginCombo("##skybox_lod", kLODLabels[engineState->lighting.skyboxLOD])) {
+            if (ImGui::BeginCombo("##skybox_lod", LOD_LABELS[engineState->lighting.skyboxLOD])) {
                 for (int i = 0; i < 5; ++i) {
                     const bool selected = engineState->lighting.skyboxLOD == i;
-                    if (ImGui::Selectable(kLODLabels[i], selected)) {
+                    if (ImGui::Selectable(LOD_LABELS[i], selected)) {
                         engineState->lighting.skyboxLOD = i;
                     }
                 }

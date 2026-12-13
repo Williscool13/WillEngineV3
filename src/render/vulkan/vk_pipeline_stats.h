@@ -31,11 +31,11 @@ struct PipelineStatsResults
  */
 struct PipelineStatsQueryPool
 {
-    static constexpr VkQueryPipelineStatisticFlags kBaseStatFlags =
+    static constexpr VkQueryPipelineStatisticFlags BASE_STAT_FLAGS =
         VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT | // index 0
         VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVOCATIONS_BIT;   // index 1
 
-    static constexpr uint32_t kMaxStatCount = 3;
+    static constexpr uint32_t MAX_STAT_COUNT = 3;
     static constexpr uint32_t PART_COUNT = 2;
 
     void Init(VulkanContext* context);

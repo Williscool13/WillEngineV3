@@ -251,14 +251,14 @@ private: // Debugging
     bool bLogRDG = false;
 
     // Memory panel: tag stats refreshed every second while it is open
-    static constexpr size_t kTagCount = static_cast<size_t>(Core::AllocTag::Count);
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedPersistentTags{};
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedGeneralTags{};
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedAssetsScratchTags{};
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedAssetsTags{};
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedPhysicsTags{};
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedRenderTags{};
-    Core::Array<Core::TlsfAllocator::TagStats, kTagCount> cachedVulkanTags{};
+    static constexpr size_t TAG_COUNT = static_cast<size_t>(Core::AllocTag::Count);
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedPersistentTags{};
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedGeneralTags{};
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedAssetsScratchTags{};
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedAssetsTags{};
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedPhysicsTags{};
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedRenderTags{};
+    Core::Array<Core::TlsfAllocator::TagStats, TAG_COUNT> cachedVulkanTags{};
     float memoryPanelRefreshTimer{1.0f};
     int32_t memoryPanelSelectedPool{0};
     Render::VRAMReport vramSnapshot{};

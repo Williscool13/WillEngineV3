@@ -534,7 +534,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
     graph.Add("GatherLightDebugDraws",
         &GatherLightDebugDraws,
         Access<
-            Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::DirectionalLightComponent, Component::LocalDDGIVolumeComponent, Component::PostProcessVolumeComponent, Component::FogVolumeComponent, Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::RenderWorldTransformRuntime>,
+            Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::DirectionalLightComponent, Component::LocalDDGIVolumeComponent, Component::PostProcessVolumeComponent, Component::FogVolumeComponent, Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::RenderWorldTransformRuntime, Component::StableIdComponent>,
             Writes<Render::ViewFamilyDebugDraws>>());
     graph.Add("GatherCSMDebugDraws",
         &GatherCSMDebugDraws,
@@ -557,7 +557,7 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
     graph.Add("DebugRenderPhysics",
         &DebugRenderPhysics,
         Access<
-            Reads<Component::MeshRuntime, Component::MultiframeDirtyRequest, Component::PhysicsBodyRuntime, Component::PhysicsBodyDesc, Component::DrawPhysicsDebugTag, Render::RenderView>,
+            Reads<Component::MeshRuntime, Component::MultiframeDirtyRequest, Component::PhysicsBodyRuntime, Component::PhysicsBodyDesc, Component::DrawPhysicsDebugTag, Component::StableIdComponent, Render::RenderView>,
             Writes<Physics::PhysicsWorld, Render::ViewFamilyDebugDraws>>());
 #endif
 }

@@ -20,8 +20,8 @@ class PhysicsJobSystem : public JPH::JobSystemWithBarrier
 {
     struct PhysicsJobTask final : enki::ITaskSet
     {
-        static constexpr uint32_t kMaxJobs = 32; // JPH::PhysicsUpdateContext::cMaxConcurrency
-        Core::InlineVector<Job*, kMaxJobs> jobs;
+        static constexpr uint32_t MAX_JOBS = 32; // JPH::PhysicsUpdateContext::cMaxConcurrency
+        Core::InlineVector<Job*, MAX_JOBS> jobs;
 
 
 

@@ -37,7 +37,7 @@ class TlsfAllocator
 public:
     // Bytes added to every allocation for the tag header.
     // Must equal alignof(std::max_align_t) so returned pointers stay max-aligned.
-    static constexpr size_t kHeaderSize = 16;
+    static constexpr size_t HEADER_SIZE = 16;
 
     void Init(void* pool, size_t bytes, bool bUseMutex, const char* name);
 

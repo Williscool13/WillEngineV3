@@ -37,7 +37,7 @@ enum EditorObjectBits : uint32_t
     EDITOR_OBJECT_ALL = (1u << 7) - 1u,
 };
 
-/** Physics bodies drawn: the union of every set bit, except SLEEP_COLOR which only recolors them. */
+/** Bodies drawn: the union of the set bits up to AWAKE. The rest pick a colour or add a draw option per body. */
 enum PhysicsDebugBits : uint32_t
 {
     PHYSICS_DEBUG_SENSORS = 1u << 0,
@@ -46,6 +46,18 @@ enum PhysicsDebugBits : uint32_t
     PHYSICS_DEBUG_ALL_BODIES = 1u << 3,
     PHYSICS_DEBUG_AWAKE = 1u << 4,
     PHYSICS_DEBUG_SLEEP_COLOR = 1u << 5,
+    PHYSICS_DEBUG_MOTION_TYPE_COLOR = 1u << 6,
+    PHYSICS_DEBUG_SHAPE_TYPE_COLOR = 1u << 7,
+    PHYSICS_DEBUG_ISLAND_COLOR = 1u << 8,
+    PHYSICS_DEBUG_HIDE_SHAPE = 1u << 9,
+    PHYSICS_DEBUG_BOUNDS = 1u << 10,
+    PHYSICS_DEBUG_CENTER_OF_MASS = 1u << 11,
+    PHYSICS_DEBUG_WORLD_TRANSFORM = 1u << 12,
+    PHYSICS_DEBUG_VELOCITY = 1u << 13,
+    PHYSICS_DEBUG_MASS_INERTIA = 1u << 14,
+    PHYSICS_DEBUG_SUPPORT_FUNCTION = 1u << 15,
+    PHYSICS_DEBUG_SUPPORTING_FACE = 1u << 16,
+    PHYSICS_DEBUG_BODY_SETS = PHYSICS_DEBUG_SENSORS | PHYSICS_DEBUG_TAGGED | PHYSICS_DEBUG_SELECTED | PHYSICS_DEBUG_ALL_BODIES | PHYSICS_DEBUG_AWAKE,
 };
 
 struct CameraPreset

@@ -26,6 +26,9 @@ public:
 
     void SetForceLowestLOD(bool bForce) { forceLowestLOD = bForce; }
 
+    /** Written into every following line's stableId; the caller maps it to a stable id. */
+    void SetOwner(uint64_t userData) { owner = userData; }
+
     void DrawLine(JPH::RVec3Arg inFrom, JPH::RVec3Arg inTo, JPH::ColorArg inColor) override;
 
     void DrawTriangle(JPH::RVec3Arg inV1, JPH::RVec3Arg inV2, JPH::RVec3Arg inV3,
@@ -62,6 +65,7 @@ private:
     JPH::RVec3 cameraPos;
     bool cameraPosSet = false;
     bool forceLowestLOD = false;
+    uint64_t owner = 0;
 };
 } // Physics
 

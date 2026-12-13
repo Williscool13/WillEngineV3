@@ -304,15 +304,15 @@ Engine::ComponentEditorResult Component::PhysicsBodyDesc::DrawEditor(Engine::Eng
             const Assets::StaticModel* fitModel = fitHandle.IsValid() ? registry.Assets().GetModel(fitHandle) : nullptr;
             const bool bModelLoaded = fitModel && fitModel->modelLoadState == Assets::StaticModel::ModelLoadState::Loaded;
 
-            static constexpr const char* kShapeTypes[] = {"Box", "Sphere", "Capsule", "Collider"};
+            static constexpr const char* SHAPE_TYPES[] = {"Box", "Sphere", "Capsule", "Collider"};
             static constexpr size_t COLLIDER_INDEX = 3;
             const size_t currentType = shape.geometry.index();
-            if (ImGui::BeginCombo("Shape Type", kShapeTypes[currentType])) {
-                for (size_t s = 0; s < std::size(kShapeTypes); ++s) {
+            if (ImGui::BeginCombo("Shape Type", SHAPE_TYPES[currentType])) {
+                for (size_t s = 0; s < std::size(SHAPE_TYPES); ++s) {
                     // Exotics are concave and cannot be dynamic
                     const bool bDisabled = bIsDynamic && s == COLLIDER_INDEX && bRenderSourceExotic;
                     ImGui::BeginDisabled(bDisabled);
-                    if (ImGui::Selectable(kShapeTypes[s], currentType == s) && currentType != s) {
+                    if (ImGui::Selectable(SHAPE_TYPES[s], currentType == s) && currentType != s) {
                         const bool wasMesh = currentType == COLLIDER_INDEX;
                         Engine::EmplaceVariantIndex(shape.geometry, s);
                         if (s == COLLIDER_INDEX) {

@@ -520,8 +520,8 @@ void GatherUIRenderables(Engine::EngineContext* ctx, Engine::EngineState* state,
                 committedBytes += pool->totalBytes;
                 budgetBytes += pool->budgetBytes > 0 ? pool->budgetBytes : pool->totalBytes;
             }
-            constexpr float kToMB = 1.0f / (1024.0f * 1024.0f);
-            state->debug.hudMemoryText = Core::InlineString<80>::Format("Mem: %.0f / %.0f cmt / %.0f MB", static_cast<float>(usedBytes) * kToMB, static_cast<float>(committedBytes) * kToMB, static_cast<float>(budgetBytes) * kToMB);
+            constexpr float TO_MB = 1.0f / (1024.0f * 1024.0f);
+            state->debug.hudMemoryText = Core::InlineString<80>::Format("Mem: %.0f / %.0f cmt / %.0f MB", static_cast<float>(usedBytes) * TO_MB, static_cast<float>(committedBytes) * TO_MB, static_cast<float>(budgetBytes) * TO_MB);
         }
         const Clay_String memString{.isStaticallyAllocated = false, .length = static_cast<int32_t>(state->debug.hudMemoryText.Size()), .chars = state->debug.hudMemoryText.c_str()};
 

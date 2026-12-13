@@ -15,15 +15,15 @@ void MemoryManager::Init(const Layout& layout)
 {
     assert(megaBuffer == nullptr && "MemoryManager::Init called twice");
 
-    constexpr size_t kAlign = 64;
+    constexpr size_t ALIGN = 64;
 
-    const size_t persistentSz = AlignUp(layout.persistentSize, kAlign);
-    const size_t generalSz = AlignUp(layout.generalPoolSize, kAlign);
-    const size_t assetsScratchSz = AlignUp(layout.assetsScratchPoolSize, kAlign);
-    const size_t assetsSz = AlignUp(layout.assetsPoolSize, kAlign);
-    const size_t physicsSz = AlignUp(layout.physicsPoolSize, kAlign);
-    const size_t renderSz = AlignUp(layout.renderPoolSize, kAlign);
-    const size_t vulkanSz = AlignUp(layout.vulkanPoolSize, kAlign);
+    const size_t persistentSz = AlignUp(layout.persistentSize, ALIGN);
+    const size_t generalSz = AlignUp(layout.generalPoolSize, ALIGN);
+    const size_t assetsScratchSz = AlignUp(layout.assetsScratchPoolSize, ALIGN);
+    const size_t assetsSz = AlignUp(layout.assetsPoolSize, ALIGN);
+    const size_t physicsSz = AlignUp(layout.physicsPoolSize, ALIGN);
+    const size_t renderSz = AlignUp(layout.renderPoolSize, ALIGN);
+    const size_t vulkanSz = AlignUp(layout.vulkanPoolSize, ALIGN);
 
     totalSize = persistentSz;
 

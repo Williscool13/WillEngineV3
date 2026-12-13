@@ -68,7 +68,7 @@ public:
     DebugDrawFilter& GetDebugDrawFilter() const { return *debugDrawFilter; }
     void SetDebugDrawForceLowestLOD(bool bForce) const { debugRenderer->SetForceLowestLOD(bForce); }
 #endif
-    void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, bool bSleepColor);
+    void DrawDebug(Core::ArenaVector<Core::DebugLine>* debugLines, const glm::vec3& cameraPos, bool bUseFilter, const DebugDrawSettings& settings);
 
     ConstraintHandle AddConstraint(JPH::TwoBodyConstraint* constraint, bool bDebugDraw = true, bool bActivate = true);
     void RemoveConstraint(ConstraintHandle handle);
@@ -114,6 +114,8 @@ private:
 #if JPH_DEBUG_RENDERER
     DebugRenderer* debugRenderer{};
     DebugDrawFilter* debugDrawFilter{};
+    JPH::BodyIDVector debugDrawBodies;
+    void DrawDebugBody(const JPH::Body& body, const DebugDrawSettings& settings);
 #endif
 };
 } // Physics
