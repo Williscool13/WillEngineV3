@@ -96,6 +96,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::PowerGroupComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::IndicatorComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::PowerRadioTag>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::LightStyleComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::PowerupComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::GrapplePointComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::GrappleHookEndComponent>(componentRegistry, Engine::Origin::Game, false, false);
@@ -120,6 +121,7 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::SequencePlayRequest>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::ProgressRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::PowerGroupRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::LightStyleRuntime>(componentRegistry, Engine::Origin::Game);
 }
 
 void RegisterCommands(Engine::EngineState* state)
@@ -251,9 +253,9 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::Running,
         Engine::Access<
             Engine::Reads<Component::IndicatorComponent, Component::PowerGroupComponent, Component::PowerGroupRuntime, Component::HierarchyComponent, Component::RenderFlagsComponent,
-                Component::MeshRuntime, Component::TransformComponent, Component::PhysicsBodyDesc>,
+                Component::MeshRuntime, Component::TransformComponent, Component::PhysicsBodyDesc, Component::LightStyleComponent>,
             Engine::DeferredWrites<Component::DirtyLightRequest>,
-            Engine::Writes<Component::RenderFlagsRuntime, Component::AreaLightRuntime, Component::SphereLightRuntime, Engine::InstanceStore, Engine::TriLightStore>>());
+            Engine::Writes<Component::RenderFlagsRuntime, Component::AreaLightRuntime, Component::SphereLightRuntime, Component::LightStyleRuntime, Engine::InstanceStore, Engine::TriLightStore>>());
     graph.Add("Ballance/LavaContacts",
         &LavaContacts,
         Engine::SystemWhen::WorldRunning,

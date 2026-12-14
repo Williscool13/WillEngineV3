@@ -58,5 +58,30 @@ void UpdateIndicators(Engine::EngineContext* ctx, Engine::EngineState* state, En
         flags->bVisible = bOn && authored->bVisible;
         Engine::EvaluateInstanceRenderState(state, entity, registry);
     }
+
+    const float dt = state->timeFrame->deltaTime;
+    for (const auto& [entity, style] : registry.View<Component::LightStyleComponent>().each()) {
+        const auto* area = registry.TryGet<Component::AreaLightRuntime>(entity);
+        const auto* sphere = registry.TryGet<Component::SphereLightRuntime>(entity);
+        if (!area && !sphere) { continue; }
+        const bool bOn = area ? area->bSwitchedOn : sphere->bSwitchedOn;
+        const uint32_t length = static_cast<uint32_t>(style.pattern.Size());
+
+        auto* run = registry.TryGetMut<Component::LightStyleRuntime>(entity);
+        if (!run) {
+            registry.Set<Component::LightStyleRuntime>(entity);
+            continue;
+        }
+        run->time = bOn ? run->time + dt : 0.0f;
+        if (length == 0) {
+            Component::ScaleLightIntensity(registry, entity, 1.0f);
+            continue;
+        }
+
+        uint32_t step = static_cast<uint32_t>(run->time * style.stepsPerSecond);
+        step = style.bLoop ? step % length : glm::min(step, length - 1);
+        const char letter = style.pattern.c_str()[step];
+        Component::ScaleLightIntensity(registry, entity, static_cast<float>(glm::clamp(letter, 'a', 'z') - 'a') / 12.0f);
+    }
 }
 } // Ballance

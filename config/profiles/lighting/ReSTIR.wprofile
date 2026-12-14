@@ -222,5 +222,3 @@ normalOffset|0x40400000
 ;
 iblIntensity|0x3f800000
 indirectIntensity|0x3f800000
-shadingShaderOverride|16532098932897623660
-lightingShaderOverride|6423489698308471953
