@@ -216,8 +216,11 @@ bool FogVisible(uint tlasIndex, uint instanceMask, float3 origin, float3 directi
     return query.CommittedStatus() == COMMITTED_NOTHING;
 }
 
-/** Unshadowed in-scatter estimate from the light's centre, for picking which light gets this froxel's shadow ray. */
-float FogLightTarget(LightInfo light, float3 p, float3 viewDir, float g)
+/**
+ * Unshadowed in-scatter estimate for picking which light gets this froxel's shadow ray.
+ * @param minDist2 squared distance floor, shared with FogShadeLight so the pick weight bounds the shaded sample
+ */
+float FogLightTarget(LightInfo light, float3 p, float3 viewDir, float g, float minDist2)
 {
     if (light.volumetricScale <= 0.0 || light.intensity <= 0.0) {
         return 0.0;
@@ -228,11 +231,21 @@ float FogLightTarget(LightInfo light, float3 p, float3 viewDir, float g)
     float irradiance;
     if (light.type == LIGHT_TYPE_SPHERE) {
         float radius = light.right.w;
-        irradiance = PI * radius * radius / max(dist * dist, radius * radius);
+        irradiance = PI * radius * radius / max(dist * dist, max(radius * radius, minDist2));
     } else {
         bool bDisk = light.type == LIGHT_TYPE_DISK;
         float area = bDisk ? PI * light.right.w * light.right.w : 4.0 * light.right.w * light.up.w;
-        float cosLight = dot(-light.normal.xyz, L);
+        // Cosine and distance from the emitter point nearest p: near an edge the centre is grazing while the near samples face p.
+        float3 rel = p - light.position.xyz;
+        float2 planar = float2(dot(rel, light.right.xyz), dot(rel, light.up.xyz));
+        if (bDisk) {
+            planar *= min(1.0, light.right.w / max(length(planar), 1e-6));
+        } else {
+            planar = clamp(planar, -float2(light.right.w, light.up.w), float2(light.right.w, light.up.w));
+        }
+        float3 toNearest = rel - planar.x * light.right.xyz - planar.y * light.up.xyz;
+        float nearestDist2 = dot(toNearest, toNearest);
+        float cosLight = dot(rel, light.normal.xyz) * rsqrt(max(nearestDist2, 1e-12));
         bool bConed = light.position.w > 0.0;
         if (bConed) {
             // Tight beams light points far off the centre's axis; gate on the beam and drop the centre's cone falloff.
@@ -243,14 +256,17 @@ float FogLightTarget(LightInfo light, float3 p, float3 viewDir, float g)
         } else if (cosLight <= 0.0) {
             return 0.0;
         }
-        irradiance = area * cosLight / max(dist * dist, area);
+        irradiance = area * cosLight / max(nearestDist2, max(area, minDist2));
     }
     irradiance *= light.intensity * light.coneScale * LightRangeCull(dist, light.range) * LightFalloffScale(dist, light.falloffBias);
     return Luma(UnpackUnorm4x8(light.packedColor).rgb) * irradiance * PhaseHG(dot(L, viewDir), g) * light.volumetricScale;
 }
 
-/** One emitter sample of the light with a shadow ray: radiance scattered toward the camera per unit scattering coefficient. */
-float3 FogShadeLight(LightInfo light, uint tlasIndex, float3 p, float3 viewDir, float g, float2 u)
+/**
+ * One emitter sample of the light with a shadow ray: radiance scattered toward the camera per unit scattering coefficient.
+ * @param minDist2 squared distance floor; a froxel cannot resolve the 1/d^2 peak below its own size, and its variance is unbounded
+ */
+float3 FogShadeLight(LightInfo light, uint tlasIndex, float3 p, float3 viewDir, float g, float2 u, float minDist2)
 {
     float u1 = u.x;
     float u2 = u.y;
@@ -284,7 +300,7 @@ float3 FogShadeLight(LightInfo light, uint tlasIndex, float3 p, float3 viewDir, 
         return float3(0.0);
     }
 
-    float softDist2 = 0.25 * (light.type == LIGHT_TYPE_SPHERE ? light.right.w * light.right.w : lightArea / PI);
+    float softDist2 = max(0.25 * (light.type == LIGHT_TYPE_SPHERE ? light.right.w * light.right.w : lightArea / PI), minDist2);
     return UnpackUnorm4x8(light.packedColor).rgb * light.intensity * light.coneScale * atten * cosLight / (dist * dist + softDist2) * lightArea
         * PhaseHG(dot(L, viewDir), g) * light.volumetricScale;
 }
@@ -297,7 +313,8 @@ float4 FogScatterSample(VolumetricFogScatterPushConstant pc, SceneData scene, ui
     // Shade a jittered point inside the froxel; the history converges to the froxel's average.
     float3 jitter = float3(SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z), SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z + 64u).x);
     float2 sampleUV = (float2(dtid.xy) + jitter.xy) * float(VOLUMETRIC_FOG_TILE_SIZE) / float2(pc.renderExtent);
-    float3 viewPos = CheapReconstructViewSpacePosition(scene.ndcToViewMul, scene.ndcToViewAdd, sampleUV, FogSliceDepth(float(dtid.z) + jitter.z, pc.maxDistance));
+    float sampleDepth = FogSliceDepth(float(dtid.z) + jitter.z, pc.maxDistance);
+    float3 viewPos = CheapReconstructViewSpacePosition(scene.ndcToViewMul, scene.ndcToViewAdd, sampleUV, sampleDepth);
     float3 worldPos = mul(scene.invView, float4(viewPos, 1.0)).xyz;
     float3 viewDir = normalize(worldPos - scene.cameraWorldPos.xyz);
 
@@ -350,6 +367,10 @@ float4 FogScatterSample(VolumetricFogScatterPushConstant pc, SceneData scene, ui
     float3 localRadiance = float3(0.0);
 
     if (pc.worldGridBuffer != nullptr) {
+        float lateral = abs(scene.ndcToViewMul.x) * float(VOLUMETRIC_FOG_TILE_SIZE) / float(pc.renderExtent.x) * sampleDepth;
+        float thickness = FogSliceDepth(float(dtid.z + 1u), pc.maxDistance) - FogSliceDepth(float(dtid.z), pc.maxDistance);
+        float froxelHalfExtent = 0.5 * pow(lateral * lateral * thickness, 1.0 / 3.0);
+        float minDist2 = froxelHalfExtent * froxelHalfExtent;
         WorldGridKey key = WorldGridResolveCell(worldPos, scene.cameraWorldPos.xyz);
         uint2 cell = key.bValid ? pc.worldGridBuffer[key.cellIndex] : uint2(0u);
         // Crowded cells visit an evenly spaced subset from a random start; every light is visited with probability visitCount / count.
@@ -361,7 +382,7 @@ float4 FogScatterSample(VolumetricFogScatterPushConstant pc, SceneData scene, ui
         uint selectedLight = 0u;
         for (uint i = 0u; i < visitCount; ++i) {
             uint lightIndex = pc.worldGridIndexList[cell.x + (start + i * stride) % cell.y];
-            float weight = FogLightTarget(pc.lightData->lights[lightIndex], worldPos, viewDir, pc.anisotropy);
+            float weight = FogLightTarget(pc.lightData->lights[lightIndex], worldPos, viewDir, pc.anisotropy, minDist2);
             if (!(weight > 0.0)) {
                 continue;
             }
@@ -372,7 +393,7 @@ float4 FogScatterSample(VolumetricFogScatterPushConstant pc, SceneData scene, ui
             }
         }
         if (selectedWeight > 0.0) {
-            localRadiance = FogShadeLight(pc.lightData->lights[selectedLight], pc.tlasIndex, worldPos, viewDir, pc.anisotropy, SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z + 96u))
+            localRadiance = FogShadeLight(pc.lightData->lights[selectedLight], pc.tlasIndex, worldPos, viewDir, pc.anisotropy, SpatioTemporalBlueNoise2D(dtid.xy, frameIndex, dtid.z + 96u), minDist2)
                 * (wSum / selectedWeight * float(cell.y) / float(visitCount));
         }
     }
@@ -392,8 +413,23 @@ float4 FogScatterSample(VolumetricFogScatterPushConstant pc, SceneData scene, ui
     return result;
 }
 
-/** Trilinear history lookup over the froxels that hold history; false when none of the 8 does. */
-bool FogLoadHistory(uint historyIndex, uint2 gridSize, float3 uvw, out float4 history)
+/** In-scatter mapped to x / (1 + luma) of what a slice of this thickness adds to the pixel. */
+float3 FogCompress(float3 inScatter, float thickness)
+{
+    return inScatter * thickness / (1.0 + Luma(inScatter) * thickness);
+}
+
+float3 FogExpand(float3 compressed, float thickness)
+{
+    return compressed / (max(1.0 - Luma(compressed), 1e-4) * thickness);
+}
+
+/**
+ * Trilinear history lookup over the froxels that hold history, blended compressed so one hot neighbour cannot pull the result up; false when none of the 8 does.
+ * @param exposureScale applied before compressing
+ * @param thickness slice thickness for FogCompress
+ */
+bool FogLoadHistory(uint historyIndex, uint2 gridSize, float3 uvw, float exposureScale, float thickness, out float4 history)
 {
     int3 dims = int3(int2(gridSize), int(VOLUMETRIC_FOG_SLICES));
     float3 texel = uvw * float3(dims) - 0.5;
@@ -412,6 +448,7 @@ bool FogLoadHistory(uint historyIndex, uint2 gridSize, float3 uvw, out float4 hi
         if (froxel.a < 0.0) {
             continue;
         }
+        froxel.rgb = FogCompress(froxel.rgb * exposureScale, thickness);
         history += froxel * weight;
         weightSum += weight;
     }
@@ -452,6 +489,9 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
         }
     }
 
+    // Samples and history combine in x / (1 + luma) of what the slice adds to the pixel, so one near-emitter spike moves the result by at most its weight.
+    float thickness = FogSliceDepth(float(dtid.z + 1u), pc.maxDistance) - FogSliceDepth(float(dtid.z), pc.maxDistance);
+
     bool bHistory = false;
     float4 history = float4(0.0);
     if (pc.historyIndex != ~0u) {
@@ -464,8 +504,7 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
             float2 prevUV = float2((prevView.x / prevDepth - scene.ndcToViewAdd.x) / scene.ndcToViewMul.x, (-prevView.y / prevDepth - scene.ndcToViewAdd.y) / scene.ndcToViewMul.y);
             float3 uvw = float3(prevUV * float2(pc.renderExtent) / (float2(pc.gridSize) * float(VOLUMETRIC_FOG_TILE_SIZE)), FogDepthToSlice(prevDepth, pc.maxDistance) / float(VOLUMETRIC_FOG_SLICES));
             if (all(uvw >= 0.0) && all(uvw <= 1.0)) {
-                bHistory = FogLoadHistory(pc.historyIndex, pc.gridSize, uvw, history);
-                history.rgb *= scene.preExposure / max(scene.prevPreExposure, 1e-8);
+                bHistory = FogLoadHistory(pc.historyIndex, pc.gridSize, uvw, scene.preExposure / max(scene.prevPreExposure, 1e-8), thickness, history);
             }
         }
     }
@@ -474,12 +513,14 @@ void ComputeVolumetricFogScatter(uniform VolumetricFogScatterPushConstant pc, ui
     uint sampleCount = bHistory ? 1u : VOLUMETRIC_FOG_HISTORY_MISS_SAMPLES;
     float4 result = float4(0.0);
     for (uint s = 0u; s < sampleCount; ++s) {
-        result += FogScatterSample(pc, scene, dtid, pc.frameIndex + s);
+        float4 scatter = FogScatterSample(pc, scene, dtid, pc.frameIndex + s);
+        result += float4(FogCompress(scatter.rgb, thickness), scatter.a);
     }
     result /= float(sampleCount);
     if (bHistory) {
         result = lerp(history, result, VOLUMETRIC_FOG_HISTORY_ALPHA);
     }
+    result.rgb = FogExpand(result.rgb, thickness);
 
     rdgStorage3DFloat4[pc.scatterOutIndex][dtid] = result;
 }
