@@ -39,6 +39,8 @@ using Engine::MCP::ToolResult;
 
 static constexpr int64_t FIND_DEFAULT_LIMIT = 20;
 static constexpr int64_t FIND_MAX_LIMIT = 200;
+static constexpr int64_t LIST_DEFAULT_LIMIT = 1000;
+static constexpr int64_t LIST_MAX_LIMIT = 10000;
 static constexpr size_t MAX_COMMAND_OUTPUT_LINES = 64;
 
 static ToolResult ExecConsoleCommand(Engine::EngineContext* ctx, Engine::EngineState* state, Call& call)
@@ -243,6 +245,80 @@ static ToolResult FindEntities(Engine::EngineContext* ctx, Engine::EngineState* 
     call.End();
     call.SetInt("total", matched);
     call.SetInt("limit", limit);
+    return ToolResult::Complete;
+}
+
+static bool ReadVec3Arg(const Call& call, const char* key, Vec3& out)
+{
+    if (call.GetArraySize(key) != 3) { return false; }
+    out = Vec3(static_cast<float>(call.GetArrayFloat(key, 0)), static_cast<float>(call.GetArrayFloat(key, 1)), static_cast<float>(call.GetArrayFloat(key, 2)));
+    return true;
+}
+
+static ToolResult ListEntities(Engine::EngineContext* ctx, Engine::EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/list_entities"};
+    const std::string_view needle = call.GetString("nameContains", "");
+    const bool bIncludeComponents = call.GetBool("includeComponents", false);
+    const int64_t offset = std::max<int64_t>(call.GetInt("offset", 0), 0);
+    const int64_t limit = std::clamp<int64_t>(call.GetInt("limit", LIST_DEFAULT_LIMIT), 1, LIST_MAX_LIMIT);
+
+    AABB region{};
+    const bool bRegion = ReadVec3Arg(call, "boundsMin", region.min) && ReadVec3Arg(call, "boundsMax", region.max);
+    const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+    const char* MOTION_TYPES[] = {"Static", "Kinematic", "Dynamic"};
+    const Engine::ComponentRegistry& components = state->componentRegistry;
+
+    int64_t matched = 0;
+    int64_t written = 0;
+    call.BeginArray("entities");
+    for (const auto [entity, name] : registry.View<Component::NameComponent>().each()) {
+        if (!name.name.Contains(needle, Core::CaseSensitivity::Insensitive)) { continue; }
+        const auto* body = Component::FindBody(registry, entity);
+        const auto* world = registry.TryGet<Component::WorldTransformRuntime>(entity);
+        AABB bounds{};
+        if (body) { bounds = physics.GetWorldBounds(body->bodyID); }
+        else if (world) { bounds = AABB{world->translation, world->translation}; }
+        if (bRegion && (!bounds.IsValid() || !bounds.Overlaps(region))) { continue; }
+        if (matched++ < offset || written >= limit) { continue; }
+        ++written;
+
+        const auto* stable = registry.TryGet<Component::StableIdComponent>(entity);
+        const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(entity);
+        call.PushObject();
+        if (stable) { call.SetString("stableId", Engine::MCP::HexId(stable->id.id).c_str()); } else { call.SetNull("stableId"); }
+        call.SetString("name", name.name.c_str());
+        if (hierarchy && hierarchy->parentStableId.IsValid()) { call.SetString("parentStableId", Engine::MCP::HexId(hierarchy->parentStableId.id).c_str()); } else { call.SetNull("parentStableId"); }
+        if (world) { WriteTransform(call, "worldTransform", world->translation, world->rotation, world->scale); } else { call.SetNull("worldTransform"); }
+        WriteAuthoredMaterial(ctx, state, registry, call, entity);
+        if (body) {
+            const Physics::BodyState bodyState = physics.GetBodyState(body->bodyID);
+            call.BeginObject("physics");
+            call.SetString("motionType", MOTION_TYPES[static_cast<uint32_t>(bodyState.motionType)]);
+            call.SetInt("objectLayer", static_cast<int64_t>(bodyState.objectLayer));
+            WriteVec3(call, "boundsMin", bounds.min);
+            WriteVec3(call, "boundsMax", bounds.max);
+            call.End();
+        }
+        else {
+            call.SetNull("physics");
+        }
+        if (bIncludeComponents) {
+            call.BeginArray("components");
+            for (size_t i = 0; i < components.registry.Size(); ++i) {
+                const Engine::ComponentEntry& entry = components.registry[i];
+                if (entry.has && entry.has(ctx, state, registry, entity)) {
+                    call.PushString(entry.name);
+                }
+            }
+            call.End();
+        }
+        call.End();
+    }
+    call.End();
+    call.SetInt("total", matched);
+    call.SetInt("offset", offset);
+    call.SetInt("returned", written);
     return ToolResult::Complete;
 }
 
@@ -474,6 +550,24 @@ void RegisterMCPTools(Engine::EngineState* state)
         .description = "Entities whose name contains a substring (case-insensitive), with the same detail as get_entity.",
         .inputSchemaJson = R"({"type":"object","properties":{"nameContains":{"type":"string"},"limit":{"type":"integer","default":20,"minimum":1,"maximum":200}}})",
         .invoke = &FindEntities,
+        .origin = Engine::Origin::Game,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "list_entities"_sid,
+        .name = "list_entities",
+        .description = "Bulk scene survey in one call: every named entity's stable id, name, parent, world transform, authored material and, for a physics body, motion type, "
+                       "object layer and world bounds. No touching query, so it stays cheap for thousands of entities. Narrow by name substring and by a world box, "
+                       "which matches body bounds, or the world position for an entity without a body.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "nameContains":{"type":"string","description":"Case-insensitive substring"},
+            "boundsMin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,"description":"World box min; give with boundsMax"},
+            "boundsMax":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "includeComponents":{"type":"boolean","default":false},
+            "offset":{"type":"integer","default":0,"minimum":0},
+            "limit":{"type":"integer","default":1000,"minimum":1,"maximum":10000}}})",
+        .invoke = &ListEntities,
         .origin = Engine::Origin::Game,
         .bNeedsDrain = true,
     });
