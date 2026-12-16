@@ -9,6 +9,7 @@
 #include "core/containers/span.h"
 #include "core/containers/vector.h"
 #include "core/string_id.h"
+#include "core/types/math.h"
 #include "engine/core/origin.h"
 #include "engine/core/registry.h"
 
@@ -37,8 +38,19 @@ using DrawEditorFn = ComponentEditorResult(*)(EngineContext*, EngineState*, Syst
 using RestoreFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const Core::TextReader&);
 using FillDefaultsFn =void(*)(const Core::TextReader&, Core::TextWriter&);
 using PropagateFn = bool(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, const Core::TextReader&, const Core::TextReader&);
+/** Pushes a billboard for every entity holding the component; the engine calls it in Edit mode only. */
+using GatherEditorIconsFn = void(*)(SystemRegistry&);
 /** Points each EntityRef naming from[i] at to[i]. */
 using RemapEntityRefsFn = void(*)(EngineContext*, EngineState*, SystemRegistry&, entt::entity, Core::Span<const StringID> from, Core::Span<const StringID> to);
+
+/** A component declaring `static constexpr EditorIcon EDITOR_ICON` gets a billboard in the Edit-mode viewport; `Vec3 EditorIconOffset() const` moves it off the entity origin. */
+struct EditorIcon
+{
+    uint32_t textureIndex{};
+    Vec4 color{1.0f};
+};
+
+void PushEditorIcon(SystemRegistry& registry, entt::entity entity, const Vec3& position, const EditorIcon& icon);
 
 struct ComponentEntry
 {
@@ -71,6 +83,8 @@ struct ComponentEntry
     PropagateFn propagate{};
     /** Null when the component holds no EntityRef. */
     RemapEntityRefsFn remapEntityRefs{};
+    /** Null unless the component declares EDITOR_ICON. */
+    GatherEditorIconsFn gatherEditorIcons{};
 
     bool bMovesEntity{false};
     bool bInstanceOnly{false};

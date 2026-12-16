@@ -528,11 +528,17 @@ void CollectPrepareFrame(EngineContext* ctx, EngineState* state, SystemGraph& gr
         AccessSet::EXCLUSIVE);
     graph.Add("GatherEditorSprites",
         &GatherEditorSprites,
+        SystemWhen::Editing,
         Access<
             Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::DirectionalLightComponent, Component::ReflectionProbeComponent, Component::LocalDDGIVolumeComponent, Component::PostProcessVolumeComponent, Component::FogVolumeComponent, Component::RenderWorldTransformRuntime, Component::StableIdComponent>,
             Writes<Render::ViewFamilySprites>>());
+    graph.Add("GatherComponentEditorIcons",
+        &GatherComponentEditorIcons,
+        SystemWhen::Editing,
+        AccessSet::EXCLUSIVE);
     graph.Add("GatherLightDebugDraws",
         &GatherLightDebugDraws,
+        SystemWhen::Editing,
         Access<
             Reads<Component::AreaLightComponent, Component::SphereLightComponent, Component::DirectionalLightComponent, Component::LocalDDGIVolumeComponent, Component::PostProcessVolumeComponent, Component::FogVolumeComponent, Component::ReflectionProbeComponent, Component::ReflectionProbeRuntime, Component::RenderWorldTransformRuntime, Component::StableIdComponent>,
             Writes<Render::ViewFamilyDebugDraws>>());

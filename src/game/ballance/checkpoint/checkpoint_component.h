@@ -13,6 +13,7 @@
 #include "engine/core/registry.h"
 #include "core/reflection/reflection.h"
 #include "game/ballance/fwd_components.h"
+#include "render/shaders/constants_interop.h"
 
 
 namespace Ballance::Component
@@ -21,6 +22,7 @@ struct CheckpointComponent
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
     static constexpr const char* COMPONENT_NAME = "CheckpointComponent";
+    static constexpr Engine::EditorIcon EDITOR_ICON{.textureIndex = SPRITE_GENERIC_BINDLESS_INDEX, .color = {0.3f, 0.8f, 1.0f, 1.0f}};
 
     StringID checkpointId{};
     int32_t priority{0};
@@ -32,6 +34,8 @@ struct CheckpointComponent
         WILL_FIELD(priority),
         WILL_FIELD(spawnOffset, .speed = 0.1f),
         WILL_FIELD(spawnRotation, .speed = 0.5f))
+
+    Vec3 EditorIconOffset() const { return spawnOffset; }
 
     static void OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
     static Engine::ComponentEditorResult DrawEditor(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, Engine::EditContext& edit, const char* name);

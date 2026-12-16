@@ -339,9 +339,6 @@ void CollectSystems(Engine::SystemGraph& graph)
 
 void PrepareFrame(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
-#if WILL_EDITOR
-    GatherSpawnSprites(ctx, state, registry);
-#endif
 #ifdef WDEBUG
     DebugRender(ctx, state, registry);
     DrawSelectedLaunchers(ctx, state, registry);

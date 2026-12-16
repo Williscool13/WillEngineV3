@@ -50,6 +50,12 @@ concept HasOnEditPreview = requires(EngineContext* ctx, EngineState* state, Syst
 template<typename C>
 concept HasOnEditCommit = requires(EngineContext* ctx, EngineState* state, SystemRegistry& r, entt::entity e) { C::OnEditCommit(ctx, state, r, e); };
 
+template<typename C>
+concept HasEditorIcon = requires { { C::EDITOR_ICON } -> std::convertible_to<EditorIcon>; };
+
+template<typename C>
+concept HasEditorIconOffset = requires(const C& c) { { c.EditorIconOffset() } -> std::convertible_to<Vec3>; };
+
 // Runtime state hooks
 
 template<typename C>
@@ -70,6 +76,8 @@ void CheckComponentHooks()
     if constexpr (requires { &C::CanAdd; }) { static_assert(HasCanAdd<C>, "CanAdd has the wrong signature"); }
     if constexpr (requires { &C::OnEditPreview; }) { static_assert(HasOnEditPreview<C>, "OnEditPreview has the wrong signature"); }
     if constexpr (requires { &C::OnEditCommit; }) { static_assert(HasOnEditCommit<C>, "OnEditCommit has the wrong signature"); }
+    if constexpr (requires { &C::EDITOR_ICON; }) { static_assert(HasEditorIcon<C>, "EDITOR_ICON must be an Engine::EditorIcon"); }
+    if constexpr (requires { &C::EditorIconOffset; }) { static_assert(HasEditorIconOffset<C>, "EditorIconOffset has the wrong signature"); }
 }
 }
 

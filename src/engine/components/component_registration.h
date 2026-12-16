@@ -10,6 +10,7 @@
 #include "engine/core/registry.h"
 #include "engine/component_registry.h"
 #include "engine/components/component_types.h"
+#include "engine/components/core_components.h"
 #include "engine/reflection/reflection_entity_refs.h"
 #include "engine/reflection/reflection_serialize.h"
 #include "engine/editor/reflected_inspector.h"
@@ -115,6 +116,18 @@ void RegisterComponent(Engine::ComponentRegistry& componentRegistry, Origin orig
             });
         };
     }
+
+#if WILL_EDITOR
+    if constexpr (HasEditorIcon<T>) {
+        componentRegistry.registry[index].gatherEditorIcons = [](Engine::SystemRegistry& reg) {
+            for (const auto& [entity, component, world] : reg.View<T, Component::RenderWorldTransformRuntime>().each()) {
+                Vec3 position = world.translation;
+                if constexpr (HasEditorIconOffset<T>) { position += component.EditorIconOffset(); }
+                PushEditorIcon(reg, entity, position, T::EDITOR_ICON);
+            }
+        };
+    }
+#endif
 
     componentRegistry.registry[index].bMovesEntity = MovesEntity<T>;
     componentRegistry.registry[index].bInstanceOnly = InstanceOnly<T>;

@@ -1334,22 +1334,26 @@ void ApplyPostProcessVolumes(Engine::EngineContext* ctx, Engine::EngineState* st
     }
 }
 
+void PushEditorIcon(SystemRegistry& registry, entt::entity entity, const Vec3& position, const EditorIcon& icon)
+{
+    const auto* stable = registry.TryGet<Component::StableIdComponent>(entity);
+    registry.FrameMut<Render::ViewFamilySprites>().sprites.PushBack(Render::Sprite{
+        .worldPosition = position,
+        .pixelSize = 0.5f,
+        .color = icon.color,
+        .stableId = stable != nullptr ? stable->id.id : uint64_t{0},
+        .textureIndex = icon.textureIndex,
+        .samplerIndex = ASSET_SAMPLER_NEAREST_BINDLESS_INDEX,
+        .billboard = true,
+    });
+}
+
 void GatherEditorSprites(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
     const uint32_t mask = state->projectConfig.editorSpriteMask;
-    Core::ArenaVector<Render::Sprite>& sprites = registry.FrameMut<Render::ViewFamilySprites>().sprites;
     auto push = [&](entt::entity entity, const Vec3& position, const Vec4& color, uint32_t textureIndex) {
-        const auto* stable = registry.TryGet<Component::StableIdComponent>(entity);
-        sprites.PushBack(Render::Sprite{
-            .worldPosition = position,
-            .pixelSize = 0.5f,
-            .color = color,
-            .stableId = stable != nullptr ? stable->id.id : uint64_t{0},
-            .textureIndex = textureIndex,
-            .samplerIndex = ASSET_SAMPLER_NEAREST_BINDLESS_INDEX,
-            .billboard = true,
-        });
+        PushEditorIcon(registry, entity, position, EditorIcon{.textureIndex = textureIndex, .color = color});
     };
 
     if (mask & Engine::EDITOR_OBJECT_AREA_LIGHT) {
@@ -1386,6 +1390,14 @@ void GatherEditorSprites(Engine::EngineContext* ctx, Engine::EngineState* state,
         for (auto [entity, volume, transform] : registry.View<Component::FogVolumeComponent, Component::RenderWorldTransformRuntime>().each()) {
             push(entity, transform.translation, {0.55f, 0.75f, 0.85f, 1.0f}, SPRITE_POST_PROCESS_VOLUME_BINDLESS_INDEX);
         }
+    }
+}
+
+void GatherComponentEditorIcons(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    for (const ComponentEntry& entry : state->componentRegistry.registry) {
+        if (entry.gatherEditorIcons) { entry.gatherEditorIcons(registry); }
     }
 }
 
