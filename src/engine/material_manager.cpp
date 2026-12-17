@@ -619,6 +619,7 @@ void MaterialManager::ScanMaterialFile(const Core::Path& path, uint32_t generati
     const Core::TextReader r(map.data + header->dataOffset, map.size - header->dataOffset);
     Assets::Material mat = Assets::DeserializeMaterial(r, path, materialTypes);
     mat.id = id;
+    if (r.Has("materialType") && mat.props.materialType == MATERIAL_TYPE_NONE) { file.contentVersion = 0; }
 
     Assets::Material* existing = materials.Find(id);
     if (existing == nullptr) {

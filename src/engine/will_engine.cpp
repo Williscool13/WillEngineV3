@@ -684,6 +684,7 @@ void WillEngine::Initialize(Utils::Logger* logger, Args::LaunchArgs* launchArgs)
     engineState->physics.layers = ReadPhysicsLayerConfig();
     ApplyPhysicsLayerConfig(*physicsWorld, engineState->physics.layers);
     gameFunctions.gameLoad(engineContext, engineState);
+    engineContext->rescan.bMaterials.store(true, std::memory_order_release);
     Args::Validate(*launchArgs);
     if (Args::GetBool(*launchArgs, Args::ARG_HELP)) {
         Args::LogHelp(*launchArgs);
@@ -782,6 +783,7 @@ void WillEngine::HotReloadGame()
 
     // Reconnect observers and restore snapshot; skips default scene load.
     gameFunctions.gameHotReloadLoad(engineContext, engineState);
+    engineContext->rescan.bMaterials.store(true, std::memory_order_release);
     Args::Validate(*engineState->launchArgs);
     HotReloadRestore(engineContext, engineState);
     LoadAndApplyInputConfig(engineState->input, engineState->projectConfig);
