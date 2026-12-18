@@ -69,5 +69,5 @@ l
 id|11
 name|QuakeDebris
 bStatic|0
-collidesWith|4294965247
+collidesWith|4294967295
 ;

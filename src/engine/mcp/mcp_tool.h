@@ -128,6 +128,8 @@ public:
     /** Marks the call failed; the message becomes the tool's error text. */
     void SetError(const char* message);
 
+    [[nodiscard]] Impl* GetImpl() const { return impl; }
+
 private:
     Impl* impl{};
 };

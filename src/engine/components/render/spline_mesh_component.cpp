@@ -47,6 +47,12 @@ Assets::SplineParams ToSplineParams(const SplineMeshComponent& component)
     params.railing = component.railing;
     params.tubeThickness = component.tubeThickness;
     params.bFacetNormals = component.bFacetNormals;
+    params.fractureStart = component.fractureStart;
+    params.fractureEnd = component.fractureEnd;
+    params.fractureSeed = component.fractureSeed;
+    params.shardCount = component.shardCount;
+    params.shardSeed = component.shardSeed;
+    params.shardMask = component.shardMask;
     return params;
 }
 
@@ -167,6 +173,24 @@ Engine::ComponentEditorResult Component::SplineMeshComponent::DrawEditor(Engine:
             ImGui::DragFloat("Wall Thickness", &component.tubeThickness, 0.005f, 0.0f, 10.0f, "%.3f m");
             dirty |= ImGui::IsItemDeactivatedAfterEdit();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) { ImGui::SetTooltip("Grown outward from Radius, so the bore stays Radius; open ends get rims. A hollow collider uses the same wall. 0 = a single surface"); }
+            ImGui::DragFloat("Torn Start", &component.fractureStart, 0.01f, 0.0f, 5.0f, "%.2f m");
+            dirty |= ImGui::IsItemDeactivatedAfterEdit();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) { ImGui::SetTooltip("An open end of a thick tube without caps tears back along the path by up to this much"); }
+            ImGui::DragFloat("Torn End", &component.fractureEnd, 0.01f, 0.0f, 5.0f, "%.2f m");
+            dirty |= ImGui::IsItemDeactivatedAfterEdit();
+            int seed = static_cast<int>(component.fractureSeed);
+            if (ImGui::DragInt("Tear Seed", &seed, 1.0f, 0, 100000)) { component.fractureSeed = static_cast<uint32_t>(seed); }
+            dirty |= ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::DragInt("Shards", &component.shardCount, 1.0f, 0, 16);
+            dirty |= ImGui::IsItemDeactivatedAfterEdit();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) { ImGui::SetTooltip("Above 1, the tube is cut into this many shards and only those in Shard Mask are built: a thick open tube of at most 8 sides without caps"); }
+            int shardMask = static_cast<int>(component.shardMask);
+            if (ImGui::InputInt("Shard Mask", &shardMask, 1, 16, ImGuiInputTextFlags_CharsHexadecimal)) { component.shardMask = static_cast<uint32_t>(shardMask); }
+            dirty |= ImGui::IsItemDeactivatedAfterEdit();
+            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("One bit per shard to build"); }
+            int shardSeed = static_cast<int>(component.shardSeed);
+            if (ImGui::DragInt("Shard Seed", &shardSeed, 1.0f, 0, 100000)) { component.shardSeed = static_cast<uint32_t>(shardSeed); }
+            dirty |= ImGui::IsItemDeactivatedAfterEdit();
             ImGui::EndDisabled();
         }
         else {

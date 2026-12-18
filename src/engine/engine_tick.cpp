@@ -206,7 +206,7 @@ void CollectPostUpdate(EngineContext* ctx, EngineState* state, SystemGraph& grap
     graph.Add("SplineMeshPendingKickoff",
         &SplineMeshPendingKickoff,
         Access<
-            Reads<Component::SplineMeshComponent, Component::SplineMeshLoadRequest>>());
+            Reads<Component::SplineMeshComponent, Component::SplineMeshLoadRequest, Component::SplineDentRuntime>>());
     graph.Add("ModuleMeshPendingKickoff",
         &ModuleMeshPendingKickoff,
         Access<

@@ -39,6 +39,23 @@ struct SplineFrame
  */
 bool SampleSplineFrames(const Spline& spline, int segmentsPerSpan, float rollAngle, Core::Vector<SplineFrame>& out);
 
+/**
+ * Into caller memory; `out` must hold SplineRingCount rings.
+ * @param spline
+ * @param segmentsPerSpan
+ * @param rollAngle
+ * @param out
+ * @return
+ */
+bool SampleSplineFrames(const Spline& spline, int segmentsPerSpan, float rollAngle, Core::Span<SplineFrame> out);
+
+/**
+ * @param spline
+ * @param segmentsPerSpan
+ * @return the ring count SampleSplineFrames produces, 0 below two points
+ */
+int SplineRingCount(const Spline& spline, int segmentsPerSpan);
+
 /** Frame at fractional ring index `t`, linearly blended between the neighbouring rings; wraps on closed splines. */
 SplineFrame LerpSplineFrame(Core::Span<const SplineFrame> frames, float t, bool bClosed);
 } // Core

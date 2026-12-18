@@ -8,6 +8,7 @@
 #include "core/math/constants.h"
 #include "core/overloaded.h"
 #include "assets/resources/model/static_model.h"
+#include "assets/resources/model/spline_shards.h"
 #include "core/math/spline_frames.h"
 #include "render/resource_manager.h"
 #include "render/shaders/constants_interop.h"
@@ -3581,6 +3582,91 @@ static void BuildSplineProfile(const Assets::SplineParams& p, Core::Vector<Splin
     }
 }
 
+static void BuildSplineShard(const Assets::SplineParams& p, Core::Span<const Core::SplineFrame> frames, Core::Span<const float> along, Core::Vector<Assets::FullVertex>& vertices,
+                             Core::Vector<uint32_t>& indices)
+{
+    Assets::SplineShardStrip strips[Assets::MAX_SPLINE_SHARD_STRIPS];
+    const float pathLength = along[along.Size() - 1];
+    const int32_t stripCount = Assets::BuildSplineShardStrips(p, pathLength, strips);
+    const int32_t n = p.sides;
+    const float bore = p.radius;
+    const float outer = p.radius + p.TubeWall();
+    const float step = pathLength / static_cast<float>(glm::max<size_t>(frames.Size() - 1, 1));
+    auto frameAt = [&](float v) { return Assets::SplineFrameAtDistance(frames, along, v); };
+    auto point = [&](float u, float v, float radius) { return Assets::SplineShardPoint(frameAt(v), u, radius, n); };
+
+    auto quad = [&](Vec3 q[4], Vec2 uv[4], Vec3 facing) {
+        Vec3 normal = glm::cross(q[2] - q[0], q[3] - q[1]);
+        if (glm::dot(normal, normal) < 1e-14f) { return; }
+        if (glm::dot(normal, facing) < 0.0f) {
+            std::swap(q[1], q[3]);
+            std::swap(uv[1], uv[3]);
+            normal = -normal;
+        }
+        normal = glm::normalize(normal);
+        Vec3 t = q[1] - q[0];
+        t = glm::dot(t, t) > 1e-12f ? glm::normalize(t) : glm::normalize(q[2] - q[1]);
+        const auto base = static_cast<uint32_t>(vertices.Size());
+        for (int k = 0; k < 4; k++) {
+            Assets::FullVertex v{};
+            v.position = q[k];
+            v.normal = normal;
+            v.uv = uv[k];
+            v.tangent = {t.x, t.y, t.z, 1.0f};
+            v.color = {1, 1, 1, 1};
+            vertices.PushBack(v);
+        }
+        for (const uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) { indices.PushBack(base + k); }
+    };
+    auto planar = [](const Vec3 q[4], Vec3 facing, Vec2 uv[4]) {
+        const Vec3 n = glm::normalize(facing);
+        const Vec3 t = glm::normalize(glm::abs(n.y) < 0.9f ? glm::cross(Vec3{0.0f, 1.0f, 0.0f}, n) : glm::cross(Vec3{1.0f, 0.0f, 0.0f}, n));
+        for (int k = 0; k < 4; k++) { uv[k] = {glm::dot(q[k], t), glm::dot(q[k], glm::cross(n, t))}; }
+    };
+
+    for (int32_t i = 0; i < stripCount; i++) {
+        const Assets::SplineShardStrip& strip = strips[i];
+        if ((p.shardMask >> strip.shard & 1u) == 0u) { continue; }
+        const float j = static_cast<float>(strip.column);
+        const float u[3] = {j, j + 0.5f, j + 1.0f};
+        auto surfaceUv = [&](float uu, float v) { return Vec2{(j + (uu - j) * 0.5f) / static_cast<float>(n), v / pathLength}; };
+
+        for (int h = 0; h < 2; h++) {
+            const float ua = u[h], ub = u[h + 1];
+            const float s0 = strip.start[h], s1 = strip.start[h + 1], e0 = strip.end[h], e1 = strip.end[h + 1];
+            const int steps = glm::max(1, static_cast<int>(glm::ceil(glm::max(e0 - s0, e1 - s1) / glm::max(step, 1e-3f))));
+            for (int t = 0; t < steps; t++) {
+                const float f0 = static_cast<float>(t) / static_cast<float>(steps), f1 = static_cast<float>(t + 1) / static_cast<float>(steps);
+                const float va0 = glm::mix(s0, e0, f0), va1 = glm::mix(s0, e0, f1), vb0 = glm::mix(s1, e1, f0), vb1 = glm::mix(s1, e1, f1);
+                const Vec3 axis = frameAt((va0 + va1 + vb0 + vb1) * 0.25f).pos;
+                for (const float radius : {outer, bore}) {
+                    Vec3 q[4] = {point(ua, va0, radius), point(ub, vb0, radius), point(ub, vb1, radius), point(ua, va1, radius)};
+                    Vec2 uv[4] = {surfaceUv(ua, va0), surfaceUv(ub, vb0), surfaceUv(ub, vb1), surfaceUv(ua, va1)};
+                    const Vec3 radial = (q[0] + q[1] + q[2] + q[3]) * 0.25f - axis;
+                    quad(q, uv, radius == outer ? radial : -radial);
+                }
+                const float ue = h == 0 ? ua : ub;
+                const float v0 = h == 0 ? va0 : vb0, v1 = h == 0 ? va1 : vb1;
+                Vec3 side[4] = {point(ue, v0, outer), point(ue, v1, outer), point(ue, v1, bore), point(ue, v0, bore)};
+                const float vm = (v0 + v1) * 0.5f;
+                const Vec3 facing = point(ue, vm, outer) - point(u[1], vm, outer);
+                Vec2 uv[4];
+                planar(side, facing, uv);
+                quad(side, uv, facing);
+            }
+            const Core::SplineFrame startFrame = frameAt((s0 + s1) * 0.5f);
+            const Core::SplineFrame endFrame = frameAt((e0 + e1) * 0.5f);
+            Vec3 cut[4] = {point(ua, s0, outer), point(ub, s1, outer), point(ub, s1, bore), point(ua, s0, bore)};
+            Vec2 uv[4];
+            planar(cut, -startFrame.tangent, uv);
+            quad(cut, uv, -startFrame.tangent);
+            Vec3 tear[4] = {point(ua, e0, outer), point(ub, e1, outer), point(ub, e1, bore), point(ua, e0, bore)};
+            planar(tear, endFrame.tangent, uv);
+            quad(tear, uv, endFrame.tangent);
+        }
+    }
+}
+
 bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
 {
     const int N = static_cast<int>(p.spline.points.Size());
@@ -3598,11 +3684,22 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
     Core::Vector<Assets::FullVertex> vertices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     Core::Vector<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
 
+    if (Assets::CanShardSpline(p) && frames.Size() > 1) {
+        Core::Vector<float> distances(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, frames.Size());
+        float travelled = 0.0f;
+        for (size_t i = 0; i < frames.Size(); i++) {
+            if (i > 0) { travelled += glm::distance(frames[i].pos, frames[i - 1].pos); }
+            distances.PushBack(travelled);
+        }
+        BuildSplineShard(p, Core::Span<const Core::SplineFrame>(frames.Data(), frames.Size()), Core::Span<const float>(distances.Data(), distances.Size()), vertices, indices);
+        if (indices.IsEmpty()) { return false; }
+        return FinalizeGeometry(Core::Span<const Assets::FullVertex>(vertices.Data(), vertices.Size()), Core::Span<const uint32_t>(indices.Data(), indices.Size()));
+    }
+
     // Cross-section profile (closed loop of pos+normal in the frame plane), swept along the path.
     Core::Vector<SplineProfilePoint> ring(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     BuildSplineProfile(p, ring);
-    const int ringSize = static_cast<int>(ring.Size());
-    if (ringSize < 3) { return false; }
+    if (ring.Size() < 3) { return false; }
 
     // Cap polygon + triangulation (ear-clipped so concave profiles cap correctly). Built once, reused per rail/end.
     Core::Vector<Vec2> capOutline(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
@@ -3611,6 +3708,32 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
         ProfileOutline(ring, capOutline);
         TriangulateProfileCap(capOutline, capTris);
     }
+
+    const Assets::SplineProfileType profileType = p.profile.type;
+    const bool bConvexProfile = profileType == Assets::SplineProfileType::Rectangle || profileType == Assets::SplineProfileType::RoundedRect || profileType == Assets::SplineProfileType::Wall;
+    const bool bTornCaps = (p.fractureStart > 0.0f || p.fractureEnd > 0.0f) && p.bCaps && !bClosed && bConvexProfile && !p.railing.bEnabled && p.TubeWall() <= 0.0f;
+    if (bTornCaps) {
+        constexpr float TEAR_SPACING = 0.1f;
+        Core::Vector<SplineProfilePoint> dense(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
+        for (size_t j = 0; j < ring.Size(); j++) {
+            const SplineProfilePoint a = ring[j];
+            const SplineProfilePoint b = ring[(j + 1) % ring.Size()];
+            dense.PushBack(a);
+            if (glm::dot(a.normal, b.normal) < 0.999f) { continue; }
+            const int inserts = static_cast<int>(glm::distance(a.pos, b.pos) / TEAR_SPACING);
+            for (int k = 1; k <= inserts; k++) { dense.PushBack({glm::mix(a.pos, b.pos, static_cast<float>(k) / static_cast<float>(inserts + 1)), a.normal}); }
+        }
+        ring.Clear();
+        for (const SplineProfilePoint& point : dense) { ring.PushBack(point); }
+    }
+    const int ringSize = static_cast<int>(ring.Size());
+    Vec2 profileCentre{0.0f};
+    float perimeter = 0.0f;
+    for (int j = 0; j < ringSize; j++) {
+        profileCentre += ring[j].pos / static_cast<float>(ringSize);
+        perimeter += glm::distance(ring[j].pos, ring[(j + 1) % ringSize].pos);
+    }
+    const int32_t tearTeeth = bTornCaps ? glm::max(8, static_cast<int32_t>(perimeter / 0.15f)) : p.sides;
 
     Core::Vector<Vec2> laneOffsets(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     if (p.railing.bEnabled) {
@@ -3694,10 +3817,26 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
     const int shells = wall > 0.0f ? 2 : 1;
     const float outerScale = wall > 0.0f ? (p.radius + wall) / glm::max(p.radius, 0.001f) : 1.0f;
 
+    const bool bTorn = (p.fractureStart > 0.0f || p.fractureEnd > 0.0f) && ((shells == 2 && !p.bCaps) || bTornCaps) && !bClosed && meshRingCount > 1;
+    Core::Vector<float> along(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, static_cast<size_t>(meshRingCount));
+    float pathLength = 0.0f;
+    if (bTorn) {
+        for (int i = 0; i < meshRingCount; i++) {
+            if (i > 0) { pathLength += glm::distance(meshRings[i].frame.pos, meshRings[i - 1].frame.pos); }
+            along.PushBack(pathLength);
+        }
+    }
+    const float tearStart = glm::min(p.fractureStart, pathLength * 0.4f);
+    const float tearEnd = glm::min(p.fractureEnd, pathLength * 0.4f);
+    const bool bDent = p.dentRadius > 0.0f && glm::dot(p.dentPush, p.dentPush) > 0.0f;
+    Core::Vector<bool> dented(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
+
     for (int rail = 0; rail < static_cast<int>(laneOffsets.Size()); rail++) {
         const Vec2 laneOff = laneOffsets[rail];
         const Vec2 laneScale = p.railing.bEnabled ? p.railing.LaneScale(static_cast<size_t>(rail)) : Vec2{1.0f, 1.0f};
         uint32_t shellBase[2]{};
+        const auto railVertexBase = static_cast<uint32_t>(vertices.Size());
+        const auto railIndexBase = static_cast<uint32_t>(indices.Size());
         for (int shell = 0; shell < shells; shell++) {
             const bool bBore = shell == 1;
             const float shellScale = bBore ? 1.0f : outerScale;
@@ -3727,6 +3866,21 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
                     if (mitreFacing > 1e-3f) { offset -= f.tangent * (glm::dot(offset, mitre) / mitreFacing); }
                     Assets::FullVertex v{};
                     v.position = f.pos + offset;
+                    if (bTorn) {
+                        const float turn = glm::atan(pp.pos.y - profileCentre.y, pp.pos.x - profileCentre.x) / 6.28318531f;
+                        const int32_t side = (static_cast<int32_t>(glm::round(turn * static_cast<float>(tearTeeth))) % tearTeeth + tearTeeth) % tearTeeth;
+                        const float startCut = -tearStart * Assets::SplineParams::TearOffset(p.fractureSeed, side, tearTeeth);
+                        const float endCut = tearEnd * Assets::SplineParams::TearOffset(p.fractureSeed + 1u, side, tearTeeth);
+                        const float fromEnd = pathLength - along[i];
+                        if (i == 0 || startCut > along[i]) { v.position += f.tangent * (startCut - along[i]); }
+                        else if (i == meshRingCount - 1 || endCut > fromEnd) { v.position -= f.tangent * (endCut - fromEnd); }
+                    }
+                    if (bDent) {
+                        const float x = glm::distance(v.position, p.dentCenter) / p.dentRadius;
+                        const float w = x < 1.0f ? (1.0f - x * x) * (1.0f - x * x) : 0.0f;
+                        v.position += p.dentPush * w;
+                        dented.PushBack(w > 0.0f);
+                    }
                     v.normal = glm::normalize(normal.x * secRight + normal.y * normalUp);
                     v.uv = {static_cast<float>(j) / static_cast<float>(ringSize), vCoord};
                     v.tangent = {secRight.x, secRight.y, secRight.z, 1.0f};
@@ -3748,6 +3902,22 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
                     const uint32_t* quad = bBore ? inward : outward;
                     for (int k = 0; k < 6; k++) { indices.PushBack(quad[k]); }
                 }
+            }
+        }
+
+        if (bDent) {
+            const uint32_t railVertexCount = static_cast<uint32_t>(vertices.Size()) - railVertexBase;
+            const size_t dentBase = dented.Size() - railVertexCount;
+            Core::Vector<Vec3> summed(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, railVertexCount);
+            for (uint32_t k = 0; k < railVertexCount; k++) { summed.PushBack(Vec3(0.0f)); }
+            for (size_t t = railIndexBase; t + 2 < indices.Size(); t += 3) {
+                const uint32_t a = indices[t], b = indices[t + 1], c = indices[t + 2];
+                if (!dented[dentBase + a - railVertexBase] && !dented[dentBase + b - railVertexBase] && !dented[dentBase + c - railVertexBase]) { continue; }
+                const Vec3 n = glm::cross(vertices[b].position - vertices[a].position, vertices[c].position - vertices[a].position);
+                for (const uint32_t k : {a, b, c}) { summed[k - railVertexBase] += n; }
+            }
+            for (uint32_t k = 0; k < railVertexCount; k++) {
+                if (dented[dentBase + k] && glm::dot(summed[k], summed[k]) > 1e-12f) { vertices[railVertexBase + k].normal = glm::normalize(summed[k]); }
             }
         }
 
@@ -3818,8 +3988,57 @@ bool ProceduralModelLoadSlot::GenerateSpline(const Assets::SplineParams& p)
                     }
                 }
             };
-            addCap(0, -frames[0].tangent, true);
-            addCap(totalRings - 1, frames[totalRings - 1].tangent, false);
+            if (!bTorn || tearStart <= 0.0f) { addCap(0, -frames[0].tangent, true); }
+            if (!bTorn || tearEnd <= 0.0f) { addCap(totalRings - 1, frames[totalRings - 1].tangent, false); }
+        }
+
+        // a torn end closes with a crumpled fan: the torn rim, a jagged middle band and a jagged centre
+        if (bTorn && bTornCaps) {
+            for (const int ringIdx : {0, meshRingCount - 1}) {
+                const bool bStart = ringIdx == 0;
+                const float depth = bStart ? tearStart : tearEnd;
+                if (depth <= 0.0f) { continue; }
+                const Vec3 facing = meshRings[ringIdx].frame.tangent * (bStart ? -1.0f : 1.0f);
+                const uint32_t rim = shellBase[0] + static_cast<uint32_t>(ringIdx * ringSize);
+                Vec3 centre{0.0f};
+                for (int j = 0; j < ringSize; j++) { centre += vertices[rim + j].position / static_cast<float>(ringSize); }
+                const uint32_t seed = p.fractureSeed + (bStart ? 0u : 1u) + 17u;
+                centre += facing * (depth * 0.35f * Assets::BoxParams::FractureNoise(seed, 0, 0, 1, 1));
+                Core::Vector<Vec3> band(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel, static_cast<size_t>(ringSize));
+                for (int j = 0; j < ringSize; j++) {
+                    const int32_t tooth = j * tearTeeth / ringSize;
+                    band.PushBack(glm::mix(centre, vertices[rim + j].position, 0.55f) + facing * (depth * 0.45f * Assets::BoxParams::FractureNoise(seed, tooth, 1, tearTeeth, 2)));
+                }
+                auto triangle = [&](Vec3 a, Vec3 b, Vec3 c) {
+                    Vec3 normal = glm::cross(b - a, c - a);
+                    if (glm::dot(normal, normal) < 1e-14f) { return; }
+                    if (glm::dot(normal, facing) < 0.0f) {
+                        std::swap(b, c);
+                        normal = -normal;
+                    }
+                    normal = glm::normalize(normal);
+                    const Vec3 t = glm::normalize(b - a);
+                    const auto base = static_cast<uint32_t>(vertices.Size());
+                    for (const Vec3& pos : {a, b, c}) {
+                        Assets::FullVertex v{};
+                        v.position = pos;
+                        v.normal = normal;
+                        v.uv = {glm::dot(pos, t), glm::dot(pos, glm::cross(normal, t))};
+                        v.tangent = {t.x, t.y, t.z, 1.0f};
+                        v.color = {1, 1, 1, 1};
+                        vertices.PushBack(v);
+                    }
+                    for (const uint32_t k : {0u, 1u, 2u}) { indices.PushBack(base + k); }
+                };
+                for (int j = 0; j < ringSize; j++) {
+                    const int jn = (j + 1) % ringSize;
+                    const Vec3 a = vertices[rim + j].position;
+                    const Vec3 b = vertices[rim + jn].position;
+                    triangle(centre, band[j], band[jn]);
+                    triangle(band[j], a, b);
+                    triangle(band[j], b, band[jn]);
+                }
+            }
         }
     }
 

@@ -33,7 +33,27 @@ void UpdateSelfDestruct(Engine::EngineContext* ctx, Engine::EngineState* state, 
  * @param registry
  */
 void UpdateDebrisBursts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
-void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+/**
+ * Clears last frame's ImpactRequests before setting this frame's.
+ * @param ctx
+ * @param state
+ * @param registry
+ */
+void UpdateImpactTriggers(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+/**
+ * A light riding a dynamic body goes out for good when that body hits something at 2 m/s or more.
+ * @param ctx
+ * @param state
+ * @param registry
+ */
+void LightsOutOnLanding(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+void BreakOnImpact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+void DentOnImpact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+void ShatterOnImpact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 

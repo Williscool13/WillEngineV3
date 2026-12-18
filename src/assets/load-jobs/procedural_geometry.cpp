@@ -713,12 +713,15 @@ bool GeneratePolarCofferedSlabGeometry(const Assets::CofferedSlabParams& p, Core
     };
 
     Core::Vector<glm::vec2> ringBands(&scratch, Core::AllocTag::AssetModel);
+    Core::Vector<float> ringCentres(&scratch, Core::AllocTag::AssetModel);
     if (depth > 0.0f) {
         const bool bGeometric = p.bGeometricRings && ri > 0.01f;
         for (int32_t i = 0; i <= rings; ++i) {
-            if (!p.bEdgeBeams && (i == 0 || i == rings)) { continue; }
             const float s = static_cast<float>(i) / static_cast<float>(rings);
-            addBand(ringBands, bGeometric ? ri * glm::pow(ro / ri, s) : glm::mix(ri, ro, s), halfW, halfGap, ri, ro);
+            const float c = bGeometric ? ri * glm::pow(ro / ri, s) : glm::mix(ri, ro, s);
+            ringCentres.PushBack(c);
+            if (!p.bEdgeBeams && (i == 0 || i == rings)) { continue; }
+            addBand(ringBands, c, halfW, halfGap, ri, ro);
         }
     }
     Core::Vector<float> rs(&scratch, Core::AllocTag::AssetModel);
@@ -764,10 +767,25 @@ bool GeneratePolarCofferedSlabGeometry(const Assets::CofferedSlabParams& p, Core
         while (breaks.Size() > range.breakStart + range.breakCount) { breaks.PopBack(); }
         rowRanges.PushBack(range);
     }
+    auto filledCrossing = [&](size_t row, float u) {
+        if (p.crossingFill <= 0.0f || halfGap <= 0.0f) { return false; }
+        const float rMid = 0.5f * (rs[row] + rs[row + 1]);
+        int32_t ring = -1;
+        for (int32_t i = 0; i < static_cast<int32_t>(ringCentres.Size()); ++i) {
+            if (glm::abs(rMid - ringCentres[i]) < halfGap) { ring = i; }
+        }
+        if (ring < 0) { return false; }
+        const float halfGapU = halfGap / (rMid * facetChord);
+        for (int32_t k = 0; k < sectors; ++k) {
+            const float d = glm::mod(u - turn * static_cast<float>(k) / static_cast<float>(sectors) + 0.5f * turn, turn) - 0.5f * turn;
+            if (glm::abs(d) < halfGapU) { return p.IsCrossingFilled(ring, k); }
+        }
+        return false;
+    };
     auto bottomAt = [&](size_t row, float u) {
         const RowRange& range = rowRanges[row];
         const bool bRingBeam = inBands(ringBands.Data(), ringBands.Size(), 0.5f * (rs[row] + rs[row + 1]));
-        return bRingBeam || inBands(sectorBands.Data() + range.bandStart, range.bandCount, u) ? 0.0f : depth;
+        return bRingBeam || inBands(sectorBands.Data() + range.bandStart, range.bandCount, u) || filledCrossing(row, u) ? 0.0f : depth;
     };
 
     auto addQuad = [&](const Vec3& n, Vec3 q0, Vec3 q1, Vec3 q2, Vec3 q3) {

@@ -322,6 +322,58 @@ static ToolResult ListEntities(Engine::EngineContext* ctx, Engine::EngineState* 
     return ToolResult::Complete;
 }
 
+static ToolResult FindOverlaps(Engine::EngineContext* ctx, Engine::EngineState* state, Call& call)
+{
+    Engine::SystemRegistry registry{state->registry, Engine::AccessSet::EXCLUSIVE, nullptr, "MCP/find_overlaps"};
+    const std::string_view needle = call.GetString("nameContains", "");
+    const float minDepth = static_cast<float>(call.GetFloat("minDepth", 0.02));
+    const int64_t limit = std::clamp<int64_t>(call.GetInt("limit", 500), 1, 5000);
+    const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+    const char* MOTION_TYPES[] = {"Static", "Kinematic", "Dynamic"};
+    constexpr size_t MAX_TOUCHING = 64;
+
+    auto matches = [&](entt::entity e) {
+        const auto* name = e != entt::null ? registry.TryGet<Component::NameComponent>(e) : nullptr;
+        return name && name->name.Contains(needle, Core::CaseSensitivity::Insensitive);
+    };
+    auto writeSide = [&](const char* key, entt::entity e, Physics::BodyHandle body) {
+        const auto* stable = registry.TryGet<Component::StableIdComponent>(e);
+        const auto* name = registry.TryGet<Component::NameComponent>(e);
+        call.BeginObject(key);
+        if (stable) { call.SetString("stableId", Engine::MCP::HexId(stable->id.id).c_str()); } else { call.SetNull("stableId"); }
+        call.SetString("name", name ? name->name.c_str() : "");
+        call.SetString("motionType", MOTION_TYPES[static_cast<uint32_t>(physics.GetBodyState(body).motionType)]);
+        call.End();
+    };
+
+    int64_t bodies = 0;
+    int64_t found = 0;
+    call.BeginArray("overlaps");
+    for (const auto [entity, name] : registry.View<Component::NameComponent>().each()) {
+        if (!name.name.Contains(needle, Core::CaseSensitivity::Insensitive)) { continue; }
+        const auto* body = Component::FindBody(registry, entity);
+        if (!body) { continue; }
+        ++bodies;
+        for (const Physics::BodyTouch& touch : physics.QueryTouching(&ctx->gameplayArena.Get(), body->bodyID, 0.0f, MAX_TOUCHING)) {
+            if (touch.maxPenetration < minDepth) { continue; }
+            const entt::entity other = Component::EntityFromBodyUserData(registry, physics.GetUserData(touch.body));
+            if (other == entity) { continue; }
+            if (matches(other) && other < entity) { continue; }
+            if (found++ >= limit) { continue; }
+            call.PushObject();
+            writeSide("a", entity, body->bodyID);
+            if (other != entt::null) { writeSide("b", other, touch.body); } else { call.SetNull("b"); }
+            call.SetFloat("depth", touch.maxPenetration);
+            call.SetInt("contacts", touch.contacts);
+            call.End();
+        }
+    }
+    call.End();
+    call.SetInt("bodies", bodies);
+    call.SetInt("total", found);
+    return ToolResult::Complete;
+}
+
 static bool ResolvePrefabArg(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const char* text, StringID& outId)
 {
     uint64_t raw = 0;
@@ -550,6 +602,20 @@ void RegisterMCPTools(Engine::EngineState* state)
         .description = "Entities whose name contains a substring (case-insensitive), with the same detail as get_entity.",
         .inputSchemaJson = R"({"type":"object","properties":{"nameContains":{"type":"string"},"limit":{"type":"integer","default":20,"minimum":1,"maximum":200}}})",
         .invoke = &FindEntities,
+        .origin = Engine::Origin::Game,
+        .bNeedsDrain = true,
+    });
+
+    RegisterTool(state, {
+        .id = "find_overlaps"_sid,
+        .name = "find_overlaps",
+        .description = "Physics bodies interpenetrating deeper than minDepth, static pairs included: each body whose name contains the substring is tested against "
+                       "the whole world. A pair whose both names match is listed once. Render-only meshes are not covered.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "nameContains":{"type":"string","description":"Case-insensitive substring; empty tests every body"},
+            "minDepth":{"type":"number","default":0.02},
+            "limit":{"type":"integer","default":500,"minimum":1,"maximum":5000}}})",
+        .invoke = &FindOverlaps,
         .origin = Engine::Origin::Game,
         .bNeedsDrain = true,
     });

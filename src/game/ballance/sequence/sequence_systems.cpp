@@ -204,6 +204,16 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
                 if (Targets(target, bWholeScene, registry, burst)) { registry.Set<Component::DebrisBurstRuntime>(burst); }
             }
             break;
+        case Component::SequenceAction::Shatter:
+            for (const auto& [entity, trigger, world] : registry.View<Component::ImpactTriggerComponent, Component::WorldTransformRuntime>().each()) {
+                if (!Targets(target, bWholeScene, registry, entity)) { continue; }
+                const auto* run = registry.TryGet<Component::ImpactTriggerRuntime>(entity);
+                Component::ImpactTriggerRuntime next = run ? *run : Component::ImpactTriggerRuntime{};
+                next.bFireRequested = true;
+                next.firePoint = world.translation + event.offset;
+                registry.Set<Component::ImpactTriggerRuntime>(entity, next);
+            }
+            break;
         case Component::SequenceAction::Aim:
             if (target != entt::null && registry.Has<Component::CannonComponent>(target)) { registry.Set<Component::CannonAimRequest>(target, Component::CannonAimRequest{.tilt = event.value}); }
             break;

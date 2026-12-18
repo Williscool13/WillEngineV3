@@ -1119,7 +1119,12 @@ void SplineMeshPendingKickoff(Engine::EngineContext* ctx, Engine::EngineState* s
     size_t budget = Engine::MAX_ASSET_RESOLVES_PER_TICK;
     for (const auto& [entity, meshComponent] : registry.View<Component::SplineMeshComponent, Component::SplineMeshLoadRequest>().each()) {
         if (budget == 0) { break; }
-        const Assets::SplineParams params = Component::ToSplineParams(meshComponent);
+        Assets::SplineParams params = Component::ToSplineParams(meshComponent);
+        if (const auto* dent = registry.TryGet<Component::SplineDentRuntime>(entity)) {
+            params.dentCenter = dent->center;
+            params.dentPush = dent->push;
+            params.dentRadius = dent->radius;
+        }
         if (!SplineHasGeometry(params)) {
             registry.RunExclusive<&ApplyMeshCleared<Component::SplineMeshLoadRequest>>(entity);
             --budget;

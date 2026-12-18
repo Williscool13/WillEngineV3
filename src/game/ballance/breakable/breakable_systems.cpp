@@ -4,6 +4,7 @@
 
 #include "breakable_systems.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
@@ -26,10 +27,13 @@
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render/static_mesh_component.h"
+#include "engine/components/render/light_components.h"
 #include "engine/components/render/procedural_mesh_component.h"
+#include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render_components.h"
 #include "engine/include/engine_context.h"
 #include "assets/resources/physics/physics_collider_asset.h"
+#include "assets/resources/model/spline_shards.h"
 #include "engine/systems/command_queue.h"
 #include "engine/systems/constraint_system.h"
 #include "engine/systems/scene_system.h"
@@ -277,19 +281,25 @@ void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, En
     for (const entt::entity other : struck) { Break(ctx, other, registry); }
 }
 
-void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+void UpdateImpactTriggers(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
-    auto view = registry.View<Component::LooseShatterComponent>();
+    for (const entt::entity entity : registry.View<Component::ImpactRequest>()) { registry.Remove<Component::ImpactRequest>(entity); }
+    auto view = registry.View<Component::ImpactTriggerComponent>();
     if (view.size() == 0) { return; }
 
     const float dt = state->timeFrame->deltaTime;
-    for (const auto& [entity, loose] : view.each()) {
-        const entt::entity hold = loose.hold.Get(state, registry);
-        const auto* constraint = hold != entt::null ? registry.TryGet<Component::ConstraintRuntime>(hold) : nullptr;
-        if (!constraint || !constraint->bReleased) { continue; }
-        const auto* run = registry.TryGet<Component::LooseShatterRuntime>(entity);
-        registry.Set<Component::LooseShatterRuntime>(entity, Component::LooseShatterRuntime{.looseTime = (run ? run->looseTime : 0.0f) + dt});
+    for (const auto& [entity, trigger] : view.each()) {
+        const auto* run = registry.TryGet<Component::ImpactTriggerRuntime>(entity);
+        if (run && run->bFired) { continue; }
+        const entt::entity hold = trigger.hold.Get(state, registry);
+        if (hold != entt::null && !trigger.bWhileHeld) {
+            const auto* constraint = registry.TryGet<Component::ConstraintRuntime>(hold);
+            if (!constraint || !constraint->bReleased) { continue; }
+        }
+        Component::ImpactTriggerRuntime next = run ? *run : Component::ImpactTriggerRuntime{};
+        next.looseTime += dt;
+        registry.Set<Component::ImpactTriggerRuntime>(entity, next);
     }
 
     const Physics::PhysicsWorld& physicsWorld = registry.Service<Physics::PhysicsWorld>();
@@ -297,27 +307,332 @@ void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, 
         const auto* body = entity != entt::null ? Component::FindBody(registry, entity) : nullptr;
         return !body || physicsWorld.GetBodyState(body->bodyID).motionType == Physics::MotionType::Static;
     };
+    struct Hit
+    {
+        entt::entity entity;
+        Component::ImpactRequest impact;
+    };
     const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
-    auto landed = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), view.size());
-    for (const auto& [entity, loose] : view.each()) {
-        const auto* run = registry.TryGet<Component::LooseShatterRuntime>(entity);
-        if (!run || run->looseTime < loose.grace) { continue; }
+    auto hits = Core::ArenaFixedVector<Hit>(&ctx->gameplayArena.Get(), view.size());
+    for (const auto& [entity, trigger] : view.each()) {
+        const auto* run = registry.TryGet<Component::ImpactTriggerRuntime>(entity);
+        if (run && run->bFired) { continue; }
+        if (run && run->bFireRequested) {
+            hits.PushBack(Hit{entity, Component::ImpactRequest{.point = run->firePoint}});
+            continue;
+        }
+        if (!run || run->looseTime < trigger.grace) { continue; }
         for (const Engine::Contact& contact : contacts.ContactsOf(entity)) {
-            if (contact.bNew && isStatic(contact.other)) {
-                landed.PushBack(entity);
-                break;
-            }
+            if (!contact.bNew || contact.bSensor || contact.closingSpeed < trigger.minSpeed) { continue; }
+            if (trigger.bStaticOnly && !isStatic(contact.other)) { continue; }
+            hits.PushBack(Hit{entity, Component::ImpactRequest{.point = contact.point, .normal = contact.normal, .speed = contact.closingSpeed}});
+            break;
         }
     }
-    for (const entt::entity entity : landed) {
-        const entt::entity glue = registry.Get<Component::LooseShatterComponent>(entity).glue.Get(state, registry);
+    for (const Hit& hit : hits) {
+        const Component::ImpactTriggerComponent& trigger = registry.Get<Component::ImpactTriggerComponent>(hit.entity);
+        const entt::entity hold = trigger.bReleasesHold ? trigger.hold.Get(state, registry) : entt::null;
+        if (hold != entt::null) { registry.Set<Component::ConstraintReleaseRequest>(hold); }
+        const auto* run = registry.TryGet<Component::ImpactTriggerRuntime>(hit.entity);
+        registry.Set<Component::ImpactTriggerRuntime>(hit.entity, Component::ImpactTriggerRuntime{.looseTime = run ? run->looseTime : 0.0f, .bFired = true});
+        registry.Set<Component::ImpactRequest>(hit.entity, hit.impact);
+    }
+}
+
+static constexpr float LIGHT_OUT_SPEED = 2.0f;
+
+void LightsOutOnLanding(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    const Physics::PhysicsWorld& physicsWorld = registry.Service<Physics::PhysicsWorld>();
+    const Engine::ContactIndex& contacts = registry.Service<Engine::ContactIndex>();
+    auto landed = [&](entt::entity light) {
+        for (entt::entity at = light; at != entt::null;) {
+            if (const auto* body = registry.TryGet<Component::PhysicsBodyRuntime>(at)) {
+                if (physicsWorld.GetBodyState(body->bodyID).motionType != Physics::MotionType::Dynamic) { return false; }
+                for (const Engine::Contact& contact : contacts.ContactsOf(at)) {
+                    if (contact.bNew && !contact.bSensor && contact.closingSpeed >= LIGHT_OUT_SPEED) { return true; }
+                }
+                return false;
+            }
+            const auto* hierarchy = registry.TryGet<Component::HierarchyComponent>(at);
+            at = hierarchy ? hierarchy->parent : entt::null;
+        }
+        return false;
+    };
+    auto out = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), registry.View<Component::AreaLightRuntime>().size() + registry.View<Component::SphereLightRuntime>().size() + 1);
+    for (const auto& [entity, light] : registry.View<Component::AreaLightRuntime>().each()) {
+        if (light.bSwitchedOn && landed(entity)) { out.PushBack(entity); }
+    }
+    for (const auto& [entity, light] : registry.View<Component::SphereLightRuntime>().each()) {
+        if (light.bSwitchedOn && landed(entity)) { out.PushBack(entity); }
+    }
+    for (const entt::entity entity : out) { Component::SwitchLight(registry, entity, false); }
+}
+
+void BreakOnImpact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    auto view = registry.View<Component::BreakOnImpactComponent, Component::ImpactRequest>();
+    if (view.size_hint() == 0) { return; }
+    auto struck = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), view.size_hint());
+    for (const auto& [entity, onImpact, impact] : view.each()) {
+        const entt::entity glue = onImpact.glue.Get(state, registry);
         if (glue != entt::null) {
             for (const auto& [constraint, joint, hierarchy] : registry.View<Component::ConstraintComponent, Component::HierarchyComponent>().each()) {
                 if (hierarchy.parent == glue) { registry.Set<Component::ConstraintReleaseRequest>(constraint); }
             }
         }
-        Break(ctx, entity, registry);
+        struck.PushBack(entity);
     }
+    for (const entt::entity entity : struck) { Break(ctx, entity, registry); }
+}
+
+void DentOnImpact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    auto view = registry.View<Component::DentOnImpactComponent, Component::SplineMeshComponent, Component::ImpactRequest>(entt::exclude<Component::SplineDentRuntime>);
+    if (view.size_hint() == 0) { return; }
+    auto struck = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), view.size_hint());
+    for (const auto& [entity, dent, mesh, impact] : view.each()) { struck.PushBack(entity); }
+    for (const entt::entity entity : struck) {
+        const Component::ImpactRequest& impact = registry.Get<Component::ImpactRequest>(entity);
+        const Component::WorldTransformRuntime& world = registry.Get<Component::WorldTransformRuntime>(entity);
+        const Component::DentOnImpactComponent& dent = registry.Get<Component::DentOnImpactComponent>(entity);
+        const Vec3 offset = registry.Get<Component::SplineMeshComponent>(entity).renderOffset;
+        const Quat inverse = glm::inverse(world.rotation);
+        registry.Set<Component::SplineDentRuntime>(entity, Component::SplineDentRuntime{
+            .center = inverse * (impact.point - world.translation) / world.scale - offset,
+            .push = inverse * -impact.normal * dent.depth,
+            .radius = dent.radius,
+        });
+        registry.Remove<Component::SplineMeshLoadingFlag>(entity);
+        registry.Set<Component::SplineMeshLoadRequest>(entity);
+    }
+}
+
+struct ShatterPayload
+{
+    entt::entity entity;
+    Vec3 impactPoint;
+};
+
+static void ApplyShatter(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const ShatterPayload& payload)
+{
+    ZoneScoped;
+    const entt::entity entity = payload.entity;
+    if (!registry.Valid(entity)) { return; }
+    const auto* sourceMesh = registry.TryGet<Component::SplineMeshComponent>(entity);
+    const auto* sourceShatter = registry.TryGet<Component::ShatterOnImpactComponent>(entity);
+    if (!sourceMesh || !sourceShatter) { return; }
+    const Component::SplineMeshComponent mesh = *sourceMesh;
+    const Component::ShatterOnImpactComponent shatter = *sourceShatter;
+    Assets::SplineParams params = Component::ToSplineParams(mesh);
+    params.shardCount = glm::min(shatter.count, Assets::MAX_SPLINE_SHARDS);
+    params.shardSeed = shatter.seed;
+    if (!Assets::CanShardSpline(params)) { return; }
+
+    const int ringCount = Core::SplineRingCount(params.spline, params.segmentsPerSpan);
+    if (ringCount < 2) { return; }
+    auto frames = Core::ArenaFixedVector<Core::SplineFrame>(&ctx->gameplayArena.Get(), static_cast<size_t>(ringCount));
+    for (int i = 0; i < ringCount; i++) { frames.PushBack(Core::SplineFrame{}); }
+    if (!Core::SampleSplineFrames(params.spline, params.segmentsPerSpan, params.rollAngle, Core::Span<Core::SplineFrame>(frames.Data(), frames.Size()))) { return; }
+    auto along = Core::ArenaFixedVector<float>(&ctx->gameplayArena.Get(), static_cast<size_t>(ringCount));
+    float travelled = 0.0f;
+    for (int i = 0; i < ringCount; i++) {
+        if (i > 0) { travelled += glm::distance(frames[i].pos, frames[i - 1].pos); }
+        along.PushBack(travelled);
+    }
+    const Core::Span<const Core::SplineFrame> frameSpan(frames.Data(), frames.Size());
+    const Core::Span<const float> alongSpan(along.Data(), along.Size());
+
+    Assets::SplineShardStrip strips[Assets::MAX_SPLINE_SHARD_STRIPS];
+    const int32_t stripCount = Assets::BuildSplineShardStrips(params, travelled, strips);
+    if (stripCount == 0) { return; }
+
+    const int32_t n = params.sides;
+    const float wall = params.TubeWall();
+    const float halfAngle = glm::pi<float>() / static_cast<float>(n);
+    const float faceHalfWidth = (params.radius + wall) * glm::sin(halfAngle);
+    const float plateDepth = (params.radius + wall * 0.5f) * glm::cos(halfAngle);
+    const float plateHalfThickness = wall * glm::cos(halfAngle) * 0.5f;
+
+    struct Plate
+    {
+        Vec3 center;
+        Vec3 halfExtents;
+        Quat rotation;
+    };
+    auto makePlate = [&](int32_t column, float v0, float v1) {
+        const Core::SplineFrame frame = Assets::SplineFrameAtDistance(frameSpan, alongSpan, (v0 + v1) * 0.5f);
+        const float theta = 2.0f * halfAngle * (static_cast<float>(column) + 0.5f);
+        const Vec3 out = glm::cos(theta) * frame.rRight + glm::sin(theta) * frame.rUp;
+        const Vec3 across = -glm::sin(theta) * frame.rRight + glm::cos(theta) * frame.rUp;
+        return Plate{
+            .center = mesh.renderOffset + frame.pos + out * plateDepth,
+            .halfExtents = {faceHalfWidth, glm::max(v1 - v0, 0.02f) * 0.5f, plateHalfThickness},
+            .rotation = glm::quat_cast(glm::mat3(across, frame.tangent, out)),
+        };
+    };
+    // the jagged band at either end is shared with the neighbour, so a box covers only the solid span between
+    auto solidSpan = [](const Assets::SplineShardStrip& first, const Assets::SplineShardStrip& last, float& v0, float& v1) {
+        v0 = glm::max(first.start[0], glm::max(first.start[1], first.start[2]));
+        v1 = glm::min(last.end[0], glm::min(last.end[1], last.end[2]));
+        if (v1 - v0 < 0.05f) {
+            v0 = first.start[1];
+            v1 = last.end[1];
+        }
+    };
+    auto volumeOf = [](const Plate& plate) { return plate.halfExtents.x * plate.halfExtents.y * plate.halfExtents.z; };
+
+    Plate plates[Assets::MAX_SPLINE_SHARD_STRIPS];
+    Vec3 cellCenter[Assets::MAX_SPLINE_SHARDS]{};
+    float cellVolume[Assets::MAX_SPLINE_SHARDS]{};
+    uint32_t present = 0u;
+    float totalVolume = 0.0f;
+    for (int32_t i = 0; i < stripCount; i++) {
+        float v0, v1;
+        solidSpan(strips[i], strips[i], v0, v1);
+        plates[i] = makePlate(strips[i].column, v0, v1);
+        const float volume = volumeOf(plates[i]);
+        cellCenter[strips[i].shard] += plates[i].center * volume;
+        cellVolume[strips[i].shard] += volume;
+        present |= 1u << strips[i].shard;
+        totalVolume += volume;
+    }
+
+    // what stays whole gets one box per unbroken run of a face, so a cell is only knocked loose while the rest still fits a body
+    auto remainderBoxes = [&](uint32_t loose) {
+        int32_t boxes = 0;
+        for (int32_t i = 0; i < stripCount; i++) {
+            if (loose >> strips[i].shard & 1u) { continue; }
+            if (i == 0 || strips[i - 1].column != strips[i].column || (loose >> strips[i - 1].shard & 1u)) { boxes++; }
+        }
+        return boxes;
+    };
+
+    const Transform world = Component::ComputeWorldTransform(registry, entity);
+    uint32_t loose = present;
+    if (shatter.loose > 0) {
+        const Vec3 local = glm::inverse(world.rotation) * (payload.impactPoint - world.translation) / world.scale;
+        int32_t order[Assets::MAX_SPLINE_SHARDS];
+        int32_t cells = 0;
+        for (int32_t k = 0; k < params.shardCount; k++) {
+            if (present >> k & 1u) { order[cells++] = k; }
+        }
+        auto distanceTo = [&](int32_t k) { return glm::distance(cellCenter[k] / cellVolume[k], local); };
+        std::sort(order, order + cells, [&](int32_t a, int32_t b) { return distanceTo(a) < distanceTo(b); });
+        loose = 0u;
+        int32_t taken = 0;
+        for (int32_t c = 0; c < cells && taken < shatter.loose && taken < cells - 1; c++) {
+            const uint32_t trial = loose | 1u << order[c];
+            if (remainderBoxes(trial) > Component::MAX_BODY_SHAPES) { continue; }
+            loose = trial;
+            taken++;
+        }
+        if (loose == 0u) { return; }
+    }
+
+    glm::vec3 linearVelocity{0.0f};
+    glm::vec3 angularVelocity{0.0f};
+    glm::vec3 centerOfMass = world.translation;
+    if (const auto* body = Component::FindBody(registry, entity)) {
+        const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+        linearVelocity = physics.GetLinearVelocity(body->bodyID);
+        angularVelocity = physics.GetAngularVelocity(body->bodyID);
+        centerOfMass = physics.GetCenterOfMassPosition(body->bodyID);
+    }
+    const auto* sourceDesc = registry.TryGet<Component::PhysicsBodyDesc>(entity);
+    const Component::PhysicsBodyDesc desc = sourceDesc ? *sourceDesc : Component::PhysicsBodyDesc{.layerOverride = Layers::DEBRIS};
+    const auto* sourceFlags = registry.TryGet<Component::RenderFlagsComponent>(entity);
+    const Component::RenderFlagsComponent flags = sourceFlags ? *sourceFlags : Component::RenderFlagsComponent{};
+    const auto* sourceName = registry.TryGet<Component::NameComponent>(entity);
+    const Core::InlineString<128> name = sourceName ? sourceName->name : Core::InlineString<128>("Shattered");
+
+    auto spawnPiece = [&](uint32_t mask, Core::Span<const Plate> pieceplates, bool bScatter, const Core::InlineString<128>& pieceName) {
+        Component::PhysicsBodyDesc pieceDesc{
+            .motionType = Component::PhysicsMotionType::Dynamic,
+            .friction = desc.friction,
+            .restitution = desc.restitution,
+            .motionQuality = Component::PhysicsMotionQuality::LinearCast,
+            .layerOverride = desc.layerOverride,
+        };
+        float volume = 0.0f;
+        Vec3 centroid{0.0f};
+        for (const Plate& plate : pieceplates) {
+            pieceDesc.shapes.PushBack(Component::PhysicsShapeDesc{.geometry = Component::BoxShape{plate.halfExtents}, .offset = plate.center, .rotation = plate.rotation});
+            volume += volumeOf(plate);
+            centroid += plate.center * volumeOf(plate);
+        }
+        centroid /= volume;
+        pieceDesc.mass = desc.mass * volume / totalVolume;
+
+        Component::SplineMeshComponent pieceMesh = mesh;
+        pieceMesh.shardCount = params.shardCount;
+        pieceMesh.shardSeed = params.shardSeed;
+        pieceMesh.shardMask = mask;
+
+        const entt::entity piece = Engine::CreateSceneEntity(state, registry);
+        registry.Add<Component::DoNotSerializeTag>(piece);
+        registry.Add<Component::ShardTag>(piece);
+        registry.GetMut<Component::NameComponent>(piece).name = pieceName;
+        auto& transform = registry.GetMut<Component::TransformComponent>(piece);
+        transform.translation = world.translation;
+        transform.rotation = world.rotation;
+        transform.scale = world.scale;
+        transform.mobility = Component::Mobility::Movable;
+        registry.Add<Component::SplineMeshComponent>(piece, pieceMesh);
+        registry.Set<Component::RenderFlagsComponent>(piece, flags);
+        registry.Add<Component::PhysicsBodyDesc>(piece, pieceDesc);
+
+        const Vec3 offset = world.translation + world.rotation * (centroid * world.scale) - centerOfMass;
+        const float offsetLength = glm::length(offset);
+        const float scatter = bScatter && offsetLength > 1e-4f ? shatter.scatterSpeed / offsetLength : 0.0f;
+        registry.Add<Component::SetVelocityRequest>(piece, Component::SetVelocityRequest{
+            .linearVelocity = linearVelocity + glm::cross(angularVelocity, offset) + scatter * offset,
+            .angularVelocity = angularVelocity + (bScatter ? Random::UnitVector() * (shatter.scatterSpin * Random::Range(0.5f, 1.0f)) : Vec3(0.0f)),
+        });
+        return piece;
+    };
+
+    auto pieces = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), static_cast<size_t>(params.shardCount + 1));
+    Plate pieceplates[Assets::MAX_SPLINE_SHARD_STRIPS];
+    for (int32_t k = 0; k < params.shardCount; k++) {
+        if ((loose >> k & 1u) == 0u) { continue; }
+        int32_t count = 0;
+        for (int32_t i = 0; i < stripCount; i++) {
+            if (strips[i].shard == k) { pieceplates[count++] = plates[i]; }
+        }
+        pieces.PushBack(spawnPiece(1u << k, Core::Span<const Plate>(pieceplates, static_cast<size_t>(count)), true, Core::InlineString<128>::Format("%s Shard %d", name.c_str(), k + 1)));
+    }
+    if (loose != present) {
+        int32_t count = 0;
+        for (int32_t i = 0; i < stripCount; i++) {
+            if (loose >> strips[i].shard & 1u) { continue; }
+            int32_t last = i;
+            while (last + 1 < stripCount && strips[last + 1].column == strips[i].column && (loose >> strips[last + 1].shard & 1u) == 0u) { last++; }
+            float v0, v1;
+            solidSpan(strips[i], strips[last], v0, v1);
+            pieceplates[count++] = makePlate(strips[i].column, v0, v1);
+            i = last;
+        }
+        pieces.PushBack(spawnPiece(present & ~loose, Core::Span<const Plate>(pieceplates, static_cast<size_t>(count)), false, Core::InlineString<128>::Format("%s Remainder", name.c_str())));
+        // every piece sits at the source's origin, so the nearest-piece tie goes to the first: the remainder keeps the constraints
+        std::swap(pieces[0], pieces[pieces.Size() - 1]);
+    }
+
+    Engine::MoveConstraintsToPieces(registry, entity, pieces);
+    registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
+}
+
+void ShatterOnImpact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    auto view = registry.View<Component::ShatterOnImpactComponent, Component::ImpactRequest>();
+    if (view.size_hint() == 0) { return; }
+    auto struck = Core::ArenaFixedVector<ShatterPayload>(&ctx->gameplayArena.Get(), view.size_hint());
+    for (const auto& [entity, shatter, impact] : view.each()) { struck.PushBack(ShatterPayload{.entity = entity, .impactPoint = impact.point}); }
+    for (const ShatterPayload& hit : struck) { registry.RunExclusive<&ApplyShatter>(hit); }
 }
 
 void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -404,6 +719,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
     constexpr float MAX_THIN_AXIS_SPIN_ALIGNMENT = 0.5f;
 
     const auto* name = registry.TryGet<Component::NameComponent>(entity);
+    const auto* overrides = registry.TryGet<Component::StaticMeshOverridesComponent>(entity);
     auto shards = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), shardCount);
     for (uint32_t n = 0; n < nodes.Size(); ++n) {
         const uint32_t meshIndex = nodes[n].meshIndex;
@@ -426,6 +742,7 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         transform.mobility = Component::Mobility::Movable;
 
         registry.Add<Component::StaticMeshComponent>(shard, Component::StaticMeshComponent{.modelId = brokenModelId, .nodeIndex = n});
+        if (overrides) { registry.Add<Component::StaticMeshOverridesComponent>(shard, Component::StaticMeshOverridesComponent{.materialOverrides = overrides->materialOverrides}); }
 
         Component::PhysicsShapeDesc shape{.geometry = Component::ColliderShape{.meshSourceModelId = brokenModelId, .meshSourceNodeIndex = n}, .bakedScale = scale};
         if (bStump) {
@@ -462,13 +779,14 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
         thinAxis[thin] = 1.0f;
         const glm::vec3 spin = LimitAlignment(Random::UnitVector() * (scatterSpin * Random::Range(0.5f, 1.0f)), rotation * thinAxis, MAX_THIN_AXIS_SPIN_ALIGNMENT);
 
-        const glm::vec3 offset = position - centerOfMass;
+        const glm::vec3 centre{m * glm::vec4((boundsMin + boundsMax) * 0.5f, 1.0f)};
+        const glm::vec3 offset = centre - centerOfMass;
         const glm::vec3 outward = offset - glm::vec3(0.0f, glm::min(offset.y, 0.0f), 0.0f);
         const float outwardLength = glm::length(outward);
         const glm::vec3 shardCarry = offset.y < 0.0f ? glm::vec3(carry.x, glm::max(carry.y, 0.0f), carry.z) : carry;
         float carryScale = 1.0f;
         if (payload.bHasImpactPoint && breakable->impactRadius > 0.0f) {
-            const float d = glm::length(position - payload.impactPoint) / breakable->impactRadius;
+            const float d = glm::length(centre - payload.impactPoint) / breakable->impactRadius;
             carryScale = 1.0f / (1.0f + d * d);
         }
         registry.Add<Component::SetVelocityRequest>(shard,Component::SetVelocityRequest{
@@ -559,7 +877,13 @@ static void ApplySplit(Engine::EngineContext* ctx, Engine::EngineState* state, E
             .motionQuality = Component::PhysicsMotionQuality::LinearCast,
             .layerOverride = desc.layerOverride,
         };
-        pieceDesc.shapes.PushBack(Component::PhysicsShapeDesc{.geometry = Component::ColliderShape{.proceduralParams = part}, .offset = mesh.renderOffset, .rotation = mesh.renderRotation});
+        // the jagged band above a cut is shared by both neighbours
+        const float solidBottom = glm::min(part.fractureBottom, part.sizeY * 0.5f);
+        const glm::vec3 solidHalf{half.x, (part.sizeY - solidBottom) * 0.5f, half.z};
+        pieceDesc.shapes.PushBack(Component::PhysicsShapeDesc{
+            .geometry = Component::BoxShape{solidHalf},
+            .offset = mesh.renderOffset + mesh.renderRotation * glm::vec3(half.x, solidBottom + solidHalf.y, half.z),
+            .rotation = mesh.renderRotation});
         registry.Add<Component::PhysicsBodyDesc>(piece, pieceDesc);
 
         const glm::vec3 offset = transform.translation + world.rotation * ((mesh.renderOffset + mesh.renderRotation * half) * world.scale) - centerOfMass;

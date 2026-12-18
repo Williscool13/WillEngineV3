@@ -115,6 +115,8 @@ struct PhysicsShapeDesc
     WILL_REFLECT(PhysicsShapeDesc, WILL_FIELD(geometry, .key = "type"), WILL_FIELD(offset), WILL_FIELD(rotation), WILL_FIELD(bakedScale))
 };
 
+static constexpr int32_t MAX_BODY_SHAPES = 8;
+
 struct PhysicsBodyDesc
 {
     static constexpr const char* COMPONENT_NAME = "PhysicsBodyDesc";
@@ -136,7 +138,7 @@ struct PhysicsBodyDesc
     /** Freezes rotation about world X and Z so a moving body cannot tip; it can still turn about Y. */
     bool bLockTilt{false};
 
-    Core::InlineVector<PhysicsShapeDesc, 8> shapes;
+    Core::InlineVector<PhysicsShapeDesc, MAX_BODY_SHAPES> shapes;
 
     WILL_REFLECT(PhysicsBodyDesc,
         WILL_FIELD(motionType),

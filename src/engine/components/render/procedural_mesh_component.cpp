@@ -1063,6 +1063,14 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragFloat("Twin Gap", &p.twinGap, 0.005f, 0.0f, 10.0f);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Splits every beam into two with a slot this wide; 0 = single beams"); }
+                    if (p.bPolar && p.twinGap > 0.0f) {
+                        ImGui::DragFloat("Crossing Fill", &p.crossingFill, 0.01f, 0.0f, 1.0f);
+                        dirty |= ImGui::IsItemDeactivatedAfterEdit();
+                        if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Fraction of the small square holes where two slots cross that are filled solid"); }
+                        int seed = static_cast<int>(p.crossingSeed);
+                        if (ImGui::DragInt("Crossing Seed", &seed, 0.2f, 0, 100000)) { p.crossingSeed = static_cast<uint32_t>(seed); }
+                        dirty |= ImGui::IsItemDeactivatedAfterEdit();
+                    }
                     if (ImGui::Checkbox("Edge Beams", &p.bEdgeBeams)) { dirty = true; }
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Beams along the slab's outer edges; off leaves the outer coffers open"); }
                     if (!p.bPolar) {

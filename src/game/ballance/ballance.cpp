@@ -20,6 +20,7 @@
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render/procedural_mesh_component.h"
+#include "engine/components/render/spline_mesh_component.h"
 #include "engine/components/render_components.h"
 #include "engine/components/render/light_components.h"
 #include "engine/resources/light/tri_light_store.h"
@@ -78,7 +79,10 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterComponent<Component::SelfDestructComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::DebrisBurstComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::ShatterOnContactTag>(componentRegistry, Engine::Origin::Game, false, false);
-    Engine::RegisterComponent<Component::LooseShatterComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::ImpactTriggerComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::BreakOnImpactComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::DentOnImpactComponent>(componentRegistry, Engine::Origin::Game, false, false);
+    Engine::RegisterComponent<Component::ShatterOnImpactComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::ShardTag>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::CrusherComponent>(componentRegistry, Engine::Origin::Game, false, false);
     Engine::RegisterComponent<Component::ThroatValveComponent>(componentRegistry, Engine::Origin::Game, false, false);
@@ -109,7 +113,8 @@ void RegisterComponents(Engine::ComponentRegistry& componentRegistry)
     Engine::RegisterRuntimeState<Component::SelfDestructRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DebrisBurstRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::DebrisRuntime>(componentRegistry, Engine::Origin::Game);
-    Engine::RegisterRuntimeState<Component::LooseShatterRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::ImpactTriggerRuntime>(componentRegistry, Engine::Origin::Game);
+    Engine::RegisterRuntimeState<Component::ImpactRequest>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CaneLiftRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::CaneCartRuntime>(componentRegistry, Engine::Origin::Game);
     Engine::RegisterRuntimeState<Component::PistonRuntime>(componentRegistry, Engine::Origin::Game);
@@ -199,12 +204,39 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
             Engine::Reads<Component::ShatterOnContactTag, Component::BreakableComponent, Component::BreakableRuntime, Component::ProceduralMeshComponent, Engine::ContactIndex>>());
-    graph.Add("Ballance/UpdateLooseShatter",
-        &UpdateLooseShatter,
+    graph.Add("Ballance/UpdateImpactTriggers",
+        &UpdateImpactTriggers,
         Engine::SystemWhen::WorldRunning,
         Engine::Access<
-            Engine::Reads<Component::LooseShatterComponent, Component::ConstraintComponent, Component::HierarchyComponent, Component::ConstraintRuntime, Component::BreakableComponent, Component::BreakableRuntime, Component::ProceduralMeshComponent, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, Engine::ContactIndex>,
-            Engine::Writes<Component::LooseShatterRuntime, Component::ConstraintReleaseRequest>>());
+            Engine::Reads<Component::ImpactTriggerComponent, Component::ConstraintRuntime, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, Engine::ContactIndex>,
+            Engine::Writes<Component::ImpactTriggerRuntime, Component::ImpactRequest>>());
+    graph.Add("Ballance/LightsOutOnLanding",
+        &LightsOutOnLanding,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::HierarchyComponent, Component::PhysicsBodyRuntime, Physics::PhysicsWorld, Engine::ContactIndex>,
+            Engine::DeferredWrites<Component::DirtyLightRequest>,
+            Engine::Writes<Component::AreaLightRuntime, Component::SphereLightRuntime>>());
+    graph.Add("Ballance/BreakOnImpact",
+        &BreakOnImpact,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::BreakOnImpactComponent, Component::ImpactRequest, Component::ConstraintComponent, Component::HierarchyComponent, Component::BreakableComponent, Component::BreakableRuntime, Component::ProceduralMeshComponent>,
+            Engine::Writes<Component::ConstraintReleaseRequest>,
+            Engine::After<&UpdateImpactTriggers>>());
+    graph.Add("Ballance/DentOnImpact",
+        &DentOnImpact,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::DentOnImpactComponent, Component::ImpactRequest, Component::SplineMeshComponent, Component::WorldTransformRuntime>,
+            Engine::Writes<Component::SplineDentRuntime, Component::SplineMeshLoadingFlag, Component::SplineMeshLoadRequest>,
+            Engine::After<&UpdateImpactTriggers>>());
+    graph.Add("Ballance/ShatterOnImpact",
+        &ShatterOnImpact,
+        Engine::SystemWhen::WorldRunning,
+        Engine::Access<
+            Engine::Reads<Component::ShatterOnImpactComponent, Component::ImpactRequest>,
+            Engine::After<&UpdateImpactTriggers>>());
     graph.Add("Ballance/BallImpactBreaks",
         &BallImpactBreaks,
         Engine::SystemWhen::Gameplay,
@@ -248,10 +280,10 @@ void CollectSystems(Engine::SystemGraph& graph)
         Engine::Access<
             Engine::Reads<Component::SequenceComponent, Component::SequenceEventComponent, Component::HierarchyComponent, Component::WorldTransformRuntime, Component::CheckpointComponent, Component::BreakableComponent, Component::BreakableRuntime, Component::ProceduralMeshComponent,
                 Component::PhysicsBodyRuntime, Component::CrusherComponent, Component::CrateFeederComponent, Component::CaneLiftComponent, Component::ConveyorComponent, Component::PathMoverComponent, Component::RotateInPlaceComponent,
-                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::ConstraintRuntime, Component::CannonComponent, Component::DebrisBurstComponent, Component::ProgressComponent, Physics::PhysicsWorld, PhysicsPlayerController, Engine::ContactIndex>,
+                Component::PowerGroupComponent, Component::PowerRadioTag, Component::ConstraintComponent, Component::ConstraintRuntime, Component::CannonComponent, Component::DebrisBurstComponent, Component::ProgressComponent, Component::ImpactTriggerComponent, Physics::PhysicsWorld, PhysicsPlayerController, Engine::ContactIndex>,
             Engine::DeferredWrites<Component::TransformComponent, Component::DirtyTransformRequest, Component::SaveTransformFlag>,
             Engine::Writes<Component::SequenceRuntime, Component::SequenceEventRuntime, Component::DebrisBurstRuntime, Component::SequencePlayRequest, Component::ProgressRuntime, Component::TimeScaleRuntime, Component::PowerGroupRuntime,
-                Component::ConstraintReleaseRequest, Component::SetVelocityRequest, Component::CannonAimRequest, Engine::SceneState>>());
+                Component::ConstraintReleaseRequest, Component::SetVelocityRequest, Component::CannonAimRequest, Component::ImpactTriggerRuntime, Engine::SceneState>>());
     graph.Add("Ballance/UpdateIndicators",
         &UpdateIndicators,
         Engine::SystemWhen::Running,

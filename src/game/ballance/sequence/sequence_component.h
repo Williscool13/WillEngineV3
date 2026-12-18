@@ -28,6 +28,7 @@ enum class SequenceAction : uint32_t
     Aim = 8,
     Flag = 9,
     Debris = 10,
+    Shatter = 11,
 };
 
 /** Move and Rotate pacing. In accelerates into a dead stop; Out leaves at full speed and settles. */
@@ -109,12 +110,12 @@ struct SequenceEventComponent
 
     WILL_REFLECT(SequenceEventComponent,
         WILL_FIELD(time, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0Aim\0Flag\0Debris\0"),
+        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0Aim\0Flag\0Debris\0Shatter\0"),
         WILL_FIELD(target),
         WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power || self.action == SequenceAction::Aim || self.action == SequenceAction::Release)),
         WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(ease, .enumNames = "Smooth\0In\0Out\0Linear\0", WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
-        WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate || self.action == SequenceAction::Release)),
+        WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate || self.action == SequenceAction::Release || self.action == SequenceAction::Shatter)),
         WILL_FIELD(spin, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Release)),
         WILL_FIELD(flag, .max = 63.0f, WILL_SHOW_IF(self.action == SequenceAction::Flag)))
 };

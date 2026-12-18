@@ -55,7 +55,7 @@ editorDebugDrawMode|1
 editorPhysicsDebugMask|5
 gameCameraFovDegrees|0x42884dea
 gameCameraNearPlane|0x3dcccccd
-editorCameraFovDegrees|0x427fe4e0
+editorCameraFovDegrees|0x42aa0000
 editorCameraNearPlane|0x3dcccccd
 gameCameraLockAspect|0
 gameCameraAspect|0x41800000|0x41100000

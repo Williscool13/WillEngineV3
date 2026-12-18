@@ -63,30 +63,108 @@ struct ShatterOnContactTag
     static constexpr const char* COMPONENT_NAME = "ShatterOnContactTag";
 };
 
-/** Breaks on its first contact with a static body once `hold` has been released for `grace` seconds, releasing every constraint parented under `glue`. */
-struct LooseShatterComponent
+/**
+ * Fires once, on the first new contact closing at `minSpeed` or more, after `hold` has been released for `grace` seconds.
+ * With `bWhileHeld` the contact may come while `hold` still holds; `bReleasesHold` then lets it go.
+ */
+struct ImpactTriggerComponent
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
-    static constexpr const char* COMPONENT_NAME = "LooseShatterComponent";
+    static constexpr const char* COMPONENT_NAME = "ImpactTriggerComponent";
 
+    float minSpeed{0.0f};
+    bool bStaticOnly{false};
     Engine::EntityRef hold;
-    float grace{0.15f};
-    Engine::EntityRef glue;
+    float grace{0.0f};
+    bool bWhileHeld{false};
+    bool bReleasesHold{false};
 
-    WILL_REFLECT(LooseShatterComponent,
+    WILL_REFLECT(ImpactTriggerComponent,
+        WILL_FIELD(minSpeed, .min = 0.0f, .speed = 0.1f),
+        WILL_FIELD(bStaticOnly),
         WILL_FIELD(hold),
         WILL_FIELD(grace, .min = 0.0f, .speed = 0.01f),
-        WILL_FIELD(glue))
+        WILL_FIELD(bWhileHeld),
+        WILL_FIELD(bReleasesHold))
 };
 
-struct LooseShatterRuntime
+struct ImpactTriggerRuntime
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
-    static constexpr const char* COMPONENT_NAME = "LooseShatterRuntime";
+    static constexpr const char* COMPONENT_NAME = "ImpactTriggerRuntime";
 
     float looseTime{0.0f};
+    bool bFired{false};
+    // set by the Shatter sequence action: fires next update as a hit at `firePoint`, whatever holds it
+    bool bFireRequested{false};
+    Vec3 firePoint{0.0f};
 
-    WILL_REFLECT(LooseShatterRuntime, WILL_FIELD(looseTime))
+    WILL_REFLECT(ImpactTriggerRuntime, WILL_FIELD(looseTime), WILL_FIELD(bFired), WILL_FIELD(bFireRequested), WILL_FIELD(firePoint))
+};
+
+struct ImpactRequest
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "ImpactRequest";
+
+    Vec3 point{0.0f};
+    // from this body into the other
+    Vec3 normal{0.0f};
+    float speed{0.0f};
+
+    WILL_REFLECT(ImpactRequest, WILL_FIELD(point), WILL_FIELD(normal), WILL_FIELD(speed))
+};
+
+/**
+ * Releases every constraint parented under `glue`, then breaks.
+ */
+struct BreakOnImpactComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "BreakOnImpactComponent";
+
+    Engine::EntityRef glue;
+
+    WILL_REFLECT(BreakOnImpactComponent, WILL_FIELD(glue))
+};
+
+/**
+ * The collider keeps its undented shape.
+ */
+struct DentOnImpactComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "DentOnImpactComponent";
+
+    float depth{0.45f};
+    float radius{1.2f};
+
+    WILL_REFLECT(DentOnImpactComponent,
+        WILL_FIELD(depth, .min = 0.0f, .speed = 0.01f),
+        WILL_FIELD(radius, .min = 0.0f, .speed = 0.01f))
+};
+
+/**
+ * Breaks a thick tube into `count` curved shards of its wall. With `loose` above zero only that many shards nearest the impact break off
+ * and the rest stays one piece.
+ */
+struct ShatterOnImpactComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "ShatterOnImpactComponent";
+
+    int32_t count{6};
+    int32_t loose{0};
+    uint32_t seed{0};
+    float scatterSpeed{1.5f};
+    float scatterSpin{3.0f};
+
+    WILL_REFLECT(ShatterOnImpactComponent,
+        WILL_FIELD(count, .min = 2.0f, .max = 16.0f),
+        WILL_FIELD(loose, .min = 0.0f, .max = 15.0f),
+        WILL_FIELD(seed),
+        WILL_FIELD(scatterSpeed, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(scatterSpin, .min = 0.0f, .speed = 0.1f))
 };
 
 struct ShardTag

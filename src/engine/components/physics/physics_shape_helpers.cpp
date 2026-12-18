@@ -30,6 +30,9 @@ void FillSplineParams(Assets::SplineParams& out, const SplineMeshComponent& splm
     out.crossPlankLength = splm.crossPlankLength;
     out.railing = splm.railing;
     out.tubeThickness = splm.tubeThickness;
+    out.fractureStart = splm.fractureStart;
+    out.fractureEnd = splm.fractureEnd;
+    out.fractureSeed = splm.fractureSeed;
 }
 
 PhysicsShapeDesc MakeProceduralShape(const Assets::ProceduralParams& params, const Assets::ProceduralRepeat& repeat, const glm::vec3& scale)

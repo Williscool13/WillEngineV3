@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "mcp_call_internal.h"
 #include "mcp_tool.h"
 #include "core/containers/inline_string.h"
 #include "core/containers/inline_vector.h"
@@ -1462,8 +1463,134 @@ static ToolResult SetComponent(EngineContext* ctx, EngineState* state, Call& cal
     return ToolResult::Complete;
 }
 
+static constexpr uint32_t MAX_BATCH_CALLS = 8192;
+
+static bool SubstituteBatchRefs(const std::string_view json, const Core::Vector<uint64_t>& ids, Core::Vector<char>& out)
+{
+    size_t i = 0;
+    while (i < json.size()) {
+        if (json[i] == '{' && i + 2 < json.size() && (json[i + 1] == '$' || json[i + 1] == '#') && json[i + 2] >= '0' && json[i + 2] <= '9') {
+            size_t end = i + 2;
+            uint64_t index = 0;
+            while (end < json.size() && json[end] >= '0' && json[end] <= '9') {
+                index = index * 10 + static_cast<uint64_t>(json[end] - '0');
+                ++end;
+            }
+            if (end < json.size() && json[end] == '}') {
+                if (index >= ids.Size() || ids[index] == 0) { return false; }
+                const auto text = json[i + 1] == '$' ? HexId(ids[index]) : Core::InlineString<24>::Format("%llu", static_cast<unsigned long long>(ids[index]));
+                out.Append(text.c_str(), text.c_str() + text.Size());
+                i = end + 1;
+                continue;
+            }
+        }
+        out.PushBack(json[i]);
+        ++i;
+    }
+    return true;
+}
+
+static ToolResult Batch(EngineContext* ctx, EngineState* state, Call& call)
+{
+    const Call::Impl& outer = *call.GetImpl();
+    const JsonReader& reader = *outer.args;
+    const JsonToken* calls = reader.Get(reader.Find(outer.argsToken, "calls"));
+    if (!calls || calls->type != JsonType::Array || calls->childCount == 0) {
+        call.SetError("calls must be a non-empty array of {tool, args}");
+        return ToolResult::Error;
+    }
+    if (static_cast<uint32_t>(calls->childCount) > MAX_BATCH_CALLS) {
+        call.SetError("calls holds more than 8192 entries; split the batch");
+        return ToolResult::Error;
+    }
+    const bool bStopOnError = call.GetBool("stopOnError", true);
+
+    Core::Vector<uint64_t> ids(state->allocator, Core::AllocTag::EngineState, calls->childCount);
+    Core::Vector<char> argsText(state->allocator, Core::AllocTag::EngineState, 1024);
+    JsonWriter argsJson(state->allocator, 1024);
+    JsonReader argsReader(state->allocator);
+    JsonReader resultReader(state->allocator);
+    Core::Vector<char> resultText(state->allocator, Core::AllocTag::EngineState, 1024);
+    uint32_t failed = 0;
+
+    call.BeginArray("results");
+    int32_t child = calls->firstChild;
+    for (uint32_t index = 0; child >= 0; ++index, child = reader.Get(child)->next) {
+        ids.PushBack(0);
+        call.PushObject();
+        const char* toolName = reader.GetString(reader.Find(child, "tool"), "");
+
+        ToolEntry entry{};
+        bool bFound = false;
+        {
+            ToolRegistry& r = state->mcpTools;
+            std::lock_guard lock(r.mutex);
+            if (const size_t* found = r.mapping.Find(StringID(Hash(toolName, strlen(toolName))))) {
+                entry = r.tools[*found];
+                bFound = true;
+            }
+        }
+
+        const char* error = nullptr;
+        if (!bFound || entry.invoke == &Batch) { error = "unknown tool, or a nested batch"; }
+
+        Call::Impl inner(state->allocator);
+        if (!error) {
+            argsJson.Clear();
+            argsText.Clear();
+            const int32_t argsToken = reader.Find(child, "args");
+            if (argsToken >= 0) { reader.Write(argsToken, argsJson); }
+            else { argsJson.Raw("{}", 2); }
+            if (!SubstituteBatchRefs(std::string_view(argsJson.Data(), argsJson.Size()), ids, argsText)) { error = "a {$N} or {#N} names an entry that returned no stableId"; }
+            else if (!argsReader.Parse(argsText.Data(), argsText.Size())) { error = "args is not valid JSON"; }
+        }
+
+        if (!error) {
+            inner.args = &argsReader;
+            inner.argsToken = argsReader.Root();
+            inner.result.BeginObject();
+            Call innerCall(&inner);
+            const ToolResult outcome = entry.invoke(ctx, state, innerCall);
+            inner.result.End();
+            if (outcome != ToolResult::Complete || inner.bError) { error = inner.bError ? inner.errorMessage.c_str() : "tool failed"; }
+            else {
+                resultText.Clear();
+                resultText.Append(inner.result.Data(), inner.result.Data() + inner.result.Size());
+                uint64_t id = 0;
+                if (resultReader.Parse(resultText.Data(), resultText.Size()) && ParseHexId(resultReader.GetString(resultReader.Find(resultReader.Root(), "stableId"), ""), id)) {
+                    ids.Back() = id;
+                    call.SetString("stableId", HexId(id).c_str());
+                }
+            }
+        }
+
+        if (error) {
+            ++failed;
+            call.SetString("tool", toolName);
+            call.SetString("error", error);
+        }
+        call.End();
+        if (error && bStopOnError) { break; }
+    }
+    call.End();
+    call.SetInt("failed", failed);
+    return ToolResult::Complete;
+}
+
 void RegisterEngineTools(EngineState* state)
 {
+    RegisterTool(state, {
+        .id = "batch"_sid,
+        .name = "batch",
+        .description = "Runs many tool calls in one engine frame, in order. Each entry is {tool, args}; inside any string, {$N} becomes the stableId entry N returned (16 hex digits) and {#N} the same id in decimal as scene file fields write it, so a spawn_entity and the set_component calls on what it spawned fit in one batch. Returns results[] with stableId per entry that returned one, and tool + error per failed entry; stops at the first error unless stopOnError is false.",
+        .inputSchemaJson = R"({"type":"object","properties":{
+            "calls":{"type":"array","items":{"type":"object","properties":{"tool":{"type":"string"},"args":{"type":"object"}},"required":["tool"]}},
+            "stopOnError":{"type":"boolean","default":true}},"required":["calls"]})",
+        .invoke = &Batch,
+        .origin = Origin::Engine,
+        .bNeedsDrain = true,
+    });
+
     RegisterTool(state, {
         .id = "get_engine_status"_sid,
         .name = "get_engine_status",

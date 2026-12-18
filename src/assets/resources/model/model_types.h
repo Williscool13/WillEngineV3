@@ -694,12 +694,38 @@ struct SplineParams
     float tubeThickness{0.0f};
     /** Tube sides shade flat instead of round. */
     bool bFacetNormals{false};
+    // tear depth of each open end; a piece's end interlocks with the next piece's start when that piece's seed is one higher
+    float fractureStart{0.0f};
+    float fractureEnd{0.0f};
+    uint32_t fractureSeed{0};
+    // spline-local, set at runtime only
+    Vec3 dentCenter{0.0f};
+    Vec3 dentPush{0.0f};
+    float dentRadius{0.0f};
+    // above 1 the tube is cut into this many shards and only the shards whose bits are set in shardMask are built
+    int32_t shardCount{0};
+    uint32_t shardSeed{0};
+    uint32_t shardMask{1};
 
     WILL_REFLECT(SplineParams, WILL_FIELD(spline), WILL_FIELD(radius), WILL_FIELD(rollAngle), WILL_FIELD(sides), WILL_FIELD(segmentsPerSpan), WILL_FIELD(bCaps),
                  WILL_FIELD(bCrossPlanks), WILL_FIELD(crossPlankInterval), WILL_FIELD(crossPlankHeight), WILL_FIELD(crossPlankThickness), WILL_FIELD(crossPlankLength),
-                 WILL_FIELD(profile), WILL_FIELD(railing), WILL_FIELD(tubeThickness), WILL_FIELD(bFacetNormals))
+                 WILL_FIELD(profile), WILL_FIELD(railing), WILL_FIELD(tubeThickness), WILL_FIELD(bFacetNormals), WILL_FIELD(fractureStart), WILL_FIELD(fractureEnd), WILL_FIELD(fractureSeed))
 
     [[nodiscard]] float TubeWall() const { return profile.type == SplineProfileType::Tube && !railing.bEnabled ? glm::max(tubeThickness, 0.0f) : 0.0f; }
+
+    /**
+     * @param seed
+     * @param j
+     * @param n
+     * @return in [-0.5, 0.5], positive cuts back from the end point
+     */
+    [[nodiscard]] static float TearOffset(uint32_t seed, int32_t j, int32_t n)
+    {
+        const float angle = 6.28318531f * static_cast<float>(j) / static_cast<float>(glm::max(n, 1));
+        const float tilt = BoxParams::FractureNoise(seed, 0, 0, 1, 1) * 3.14159265f;
+        const float grain = BoxParams::FractureNoise(seed, j, 1, n, 2);
+        return glm::clamp(0.15f * glm::cos(angle - tilt) + 0.35f * grain, -0.5f, 0.5f);
+    }
 };
 
 struct BowlParams
@@ -1223,10 +1249,13 @@ struct CofferedSlabParams
     float outerRadius{3.0f};
     /** Facets around the circle, radii at the vertices; 0 = round. */
     int32_t polygonSides{0};
+    /** Polar with twinGap: this fraction of the small square holes where two slots cross is filled solid, picked by crossingSeed. */
+    float crossingFill{0.0f};
+    uint32_t crossingSeed{0};
 
     WILL_REFLECT(CofferedSlabParams, WILL_FIELD(sizeX), WILL_FIELD(sizeZ), WILL_FIELD(slabThickness), WILL_FIELD(beamDepth), WILL_FIELD(beamWidth), WILL_FIELD(cellsX), WILL_FIELD(cellsZ),
                  WILL_FIELD(twinGap), WILL_FIELD(bEdgeBeams), WILL_FIELD(arcDegrees), WILL_FIELD(bPolar), WILL_FIELD(bGeometricRings), WILL_FIELD(innerRadius), WILL_FIELD(outerRadius),
-                 WILL_FIELD(polygonSides))
+                 WILL_FIELD(polygonSides), WILL_FIELD(crossingFill), WILL_FIELD(crossingSeed))
 
     static void Sanitize(CofferedSlabParams& p)
     {
@@ -1242,6 +1271,25 @@ struct CofferedSlabParams
         p.innerRadius = glm::max(p.innerRadius, 0.0f);
         p.outerRadius = glm::max(p.outerRadius, p.innerRadius + 0.01f);
         p.polygonSides = p.polygonSides <= 0 ? 0 : glm::clamp(p.polygonSides, 3, 256);
+        p.crossingFill = glm::clamp(p.crossingFill, 0.0f, 1.0f);
+    }
+
+    /**
+     * Whether the polar crossing of ring line `ring` and radial line `sector` is filled solid.
+     * @param ring 0..cellsZ
+     * @param sector 0..cellsX - 1
+     * @return
+     */
+    [[nodiscard]] bool IsCrossingFilled(int32_t ring, int32_t sector) const
+    {
+        if (crossingFill <= 0.0f) { return false; }
+        uint32_t x = (crossingSeed * 0x9e3779b9u) ^ (static_cast<uint32_t>(ring) * 73856093u) ^ (static_cast<uint32_t>(sector) * 19349663u + 1u);
+        x ^= x >> 16;
+        x *= 0x7feb352du;
+        x ^= x >> 15;
+        x *= 0x846ca68bu;
+        x ^= x >> 16;
+        return static_cast<float>(x & 0xffffffu) / static_cast<float>(0xffffffu) < crossingFill;
     }
 };
 

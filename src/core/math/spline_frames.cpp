@@ -11,17 +11,32 @@
 
 namespace Core
 {
+int SplineRingCount(const Spline& spline, int segmentsPerSpan)
+{
+    const int N = static_cast<int>(spline.points.Size());
+    if (N < 2) { return 0; }
+    const int segs = std::max(1, segmentsPerSpan);
+    return spline.bClosed ? N * segs : (N - 1) * segs + 1;
+}
+
 bool SampleSplineFrames(const Spline& spline, int segmentsPerSpan, float rollAngle, Core::Vector<SplineFrame>& out)
 {
     out.Clear();
+    const int totalRings = SplineRingCount(spline, segmentsPerSpan);
+    if (totalRings == 0) { return false; }
+    out.Resize(static_cast<size_t>(totalRings));
+    return SampleSplineFrames(spline, segmentsPerSpan, rollAngle, Core::Span<SplineFrame>(out.Data(), out.Size()));
+}
 
+bool SampleSplineFrames(const Spline& spline, int segmentsPerSpan, float rollAngle, Core::Span<SplineFrame> out)
+{
     const int N = static_cast<int>(spline.points.Size());
     if (N < 2) { return false; }
 
     const bool bClosed = spline.bClosed;
     const int segs = std::max(1, segmentsPerSpan);
-    const int totalSpans = bClosed ? N : N - 1;
-    const int totalRings = bClosed ? totalSpans * segs : totalSpans * segs + 1;
+    const int totalRings = SplineRingCount(spline, segmentsPerSpan);
+    if (static_cast<int>(out.Size()) != totalRings) { return false; }
 
     auto catmullScalar = [](float v0, float v1, float v2, float v3, float t) -> float {
         return 0.5f * ((2.0f * v1) + (-v0 + v2) * t + (2.0f * v0 - 5.0f * v1 + 4.0f * v2 - v3) * (t * t) + (-v0 + 3.0f * v1 - 3.0f * v2 + v3) * (t * t * t));
@@ -31,8 +46,6 @@ bool SampleSplineFrames(const Spline& spline, int segmentsPerSpan, float rollAng
         if (bClosed) { return spline.points[((i % N) + N) % N].roll; }
         return spline.points[std::clamp(i, 0, N - 1)].roll;
     };
-
-    out.Resize(static_cast<size_t>(totalRings));
 
     for (int i = 0; i < totalRings; i++) {
         int span;
