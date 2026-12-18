@@ -12,6 +12,7 @@
 #include <tracy/Tracy.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/gtc/constants.hpp>
 
 #include "core/containers/arena_fixed_vector.h"
 #include "core/time/time_frame.h"
@@ -25,6 +26,8 @@
 #include "engine/components/physics/physics_body_desc.h"
 #include "engine/components/physics/physics_components.h"
 #include "engine/components/render/static_mesh_component.h"
+#include "engine/components/render/procedural_mesh_component.h"
+#include "engine/components/render_components.h"
 #include "engine/include/engine_context.h"
 #include "assets/resources/physics/physics_collider_asset.h"
 #include "engine/systems/command_queue.h"
@@ -175,6 +178,86 @@ void UpdateSelfDestruct(Engine::EngineContext* ctx, Engine::EngineState* state, 
     }
 }
 
+static constexpr int32_t DEBRIS_VARIANTS = 6;
+
+static void SpawnDebris(Engine::EngineState* state, Engine::SystemRegistry& registry, const Component::DebrisBurstComponent& burst, const Transform& world)
+{
+    const int32_t variant = Random::Range(0, DEBRIS_VARIANTS);
+    const float size = glm::mix(burst.sizeMin, burst.sizeMax, static_cast<float>(variant) / static_cast<float>(DEBRIS_VARIANTS - 1));
+    Assets::BoxParams box{};
+    box.sizeX = size;
+    box.sizeY = size * 0.6f;
+    box.sizeZ = size * 0.8f;
+    box.fractureTop = size * 0.2f;
+    box.fractureBottom = size * 0.2f;
+    box.fractureSeed = 7000u + static_cast<uint32_t>(variant);
+    const glm::vec3 half{box.sizeX * 0.5f, box.sizeY * 0.5f, box.sizeZ * 0.5f};
+
+    const entt::entity piece = Engine::CreateSceneEntity(state, registry);
+    registry.Add<Component::DoNotSerializeTag>(piece);
+    registry.GetMut<Component::NameComponent>(piece).name = Core::InlineString<128>("Debris");
+
+    const glm::vec3 local{Random::Range(-1.0f, 1.0f) * burst.extent.x, Random::Range(-1.0f, 1.0f) * burst.extent.y, Random::Range(-1.0f, 1.0f) * burst.extent.z};
+    auto& transform = registry.GetMut<Component::TransformComponent>(piece);
+    transform.translation = world.translation + world.rotation * (local * world.scale);
+    transform.rotation = glm::angleAxis(Random::Range(0.0f, glm::two_pi<float>()), Random::UnitVector());
+    transform.mobility = Component::Mobility::Movable;
+
+    registry.Add<Component::ProceduralMeshComponent>(piece, Component::ProceduralMeshComponent{.params = box, .material = burst.material, .renderOffset = -half});
+
+    Component::PhysicsBodyDesc desc{
+        .motionType = Component::PhysicsMotionType::Dynamic,
+        .mass = std::max(0.2f, box.sizeX * box.sizeY * box.sizeZ * 2400.0f),
+        .friction = 0.6f,
+        .restitution = 0.1f,
+        .layerOverride = Layers::DEBRIS,
+    };
+    desc.shapes.PushBack(Component::PhysicsShapeDesc{.geometry = Component::BoxShape{.halfExtents = half}});
+    registry.Add<Component::PhysicsBodyDesc>(piece, desc);
+    registry.Add<Component::SetVelocityRequest>(piece, Component::SetVelocityRequest{
+        .linearVelocity = world.rotation * burst.velocity + Random::InsideUnitSphere() * burst.spread,
+        .angularVelocity = Random::UnitVector() * Random::Range(2.0f, 8.0f),
+    });
+    registry.Add<Component::DebrisRuntime>(piece, Component::DebrisRuntime{.lifetime = burst.lifetime * Random::Range(0.8f, 1.2f)});
+}
+
+void UpdateDebrisBursts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
+{
+    ZoneScoped;
+    const float dt = state->timeFrame->deltaTime;
+    for (const auto& [entity, debris] : registry.View<Engine::Mut<Component::DebrisRuntime>>().each()) {
+        debris.age += dt;
+        if (debris.age >= debris.lifetime && debris.lifetime >= 0.0f) {
+            debris.lifetime = -1.0f;
+            registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
+        }
+    }
+
+    auto bursts = registry.View<Component::DebrisBurstComponent, Component::DebrisBurstRuntime>();
+    if (bursts.size_hint() == 0) { return; }
+    struct Due
+    {
+        entt::entity entity;
+        int32_t count;
+    };
+    auto due = Core::ArenaFixedVector<Due>(&ctx->gameplayArena.Get(), bursts.size_hint());
+    for (const auto& [entity, burst, run] : bursts.each()) {
+        const float progress = burst.duration > 0.0f ? (run.elapsed + dt) / burst.duration : 1.0f;
+        const int32_t target = std::min(burst.count, static_cast<int32_t>(std::ceil(static_cast<float>(burst.count) * progress)));
+        due.PushBack(Due{entity, std::max(0, target - run.spawned)});
+    }
+    for (const Due& d : due) {
+        const Component::DebrisBurstComponent burst = registry.Get<Component::DebrisBurstComponent>(d.entity);
+        Component::DebrisBurstRuntime run = registry.Get<Component::DebrisBurstRuntime>(d.entity);
+        const Transform world = Component::ComputeWorldTransform(registry, d.entity);
+        for (int32_t i = 0; i < d.count; i++) { SpawnDebris(state, registry, burst, world); }
+        run.elapsed += dt;
+        run.spawned += d.count;
+        if (run.spawned >= burst.count) { registry.Remove<Component::DebrisBurstRuntime>(d.entity); }
+        else { registry.Set<Component::DebrisBurstRuntime>(d.entity, run); }
+    }
+}
+
 void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
 {
     ZoneScoped;
@@ -226,7 +309,15 @@ void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, 
             }
         }
     }
-    for (const entt::entity entity : landed) { Break(ctx, entity, registry); }
+    for (const entt::entity entity : landed) {
+        const entt::entity glue = registry.Get<Component::LooseShatterComponent>(entity).glue.Get(state, registry);
+        if (glue != entt::null) {
+            for (const auto& [constraint, joint, hierarchy] : registry.View<Component::ConstraintComponent, Component::HierarchyComponent>().each()) {
+                if (hierarchy.parent == glue) { registry.Set<Component::ConstraintReleaseRequest>(constraint); }
+            }
+        }
+        Break(ctx, entity, registry);
+    }
 }
 
 void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry)
@@ -391,8 +482,106 @@ static void ApplyBreak(Engine::EngineContext* ctx, Engine::EngineState* state, E
     registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
 }
 
+static constexpr int32_t MAX_SPLIT = 8;
+
+static bool CanSplit(entt::entity entity, const Engine::SystemRegistry& registry)
+{
+    const auto* breakable = registry.TryGet<Component::BreakableComponent>(entity);
+    const auto* mesh = registry.TryGet<Component::ProceduralMeshComponent>(entity);
+    return breakable && !breakable->brokenModelId.IsValid() && breakable->splitCount > 1 && mesh && std::holds_alternative<Assets::BoxParams>(mesh->params);
+}
+
+static void ApplySplit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, const BreakPayload& payload)
+{
+    ZoneScoped;
+    const entt::entity entity = payload.entity;
+    if (!registry.Valid(entity) || !CanSplit(entity, registry)) { return; }
+    const Component::BreakableComponent breakable = registry.Get<Component::BreakableComponent>(entity);
+    const Component::ProceduralMeshComponent mesh = registry.Get<Component::ProceduralMeshComponent>(entity);
+    const Assets::BoxParams box = std::get<Assets::BoxParams>(mesh.params);
+    const int32_t count = glm::min(breakable.splitCount, MAX_SPLIT);
+    const float amplitude = glm::min(box.sizeX, box.sizeZ) * 0.6f;
+
+    float cuts[MAX_SPLIT + 1];
+    cuts[0] = 0.0f;
+    cuts[count] = box.sizeY;
+    for (int32_t i = 1; i < count; i++) { cuts[i] = box.sizeY * (static_cast<float>(i) + Random::Range(-0.25f, 0.25f)) / static_cast<float>(count); }
+
+    const Transform world = Component::ComputeWorldTransform(registry, entity);
+    glm::vec3 linearVelocity{0.0f};
+    glm::vec3 angularVelocity{0.0f};
+    glm::vec3 centerOfMass = world.translation;
+    if (const auto* body = Component::FindBody(registry, entity)) {
+        const Physics::PhysicsWorld& physics = registry.Service<Physics::PhysicsWorld>();
+        linearVelocity = physics.GetLinearVelocity(body->bodyID);
+        angularVelocity = physics.GetAngularVelocity(body->bodyID);
+        centerOfMass = physics.GetCenterOfMassPosition(body->bodyID);
+    }
+    const auto* sourceDesc = registry.TryGet<Component::PhysicsBodyDesc>(entity);
+    const Component::PhysicsBodyDesc desc = sourceDesc ? *sourceDesc : Component::PhysicsBodyDesc{.layerOverride = Layers::DEBRIS};
+    const auto* sourceFlags = registry.TryGet<Component::RenderFlagsComponent>(entity);
+    const Component::RenderFlagsComponent flags = sourceFlags ? *sourceFlags : Component::RenderFlagsComponent{};
+    const auto* sourceName = registry.TryGet<Component::NameComponent>(entity);
+    const Core::InlineString<128> name = sourceName ? sourceName->name : Core::InlineString<128>("Split");
+    const Vec3 carry = payload.impactVelocity * breakable.impactCarry;
+
+    auto pieces = Core::ArenaFixedVector<entt::entity>(&ctx->gameplayArena.Get(), static_cast<size_t>(count));
+    for (int32_t i = 0; i < count; i++) {
+        Assets::BoxParams part = box;
+        part.sizeY = cuts[i + 1] - cuts[i];
+        part.fractureBottom = i == 0 ? box.fractureBottom : amplitude;
+        part.fractureTop = i == count - 1 ? box.fractureTop : amplitude;
+        part.fractureSeed = box.fractureSeed - static_cast<uint32_t>(i);
+
+        const entt::entity piece = Engine::CreateSceneEntity(state, registry);
+        registry.Add<Component::DoNotSerializeTag>(piece);
+        registry.Add<Component::ShardTag>(piece);
+        registry.GetMut<Component::NameComponent>(piece).name = Core::InlineString<128>::Format("%s %d", name.c_str(), i + 1);
+
+        const glm::vec3 base = mesh.renderRotation * glm::vec3(0.0f, cuts[i], 0.0f);
+        auto& transform = registry.GetMut<Component::TransformComponent>(piece);
+        transform.translation = world.translation + world.rotation * (base * world.scale);
+        transform.rotation = world.rotation;
+        transform.scale = world.scale;
+        transform.mobility = Component::Mobility::Movable;
+
+        registry.Add<Component::ProceduralMeshComponent>(piece, Component::ProceduralMeshComponent{
+            .params = part, .repeat = mesh.repeat, .material = mesh.material, .renderOffset = mesh.renderOffset, .renderRotation = mesh.renderRotation});
+        registry.Set<Component::RenderFlagsComponent>(piece, flags);
+
+        const glm::vec3 half{part.sizeX * 0.5f, part.sizeY * 0.5f, part.sizeZ * 0.5f};
+        Component::PhysicsBodyDesc pieceDesc{
+            .motionType = Component::PhysicsMotionType::Dynamic,
+            .mass = desc.mass * part.sizeY / box.sizeY,
+            .density = breakable.shardDensity,
+            .friction = desc.friction,
+            .restitution = desc.restitution,
+            .motionQuality = Component::PhysicsMotionQuality::LinearCast,
+            .layerOverride = desc.layerOverride,
+        };
+        pieceDesc.shapes.PushBack(Component::PhysicsShapeDesc{.geometry = Component::ColliderShape{.proceduralParams = part}, .offset = mesh.renderOffset, .rotation = mesh.renderRotation});
+        registry.Add<Component::PhysicsBodyDesc>(piece, pieceDesc);
+
+        const glm::vec3 offset = transform.translation + world.rotation * ((mesh.renderOffset + mesh.renderRotation * half) * world.scale) - centerOfMass;
+        const float offsetLength = glm::length(offset);
+        registry.Add<Component::SetVelocityRequest>(piece, Component::SetVelocityRequest{
+            .linearVelocity = linearVelocity + glm::cross(angularVelocity, offset) + (offsetLength > 1e-4f ? breakable.scatterSpeed / offsetLength : 0.0f) * offset + carry * Random::Range(0.6f, 1.0f),
+            .angularVelocity = angularVelocity + Random::UnitVector() * (breakable.scatterSpin * Random::Range(0.5f, 1.0f)),
+        });
+        pieces.PushBack(piece);
+    }
+
+    Engine::MoveConstraintsToPieces(registry, entity, pieces);
+    registry.Remove<Component::BreakableComponent>(entity);
+    registry.PushCommand({.type = Engine::CommandType::DestroyEntity, .entity = entity});
+}
+
 bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry, Vec3 impactVelocity, const Vec3* impactPoint)
 {
+    if (CanSplit(entity, registry)) {
+        registry.RunExclusive<&ApplySplit>(BreakPayload{.entity = entity, .impactVelocity = impactVelocity, .impactPoint = impactPoint ? *impactPoint : Vec3(0.0f), .bHasImpactPoint = impactPoint != nullptr});
+        return true;
+    }
     if (!FindBrokenModel(ctx, entity, registry)) { return false; }
     registry.RunExclusive<&ApplyBreak>(BreakPayload{
         .entity = entity,

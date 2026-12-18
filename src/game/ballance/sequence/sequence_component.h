@@ -27,6 +27,7 @@ enum class SequenceAction : uint32_t
     Release = 7,
     Aim = 8,
     Flag = 9,
+    Debris = 10,
 };
 
 /** Move and Rotate pacing. In accelerates into a dead stop; Out leaves at full speed and settles. */
@@ -85,10 +86,11 @@ struct SequencePlayRequest
 
 /**
  * TimeScale, Break and Release act on everything under `target`, the whole scene when unset.
- * Release launches each freed Fixed constraint's bodyA at `offset` in bodyB's frame, plus up to `value` m/s and rad/s of random velocity and spin.
+ * Release launches each freed Fixed constraint's bodyA at `offset` m/s and `spin` rad/s in bodyB's frame, plus up to `value` m/s and rad/s of random velocity and spin.
  * Rotate's offset is axis-angle degrees in the target's frame; Power: value 1 on, 0 off.
  * Aim: the target cannon rests and fires at `value` degrees of tilt from then on, turning there at its own tiltSpeed.
  * Flag: sets progress flag `flag` (see ProgressComponent).
+ * Debris: starts every DebrisBurstComponent under `target`.
  */
 struct SequenceEventComponent
 {
@@ -102,16 +104,18 @@ struct SequenceEventComponent
     float duration{0.0f};
     SequenceEase ease{SequenceEase::Smooth};
     Vec3 offset{0.0f};
+    Vec3 spin{0.0f};
     uint32_t flag{0};
 
     WILL_REFLECT(SequenceEventComponent,
         WILL_FIELD(time, .min = 0.0f, .speed = 0.05f),
-        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0Aim\0Flag\0"),
+        WILL_FIELD(action, .enumNames = "TimeScale\0Break\0Move\0Rotate\0Checkpoint\0Play\0Power\0Release\0Aim\0Flag\0Debris\0"),
         WILL_FIELD(target),
         WILL_FIELD(value, .min = 0.0f, .speed = 0.01f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Power || self.action == SequenceAction::Aim || self.action == SequenceAction::Release)),
         WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::TimeScale || self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(ease, .enumNames = "Smooth\0In\0Out\0Linear\0", WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate)),
         WILL_FIELD(offset, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Move || self.action == SequenceAction::Rotate || self.action == SequenceAction::Release)),
+        WILL_FIELD(spin, .speed = 0.05f, WILL_SHOW_IF(self.action == SequenceAction::Release)),
         WILL_FIELD(flag, .max = 63.0f, WILL_SHOW_IF(self.action == SequenceAction::Flag)))
 };
 

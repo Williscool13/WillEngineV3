@@ -147,6 +147,15 @@ struct HierarchyComponent
     StringID parentStableId;
     uint16_t depth{0};
 
+    /**
+     * Resolves `parent` from `parentStableId` so text edits (MCP, undo, prefab propagation) reparent live. Keeps the local transform as written.
+     * @param ctx
+     * @param state
+     * @param registry
+     * @param entity
+     */
+    static void OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity);
+
     WILL_REFLECT(HierarchyComponent, WILL_FIELD(parentStableId))
 };
 

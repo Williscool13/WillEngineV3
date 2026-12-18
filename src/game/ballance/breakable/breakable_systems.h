@@ -25,6 +25,14 @@ void DisconnectBreakableObservers(Engine::Registry& registry);
 void AcquireBreakableAssets(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 void UpdateSelfDestruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
+
+/**
+ * Spawns pieces for started DebrisBurstComponents and deletes pieces past their lifetime.
+ * @param ctx
+ * @param state
+ * @param registry
+ */
+void UpdateDebrisBursts(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 void UpdateLooseShatter(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
 
 void ShatterOnContact(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry);
@@ -36,6 +44,7 @@ void BallImpactBreaks(Engine::EngineContext* ctx, Engine::EngineState* state, En
  * Spawns the entity's broken model as one dynamic shard per mesh node, each moving with the entity's velocity at its centre of mass plus up to `impactCarry` of `impactVelocity`
  * (falling off from `impactPoint` with `impactRadius`), and destroys the entity at the end of the frame. Nodes named Stump* stay where they are as static bodies.
  * The shards spawn through RunExclusive; breaking an entity twice before they do spawns them once.
+ * A procedural box with `splitCount` over 1 and no broken model instead splits along its height into boxes with matching fractured ends.
  * @return false when the entity has no BreakableComponent or its broken model is not loaded yet
  */
 bool Break(Engine::EngineContext* ctx, entt::entity entity, Engine::SystemRegistry& registry, Vec3 impactVelocity = Vec3(0.0f), const Vec3* impactPoint = nullptr);

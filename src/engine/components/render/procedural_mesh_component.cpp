@@ -508,6 +508,14 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     drawSizeField("##bsz", &p.sizeZ, Editor::COLOR_AXIS_Z);
 
                     dirty |= DrawChamferEditor(p.chamferX, p.chamferY, p.chamferZ, &p.chamferSegments);
+                    ImGui::DragFloat("Fracture Top", &p.fractureTop, 0.005f, 0.0f, 10.0f, "%.3f");
+                    dirty |= ImGui::IsItemDeactivatedAfterEdit();
+                    ImGui::DragFloat("Fracture Bottom", &p.fractureBottom, 0.005f, 0.0f, 10.0f, "%.3f");
+                    dirty |= ImGui::IsItemDeactivatedAfterEdit();
+                    if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Jagged broken end this deep instead of a flat face; chamfers are ignored. A bottom at seed s - 1 interlocks with a top at seed s"); }
+                    int seed = static_cast<int>(p.fractureSeed);
+                    if (ImGui::DragInt("Fracture Seed", &seed, 1.0f, 0, 1 << 30)) { p.fractureSeed = static_cast<uint32_t>(seed); }
+                    dirty |= ImGui::IsItemDeactivatedAfterEdit();
                 }
                 else if constexpr (std::is_same_v<T, Assets::CylinderParams>) {
                     ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.01f, 50.0f);
@@ -654,8 +662,14 @@ Engine::ComponentEditorResult Component::ProceduralMeshComponent::DrawEditor(Eng
                     ImGui::DragFloat("Sweep", &p.sweepDegrees, 0.5f, 1.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
                     dirty |= ImGui::IsItemDeactivatedAfterEdit();
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Arc from +X toward +Z; below 360 the ends are capped. Slices are per full circle"); }
+                    ImGui::DragFloat("Start", &p.startDegrees, 0.5f, -360.0f, 360.0f, "%.2f deg");
+                    dirty |= ImGui::IsItemDeactivatedAfterEdit();
+                    if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Where the arc starts; facets stay on the full circle, so arcs cut from one ring meet flush"); }
                     if (ImGui::Checkbox("Flat Shaded", &p.bFlatShaded)) { dirty = true; }
                     if (ImGui::IsItemHovered()) { ImGui::SetTooltip("One normal per facet instead of a smooth round surface"); }
+                    ImGui::SameLine();
+                    if (ImGui::Checkbox("Facet UVs", &p.bFacetUVs)) { dirty = true; }
+                    if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Top and bottom texture follows each facet, so a grating runs straight along every panel"); }
                     if (ImGui::Checkbox("Cap Top", &p.bCapTop)) { dirty = true; }
                     ImGui::SameLine();
                     if (ImGui::Checkbox("Cap Bottom", &p.bCapBottom)) { dirty = true; }

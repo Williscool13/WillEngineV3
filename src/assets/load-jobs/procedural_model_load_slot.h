@@ -126,6 +126,7 @@ private:
     bool GenerateStaircaseDetailed(const Assets::StaircaseParams& p);
 
     bool GenerateBox(const Assets::BoxParams& p);
+    bool GenerateFracturedBox(const Assets::BoxParams& p);
 
     bool GenerateCylinder(const Assets::CylinderParams& p);
 

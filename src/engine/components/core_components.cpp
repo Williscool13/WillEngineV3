@@ -18,6 +18,7 @@
 #include "engine/editor/mobility_assign.h"
 #include "engine/components/render_components.h"
 #include "engine/systems/render_systems.h"
+#include "engine/systems/scene_system.h"
 
 
 void Engine::Component::TransformComponent::OnConstruct(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
@@ -55,6 +56,23 @@ void Engine::Component::TransformComponent::OnEditCommit(Engine::EngineContext* 
 {
     registry.Set<DirtyTransformRequest>(entity);
     Engine::EvaluateInstanceRenderState(state, entity, registry);
+}
+
+void Engine::Component::HierarchyComponent::OnEditCommit(Engine::EngineContext* ctx, Engine::EngineState* state, Engine::SystemRegistry& registry, entt::entity entity)
+{
+    auto& node = registry.GetMut<HierarchyComponent>(entity);
+    entt::entity parent = FindEntity(state, node.parentStableId, registry);
+    for (entt::entity e = parent; e != entt::null;) {
+        if (e == entity) {
+            parent = entt::null;
+            break;
+        }
+        const auto* ancestor = registry.TryGet<HierarchyComponent>(e);
+        e = ancestor && registry.Valid(ancestor->parent) ? ancestor->parent : entt::null;
+    }
+    node.parent = parent;
+    registry.Set<DirtyTransformRequest>(entity);
+    state->bHierarchyOrderDirty = true;
 }
 
 namespace Engine

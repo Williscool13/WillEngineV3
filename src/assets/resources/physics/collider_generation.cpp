@@ -563,21 +563,20 @@ static void CompoundSpiralStaircase(const SpiralStaircaseParams& p, Core::Vector
 
 static void CompoundPipe(const PipeParams& p, Core::Vector<SplineColliderPrimitive>& out, Core::Vector<Vec3>& outPositions)
 {
-    const int N = glm::clamp(p.SweepSegments(), 1, 128);
+    PipeArcCorner corners[MAX_PIPE_SLICES + 2];
+    const int N = p.ArcCorners(corners) - 1;
     const float ro = std::max(0.01f, p.outerRadius);
     const float ri = std::max(0.001f, std::min(p.innerRadius, ro - 0.001f));
     const float hh = p.height * 0.5f;
-    const float sweep = glm::radians(p.ClampedSweepDegrees());
+    auto ring = [&](int j, float r, float y) { return Vec3{std::cos(corners[j].angle) * r * corners[j].scale, y, std::sin(corners[j].angle) * r * corners[j].scale}; };
     out.Reserve(out.Size() + N);
     for (int j = 0; j < N; j++) {
-        const float a0 = sweep * static_cast<float>(j) / static_cast<float>(N);
-        const float a1 = sweep * static_cast<float>(j + 1) / static_cast<float>(N);
         Vec3 facet[8];
         int count = 0;
         for (const float y : {-hh, hh}) {
             for (const float r : {ri, ro}) {
-                facet[count++] = {r * std::cos(a0), y, r * std::sin(a0)};
-                facet[count++] = {r * std::cos(a1), y, r * std::sin(a1)};
+                facet[count++] = ring(j, r, y);
+                facet[count++] = ring(j + 1, r, y);
             }
         }
         PushHullPrim(Core::Span<const Vec3>(facet, 8), out, outPositions);
@@ -599,11 +598,9 @@ static void CompoundPipe(const PipeParams& p, Core::Vector<SplineColliderPrimiti
         }
         // A partial plug is one wedge per facet so its open ends match the render caps.
         for (int j = 0; j < N; j++) {
-            const float a0 = sweep * static_cast<float>(j) / static_cast<float>(N);
-            const float a1 = sweep * static_cast<float>(j + 1) / static_cast<float>(N);
             const Vec3 wedge[6] = {
-                {0.0f, y0, 0.0f}, {ri * std::cos(a0), y0, ri * std::sin(a0)}, {ri * std::cos(a1), y0, ri * std::sin(a1)},
-                {0.0f, y1, 0.0f}, {ri * std::cos(a0), y1, ri * std::sin(a0)}, {ri * std::cos(a1), y1, ri * std::sin(a1)},
+                {0.0f, y0, 0.0f}, ring(j, ri, y0), ring(j + 1, ri, y0),
+                {0.0f, y1, 0.0f}, ring(j, ri, y1), ring(j + 1, ri, y1),
             };
             PushHullPrim(Core::Span<const Vec3>(wedge, 6), out, outPositions);
         }
@@ -1216,6 +1213,18 @@ bool CanBuildProceduralCollider(const ProceduralParams& params)
 bool BuildProceduralCollider(const ProceduralParams& params, PhysicsColliderKind& outKind, Core::Vector<SplineColliderPrimitive>& outPrimitives, Core::Vector<Vec3>& outPositions)
 {
     // Shapes with an exact Jolt primitive become a single-primitive Compound (cheaper, exact inertia).
+    if (const auto* p = std::get_if<BoxParams>(&params); p && p->IsFractured()) {
+        outKind = PhysicsColliderKind::ConvexHull;
+        const int32_t nx = p->FractureCellsX();
+        const int32_t nz = p->FractureCellsZ();
+        outPositions.Reserve(outPositions.Size() + static_cast<size_t>(2 * (nx + 1) * (nz + 1)));
+        for (const bool bTop : {true, false}) {
+            for (int32_t i = 0; i <= nx; i++) {
+                for (int32_t k = 0; k <= nz; k++) { outPositions.PushBack(p->FractureCorner(i, k, bTop)); }
+            }
+        }
+        return true;
+    }
     if (const auto* p = std::get_if<BoxParams>(&params)) {
         // Corner pivot (matches GenerateBox): (0,0,0)..(size); center the box primitive.
         outKind = PhysicsColliderKind::Compound;

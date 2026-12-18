@@ -124,7 +124,7 @@ static void BreakUnder(Engine::EngineContext* ctx, Engine::SystemRegistry& regis
     }
 }
 
-static void Launch(Engine::SystemRegistry& registry, const Component::ConstraintComponent& constraint, entt::entity entity, const Vec3& velocity, float spread)
+static void Launch(Engine::SystemRegistry& registry, const Component::ConstraintComponent& constraint, entt::entity entity, const Vec3& velocity, const Vec3& spin, float spread)
 {
     const auto* runtime = registry.TryGet<Component::ConstraintRuntime>(entity);
     if (constraint.type != Physics::ConstraintType::Fixed || !runtime || runtime->bReleased || !registry.Valid(runtime->entityA) || !registry.Has<Component::PhysicsBodyRuntime>(runtime->entityA)) { return; }
@@ -132,15 +132,15 @@ static void Launch(Engine::SystemRegistry& registry, const Component::Constraint
     const Quat frame = frameB ? frameB->rotation : Quat{1.0f, 0.0f, 0.0f, 0.0f};
     registry.Set<Component::SetVelocityRequest>(runtime->entityA, Component::SetVelocityRequest{
         .linearVelocity = frame * velocity + Random::InsideUnitSphere() * spread,
-        .angularVelocity = Random::InsideUnitSphere() * spread,
+        .angularVelocity = frame * spin + Random::InsideUnitSphere() * spread,
     });
 }
 
-static void ReleaseUnder(Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene, const Vec3& launch, float spread)
+static void ReleaseUnder(Engine::SystemRegistry& registry, entt::entity root, bool bWholeScene, const Vec3& launch, const Vec3& spin, float spread)
 {
     for (const auto& [entity, constraint] : registry.View<Component::ConstraintComponent>().each()) {
         if (!Targets(root, bWholeScene, registry, entity)) { continue; }
-        if (launch != Vec3(0.0f) || spread > 0.0f) { Launch(registry, constraint, entity, launch, spread); }
+        if (launch != Vec3(0.0f) || spin != Vec3(0.0f) || spread > 0.0f) { Launch(registry, constraint, entity, launch, spin, spread); }
         registry.Set<Component::ConstraintReleaseRequest>(entity);
     }
 }
@@ -194,10 +194,15 @@ static bool Step(Engine::EngineContext* ctx, Engine::EngineState* state, Engine:
             SetPowered(registry, target, event.value > 0.5f);
             break;
         case Component::SequenceAction::Release:
-            ReleaseUnder(registry, target, bWholeScene, event.offset, event.value);
+            ReleaseUnder(registry, target, bWholeScene, event.offset, event.spin, event.value);
             break;
         case Component::SequenceAction::Flag:
             SetProgressFlag(registry, event.flag);
+            break;
+        case Component::SequenceAction::Debris:
+            for (const entt::entity burst : registry.View<Component::DebrisBurstComponent>()) {
+                if (Targets(target, bWholeScene, registry, burst)) { registry.Set<Component::DebrisBurstRuntime>(burst); }
+            }
             break;
         case Component::SequenceAction::Aim:
             if (target != entt::null && registry.Has<Component::CannonComponent>(target)) { registry.Set<Component::CannonAimRequest>(target, Component::CannonAimRequest{.tilt = event.value}); }

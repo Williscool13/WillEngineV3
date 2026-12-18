@@ -809,6 +809,7 @@ bool ProceduralModelLoadSlot::GenerateBox(const Assets::BoxParams& p)
 
     const Vec3 size{p.sizeX, p.sizeY, p.sizeZ};
     if (size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f) { return false; }
+    if (p.IsFractured()) { return GenerateFracturedBox(p); }
 
     ConvexPlane planes[MAX_CONVEX_PLANES];
     int32_t planeCount = 0;
@@ -830,6 +831,64 @@ bool ProceduralModelLoadSlot::GenerateBox(const Assets::BoxParams& p)
     Core::Vector<Assets::FullVertex> vertices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     Core::Vector<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
     BuildConvexFaces(planes, planeCount, eps, corners, vertices, indices);
+
+    return FinalizeGeometry(Core::Span<const Assets::FullVertex>(vertices.Data(), vertices.Size()), Core::Span<const uint32_t>(indices.Data(), indices.Size()));
+}
+
+bool ProceduralModelLoadSlot::GenerateFracturedBox(const Assets::BoxParams& p)
+{
+    ZoneScopedN("GenerateFracturedBox");
+
+    const int32_t nx = p.FractureCellsX();
+    const int32_t nz = p.FractureCellsZ();
+    auto corner = [&p](int32_t i, int32_t k, bool bTop) { return p.FractureCorner(i, k, bTop); };
+
+    Core::Vector<Assets::FullVertex> vertices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
+    Core::Vector<uint32_t> indices(&memoryManager->AssetsScratch(), Core::AllocTag::AssetModel);
+    auto tri = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 outward, Vec3 uAxis, Vec3 vAxis) {
+        Vec3 n = glm::cross(b - a, c - a);
+        if (glm::dot(n, outward) < 0.0f) {
+            std::swap(b, c);
+            n = -n;
+        }
+        const float length = glm::length(n);
+        if (length < 1e-10f) { return; }
+        n /= length;
+        const Vec3 t = glm::normalize(uAxis - n * glm::dot(uAxis, n));
+        for (const Vec3& q : {a, b, c}) {
+            Assets::FullVertex v{};
+            v.position = q;
+            v.normal = n;
+            v.uv = {glm::dot(q, uAxis), glm::dot(q, vAxis)};
+            v.tangent = {t.x, t.y, t.z, 1.0f};
+            v.color = {1, 1, 1, 1};
+            indices.PushBack(static_cast<uint32_t>(vertices.Size()));
+            vertices.PushBack(v);
+        }
+    };
+    auto quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 outward, Vec3 uAxis, Vec3 vAxis) {
+        tri(a, b, c, outward, uAxis, vAxis);
+        tri(a, c, d, outward, uAxis, vAxis);
+    };
+
+    const Vec3 X{1.0f, 0.0f, 0.0f}, Y{0.0f, 1.0f, 0.0f}, Z{0.0f, 0.0f, 1.0f};
+    for (const bool bTop : {true, false}) {
+        for (int32_t i = 0; i < nx; i++) {
+            for (int32_t k = 0; k < nz; k++) {
+                quad(corner(i, k, bTop), corner(i + 1, k, bTop), corner(i + 1, k + 1, bTop), corner(i, k + 1, bTop), bTop ? Y : -Y, bTop ? -X : X, Z);
+            }
+        }
+    }
+    for (const int32_t i : {0, nx}) {
+        for (int32_t k = 0; k < nz; k++) {
+            quad(corner(i, k, false), corner(i, k + 1, false), corner(i, k + 1, true), corner(i, k, true), i == 0 ? -X : X, i == 0 ? Z : -Z, -Y);
+        }
+    }
+    for (const int32_t k : {0, nz}) {
+        for (int32_t i = 0; i < nx; i++) {
+            quad(corner(i, k, false), corner(i + 1, k, false), corner(i + 1, k, true), corner(i, k, true), k == 0 ? -Z : Z, k == 0 ? -X : X, -Y);
+        }
+    }
 
     return FinalizeGeometry(Core::Span<const Assets::FullVertex>(vertices.Data(), vertices.Size()), Core::Span<const uint32_t>(indices.Data(), indices.Size()));
 }

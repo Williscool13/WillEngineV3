@@ -9,6 +9,7 @@
 #include "assets/asset_manager_types.h"
 #include "engine/component_registry.h"
 #include "assets/ids/model_id.h"
+#include "assets/ids/material_id.h"
 #include "engine/core/registry.h"
 #include "engine/core/entity_ref.h"
 #include "core/reflection/reflection.h"
@@ -31,6 +32,7 @@ struct BreakableComponent
     /** Above zero, each shard weighs its collider's volume times this (kg/m^3); zero splits the body's mass evenly. */
     float shardDensity{0.0f};
     bool bGrappleOnly{false};
+    int32_t splitCount{0};
 
     WILL_REFLECT(BreakableComponent,
         WILL_FIELD(brokenModelId),
@@ -40,7 +42,8 @@ struct BreakableComponent
         WILL_FIELD(impactCarry, .min = 0.0f, .speed = 0.01f),
         WILL_FIELD(impactRadius, .min = 0.0f, .speed = 0.05f),
         WILL_FIELD(shardDensity, .min = 0.0f, .speed = 10.0f),
-        WILL_FIELD(bGrappleOnly, .key = "grappleOnly"))
+        WILL_FIELD(bGrappleOnly, .key = "grappleOnly"),
+        WILL_FIELD(splitCount, .min = 0.0f, .max = 8.0f))
 };
 
 struct BreakableRuntime
@@ -60,6 +63,7 @@ struct ShatterOnContactTag
     static constexpr const char* COMPONENT_NAME = "ShatterOnContactTag";
 };
 
+/** Breaks on its first contact with a static body once `hold` has been released for `grace` seconds, releasing every constraint parented under `glue`. */
 struct LooseShatterComponent
 {
     static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
@@ -67,10 +71,12 @@ struct LooseShatterComponent
 
     Engine::EntityRef hold;
     float grace{0.15f};
+    Engine::EntityRef glue;
 
     WILL_REFLECT(LooseShatterComponent,
         WILL_FIELD(hold),
-        WILL_FIELD(grace, .min = 0.0f, .speed = 0.01f))
+        WILL_FIELD(grace, .min = 0.0f, .speed = 0.01f),
+        WILL_FIELD(glue))
 };
 
 struct LooseShatterRuntime
@@ -108,6 +114,59 @@ struct SelfDestructRuntime
     float elapsed{0.0f};
 
     WILL_REFLECT(SelfDestructRuntime, WILL_FIELD(elapsed))
+};
+
+/**
+ * Throwaway rubble started by a sequence's Debris action: `count` pieces over `duration` seconds from a box of half size `extent`,
+ * thrown at `velocity` in the entity's frame plus up to `spread` m/s, each deleted after `lifetime` seconds.
+ */
+struct DebrisBurstComponent
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "DebrisBurstComponent";
+
+    Vec3 extent{1.0f};
+    Vec3 velocity{0.0f};
+    float spread{1.0f};
+    int32_t count{20};
+    float duration{1.0f};
+    float lifetime{6.0f};
+    float sizeMin{0.08f};
+    float sizeMax{0.3f};
+    Assets::MaterialID material{};
+
+    WILL_REFLECT(DebrisBurstComponent,
+        WILL_FIELD(extent, .speed = 0.05f),
+        WILL_FIELD(velocity, .speed = 0.05f),
+        WILL_FIELD(spread, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(count, .min = 0.0f, .max = 256.0f),
+        WILL_FIELD(duration, .min = 0.0f, .speed = 0.05f),
+        WILL_FIELD(lifetime, .min = 0.0f, .speed = 0.1f),
+        WILL_FIELD(sizeMin, .min = 0.01f, .speed = 0.01f),
+        WILL_FIELD(sizeMax, .min = 0.01f, .speed = 0.01f),
+        WILL_FIELD(material))
+};
+
+struct DebrisBurstRuntime
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "DebrisBurstRuntime";
+
+    float elapsed{0.0f};
+    int32_t spawned{0};
+
+    WILL_REFLECT(DebrisBurstRuntime, WILL_FIELD(elapsed), WILL_FIELD(spawned))
+};
+
+struct DebrisRuntime
+{
+    static constexpr const char* COMPONENT_DOMAIN = BALLANCE_DOMAIN;
+    static constexpr const char* COMPONENT_NAME = "DebrisRuntime";
+
+    float age{0.0f};
+    float lifetime{0.0f};
+
+    WILL_REFLECT(DebrisRuntime, WILL_FIELD(age), WILL_FIELD(lifetime))
 };
 }
 

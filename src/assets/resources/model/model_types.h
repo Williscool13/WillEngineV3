@@ -257,8 +257,61 @@ struct BoxParams
     float chamferY[4]{};
     float chamferZ[4]{};
     int32_t chamferSegments{1};
+    float fractureTop{0.0f};
+    float fractureBottom{0.0f};
+    uint32_t fractureSeed{0};
 
-    WILL_REFLECT(BoxParams, WILL_FIELD(sizeX), WILL_FIELD(sizeY), WILL_FIELD(sizeZ), WILL_FIELD(chamferX), WILL_FIELD(chamferY), WILL_FIELD(chamferZ), WILL_FIELD(chamferSegments))
+    WILL_REFLECT(BoxParams, WILL_FIELD(sizeX), WILL_FIELD(sizeY), WILL_FIELD(sizeZ), WILL_FIELD(chamferX), WILL_FIELD(chamferY), WILL_FIELD(chamferZ), WILL_FIELD(chamferSegments),
+                 WILL_FIELD(fractureTop), WILL_FIELD(fractureBottom), WILL_FIELD(fractureSeed))
+
+    /**
+     * Fractured end height at grid corner (i, k): a slant across the face plus per-corner grain.
+     * Tops use seed and bottoms seed + 1, so a bottom at seed s - 1 interlocks with a top at seed s.
+     * @param seed
+     * @param i
+     * @param k
+     * @param nx
+     * @param nz
+     * @return in [-1, 1]
+     */
+    [[nodiscard]] static float FractureNoise(uint32_t seed, int32_t i, int32_t k, int32_t nx, int32_t nz)
+    {
+        auto hash = [](uint32_t x) {
+            x ^= x >> 16;
+            x *= 0x7feb352du;
+            x ^= x >> 15;
+            x *= 0x846ca68bu;
+            x ^= x >> 16;
+            return x;
+        };
+        auto unit = [&hash](uint32_t x) { return static_cast<float>(hash(x) & 0xffffffu) / static_cast<float>(0xffffffu) * 2.0f - 1.0f; };
+        const float tilt = unit(seed * 0x9e3779b9u) * 3.14159265f;
+        const float u = static_cast<float>(i) / static_cast<float>(nx) - 0.5f;
+        const float w = static_cast<float>(k) / static_cast<float>(nz) - 0.5f;
+        const float slant = (glm::cos(tilt) * u + glm::sin(tilt) * w) * 2.0f;
+        const float grain = unit((seed * 0x9e3779b9u) ^ (static_cast<uint32_t>(i) * 73856093u) ^ (static_cast<uint32_t>(k) * 19349663u + 1u));
+        return glm::clamp(0.6f * slant + 0.4f * grain, -1.0f, 1.0f);
+    }
+    [[nodiscard]] bool IsFractured() const { return fractureTop > 0.0f || fractureBottom > 0.0f; }
+    [[nodiscard]] int32_t FractureCellsX() const { return glm::clamp(static_cast<int32_t>(sizeX / FRACTURE_CELL + 0.5f), 2, 16); }
+    [[nodiscard]] int32_t FractureCellsZ() const { return glm::clamp(static_cast<int32_t>(sizeZ / FRACTURE_CELL + 0.5f), 2, 16); }
+    /**
+     * Grid corner (i, k) of the fractured top or bottom face, corner pivot.
+     * @param i 0..FractureCellsX()
+     * @param k 0..FractureCellsZ()
+     * @param bTop
+     * @return
+     */
+    [[nodiscard]] Vec3 FractureCorner(int32_t i, int32_t k, bool bTop) const
+    {
+        const int32_t nx = FractureCellsX();
+        const int32_t nz = FractureCellsZ();
+        const float depth = glm::clamp(bTop ? fractureTop : fractureBottom, 0.0f, sizeY * 0.45f);
+        const float y = (bTop ? sizeY : 0.0f) + depth * FractureNoise(bTop ? fractureSeed : fractureSeed + 1u, i, k, nx, nz);
+        return Vec3{sizeX * static_cast<float>(i) / static_cast<float>(nx), y, sizeZ * static_cast<float>(k) / static_cast<float>(nz)};
+    }
+
+    static constexpr float FRACTURE_CELL = 0.1f;
 };
 
 struct CylinderParams
@@ -405,6 +458,15 @@ struct HemisphereParams
     [[nodiscard]] bool IsHollow() const { return innerRadius > POSITION_EPSILON && innerRadius < radius; }
 };
 
+inline constexpr int32_t MAX_PIPE_SLICES = 1024;
+
+/** A pipe arc corner; scale moves a radius onto the facet edge when the arc ends mid-facet. */
+struct PipeArcCorner
+{
+    float angle;
+    float scale;
+};
+
 struct PipeParams
 {
     float outerRadius{0.5f};
@@ -422,11 +484,12 @@ struct PipeParams
     /** Close the bore at that end with a plug capThickness deep (0 = the full height); both caps meeting make the pipe solid. */
     bool bCapTop{false};
     bool bCapBottom{false};
-    uint8_t _pad0[1]{};
+    bool bFacetUVs{false};
     float capThickness{0.0f};
+    float startDegrees{0.0f};
 
     WILL_REFLECT(PipeParams, WILL_FIELD(outerRadius), WILL_FIELD(innerRadius), WILL_FIELD(height), WILL_FIELD(slices), WILL_FIELD(innerDrop), WILL_FIELD(lipWidth),
-                 WILL_FIELD(sweepDegrees), WILL_FIELD(bFlatShaded), WILL_FIELD(bCapTop), WILL_FIELD(bCapBottom), WILL_FIELD(capThickness))
+                 WILL_FIELD(sweepDegrees), WILL_FIELD(bFlatShaded), WILL_FIELD(bCapTop), WILL_FIELD(bCapBottom), WILL_FIELD(bFacetUVs), WILL_FIELD(capThickness), WILL_FIELD(startDegrees))
 
     [[nodiscard]] bool IsSloped() const { return glm::abs(innerDrop) > POSITION_EPSILON; }
     [[nodiscard]] float ClampedSweepDegrees() const { return glm::clamp(sweepDegrees, 1.0f, 360.0f); }
@@ -437,10 +500,37 @@ struct PipeParams
         const float full = glm::max(height, 0.001f);
         return glm::clamp(capThickness > 0.0f ? capThickness : full, 0.001f, full * ((bCapTop && bCapBottom) ? 0.5f : 1.0f));
     }
-    /** Facets in the swept arc at the full-circle slice density, at least one. */
-    [[nodiscard]] int32_t SweepSegments() const
+    [[nodiscard]] int32_t ClampedSlices() const { return glm::clamp(slices, 3, MAX_PIPE_SLICES); }
+    /**
+     * Arc corners from startDegrees to its end: the start, every full-circle facet corner inside, then the end.
+     * @param out at least ClampedSlices() + 2 entries
+     * @return corner count, the facet count plus one
+     */
+    int32_t ArcCorners(PipeArcCorner* out) const
     {
-        return glm::max(1, static_cast<int32_t>(glm::ceil(static_cast<float>(glm::max(3, slices)) * ClampedSweepDegrees() / 360.0f - 1e-3f)));
+        const float step = glm::radians(360.0f) / static_cast<float>(ClampedSlices());
+        const float a0 = glm::radians(startDegrees);
+        const float a1 = a0 + glm::radians(ClampedSweepDegrees());
+        auto cut = [step](float a) {
+            const float mid = (glm::floor(a / step) + 0.5f) * step;
+            return PipeArcCorner{a, glm::cos(step * 0.5f) / glm::cos(a - mid)};
+        };
+        int32_t count = 0;
+        out[count++] = cut(a0);
+        for (float k = glm::floor(a0 / step + 1e-3f) + 1.0f; k * step < a1 - 1e-3f * step; k += 1.0f) { out[count++] = PipeArcCorner{k * step, 1.0f}; }
+        out[count++] = cut(a1);
+        return count;
+    }
+    /**
+     * Mid angle of the full-circle facet holding arc corners j and j + 1.
+     * @param corners from ArcCorners
+     * @param j
+     * @return radians
+     */
+    [[nodiscard]] float FacetMidAngle(const PipeArcCorner* corners, int32_t j) const
+    {
+        const float step = glm::radians(360.0f) / static_cast<float>(ClampedSlices());
+        return (glm::floor((corners[j].angle + corners[j + 1].angle) * 0.5f / step) + 0.5f) * step;
     }
 };
 
